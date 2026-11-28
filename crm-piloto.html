@@ -1000,7 +1000,13 @@ function updateLiveTip(lead){
     ? 'Possível retorno encontrado no texto do consultor. Confira com o cliente se o próximo passo e a data foram combinados. Trecho do consultor: “'+proposed.content.trim().slice(0,280)+'”'
     : 'Atendimento em aberto. Combine com o cliente qual será o próximo passo e em que data vocês voltam a conversar.';
   review.hidden=!(proposed||customerRequest);
-  if(reminder.textContent!==message)reminder.textContent=message;
+  const evidence=customerRequest?latest:proposed;
+  const sentAt=Date.parse(evidence?.eventAt);
+  const evidenceTime=Number.isFinite(sentAt)
+    ? ' Mensagem de '+new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(sentAt)+' (Umuarama).'
+    : '';
+  const reminderText=message+evidenceTime;
+  if(reminder.textContent!==reminderText)reminder.textContent=reminderText;
 }
 async function askCopilot(event){
   event.preventDefault();
