@@ -517,6 +517,7 @@ test('Copiloto lembra de combinar retorno e sinaliza possível data sem declarar
   h.intervals[0].cb();
   await settle();
   assert.match(reminder.textContent,/Pedido de retorno do cliente.*Trecho do cliente: “Pode me ligar amanhã\?”/);
+  assert.match(reminder.textContent,/Mensagem de 30\/10\/2026.*09:04.*Umuarama/);
   assert.equal(h.elements.get('ai-review-return').hidden,false);
   assert.equal(h.aiCalls.length,0);
 });
