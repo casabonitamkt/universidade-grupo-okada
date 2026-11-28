@@ -82,12 +82,17 @@ test('registra saída apenas com destinatário WhatsApp confiável', () => {
   const sent=clone(); sent.event='message.sent'; sent.payload.message.is_from_me=true;
   sent.payload.message.from='5544888888888@s.whatsapp.net';
   sent.payload.message.to='5544777777777@s.whatsapp.net';
+  sent.payload.message.push_name='Consultor de teste';
   const result=normalizeEvent(sent,instance);
   assert.equal(result.phone,'5544777777777');
   assert.equal(result.direction,'saida');
+  assert.equal(result.name,'Cliente');
+  assert.equal(normalizeEvent(clone(),instance).name,'Cliente Teste');
   const echo=clone();echo.payload.message.is_from_me=true;
   echo.payload.message.to='5544777777777@s.whatsapp.net';
+  echo.payload.message.push_name='Consultor de teste';
   assert.equal(normalizeEvent(echo,instance).direction,'saida');
+  assert.equal(normalizeEvent(echo,instance).name,'Cliente');
   delete sent.payload.message.to;
   assert.equal(normalizeEvent(sent,instance),null);
   sent.payload.message.to='123456@lid';
