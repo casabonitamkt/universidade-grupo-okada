@@ -56,9 +56,11 @@ function normalizeEvent(event, expectedInstance) {
   const timestamp = Number.isFinite(numericTimestamp) && numericTimestamp > 1000000000
     ? new Date(numericTimestamp < 100000000000 ? numericTimestamp * 1000 : numericTimestamp).getTime()
     : Date.parse(rawTimestamp || '');
+  // For outbound events the push name belongs to the sender, not the lead.
+  const customerName = !outbound && typeof m.push_name === 'string' ? m.push_name.trim().slice(0, 100) : '';
   return {
     phone: contact, direction: outbound ? 'saida' : 'entrada',
-    name: typeof m.push_name === 'string' ? m.push_name.slice(0, 100) : 'Cliente',
+    name: customerName || 'Cliente',
     messageId: rawMessageId, instanceId: p.instance_id, kind, body, mediaName, mediaDownload,
     mimeType:typeof (m.mimetype || p.mime_type) === 'string' ? (m.mimetype || p.mime_type).slice(0,128) : null,
     mediaLength:Number.isFinite(Number(m.file_length || p.file_length)) && Number(m.file_length || p.file_length) >= 0 && Number(m.file_length || p.file_length) <= 52428800
