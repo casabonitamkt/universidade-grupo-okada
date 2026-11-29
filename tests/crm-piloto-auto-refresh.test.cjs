@@ -542,6 +542,7 @@ test('objetivos comerciais orientam a IA usando o histórico da conversa',async(
   await h.elements.get('leads').children[0].onclick();
   const purpose=h.elements.get('ai-purpose');
   for(const [value,expected] of [
+    ['rascunho_proposta',/Separe os dados a confirmar.*Nunca invente preço, estoque, desconto, frete ou prazo/],
     ['followup',/Se houve proposta/],
     ['retomada',/último interesse registrado/],
     ['prospeccao',/primeiro contato individual/],
