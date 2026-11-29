@@ -528,6 +528,10 @@ test('Copiloto lembra de combinar retorno e sinaliza possível data sem declarar
   await settle();
   assert.match(reminder.textContent,/Pedido de retorno do cliente.*Trecho do cliente: “Pode me ligar amanhã\?”/);
   assert.match(reminder.textContent,/Mensagem de 30\/10\/2026.*09:04.*Umuarama/);
+  h.messages['lead-1'].push({id:'return-3',direction:'entrada',kind:'text',body:'Pode me ligar terça à tarde?',event_at:'2026-10-30T12:05:00Z'});
+  h.intervals[0].cb();
+  await settle();
+  assert.match(reminder.textContent,/Pedido de retorno do cliente.*terça à tarde/);
   assert.equal(h.elements.get('ai-review-return').hidden,false);
   assert.equal(h.aiCalls.length,0);
 });
