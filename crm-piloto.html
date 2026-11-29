@@ -468,6 +468,7 @@
                 <option value="resposta">Responder à conversa</option>
                 <option value="pre_atendimento">Preparar pré-atendimento</option>
                 <option value="objecao">Trabalhar objeção</option>
+                <option value="rascunho_proposta">Preparar rascunho de proposta</option>
                 <option value="followup">Follow-up de proposta</option>
                 <option value="retomada">Retomar cliente sem resposta</option>
                 <option value="prospeccao">Prospectar cliente</option>
@@ -920,6 +921,7 @@ function checkCopilotContext(){
   }
 }
 const COPILOT_PURPOSE={
+  rascunho_proposta:'Prepare um rascunho comercial para revisão. Na análise, liste produto, medidas, acabamento, local de entrega e investimento somente se constarem no histórico. Separe os dados a confirmar. Na mensagem de WhatsApp, resuma a solução e proponha o próximo passo. Nunca invente preço, estoque, desconto, frete ou prazo, nem trate o interesse do cliente como pedido confirmado.',
   pre_atendimento:'Prepare a abertura conforme o roteiro da Casa Bonita. Faça a pergunta mais útil ainda sem resposta. Se o consultor já se apresentou, continue a conversa.',
   objecao:'Identifique a objeção real e proponha uma resposta consultiva. Se houver receio de comprar de outra cidade, acolha a preocupação, use os fatos da Casa Bonita quando forem pertinentes e ofereça vídeo da peça ou confirmação da entrega. Só mencione frete, prazo ou pós-venda quando confirmados. Se a objeção estiver incerta, pergunte com naturalidade.',
   followup:'Retome com um detalhe real da conversa. Se houve proposta, confirme se o cliente conseguiu avaliá-la, ofereça ajuda para revisar a composição e sugira combinar a próxima data de retorno. Se não houver proposta no histórico, não presuma que foi enviada.',
