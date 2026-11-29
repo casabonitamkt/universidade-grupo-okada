@@ -847,7 +847,7 @@ test('busca digitada por produto respeita período e exclui venda concluída',as
   h.elements.get('product-to').value='2026-10-30';
   await h.elements.get('search-product').listeners.click();
   const result=h.elements.get('product-results');
-  assert.match(result.textContent,/Cliente Um/);
+  assert.match(result.textContent,/Cliente Um.*30\/10\/2026.*Gostei do sofá retrátil/);
   assert.doesNotMatch(result.textContent,/Contato com anotação/);
   assert.doesNotMatch(result.textContent,/Venda concluída|Só recebeu anúncio/);
   await result.children.at(-1).listeners.click();
