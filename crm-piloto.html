@@ -373,6 +373,18 @@
           <option value="proposta">Proposta enviada</option><option value="negociacao">Negociação</option>
           <option value="ganho">Venda concluída</option><option value="perdido">Não convertido</option>
         </select>
+        <details id="product-recovery">
+          <summary>Buscar clientes por produto</summary>
+          <label for="product-query" class="small-note">Nome do produto</label>
+          <input id="product-query" class="contact-search" type="search" maxlength="80" placeholder="Ex.: sofá retrátil" autocomplete="off">
+          <label for="product-from" class="small-note">De</label>
+          <input id="product-from" class="contact-search" type="date" required>
+          <label for="product-to" class="small-note">Até</label>
+          <input id="product-to" class="contact-search" type="date" required>
+          <button id="search-product" type="button" class="workspace-button">Buscar na carteira</button>
+          <p id="product-status" class="small-note" role="status"></p>
+          <div id="product-results"></div>
+        </details>
         <div id="leads"></div>
         <p id="empty-search" class="small-note" hidden>Nenhum contato encontrado.</p>
       </section>
@@ -1473,6 +1485,7 @@ async function sendMessage(){
   }
 }
 function clearInbox(){
+  clearProductSearch();
   builderReportRequest++;
   el('builder-prospecting').hidden=true;
   el('builder-list').replaceChildren();
@@ -1498,6 +1511,79 @@ function normalizeContactSearch(value){
 function phoneSearchDigits(query){
   return /^[+()\d .-]+$/.test(query)?query.replace(/\D/g,''):'';
 }
+const productDateFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+el('product-to').value=productDateFormat.format(new Date());
+el('product-from').value=productDateFormat.format(new Date(Date.now()-89*86400000));
+let productSearchRun=0;
+function clearProductSearch(){
+  productSearchRun++;
+  el('product-results').replaceChildren();
+  el('product-status').textContent='';
+}
+for(const id of ['product-query','product-from','product-to'])el(id).addEventListener('input',clearProductSearch);
+el('search-product').addEventListener('click',async()=>{
+  clearProductSearch();
+  const run=productSearchRun;
+  const status=el('product-status');
+  const result=el('product-results');
+  const label=el('product-query').value.trim();
+  const words=normalizeContactSearch(label).match(/[a-z0-9]+/g)||[];
+  if(label.length>80||!words.some(word=>word.length>=3)){
+    status.textContent='Digite o nome do produto com pelo menos uma palavra de três caracteres.';
+    return;
+  }
+  const from=Date.parse(el('product-from').value+'T00:00:00-03:00');
+  const to=Date.parse(el('product-to').value+'T00:00:00-03:00');
+  if(!Number.isFinite(from)||!Number.isFinite(to)||from>to){
+    status.textContent='Informe um período válido.';
+    return;
+  }
+  const phrase=new RegExp('(?:^|[^a-z0-9])'+words.join('[^a-z0-9]+')+'s?(?:$|[^a-z0-9])');
+  const longest=words.reduce((a,b)=>a.length>=b.length?a:b);
+  // Fetch broad matches for accented spellings and verify the full phrase locally.
+  const pattern='%'+longest.replace(/[aeioucn]/g,'_')+'%';
+  const candidates=leads.filter(lead=>lead.stage!=='ganho');
+  if(!candidates.length){status.textContent='Nenhum contato elegível na carteira carregada.';return;}
+  status.textContent='Buscando menções nas mensagens do cliente…';
+  try{
+    const {data,error}=await sb.from('crm_pilot_messages').select('lead_id,body,event_at')
+      .in('lead_id',candidates.map(lead=>lead.id)).eq('direction','entrada').eq('kind','text')
+      .gte('event_at',new Date(from).toISOString())
+      .lt('event_at',new Date(to+86400000).toISOString()).ilike('body',pattern)
+      .order('event_at',{ascending:false}).limit(500);
+    if(run!==productSearchRun)return;
+    if(error)throw error;
+    const mentions=new Set((data||[]).filter(message=>phrase.test(normalizeContactSearch(message.body))).map(message=>message.lead_id));
+    const eligible=new Set(candidates.map(lead=>lead.id));
+    const matches=leads.filter(lead=>eligible.has(lead.id)&&lead.stage!=='ganho'&&
+      mentions.has(lead.id));
+    status.textContent=matches.length+' possível(is) interessado(s). Revise cada conversa antes de enviar.';
+    if(data?.length===500||leads.length===100)status.textContent+=' A busca pode ter mais resultados no histórico.';
+    if(!matches.length)return;
+    for(const lead of matches){
+      const button=node('button','Abrir '+(lead.display_name||lead.phone||'cliente'));
+      button.type='button';
+      button.className='workspace-button';
+      button.addEventListener('click',()=>{
+        const current=leads.find(item=>item.id===lead.id&&item.stage!=='ganho');
+        if(current)void openLead(current);
+        else{clearProductSearch();status.textContent='A carteira mudou. Faça a busca novamente.';}
+      });
+      result.append(button);
+    }
+    const copy=node('button','Copiar modelo de novidade');
+    copy.type='button';
+    copy.className='workspace-button';
+    copy.addEventListener('click',async()=>{
+      const text='Olá, [nome]! Lembrei da nossa conversa sobre '+'“'+label+'”'+'. Temos uma novidade que pode fazer sentido para o seu projeto. Posso te mandar os detalhes?';
+      try{await navigator.clipboard.writeText(text);status.textContent='Modelo copiado. Ajuste o nome e a oferta antes de enviar.';}
+      catch{status.textContent=text;}
+    });
+    result.append(copy);
+  }catch{
+    if(run===productSearchRun)status.textContent='Não foi possível buscar no histórico. Tente novamente.';
+  }
+});
 function applyContactFilter(){
   const query=normalizeContactSearch(el('search').value);
   const phone=phoneSearchDigits(query);
