@@ -60,6 +60,10 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[]}={}){
       const q={filter:null,
         updated:null,
         select(){return this},
+        in(column,values){this.productLeadIds=values;return this},
+        ilike(){return this},
+        gte(column,value){this.fromDate=value;return this},
+        lt(column,value){this.toDate=value;return this},
         eq(column,value){this.filter={column,value};return this},
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
@@ -74,6 +78,12 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[]}={}){
         limit(max){requests.push({table,filter:this.filter});
           if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
           if(table==='crm_pilot_messages'){
+            if(this.productLeadIds){
+              const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
+                .filter(message=>message.direction==='entrada'&&message.kind==='text'&&message.event_at>=this.fromDate&&message.event_at<this.toDate)
+                .map(message=>({...message,lead_id})));
+              return Promise.resolve({data:items.slice(0,max),error:null});
+            }
             const items=(messages[this.filter.value]||[]).map(m=>({...m}));
             items.sort((a,b)=>(this.ascending?1:-1)*(new Date(a.event_at)-new Date(b.event_at)));
             return Promise.resolve({data:items.slice(0,max),error:null});
@@ -815,4 +825,29 @@ test('alerta prioriza a última mensagem do cliente após 15 minutos e sai após
   h.intervals[0].cb();
   await settle();
   assert.match(queue.textContent,/Nenhuma pendência neste filtro/);
+});
+
+test('busca digitada por produto respeita período e exclui venda concluída',async()=>{
+  let copied='';
+  const h=harness({clipboard:{writeText:async text=>{copied=text;}}});
+  h.leads.push({id:'notes',display_name:'Contato com anotação',stage:'perdido',notes:'Interesse em sofá'});
+  h.leads.push({id:'won',display_name:'Venda concluída de sofá',stage:'ganho',notes:'Sofá'});
+  h.leads.push({id:'other',display_name:'Só recebeu anúncio',stage:'novo'});
+  h.messages['lead-1'][0].body='Gostei do sofá retrátil.';
+  h.messages.notes=[{direction:'entrada',kind:'text',body:'Quero sofá retrátil.',event_at:'2020-10-30T12:00:00Z'}];
+  h.messages.won=[{direction:'entrada',kind:'text',body:'Quero sofá retrátil.',event_at:'2026-10-30T12:00:00Z'}];
+  h.messages.other=[{direction:'saida',kind:'text',body:'Temos sofás.'}];
+  await settle();
+  h.elements.get('product-query').value='sofa retratil';
+  h.elements.get('product-from').value='2026-10-01';
+  h.elements.get('product-to').value='2026-10-30';
+  await h.elements.get('search-product').listeners.click();
+  const result=h.elements.get('product-results');
+  assert.match(result.textContent,/Cliente Um/);
+  assert.doesNotMatch(result.textContent,/Contato com anotação/);
+  assert.doesNotMatch(result.textContent,/Venda concluída|Só recebeu anúncio/);
+  await result.children.at(-1).listeners.click();
+  assert.match(copied,/conversa sobre “sofa retratil”/);
+  h.elements.get('product-query').listeners.input();
+  assert.equal(result.children.length,0);
 });
