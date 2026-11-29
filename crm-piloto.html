@@ -1555,7 +1555,15 @@ el('search-product').addEventListener('click',async()=>{
       .order('event_at',{ascending:false}).limit(500);
     if(run!==productSearchRun)return;
     if(error)throw error;
-    const mentions=new Set((data||[]).filter(message=>phrase.test(normalizeContactSearch(message.body))).map(message=>message.lead_id));
+    const mentions=new Map();
+    for(const message of data||[]){
+      const body=String(message.body||'').replace(/\s+/g,' ').trim();
+      const match=phrase.exec(normalizeContactSearch(body));
+      if(!match||mentions.has(message.lead_id))continue;
+      const start=Math.max(0,match.index-48);
+      const excerpt=(start?'…':'')+body.slice(start,start+180)+(body.length>start+180?'…':'');
+      mentions.set(message.lead_id,{excerpt,eventAt:message.event_at});
+    }
     const eligible=new Set(candidates.map(lead=>lead.id));
     const matches=leads.filter(lead=>eligible.has(lead.id)&&lead.stage!=='ganho'&&
       mentions.has(lead.id));
@@ -1571,7 +1579,13 @@ el('search-product').addEventListener('click',async()=>{
         if(current)void openLead(current);
         else{clearProductSearch();status.textContent='A carteira mudou. Faça a busca novamente.';}
       });
-      result.append(button);
+      const evidence=mentions.get(lead.id);
+      const sentAt=Date.parse(evidence.eventAt);
+      const date=Number.isFinite(sentAt)?productDateFormat.format(sentAt).split('-').reverse().join('/')+' · ':'';
+      const row=node('div','');
+      row.className='followup-item';
+      row.append(button,node('small',date+'“'+evidence.excerpt+'”'));
+      result.append(row);
     }
     const copy=node('button','Copiar modelo de novidade');
     copy.type='button';
