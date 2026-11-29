@@ -998,13 +998,15 @@ function updateLiveTip(lead){
   }
   const outgoing=renderedMessages.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
   const date=/\b(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])(?:[/.-]\d{2,4})?\b|\b(?:amanha|segunda-feira|terca-feira|quarta-feira|quinta-feira|sexta-feira|sabado|domingo)\b/;
+  const weekday=/\b(?:segunda|terca|quarta|quinta|sexta)\b(?=\s*(?:[.!?,;](?:\s|$)|$)|\s+(?:a tarde|a noite|de manha|as \d))/;
+  const hasReturnDate=body=>date.test(body)||weekday.test(body);
   const action=/\b(?:retorno|retornar|volto a falar|te ligo|ligar|te envio|envio a proposta|enviar o orcamento|agendar|revisar a proposta)\b/;
   const proposed=outgoing.findLast(row=>{
     const body=row.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-    return date.test(body)&&action.test(body);
+    return hasReturnDate(body)&&action.test(body);
   });
   const latestText=latest.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-  const customerRequest=latest.direction==='entrada'&&!latest.mediaKind&&date.test(latestText)&&
+  const customerRequest=latest.direction==='entrada'&&!latest.mediaKind&&hasReturnDate(latestText)&&
     /\b(?:pode me ligar|pode me retornar|pode me chamar|pode me mandar (?:o orcamento|a proposta)|pode me enviar (?:o orcamento|a proposta))\b/.test(latestText);
   const message=customerRequest
     ? 'Pedido de retorno do cliente. Confirme a data e o próximo passo antes de salvar. Trecho do cliente: “'+latest.content.trim().slice(0,280)+'”'
