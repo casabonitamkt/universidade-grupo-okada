@@ -838,6 +838,8 @@ test('busca digitada por produto respeita período e exclui venda concluída',as
   h.leads.push({id:'notes',display_name:'Contato com anotação',stage:'perdido',notes:'Interesse em sofá'});
   h.leads.push({id:'won',display_name:'Venda concluída de sofá',stage:'ganho',notes:'Sofá'});
   h.leads.push({id:'other',display_name:'Só recebeu anúncio',stage:'novo'});
+  h.leads.push({id:'recent-interest',display_name:'Interesse mais recente',stage:'novo'});
+  h.messages['recent-interest']=[{direction:'entrada',kind:'text',body:'Gostei do sofá retrátil.',event_at:'2026-10-30T13:00:00Z'}];
   h.messages['lead-1'][0].body='Gostei do sofá retrátil.';
   h.messages.notes=[{direction:'entrada',kind:'text',body:'Quero sofá retrátil.',event_at:'2020-10-30T12:00:00Z'}];
   h.messages.won=[{direction:'entrada',kind:'text',body:'Quero sofá retrátil.',event_at:'2026-10-30T12:00:00Z'}];
@@ -848,7 +850,7 @@ test('busca digitada por produto respeita período e exclui venda concluída',as
   h.elements.get('product-to').value='2026-10-30';
   await h.elements.get('search-product').listeners.click();
   const result=h.elements.get('product-results');
-  assert.match(result.textContent,/Cliente Um.*30\/10\/2026.*Gostei do sofá retrátil/);
+  assert.match(result.textContent,/Interesse mais recente.*Cliente Um.*30\/10\/2026.*Gostei do sofá retrátil/);
   assert.doesNotMatch(result.textContent,/Contato com anotação/);
   assert.doesNotMatch(result.textContent,/Venda concluída|Só recebeu anúncio/);
   await result.children.at(-1).listeners.click();

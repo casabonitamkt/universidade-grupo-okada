@@ -1568,7 +1568,8 @@ el('search-product').addEventListener('click',async()=>{
     }
     const eligible=new Set(candidates.map(lead=>lead.id));
     const matches=leads.filter(lead=>eligible.has(lead.id)&&lead.stage!=='ganho'&&
-      mentions.has(lead.id));
+      mentions.has(lead.id))
+      .sort((a,b)=>Date.parse(mentions.get(b.id).eventAt)-Date.parse(mentions.get(a.id).eventAt));
     status.textContent=matches.length+' possível(is) interessado(s). Revise cada conversa antes de enviar.';
     if(data?.length===500||leads.length===100)status.textContent+=' A busca pode ter mais resultados no histórico.';
     if(!matches.length)return;
