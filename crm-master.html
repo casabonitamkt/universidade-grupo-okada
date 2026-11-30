@@ -58,7 +58,7 @@ video.media-preview{width:min(100%,580px)}
 @media(max-width:800px){.sidebar{position:static;width:100%;height:auto;padding:10px}.brand{padding:3px 8px 10px}.side-caption,.sidebar-bottom{display:none}.nav{display:flex;overflow-x:auto;gap:5px}.nav button{width:auto;white-space:nowrap;padding:9px 12px}main{margin:0;padding:15px 12px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.follow-grid,.conversation-layout{grid-template-columns:1fr}.conversation-list{max-height:260px}.page-head{align-items:flex-start}.refresh{flex-shrink:0}.messages{max-height:420px}}
 
 #conversation-team{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
-#conversation-team button[aria-pressed="true"]{background:#dfc18e;color:#201911}
+#day-folders button[aria-pressed="true"],#conversation-team button[aria-pressed="true"]{background:#dfc18e;color:#201911}
 .conversation-layout{grid-template-columns:minmax(210px,290px) minmax(0,1fr)}
 .conversation-button small{font-size:12px}
 .messages{height:clamp(290px,54dvh,680px);max-height:none;overflow-anchor:none}
@@ -101,7 +101,7 @@ video.media-preview{width:min(100%,580px)}
 <section id="team-day" class="section" hidden>
 <div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select></div>
 <article class="panel"><h2 id="day-title">Fila de hoje</h2>
-<p class="note" id="day-status"></p><div id="day-tasks" class="follow-list"></div></article>
+<p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
 </section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
 <article class="panel">
@@ -279,20 +279,42 @@ function groupTeamReturns(contacts,today,owner){
   upcoming.sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
   return {overdue,due,upcoming,undated};
 }
+const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Clientes para prospectar',construtoras:'Construtoras para prospectar',aguardando:'Aguardando resposta do cliente',retorno:'Follow-up',amanha:'Retornos de amanhã',proposta:'Propostas sem retorno definido',orcamento:'Orçamentos a elaborar',resposta:'Respostas pendentes',prioridade:'Respostas prioritárias',naoLida:'Conversas não lidas'};
+let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
   for(const lead of contacts){
-    if((owner&&lead.owner_consultant_id!==owner)||['ganho','perdido'].includes(lead.stage))continue;
+    if(owner&&lead.owner_consultant_id!==owner)continue;
     const reasons=[];
+    const folders=[];
+    const sent=Date.parse(lead.last_message_at);
+    if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(sent)===today)folders.push('atendidos');
+    if(['ganho','perdido'].includes(lead.stage)){
+      if(folders.length)tasks.push({lead,reasons,folders,priority:false,dueDate:''});
+      continue;
+    }
     const dueDate=lead.next_contact_on&&lead.next_contact_on<=today?lead.next_contact_on:'';
+    if(dueDate)folders.push('retorno');
+    if(lead.next_contact_on===new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10))folders.push('amanha');
     if(dueDate)reasons.push((dueDate===today?'Retorno hoje':'Retorno atrasado')+' · '+dueDate.split('-').reverse().join('/'));
-    if(lead.stage==='orcamento_a_elaborar')reasons.push('Orçamento a elaborar');
+    if(lead.stage==='orcamento_a_elaborar'){folders.push('orcamento');reasons.push('Orçamento a elaborar');}
+    if(lead.stage==='novo'&&!lead.last_message_at){
+      folders.push(lead.is_builder?'construtoras':'prospeccao');
+      reasons.push(lead.is_builder?'Construtora sem contato registrado':'Cliente sem contato registrado');
+    }
+    if(lead.crm_last_message_direction==='saida'){
+      folders.push('aguardando');
+      reasons.push('Última mensagem enviada pelo consultor');
+    }
     const waiting=lead.crm_last_message_direction==='entrada';
     const priority=waiting&&now-Date.parse(lead.last_message_at)>=15*60*1000;
+    if(waiting)folders.push('resposta');
+    if(priority)folders.push('prioridade');
     if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
-    if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim()))reasons.push('Proposta sem retorno definido');
-    if(unread(lead))reasons.push('Conversa não lida');
-    if(reasons.length)tasks.push({lead,reasons,priority,dueDate});
+    if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim())){folders.push('proposta');reasons.push('Proposta sem retorno definido');}
+    if(unread(lead)){folders.push('naoLida');reasons.push('Conversa não lida');}
+    if(folders.some(folder=>['retorno','orcamento','resposta','proposta','naoLida'].includes(folder)))folders.push('todos');
+    if(folders.length)tasks.push({lead,reasons,folders,priority,dueDate});
   }
   return tasks.sort((a,b)=>{
     if(a.priority!==b.priority)return Number(b.priority)-Number(a.priority);
@@ -304,20 +326,29 @@ function getTeamDayTasks(contacts,today,owner,now){
 function renderTeamDay(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const items=getTeamDayTasks(leads,today,$('day-owner').value,Date.now());
-  $('day-title').textContent='Fila de '+today.split('-').reverse().join('/')+' · '+items.length+' contatos';
+  const visible=items.filter(item=>item.folders.includes(dayFolder));
+  $('day-folders').replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
+    const button=node('button',label+' · '+items.filter(item=>item.folders.includes(key)).length,'refresh');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(dayFolder===key));
+    button.onclick=()=>{dayFolder=key;renderTeamDay();$('day-folders').querySelector('[aria-pressed="true"]')?.focus();};
+    return button;
+  }));
+  $('day-title').textContent=dayFolders[dayFolder]+' · '+today.split('-').reverse().join('/')+' · '+visible.length+' contatos';
   $('day-status').textContent=(partial?'Lista parcial pelo limite da consulta. ':'')+
-    'A fila reflete o trabalho em aberto agora. A conclusão ainda não é registrada por tarefa.';
-  const buttons=items.map(({lead,reasons})=>{
+    (dayFolder==='atendidos'?'Clientes cuja última mensagem registrada foi enviada pelo consultor hoje.':'Um cliente pode aparecer em mais de uma pasta.');
+  const buttons=visible.map(({lead,reasons})=>{
     const button=node('button',null,'follow-button');
     button.type='button';
     button.append(node('strong',lead.display_name||'Cliente'),
-      node('small',consultantName(lead.owner_consultant_id)+' · '+reasons.join(' · ')));
-    if(lead.next_contact_on&&lead.next_contact_on<=today&&lead.next_contact_action)
+      node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Última mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
+    if(lead.next_contact_action&&(lead.next_contact_on<=today||dayFolder==='amanha'))
       button.append(node('span',lead.next_contact_action));
+    else if(dayFolder==='aguardando')button.append(node('span','Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'));
     button.onclick=()=>selectLead(lead);
     return button;
   });
-  $('day-tasks').replaceChildren(...(buttons.length?buttons:[node('p','Nenhuma tarefa na fila atual.','empty')]));
+  $('day-tasks').replaceChildren(...(buttons.length?buttons:[node('p','Nenhum cliente nesta pasta.','empty')]));
 }
 function renderTeamReturns(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());

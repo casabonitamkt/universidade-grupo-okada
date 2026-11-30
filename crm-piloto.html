@@ -221,6 +221,8 @@
     .today-queue-panel{padding:16px;border:1px solid #454038;border-radius:12px;background:#222324}
     .today-queue-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
     .today-queue-header h2{margin:0;font-size:1.15rem}
+    #today-queue-folders{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+    #today-queue-folders button[aria-pressed="true"]{background:#dfc18e;color:#201911}
     .today-queue-filter{display:grid;gap:4px;color:#eee4d5;font-size:.85rem}
     .today-queue-filter select{min-height:44px;border:1px solid #8d7b60;border-radius:8px;background:#292a2b;color:#f0e9dd;padding:0 10px}
     #today-queue{grid-template-columns:repeat(auto-fit,minmax(min(100%, 16rem),1fr))}
@@ -343,8 +345,12 @@
           <h2 id="today-queue-heading">Minha fila de hoje</h2>
           <label class="today-queue-filter" for="today-queue-filter">Filtrar pendências
             <select id="today-queue-filter">
-              <option value="">Todas</option>
-              <option value="retorno">Retornos de hoje e atrasados</option>
+              <option value="">Pendências</option>
+              <option value="atendidos">Atendidos hoje</option>
+              <option value="prospeccao">Clientes para prospectar</option>
+              <option value="construtoras">Construtoras para prospectar</option>
+              <option value="aguardando">Aguardando resposta do cliente</option>
+              <option value="retorno">Follow-up de hoje e atrasado</option>
               <option value="amanha">Retornos de amanhã</option>
               <option value="orcamento">Orçamentos a elaborar</option>
               <option value="resposta">Possível resposta pendente</option>
@@ -354,6 +360,7 @@
             </select>
           </label>
         </div>
+        <div id="today-queue-folders" role="group" aria-label="Pastas do dia"></div>
         <p id="today-queue-status" role="status"></p>
         <div id="today-queue" class="followup-list"></div>
       </section>
@@ -718,6 +725,20 @@ function renderTodayQueue(today){
   const nextDay=new Date(today+'T00:00:00Z');
   nextDay.setUTCDate(nextDay.getUTCDate()+1);
   const tomorrow=nextDay.toISOString().slice(0,10);
+  const folderSelect=el('today-queue-filter');
+  const folderButtons=el('today-queue-folders');
+  if(folderButtons&&!folderButtons.children.length){
+    for(const option of folderSelect.options||[]){
+      const button=node('button',option.textContent);
+      button.type='button';
+      button.className='workspace-button';
+      button.dataset.folder=option.value;
+      button.onclick=()=>{folderSelect.value=option.value;renderReturnAgenda();};
+      folderButtons.append(button);
+    }
+  }
+  for(const button of folderButtons?.children||[])
+    button.setAttribute('aria-pressed',String(button.dataset.folder===filter));
   const due=active.filter(lead=>lead.next_contact_on&&(
     filter==='amanha'?lead.next_contact_on===tomorrow:lead.next_contact_on<=today))
     .sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
@@ -748,6 +769,23 @@ function renderTodayQueue(today){
     if(items.has(lead.id))items.get(lead.id).reasons.push(...reasons);
     else items.set(lead.id,{lead,reasons});
   }
+  if(filter==='atendidos'){
+    items.clear();
+    const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+    for(const lead of leads){
+      const sent=Date.parse(lead.last_message_at);
+      if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today)
+        items.set(lead.id,{lead,reasons:[['atendidos','Última mensagem enviada hoje']]});
+    }
+  }
+  if(['prospeccao','construtoras','aguardando'].includes(filter)){
+    items.clear();
+    for(const lead of active){
+      const matches=filter==='aguardando'?lead.crm_last_message_direction==='saida':
+        lead.stage==='novo'&&!lead.last_message_at&&Boolean(lead.is_builder)===(filter==='construtoras');
+      if(matches)items.set(lead.id,{lead,reasons:[[filter,filter==='aguardando'?'Última mensagem enviada pelo consultor':'Sem contato registrado']]});
+    }
+  }
   const isPriority=({reasons})=>reasons.some(([category])=>category==='prioridade-resposta');
   const visible=[...items.values()].filter(({reasons})=>!filter||reasons.some(([category])=>category===filter))
     .sort((a,b)=>Number(isPriority(b))-Number(isPriority(a))||
@@ -756,13 +794,14 @@ function renderTodayQueue(today){
     [lead.id,lead.display_name,lead.stage,lead.next_contact_action,reasons])]);
   if(signature===todayQueueSignature)return;
   todayQueueSignature=signature;
-  el('today-queue-status').textContent=filter&&filter!=='amanha'?visible.length+' de '+items.size+' contatos':items.size+' '+(items.size===1?'contato':'contatos');
+  el('today-queue-status').textContent=filter&&filter!=='amanha'&&filter!=='atendidos'?visible.length+' de '+items.size+' contatos':items.size+' '+(items.size===1?'contato':'contatos');
   const rows=visible.map(item=>{
     const {lead,reasons}=item;
     const button=node('button','');
     button.className=isPriority(item)?'followup-item response-priority':'followup-item';
     button.type='button';
-    const action=lead.next_contact_action||(lead.crm_last_message_direction==='entrada'
+    const action=filter==='atendidos'?'Abra a conversa para ver o atendimento.':
+      filter==='aguardando'?(lead.next_contact_action||'Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'):lead.next_contact_action||(lead.crm_last_message_direction==='entrada'
       ?'Confira o último pedido no histórico e se houve resposta no WhatsApp.'
       :FOLLOWUP_ACTIONS[lead.stage]||FOLLOWUP_ACTIONS.em_atendimento);
     button.append(node('strong',lead.display_name||'Cliente'),node('small',reasons.map(([,label])=>label).join(' · ')),node('span',action));
@@ -772,7 +811,7 @@ function renderTodayQueue(today){
     });
     return button;
   });
-  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
+  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='atendidos'?'Nenhum cliente com última mensagem enviada hoje.':filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
 }
 function renderReturnAgenda(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
