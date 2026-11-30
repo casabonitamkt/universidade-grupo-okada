@@ -284,17 +284,22 @@ function getTeamDayTasks(contacts,today,owner,now){
   for(const lead of contacts){
     if((owner&&lead.owner_consultant_id!==owner)||['ganho','perdido'].includes(lead.stage))continue;
     const reasons=[];
-    if(lead.next_contact_on&&lead.next_contact_on<=today)reasons.push(lead.next_contact_on===today?'Retorno hoje':'Retorno atrasado');
+    const dueDate=lead.next_contact_on&&lead.next_contact_on<=today?lead.next_contact_on:'';
+    if(dueDate)reasons.push((dueDate===today?'Retorno hoje':'Retorno atrasado')+' · '+dueDate.split('-').reverse().join('/'));
     if(lead.stage==='orcamento_a_elaborar')reasons.push('Orçamento a elaborar');
     const waiting=lead.crm_last_message_direction==='entrada';
     const priority=waiting&&now-Date.parse(lead.last_message_at)>=15*60*1000;
     if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
     if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim()))reasons.push('Proposta sem retorno definido');
     if(unread(lead))reasons.push('Conversa não lida');
-    if(reasons.length)tasks.push({lead,reasons,priority});
+    if(reasons.length)tasks.push({lead,reasons,priority,dueDate});
   }
-  return tasks.sort((a,b)=>Number(b.priority)-Number(a.priority)||
-    (a.priority&&b.priority?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
+  return tasks.sort((a,b)=>{
+    if(a.priority!==b.priority)return Number(b.priority)-Number(a.priority);
+    if(a.priority)return Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at);
+    if(!a.dueDate||!b.dueDate)return Number(Boolean(b.dueDate))-Number(Boolean(a.dueDate));
+    return a.dueDate.localeCompare(b.dueDate);
+  });
 }
 function renderTeamDay(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
