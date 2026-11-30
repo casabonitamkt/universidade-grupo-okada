@@ -277,6 +277,25 @@
     .media-image-dialog button{padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:inherit;cursor:pointer}
     .media-image-dialog img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 100px);object-fit:contain}
     .media-pdf-preview{display:block;width:min(100%,420px);height:270px;margin:9px 0;border:1px solid var(--line);border-radius:8px;background:var(--surface);pointer-events:none}
+    /* Conversas ficam em duas colunas. Ferramentas abrem sob demanda. */
+    .layout{grid-template-columns:clamp(180px,24%,300px) minmax(0,1fr);height:max(480px,calc(100dvh - 205px))}
+    .layout>.contacts-box,.layout>.conversation-box{height:auto;min-width:0}
+    .conversation-box .box-head{margin-bottom:10px;flex-wrap:wrap}
+    #messages{min-height:220px;padding:clamp(12px,2vw,24px)}
+    .message{font-size:14px;max-width:min(88%,720px)}
+    .message:has(audio,video,iframe,.media-image-button){width:min(100%,620px);box-sizing:border-box}
+    .media-pdf-preview{width:100%;height:clamp(200px,40dvh,380px)}
+    audio.media-preview{width:min(100%,460px)}
+    #conversation-tools-panel{position:fixed;inset:12px 12px 12px auto;width:min(440px,calc(100vw - 24px));z-index:20;overflow:auto;box-shadow:0 18px 50px #0009}
+    #conversation-tools-panel[hidden]{display:none}
+    #conversation-tools-panel .contact-tools{display:block;overflow:visible}
+    #conversation-tools-panel .contact-tools[hidden]{display:none}
+    @media(max-width:740px){
+      .layout{height:auto}
+      .layout>.contacts-box{max-height:240px}
+      .layout>.conversation-box{height:max(510px,72dvh)}
+      #messages{min-height:200px}
+    }
   </style>
 </head>
 <body>
@@ -391,7 +410,7 @@
       <section class="box conversation-box">
         <div class="box-head">
           <h2 id="title">Conversa</h2>
-          <span class="read-only">Atendimento WhatsApp</span>
+          <button id="open-conversation-tools" type="button" class="workspace-button" aria-controls="conversation-tools-panel" aria-expanded="false">Dados e Copiloto</button>
         </div>
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
         <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
@@ -421,8 +440,8 @@
           </details>
         </section>
       </section>
-      <aside class="box details-box" aria-label="Dados do atendimento">
-        <div class="box-head"><h2>Dados do cliente</h2></div>
+      <aside class="box details-box" id="conversation-tools-panel" aria-label="Dados do atendimento e Copiloto" hidden>
+        <div class="box-head"><h2>Dados e Copiloto</h2><button id="close-conversation-tools" class="workspace-button" type="button">Fechar</button></div>
         <div id="contact-summary" class="contact-summary">Selecione um contato para ver seus dados.</div>
         <section class="contact-tools" id="contact-tools" hidden>
           <div class="field">
@@ -618,6 +637,7 @@ if(fullscreenToggle){
 let crmView='inicio';
 const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.']};
 function navigateCRM(view){
+  setConversationTools(false);
   if(!viewTitles[view])return;
   crmView=view;
   const title=viewTitles[view];
@@ -1489,6 +1509,7 @@ async function sendMessage(){
   }
 }
 function clearInbox(){
+  setConversationTools(false);
   clearProductSearch();
   builderReportRequest++;
   el('builder-prospecting').hidden=true;
@@ -1751,8 +1772,24 @@ function renderConversationReturn(lead){
     'Combine uma data e uma ação para retomar a conversa.';
   el('edit-conversation-return').textContent=date?'Editar retorno':'Agendar retorno';
 }
-el('edit-conversation-return').addEventListener('click',()=>el('next-contact-on').focus());
-el('ai-review-return').addEventListener('click',()=>el('next-contact-on').focus());
+function setConversationTools(open,focusTarget){
+  el('conversation-tools-panel').hidden=!open;
+  el('open-conversation-tools').setAttribute('aria-expanded',String(open));
+  if(focusTarget)el(focusTarget).focus();
+}
+el('open-conversation-tools').addEventListener('click',()=>{
+  const open=el('conversation-tools-panel').hidden;
+  setConversationTools(open,open?'close-conversation-tools':null);
+});
+el('close-conversation-tools').addEventListener('click',()=>setConversationTools(false,'open-conversation-tools'));
+el('conversation-tools-panel').addEventListener('keydown',event=>{
+  if(event.key==='Escape'){
+    event.preventDefault();
+    setConversationTools(false,'open-conversation-tools');
+  }
+});
+el('edit-conversation-return').addEventListener('click',()=>setConversationTools(true,'next-contact-on'));
+el('ai-review-return').addEventListener('click',()=>setConversationTools(true,'next-contact-on'));
 
 function showLeadTools(lead){
   selectedLeadId=lead.id;
