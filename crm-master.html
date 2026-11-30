@@ -104,6 +104,11 @@ video.media-preview{width:min(100%,580px)}
 <div id="master-builder-list" class="follow-list"></div>
 </article>
 <h3>Agenda da equipe</h3>
+<article class="panel">
+<h3 id="team-day-heading">Retornos do dia por consultor</h3>
+<div class="table-wrap"><table aria-labelledby="team-day-heading"><thead><tr><th scope="col">Consultor</th><th scope="col">Marcados para hoje</th><th scope="col">Atrasados</th><th scope="col">Na agenda atual</th><th scope="col">Concluídos</th><th scope="col">Execução</th></tr></thead><tbody id="team-day-table"></tbody></table></div>
+<p class="note" id="team-day-note">A agenda atual registra a data do próximo retorno. A conclusão de cada tarefa ainda precisa de um registro próprio para apurar a execução.</p>
+</article>
 <div class="toolbar"><label for="team-return-filter">Consultor da agenda</label><select id="team-return-filter"><option value="">Todos os consultores</option></select></div>
 <div class="follow-grid">
 <article class="panel"><h3>Atrasados <span id="master-overdue-count" class="badge">0</span></h3><div id="master-overdue" class="follow-list"></div></article>
@@ -269,7 +274,20 @@ function groupTeamReturns(contacts,today,owner){
 }
 function renderTeamReturns(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
-  const {overdue,due,upcoming,undated}=groupTeamReturns(leads,today,$('team-return-filter').value);
+  const owner=$('team-return-filter').value;
+  const {overdue,due,upcoming,undated}=groupTeamReturns(leads,today,owner);
+  $('team-day-heading').textContent='Retornos do dia · '+today.split('-').reverse().join('/');
+  $('team-day-note').textContent=(partial?'Dados parciais pelo limite da consulta. ':'')+
+    'A agenda atual registra o próximo retorno. Concluídos e execução dependem de um registro por tarefa.';
+  const rows=consultants.filter(consultant=>!owner||consultant.id===owner).map(consultant=>{
+    const scheduled=groupTeamReturns(leads,today,consultant.id);
+    const row=node('tr');
+    const name=node('th',consultant.full_name);name.scope='row';
+    row.append(name,td(scheduled.due.length),td(scheduled.overdue.length),
+      td(scheduled.due.length+scheduled.overdue.length),td('Sem registro'),td('—'));
+    return row;
+  });
+  fillTable('team-day-table',rows);
   for(const [id,contacts] of [['master-overdue',overdue],['master-today',due],['master-upcoming',upcoming],['master-undated',undated]]){
     $(id+'-count').textContent=contacts.length;
     const items=contacts.map(lead=>{
