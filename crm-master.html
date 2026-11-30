@@ -74,6 +74,7 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" data-view="overview" class="active">◫ Visão geral</button>
 <button type="button" data-view="consultants">♙ Consultores</button>
 <button type="button" data-view="conversations">◉ Conversas</button>
+<button type="button" data-view="team-day">Meu dia da equipe</button>
 <button type="button" data-view="followup">◷ Follow-up</button>
 <button type="button" data-view="results">▥ Resultados</button>
 </nav>
@@ -97,6 +98,11 @@ video.media-preview{width:min(100%,580px)}
 <section id="conversations" class="section" hidden><div id="conversation-team" role="group" aria-label="Conversas por consultor"></div><div class="toolbar"><select id="conversation-filter" aria-label="Consultor das conversas"><option value="">Todos os consultores</option></select><select id="conversation-stage" aria-label="Etapa da conversa"><option value="">Todas as etapas</option></select><input id="search" type="search" placeholder="Buscar cliente ou telefone" aria-label="Buscar cliente"></div>
 <div class="conversation-layout"><article class="panel"><h2>Conversas <span class="badge" id="conversation-count">0</span></h2><div class="conversation-list" id="conversation-list"></div></article>
 <article class="panel"><h2 id="conversation-title">Histórico do cliente</h2><p class="sub" id="conversation-meta">Selecione uma conversa para acompanhar o atendimento.</p><p id="conversation-next-contact" class="note" hidden></p><p class="note" id="conversation-live" role="status" hidden></p><div id="messages" class="messages" tabindex="0" aria-label="Mensagens da conversa"></div><details id="crm-checklist-panel" hidden><summary>Revisão do atendimento</summary><p id="crm-review-summary"></p><p class="note">Menções nas mensagens de texto do consultor no histórico exibido.</p><ul id="crm-checklist"></ul></details><p class="note">Acesso de supervisão somente leitura. O envio continua exclusivo do consultor responsável. Mídias compatíveis podem ser abertas neste histórico.</p></article></div></section>
+<section id="team-day" class="section" hidden>
+<div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select></div>
+<article class="panel"><h2 id="day-title">Fila de hoje</h2>
+<p class="note" id="day-status"></p><div id="day-tasks" class="follow-list"></div></article>
+</section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
 <article class="panel">
 <h3>Prospecção do Thiago · Construtoras</h3>
@@ -237,9 +243,10 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
 function setView(next){
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores',followup:'Follow-up da equipe',results:'Resultados comerciais'};
+  const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',results:'Resultados comerciais'};
   $('page-title').textContent=titles[next];
   if(next==='conversations')renderConversations();
+  if(next==='team-day')renderTeamDay();
   if(next==='followup')loadBuilderProspecting();
 }
 async function loadBuilderProspecting(){
@@ -271,6 +278,41 @@ function groupTeamReturns(contacts,today,owner){
   overdue.sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
   upcoming.sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
   return {overdue,due,upcoming,undated};
+}
+function getTeamDayTasks(contacts,today,owner,now){
+  const tasks=[];
+  for(const lead of contacts){
+    if((owner&&lead.owner_consultant_id!==owner)||['ganho','perdido'].includes(lead.stage))continue;
+    const reasons=[];
+    if(lead.next_contact_on&&lead.next_contact_on<=today)reasons.push(lead.next_contact_on===today?'Retorno hoje':'Retorno atrasado');
+    if(lead.stage==='orcamento_a_elaborar')reasons.push('Orçamento a elaborar');
+    const waiting=lead.crm_last_message_direction==='entrada';
+    const priority=waiting&&now-Date.parse(lead.last_message_at)>=15*60*1000;
+    if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
+    if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim()))reasons.push('Proposta sem retorno definido');
+    if(unread(lead))reasons.push('Conversa não lida');
+    if(reasons.length)tasks.push({lead,reasons,priority});
+  }
+  return tasks.sort((a,b)=>Number(b.priority)-Number(a.priority)||
+    (a.priority&&b.priority?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
+}
+function renderTeamDay(){
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const items=getTeamDayTasks(leads,today,$('day-owner').value,Date.now());
+  $('day-title').textContent='Fila de '+today.split('-').reverse().join('/')+' · '+items.length+' contatos';
+  $('day-status').textContent=(partial?'Lista parcial pelo limite da consulta. ':'')+
+    'A fila reflete o trabalho em aberto agora. A conclusão ainda não é registrada por tarefa.';
+  const buttons=items.map(({lead,reasons})=>{
+    const button=node('button',null,'follow-button');
+    button.type='button';
+    button.append(node('strong',lead.display_name||'Cliente'),
+      node('small',consultantName(lead.owner_consultant_id)+' · '+reasons.join(' · ')));
+    if(lead.next_contact_on&&lead.next_contact_on<=today&&lead.next_contact_action)
+      button.append(node('span',lead.next_contact_action));
+    button.onclick=()=>selectLead(lead);
+    return button;
+  });
+  $('day-tasks').replaceChildren(...(buttons.length?buttons:[node('p','Nenhuma tarefa na fila atual.','empty')]));
 }
 function renderTeamReturns(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -305,6 +347,7 @@ function renderTeamReturns(){
 }
 function renderSummary(){
   renderTeamReturns();
+  if(view==='team-day')renderTeamDay();
   const total=leads.length,won=count(leads,'ganho');
   $('kpi-consultants').textContent=consultants.length+' / 4';
   $('kpi-leads').textContent=total;
@@ -452,7 +495,7 @@ setInterval(()=>{
   if(view==='conversations'&&!document.hidden&&activeConversation)void refreshConversation(activeConversation);
 },15000);
 function populateFilters(){
-  for(const id of ['consultant-filter','conversation-filter','team-return-filter']){
+  for(const id of ['consultant-filter','conversation-filter','team-return-filter','day-owner']){
     const sel=$(id);const prev=sel.value;
     sel.replaceChildren(node('option','Todos os consultores'));
     sel.children[0].value='';
@@ -479,6 +522,7 @@ for(const [value,label] of Object.entries(labels)){
   $('conversation-stage').append(option);
 }
 $('conversation-stage').addEventListener('change',renderConversations);
+$('day-owner').addEventListener('change',renderTeamDay);
 $('team-return-filter').addEventListener('change',renderTeamReturns);
 $('search').addEventListener('input',renderConversations);
 $('open-filtered').addEventListener('click',()=>{$('conversation-filter').value=$('consultant-filter').value;setView('conversations')});
