@@ -858,3 +858,21 @@ test('busca digitada por produto respeita período e exclui venda concluída',as
   h.elements.get('product-query').listeners.input();
   assert.equal(result.children.length,0);
 });
+
+test('dados e Copiloto abrem sob demanda e fecham com Escape',async()=>{
+  const h=harness();
+  await settle();
+  const panel=h.elements.get('conversation-tools-panel');
+  const trigger=h.elements.get('open-conversation-tools');
+  const close=h.elements.get('close-conversation-tools');
+  trigger.focus=()=>{};
+  close.focus=()=>{};
+  close.listeners.click();
+  assert.equal(panel.hidden,true);
+  trigger.listeners.click();
+  assert.equal(panel.hidden,false);
+  assert.equal(trigger.getAttribute('aria-expanded'),'true');
+  panel.listeners.keydown({key:'Escape',preventDefault(){}});
+  assert.equal(panel.hidden,true);
+  assert.equal(trigger.getAttribute('aria-expanded'),'false');
+});
