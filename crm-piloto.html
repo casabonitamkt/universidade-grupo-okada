@@ -585,7 +585,7 @@
         <article class="result-card"><span>Orçamentos enviados</span><strong id="result-quotes-sent">—</strong><small>Contatos na etapa “Orçamento enviado”</small></article>
         <article class="result-card"><span>Follow-ups pendentes</span><strong id="result-followups">—</strong><small>Contatos na etapa “Follow-up”</small></article>
         <article class="result-card"><span>Vendas concluídas</span><strong id="result-won">—</strong><small>Etapa “Venda concluída”</small></article>
-        <article class="result-card"><span>Conversão por quantidade</span><strong id="result-conversion">—</strong><small>Vendas concluídas ÷ contatos cadastrados</small></article>
+        <article class="result-card"><span>Conversão registrada no CRM</span><strong id="result-conversion">—</strong><small>Contatos na etapa “Venda concluída” ÷ contatos da carteira</small></article>
         <article class="result-card"><span>Conversão por valor</span><strong>—</strong><small>Aguardando integração de propostas e vendas</small></article>
       </div>
       <div class="pipeline-card"><h3>Funil dos atendimentos</h3><div id="pipeline-rows" class="pipeline-rows"></div></div>
@@ -600,6 +600,7 @@
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co', KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
+const demoMode=/[?&]visao=demonstracao(?:&|$)/.test(window.location?.search||'');
 const sb=supabase.createClient(SBURL,KEY,{auth:{persistSession:true,storage}});
 const REFRESH_MS=15000;
 const STAGE_LABELS={
@@ -1006,6 +1007,7 @@ function setTipFeedback(lead, latest, kind){
   el('live-tip-feedback-status').textContent='';
 }
 async function saveTipFeedback(decision){
+  if(demoMode)return;
   const tip=currentTipFeedback;
   if(!tip||tip.leadId!==selected)return;
   const buttons=[el('live-tip-followed'),el('live-tip-not-relevant')];
@@ -1085,6 +1087,7 @@ function updateLiveTip(lead){
   if(reminder.textContent!==reminderText)reminder.textContent=reminderText;
 }
 async function askCopilot(event){
+  if(demoMode){event?.preventDefault();return;}
   event.preventDefault();
   if(!selected||questionInFlight)return;
   const question=redactCrmContext(el('ai-question').value.trim());
@@ -1194,6 +1197,7 @@ el('ai-briefing').addEventListener('input',()=>{
 });
 el('ai-purpose').addEventListener('change',checkCopilotContext);
 el('ai-generate').addEventListener('click',async()=>{
+  if(demoMode)return;
   if(!selected||copilotBusy)return;
   const leadId=selected,request=++copilotGeneration;
   const briefing=getCopilotContext();
@@ -1445,6 +1449,7 @@ function syncSelection(){
 let sendingEnabled=false,sending=false,composerLeadId=null;
 const unresolvedSends=new Map();
 async function checkSending(){
+  if(demoMode)return;
   try{
     const r=await fetch('/api/crm-send-text',{cache:'no-store'});
     const d=await r.json();
@@ -1492,6 +1497,7 @@ el('use-return-template').addEventListener('click',()=>{
   status.textContent='Proposta no campo de resposta. Revise antes de enviar.';
 });
 async function sendMessage(){
+  if(demoMode)return;
   if(sending||!sendingEnabled||!selected)return;
   const leadId=selected;
   const field=el('send-content');
@@ -1710,6 +1716,7 @@ function renderLeads(next){
   applyContactFilter();
 }
 async function refreshMessages(lead,manual=false){
+  if(demoMode)return;
   const request=++messageRequest;
   try{
     const {data,error}=await sb.from('crm_pilot_messages')
@@ -1857,6 +1864,7 @@ function showLeadTools(lead){
 
 }
 async function updateLeadFields(changes){
+  if(demoMode)return;
   if(!selected)return;
   const id=selected;
   const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder')];
@@ -1885,6 +1893,7 @@ async function updateLeadFields(changes){
 }
 let returnTasksRequest=0;
 async function showPendingReturnTasks(lead){
+  if(demoMode)return;
   const request=++returnTasksRequest;
   const controls=el('return-task-controls');
   controls.hidden=true;
@@ -1923,6 +1932,18 @@ async function showPendingReturnTasks(lead){
   }
 }
 async function openLead(lead){
+  if(demoMode){
+    selected=lead.id;
+    for(const button of el('leads').querySelectorAll('button'))
+      button.setAttribute('aria-pressed',String(button.dataset.leadId===selected));
+    el('title').textContent=lead.display_name;
+    const messages=lead.stage==='novo'?[]:lead.stage==='proposta'?
+      ['Cliente · Gostei do sofá. Você tem uma opção em tecido claro?','Consultor · Separei duas opções para o seu espaço.']:
+      ['Cliente · Você consegue preparar um orçamento para uma mesa de seis lugares?'];
+    el('messages').replaceChildren(...(messages.length?messages.map(text=>node('p',text)): [node('p','Contato de demonstração ainda sem mensagens.')]));
+
+    return;
+  }
   if(selected!==lead.id){
     disposeMedia();
     selected=lead.id;renderedMessages=[];
@@ -1937,7 +1958,23 @@ async function openLead(lead){
   else {returnTasksRequest++;el('return-task-controls').hidden=true;}
   await refreshMessages(lead,true);
 }
+async function loadConsultantDemo(){
+  const {data}=await sb.auth.getSession();
+  const token=data?.session?.access_token;
+  if(!token){el('status').textContent='Entre com sua conta Master para abrir a demonstração.';return;}
+  const response=await fetch('/api/crm-master?view=access',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(!response.ok||(await response.json()).authorized!==true){el('status').textContent='A demonstração está disponível para contas Master.';return;}
+  const now=Date.now();
+  renderLeads([
+    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',phone:'—',stage:'proposta',last_message_at:new Date(now-12*86400000).toISOString(),crm_last_message_direction:'saida'},
+    {id:'demo-orcamento',display_name:'Cliente exemplo · Sala de jantar',phone:'—',stage:'orcamento_a_elaborar',last_message_at:new Date(now-3600000).toISOString(),crm_last_message_direction:'entrada'},
+    {id:'demo-prospeccao',display_name:'Contato de prospecção · Exemplo',phone:'—',stage:'novo'}
+  ]);
+  el('status').textContent='Visão de consultor · carteira fictícia, somente leitura.';
+  setSync('Demonstração · os dados são exemplos.');
+}
 async function load(){
+  if(demoMode)return;
   // Evita requisições sobrepostas e pausa consultas em segundo plano.
   if(loading||document.hidden)return;
   if(navigator.onLine===false){setSync('Sem internet. Atualizaremos quando a conexão voltar.');return}
@@ -2014,6 +2051,10 @@ setInterval(()=>{if(!document.hidden)load()},REFRESH_MS);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 window.addEventListener('focus',()=>{if(!document.hidden)load()});
 window.addEventListener('online',()=>load());
-load();
-checkSending();
+if(demoMode){
+  loadConsultantDemo().catch(()=>{el('status').textContent='Não foi possível abrir a demonstração agora.';});
+}else{
+  load();
+  checkSending();
+}
 </script></body></html>

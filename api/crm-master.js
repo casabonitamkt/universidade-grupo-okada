@@ -41,6 +41,7 @@ module.exports=async function handler(req,res){
   try{authorized=await verifyMaster(cfg,token)}catch{return reply(res,503,{error:'authentication_unavailable'})}
   if(!authorized)return reply(res,403,{error:'forbidden'});
   const view=typeof req.query?.view==='string'?req.query.view:'summary';
+  if(view==='access')return reply(res,200,{authorized:true});
   if(!['summary','messages','builders','return-execution'].includes(view))return reply(res,400,{error:'invalid_view'});
   try{
     if(view==='builders')return reply(res,200,{contacts:await rest(cfg,'rpc/crm_thiago_builder_prospecting',{})});
