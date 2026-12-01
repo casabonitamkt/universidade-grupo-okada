@@ -309,7 +309,15 @@
       .layout>.conversation-box{height:max(510px,72dvh)}
       #messages{min-height:200px}
     }
-  </style>
+      #back-to-contact-list{display:none}
+    @media(max-width:740px){
+      .layout:not([data-mobile-thread="true"])>.conversation-box,
+      .layout:not([data-mobile-thread="true"])>#conversation-tools-panel,
+      .layout[data-mobile-thread="true"]>.contacts-box{display:none}
+      .layout[data-mobile-thread="true"] #back-to-contact-list{display:inline-flex;align-items:center;min-height:44px}
+      .layout:not([data-mobile-thread="true"])>.contacts-box{max-height:none}
+    }
+</style>
 </head>
 <body>
 
@@ -406,7 +414,7 @@
       </div>
       <div class="overview-actions"><strong>Central de conversas</strong><span>WhatsApp conectado · atualizações automáticas</span><button id="view-all-conversations" type="button">Ver todas as conversas ↗</button></div>
     </section>
-    <div class="layout">
+    <div class="layout" id="conversation-layout">
       <section class="box contacts-box" aria-label="Lista de contatos">
         <div class="box-head"><h2>Conversas</h2><span class="small-note" id="conversation-count">0</span></div>
         <label for="search" class="small-note" style="margin:0 0 6px">Buscar contato</label>
@@ -434,6 +442,7 @@
         <p id="empty-search" class="small-note" hidden>Nenhum contato encontrado.</p>
       </section>
       <section class="box conversation-box">
+        <button id="back-to-contact-list" type="button" class="workspace-button">← Voltar à lista</button>
         <div class="box-head">
           <h2 id="title">Conversa</h2>
           <button id="open-conversation-tools" type="button" class="workspace-button" aria-controls="conversation-tools-panel" aria-expanded="false">Dados e Copiloto</button>
@@ -669,6 +678,7 @@ if(fullscreenToggle){
 let crmView='inicio';
 const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.']};
 function navigateCRM(view){
+  el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   if(!viewTitles[view])return;
   crmView=view;
@@ -1608,6 +1618,7 @@ async function sendMessage(){
   }
 }
 function clearInbox(){
+  el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   clearProductSearch();
   builderReportRequest++;
@@ -2016,7 +2027,14 @@ async function showPendingReturnTasks(lead){
     if(request===returnTasksRequest)controls.hidden=true;
   }
 }
+el('back-to-contact-list').addEventListener('click',()=>{
+  el('conversation-layout').dataset.mobileThread='false';
+  setConversationTools(false);
+  el('search').focus();
+});
 async function openLead(lead){
+  el('conversation-layout').dataset.mobileThread='true';
+  if(window.matchMedia?.('(max-width:740px)').matches)el('back-to-contact-list').focus();
   if(selected!==lead.id){
     disposeMedia();
     selected=lead.id;renderedMessages=[];
@@ -2057,7 +2075,7 @@ async function loadSupervision(){
     'Execução dos retornos indisponível.';
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
-  else if(selected){selected=null;messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
+  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
   setSync('Supervisão · atualização a cada 15 segundos');
 }
 async function load(){
@@ -2091,7 +2109,7 @@ async function load(){
       }
       else{
         disposeMedia();
-        selected=null;messageRequest++;renderedMessages=[];
+        selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];
         el('crm-checklist-panel').hidden=true;
         el('crm-checklist').replaceChildren();
         el('contact-tools').hidden=true;
