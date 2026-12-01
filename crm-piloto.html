@@ -506,8 +506,22 @@
           </details>
           <section class="assist-panel" aria-label="Copiloto comercial com inteligência artificial">
             <div class="assist-head"><span>✧ COPILOTO COM IA</span><small>Teste assistido · revisão humana</small></div>
+            <div class="field">
+              <strong>Próximo passo sugerido</strong>
+              <p id="ai-live-tip" class="small-note" aria-live="polite">Selecione uma conversa.</p>
+              <div id="live-tip-feedback" hidden>
+                <button id="live-tip-followed" class="suggestion-copy" type="button">Segui a dica</button>
+                <button id="live-tip-not-relevant" class="suggestion-copy" type="button">Não se aplica</button>
+                <p id="live-tip-feedback-status" class="small-note" role="status"></p>
+              </div>
+              <p id="ai-return-tip" class="small-note" aria-live="polite" hidden></p>
+              <button id="ai-review-return" class="suggestion-copy" type="button" hidden>Revisar na agenda</button>
+            </div>
+            <details class="ai-context-details">
+              <summary>Revisar contexto enviado à IA</summary>
             <label for="ai-briefing" class="assist-disclaimer">Contexto que será enviado à IA (revise e edite antes de gerar):</label>
             <textarea id="ai-briefing" rows="5" maxlength="4500" placeholder="Selecione um atendimento para preparar o contexto." aria-label="Contexto do atendimento para a IA" disabled style="width:100%;margin:8px 0;background:#17191e;color:#e4dfd3;border:1px solid #59554d;border-radius:8px;padding:9px;font-size:12px;resize:vertical"></textarea>
+            </details>
             <div class="field">
               <label for="ai-purpose">Objetivo do Copiloto</label>
               <select id="ai-purpose">
@@ -527,17 +541,6 @@
             <button id="suggestion-use" class="suggestion-copy" type="button" disabled>Usar resposta da IA</button>
             <button id="suggestion-copy" class="suggestion-copy" type="button" disabled>Copiar mensagem sugerida</button>
             <details id="ai-analysis-details" hidden><summary style="cursor:pointer;font-size:11px;margin-top:8px">Ver análise comercial e cuidados</summary><p id="ai-analysis" style="white-space:pre-wrap;font-size:12px"></p></details>
-            <div class="field">
-              <strong>Dica ao vivo</strong> <small>Regras do CRM</small>
-              <p id="ai-live-tip" class="small-note" aria-live="polite">Selecione uma conversa.</p>
-              <div id="live-tip-feedback" hidden>
-                <button id="live-tip-followed" class="suggestion-copy" type="button">Segui a dica</button>
-                <button id="live-tip-not-relevant" class="suggestion-copy" type="button">Não se aplica</button>
-                <p id="live-tip-feedback-status" class="small-note" role="status"></p>
-              </div>
-              <p id="ai-return-tip" class="small-note" aria-live="polite" hidden></p>
-              <button id="ai-review-return" class="suggestion-copy" type="button" hidden>Revisar na agenda</button>
-            </div>
             <details id="quick-scripts">
               <summary>Roteiros rápidos</summary>
               <div class="field">
@@ -566,7 +569,7 @@
               <p id="ai-question-status" class="assist-disclaimer" role="status"></p>
               <p id="ai-answer" hidden style="white-space:pre-wrap"></p>
             </form>
-            <small class="assist-disclaimer">Ao gerar, o contexto exibido acima é enviado ao provedor de IA. Revise dados pessoais antes de continuar. A IA não envia mensagens, não altera o CRM e não aprova descontos.</small>
+            <small class="assist-disclaimer">Ao gerar, o contexto em “Revisar contexto enviado à IA” é enviado ao provedor de IA. Revise dados pessoais antes de continuar. A IA não envia mensagens, não altera o CRM e não aprova descontos.</small>
           </section>
 
       </aside>
