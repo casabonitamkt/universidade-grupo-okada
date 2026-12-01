@@ -119,6 +119,13 @@ video.media-preview{width:min(100%,580px)}
 <h2>Execução dos retornos do dia</h2>
 <p class="note" id="day-execution-status"></p>
 <div id="day-execution" class="day-execution-grid" role="group" aria-label="Execução por consultor"></div>
+<details id="day-execution-detail" class="panel day-chart" hidden>
+  <summary id="day-execution-detail-title">Ver registros dos retornos</summary>
+  <div class="follow-grid">
+    <section><h3>Concluídos</h3><div id="day-execution-done" class="follow-list"></div></section>
+    <section><h3>Pendentes</h3><div id="day-execution-pending" class="follow-list"></div></section>
+  </div>
+</details>
 <section class="panel day-chart" aria-labelledby="day-chart-title">
 <h2 id="day-chart-title">Carga de trabalho por categoria</h2>
 <p class="note" id="day-chart-note"></p>
@@ -371,7 +378,31 @@ async function loadDayExecution(){
   }catch{dayExecutionRecords=null;}
   if(view==='team-day')renderTeamDay();
 }
+function renderDayExecutionDetails(owner,records){
+  const detail=$('day-execution-detail');
+  const tasks=records?.[owner];
+  detail.hidden=!Array.isArray(tasks)||!tasks.length;
+  if(detail.hidden){
+    detail.open=false;
+    return;
+  }
+  $('day-execution-detail-title').textContent='Ver registros dos retornos · '+consultantName(owner);
+  const contacts=new Map(leads.map(lead=>[lead.id,lead]));
+  for(const [completed,container] of [[true,'day-execution-done'],[false,'day-execution-pending']]){
+    const rows=tasks.filter(task=>Boolean(task.completed_at)===completed).map(task=>{
+      const lead=contacts.get(task.lead_id);
+      const title=lead?clientName(lead):'Contato fora da lista carregada';
+      const row=node(lead?'button':'div',null,'follow-button');
+      if(lead){row.type='button';row.onclick=()=>selectLead(lead);}
+      const detail=completed?'Concluído às '+new Date(task.completed_at).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'}):'Aguardando conclusão';
+      row.append(node('strong',title),node('small',detail));
+      return row;
+    });
+    $(container).replaceChildren(...(rows.length?rows:[node('p',completed?'Nenhum retorno concluído.':'Nenhum retorno pendente.','empty')]));
+  }
+}
 function renderDayExecution(owner,records){
+  renderDayExecutionDetails(owner,records);
   $('day-execution-status').textContent=records
     ?'Selecione um consultor para abrir os detalhes do dia.'
     :'Execução indisponível para a data atual.';
@@ -395,6 +426,7 @@ function renderDayExecution(owner,records){
     card.onclick=()=>{
       $('day-owner').value=owner===consultant.id?'':consultant.id;
       renderTeamDay();
+      if(!$('day-execution-detail').hidden)$('day-execution-detail').open=true;
       const cards=$('day-execution').querySelectorAll('button');
       cards[consultants.indexOf(consultant)]?.focus();
     };
