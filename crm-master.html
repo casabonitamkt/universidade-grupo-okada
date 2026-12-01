@@ -64,6 +64,13 @@ video.media-preview{width:min(100%,580px)}
 .messages .message{flex:none;overflow-wrap:anywhere}
 #conversation-live{margin:6px 0 0}
 @media(max-width:800px){.conversation-layout{grid-template-columns:1fr}.conversation-list{max-height:190px}}
+
+.day-execution-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:12px 0 22px}
+.day-execution-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px;color:var(--text);text-align:left}
+.day-execution-card[aria-pressed="true"]{border-color:var(--gold);outline:1px solid var(--gold)}
+.day-execution-card strong,.day-execution-card small{display:block}
+.day-execution-card small{margin-top:6px;color:var(--muted)}
+.day-execution-card progress{display:block;width:100%;margin:10px 0 4px;accent-color:var(--gold)}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -99,6 +106,9 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h2 id="conversation-title">Histórico do cliente</h2><p class="sub" id="conversation-meta">Selecione uma conversa para acompanhar o atendimento.</p><p id="conversation-next-contact" class="note" hidden></p><p class="note" id="conversation-live" role="status" hidden></p><div id="messages" class="messages" tabindex="0" aria-label="Mensagens da conversa"></div><details id="crm-checklist-panel" hidden><summary>Revisão do atendimento</summary><p id="crm-review-summary"></p><p class="note">Menções nas mensagens de texto do consultor no histórico exibido.</p><ul id="crm-checklist"></ul></details><p class="note">Acesso de supervisão somente leitura. O envio continua exclusivo do consultor responsável. Mídias compatíveis podem ser abertas neste histórico.</p></article></div></section>
 <section id="team-day" class="section" hidden>
 <div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select></div>
+<h2>Execução dos retornos do dia</h2>
+<p class="note" id="day-execution-status"></p>
+<div id="day-execution" class="day-execution-grid" role="group" aria-label="Execução por consultor"></div>
 <article class="panel"><h2 id="day-title">Fila de hoje</h2>
 <p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
 </section>
@@ -245,7 +255,7 @@ function setView(next){
   const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',results:'Resultados comerciais'};
   $('page-title').textContent=titles[next];
   if(next==='conversations')renderConversations();
-  if(next==='team-day')renderTeamDay();
+  if(next==='team-day'){renderTeamDay();void loadDayExecution();}
   if(next==='followup')loadBuilderProspecting();
 }
 async function loadBuilderProspecting(){
@@ -322,9 +332,61 @@ function getTeamDayTasks(contacts,today,owner,now){
     return a.dueDate.localeCompare(b.dueDate);
   });
 }
+function summarizeDayExecution(tasks){
+  if(!Array.isArray(tasks))return null;
+  const planned=tasks.length;
+  const done=tasks.filter(task=>Boolean(task.completed_at)).length;
+  const pending=planned-done;
+  return {planned,done,pending,percent:planned?Math.round(100*done/planned):null};
+}
+let dayExecutionRecords=null;
+let dayExecutionDay=null;
+async function loadDayExecution(){
+  try{
+    const result=await api('/api/crm-master?view=return-execution');
+    dayExecutionRecords=null;
+    dayExecutionDay=result.day;
+    if(!result.partial&&Array.isArray(result.tasks)){
+      dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
+    }
+  }catch{dayExecutionRecords=null;}
+  if(view==='team-day')renderTeamDay();
+}
+function renderDayExecution(owner,records){
+  $('day-execution-status').textContent=records
+    ?'Selecione um consultor para abrir os detalhes do dia.'
+    :'Execução indisponível para a data atual.';
+  $('day-execution').replaceChildren(...consultants.map(consultant=>{
+    const card=node('button',null,'day-execution-card');
+    card.type='button';
+    card.setAttribute('aria-pressed',String(owner===consultant.id));
+    card.append(node('strong',consultant.full_name));
+    const metrics=summarizeDayExecution(records?.[consultant.id]);
+    if(metrics){
+      card.append(node('small',metrics.planned+' previstas · '+metrics.done+' feitas · '+metrics.pending+' pendentes'));
+      const progress=node('progress');
+      if(metrics.percent!==null){
+        progress.max=100;
+        progress.value=metrics.percent;
+        progress.setAttribute('aria-label','Percentual de execução de '+consultant.full_name);
+        card.append(progress);
+      }
+      card.append(node('small',metrics.percent===null?'Sem tarefas previstas':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
+    }else card.append(node('small','Execução sem registro'));
+    card.onclick=()=>{
+      $('day-owner').value=owner===consultant.id?'':consultant.id;
+      renderTeamDay();
+      const cards=$('day-execution').querySelectorAll('button');
+      cards[consultants.indexOf(consultant)]?.focus();
+    };
+    return card;
+  }));
+}
 function renderTeamDay(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
-  const items=getTeamDayTasks(leads,today,$('day-owner').value,Date.now());
+  const owner=$('day-owner').value;
+  renderDayExecution(owner,dayExecutionDay===today?dayExecutionRecords:null);
+  const items=getTeamDayTasks(leads,today,owner,Date.now());
   const visible=items.filter(item=>item.folders.includes(dayFolder));
   $('day-folders').replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
     const button=node('button',label+' · '+items.filter(item=>item.folders.includes(key)).length,'refresh');
@@ -544,6 +606,7 @@ async function load(){
     const data=await api('/api/crm-master?view=summary');
     consultants=data.consultants||[];leads=data.leads||[];partial=Boolean(data.partial);
     populateFilters();renderSummary();renderConversations();
+    if(view==='team-day')void loadDayExecution();
     $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR')+(partial?' · relatório parcial: limite de 400 leads':'');
   }catch(e){$('status').textContent=e.message}
   finally{$('refresh').disabled=false}

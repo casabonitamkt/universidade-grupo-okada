@@ -423,6 +423,7 @@
         <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
           <div><strong>Próximo passo</strong><p id="conversation-return-summary" role="status"></p></div>
           <button id="edit-conversation-return" class="workspace-button" type="button">Agendar retorno</button>
+          <div id="return-task-controls" hidden><div id="return-task-buttons"></div><p id="return-task-status" role="status"></p></div>
         </section>
         <section id="send-panel" class="composer" hidden aria-label="Enviar resposta pelo CRM">
           <label for="send-content" class="small-note" style="display:block;margin-bottom:6px">Responder ao contato selecionado</label>
@@ -1882,6 +1883,45 @@ async function updateLeadFields(changes){
     el('action-status').textContent='Não foi possível salvar: '+error.message;
   }finally{buttons.forEach(b=>b.disabled=false)}
 }
+let returnTasksRequest=0;
+async function showPendingReturnTasks(lead){
+  const request=++returnTasksRequest;
+  const controls=el('return-task-controls');
+  controls.hidden=true;
+  el('return-task-buttons').replaceChildren();
+  el('return-task-status').textContent='';
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  try{
+    const {data,error}=await sb.from('crm_return_tasks').select('id,scheduled_on,action,completed_at')
+      .eq('lead_id',lead.id).order('scheduled_on',{ascending:false}).limit(50);
+    if(error||request!==returnTasksRequest||selected!==lead.id)return;
+    for(const task of data||[]){
+      if(!task.scheduled_on||task.scheduled_on>today||task.completed_at)continue;
+      const button=node('button','Concluir retorno de '+task.scheduled_on.split('-').reverse().join('/')+' · '+task.action);
+      button.type='button';
+      button.className='workspace-button';
+      button.onclick=async()=>{
+        button.disabled=true;
+        try{
+          const {data:completed,error:failure}=await sb.rpc('crm_complete_return_task',{task_id:task.id});
+          if(failure||!completed)throw new Error('completion_failed');
+          if(selected===lead.id&&request===returnTasksRequest){
+            button.textContent='Retorno concluído';
+            el('return-task-status').textContent='Conclusão registrada no CRM.';
+          }
+        }catch{
+          button.disabled=false;
+          if(selected===lead.id&&request===returnTasksRequest)
+            el('return-task-status').textContent='Não foi possível registrar a conclusão. Tente novamente.';
+        }
+      };
+      el('return-task-buttons').append(button);
+      controls.hidden=false;
+    }
+  }catch{
+    if(request===returnTasksRequest)controls.hidden=true;
+  }
+}
 async function openLead(lead){
   if(selected!==lead.id){
     disposeMedia();
@@ -1893,6 +1933,8 @@ async function openLead(lead){
     showLeadTools(lead);
     updateSuggestion();
   }
+  if(lead.next_contact_on)void showPendingReturnTasks(lead);
+  else {returnTasksRequest++;el('return-task-controls').hidden=true;}
   await refreshMessages(lead,true);
 }
 async function load(){

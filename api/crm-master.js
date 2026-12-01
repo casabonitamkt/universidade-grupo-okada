@@ -41,7 +41,7 @@ module.exports=async function handler(req,res){
   try{authorized=await verifyMaster(cfg,token)}catch{return reply(res,503,{error:'authentication_unavailable'})}
   if(!authorized)return reply(res,403,{error:'forbidden'});
   const view=typeof req.query?.view==='string'?req.query.view:'summary';
-  if(!['summary','messages','builders'].includes(view))return reply(res,400,{error:'invalid_view'});
+  if(!['summary','messages','builders','return-execution'].includes(view))return reply(res,400,{error:'invalid_view'});
   try{
     if(view==='builders')return reply(res,200,{contacts:await rest(cfg,'rpc/crm_thiago_builder_prospecting',{})});
     // Somente os 4 consultores comerciais registrados, nunca usuários administrativos.
@@ -49,6 +49,15 @@ module.exports=async function handler(req,res){
       select:'id,full_name,store,role',role:'eq.consultant',order:'full_name.asc',limit:'4'
     })).filter(x=>UUID.test(x.id)&&x.role==='consultant').slice(0,4);
     const ids=consultants.map(x=>x.id);
+    if(view==='return-execution'){
+      const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+      const tasks=ids.length?await rest(cfg,'crm_return_tasks',{
+        select:'id,lead_id,owner_consultant_id,scheduled_on,completed_at',
+        owner_consultant_id:'in.('+ids.join(',')+')',scheduled_on:'eq.'+day,
+        order:'id.asc',limit:'501'
+      }):[];
+      return reply(res,200,{day,tasks:tasks.slice(0,500),partial:tasks.length>500});
+    }
     if(view==='messages'){
       const leadId=typeof req.query?.lead_id==='string'?req.query.lead_id:'';
       if(!UUID.test(leadId)||!ids.length)return reply(res,404,{error:'not_found'});
