@@ -71,6 +71,14 @@ video.media-preview{width:min(100%,580px)}
 .day-execution-card strong,.day-execution-card small{display:block}
 .day-execution-card small{margin-top:6px;color:var(--muted)}
 .day-execution-card progress{display:block;width:100%;margin:10px 0 4px;accent-color:var(--gold)}
+
+.day-chart{margin:0 0 16px}
+.day-chart h2{margin-top:0}
+.day-chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:8px 14px}
+.day-chart-row{display:grid;grid-template-columns:1fr auto;gap:5px 10px;width:100%;padding:8px 10px;text-align:left;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px}
+.day-chart-row[aria-pressed="true"]{border-color:var(--gold)}
+.day-chart-row meter{grid-column:1/-1;width:100%;height:12px}
+.day-chart-row meter::-webkit-meter-optimum-value{background:var(--gold)}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -109,6 +117,11 @@ video.media-preview{width:min(100%,580px)}
 <h2>Execução dos retornos do dia</h2>
 <p class="note" id="day-execution-status"></p>
 <div id="day-execution" class="day-execution-grid" role="group" aria-label="Execução por consultor"></div>
+<section class="panel day-chart" aria-labelledby="day-chart-title">
+<h2 id="day-chart-title">Carga de trabalho por categoria</h2>
+<p class="note" id="day-chart-note"></p>
+<div id="day-chart-grid" class="day-chart-grid" role="group" aria-label="Gráfico de contatos por categoria"></div>
+</section>
 <article class="panel"><h2 id="day-title">Fila de hoje</h2>
 <p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
 </section>
@@ -363,7 +376,7 @@ function renderDayExecution(owner,records){
     card.append(node('strong',consultant.full_name));
     const metrics=summarizeDayExecution(records?.[consultant.id]);
     if(metrics){
-      card.append(node('small',metrics.planned+' previstas · '+metrics.done+' feitas · '+metrics.pending+' pendentes'));
+      card.append(node('small',metrics.planned+' retornos previstos · '+metrics.done+' feitos · '+metrics.pending+' pendentes'));
       const progress=node('progress');
       if(metrics.percent!==null){
         progress.max=100;
@@ -371,7 +384,7 @@ function renderDayExecution(owner,records){
         progress.setAttribute('aria-label','Percentual de execução de '+consultant.full_name);
         card.append(progress);
       }
-      card.append(node('small',metrics.percent===null?'Sem tarefas previstas':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
+      card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
     }else card.append(node('small','Execução sem registro'));
     card.onclick=()=>{
       $('day-owner').value=owner===consultant.id?'':consultant.id;
@@ -382,11 +395,35 @@ function renderDayExecution(owner,records){
     return card;
   }));
 }
+function renderDayWorkload(items){
+  const chart=$('day-chart-grid');
+  const categories=['resposta','aguardando','retorno','proposta','orcamento','prospeccao','construtoras','naoLida'];
+  $('day-chart-note').textContent=(partial?'Dados parciais. ':'')+
+    'Contatos por categoria na carteira selecionada. Um contato pode aparecer em várias barras.';
+  chart.replaceChildren(...categories.map(key=>{
+    const count=items.filter(item=>item.folders.includes(key)).length;
+    const button=node('button',null,'day-chart-row');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(key===dayFolder));
+    button.append(node('span',dayFolders[key]),node('strong',String(count)));
+    const bar=node('meter');
+    bar.min=0;bar.max=Math.max(1,items.length);bar.value=count;
+    bar.setAttribute('aria-hidden','true');
+    button.append(bar);
+    button.onclick=()=>{
+      dayFolder=key;
+      renderTeamDay();
+      chart.querySelector('[aria-pressed="true"]')?.focus();
+    };
+    return button;
+  }));
+}
 function renderTeamDay(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const owner=$('day-owner').value;
   renderDayExecution(owner,dayExecutionDay===today?dayExecutionRecords:null);
   const items=getTeamDayTasks(leads,today,owner,Date.now());
+  renderDayWorkload(items);
   const visible=items.filter(item=>item.folders.includes(dayFolder));
   $('day-folders').replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
     const button=node('button',label+' · '+items.filter(item=>item.folders.includes(key)).length,'refresh');
