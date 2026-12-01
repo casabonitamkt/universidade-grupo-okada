@@ -658,6 +658,7 @@ test('a conversa mostra o retorno salvo e abre o campo de data pelo atalho',asyn
   assert.equal(h.elements.get('edit-conversation-return').textContent,'Editar retorno');
   let focused=false;
   h.elements.get('next-contact-on').focus=()=>{focused=true};
+  h.elements.get('conversation-tools-panel').hidden=true;
   h.elements.get('edit-conversation-return').listeners.click();
   assert.equal(focused,true);
   assert.equal(h.elements.get('return-editor').hidden,false);
