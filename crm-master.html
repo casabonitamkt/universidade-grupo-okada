@@ -113,7 +113,7 @@ video.media-preview{width:min(100%,580px)}
 <div class="conversation-layout"><article class="panel"><h2>Conversas <span class="badge" id="conversation-count">0</span></h2><div class="conversation-list" id="conversation-list"></div></article>
 <article class="panel"><h2 id="conversation-title">Histórico do cliente</h2><p class="sub" id="conversation-meta">Selecione uma conversa para acompanhar o atendimento.</p><p id="conversation-next-contact" class="note" hidden></p><p class="note" id="conversation-live" role="status" hidden></p><div id="messages" class="messages" tabindex="0" aria-label="Mensagens da conversa"></div><details id="crm-checklist-panel" hidden><summary>Revisão do atendimento</summary><p id="crm-review-summary"></p><p class="note">Menções nas mensagens de texto do consultor no histórico exibido.</p><ul id="crm-checklist"></ul></details><p class="note">Acesso de supervisão somente leitura. O envio continua exclusivo do consultor responsável. Mídias compatíveis podem ser abertas neste histórico.</p></article></div></section>
 <section id="team-day" class="section" hidden>
-<div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select></div>
+<div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select><a class="refresh" id="day-consultant-crm" hidden>Abrir CRM do consultor</a></div>
 <h2>Execução dos retornos do dia</h2>
 <p class="note" id="day-execution-status"></p>
 <div id="day-execution" class="day-execution-grid" role="group" aria-label="Execução por consultor"></div>
@@ -425,6 +425,9 @@ function renderDayWorkload(items){
 function renderTeamDay(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const owner=$('day-owner').value;
+  const link=$('day-consultant-crm');
+  link.hidden=!owner;
+  if(owner)link.href='/crm-piloto.html?supervisao='+encodeURIComponent(owner);
   renderDayExecution(owner,dayExecutionDay===today?dayExecutionRecords:null);
   const items=getTeamDayTasks(leads,today,owner,Date.now());
   renderDayWorkload(items);
@@ -503,7 +506,14 @@ function renderSummary(){
     const c=consultants[i],own=c?leads.filter(l=>l.owner_consultant_id===c.id):[];
     const name=c?.full_name||'Aguardando cadastro';
     const row=node('tr');row.append(td(name),td(own.length),td(count(own,'proposta')),td(count(own,'ganho')),td(own.length?(100*count(own,'ganho')/own.length).toFixed(1).replace('.',',')+'%':'—'));overview.push(row);
-    const full=node('tr');full.append(td(name),td(c?.store||'—'),td(own.length),td(own.filter(l=>!['ganho','perdido'].includes(l.stage)).length),td(count(own,'proposta')),td(count(own,'ganho')));
+    const consultantCell=td(name);
+    if(c){
+      const link=node('a','Abrir CRM do consultor','refresh');
+      link.href='/crm-piloto.html?supervisao='+encodeURIComponent(c.id);
+      link.setAttribute('aria-label','Abrir CRM de '+name);
+      consultantCell.append(node('br'),link);
+    }
+    const full=node('tr');full.append(consultantCell,td(c?.store||'—'),td(own.length),td(own.filter(l=>!['ganho','perdido'].includes(l.stage)).length),td(count(own,'proposta')),td(count(own,'ganho')));
     const returns=groupTeamReturns(own,today);
     full.append(td(c?returns.overdue.length:'—'),td(c?returns.due.length:'—'));table.push(full);
   }

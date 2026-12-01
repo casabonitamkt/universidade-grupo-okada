@@ -340,7 +340,11 @@
     </section>
 
     <section id="overview" class="crm-overview" aria-label="Indicadores comerciais">
-      <section class="today-queue-panel" aria-labelledby="today-queue-heading">
+      <section id="supervision-execution" class="today-queue-panel" hidden>
+<h2>Retornos do dia</h2><p id="supervision-execution-status" role="status"></p>
+<a href="/crm-master.html">Voltar ao CRM Master</a>
+</section>
+<section class="today-queue-panel" aria-labelledby="today-queue-heading">
         <div class="today-queue-header">
           <h2 id="today-queue-heading">Minha fila de hoje</h2>
           <label class="today-queue-filter" for="today-queue-filter">Filtrar pendências
@@ -600,6 +604,8 @@
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co', KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
+const supervisionId=/[?&]supervisao=([^&]*)/.exec(window.location?.search||'')?.[1]??null;
+const isSupervision=supervisionId!==null;
 const sb=supabase.createClient(SBURL,KEY,{auth:{persistSession:true,storage}});
 const REFRESH_MS=15000;
 const STAGE_LABELS={
@@ -1008,6 +1014,7 @@ function setTipFeedback(lead, latest, kind){
   el('live-tip-feedback-status').textContent='';
 }
 async function saveTipFeedback(decision){
+  if(isSupervision)return;
   const tip=currentTipFeedback;
   if(!tip||tip.leadId!==selected)return;
   const buttons=[el('live-tip-followed'),el('live-tip-not-relevant')];
@@ -1087,6 +1094,7 @@ function updateLiveTip(lead){
   if(reminder.textContent!==reminderText)reminder.textContent=reminderText;
 }
 async function askCopilot(event){
+  if(isSupervision){event?.preventDefault();return;}
   event.preventDefault();
   if(!selected||questionInFlight)return;
   const question=redactCrmContext(el('ai-question').value.trim());
@@ -1196,6 +1204,7 @@ el('ai-briefing').addEventListener('input',()=>{
 });
 el('ai-purpose').addEventListener('change',checkCopilotContext);
 el('ai-generate').addEventListener('click',async()=>{
+  if(isSupervision)return;
   if(!selected||copilotBusy)return;
   const leadId=selected,request=++copilotGeneration;
   const briefing=getCopilotContext();
@@ -1320,6 +1329,7 @@ function pumpMedia(){
   }
 }
 async function viewMedia(messageId,kind,button,container,generation=mediaGeneration,leadId=selected){
+  if(isSupervision)return;
   if(!button.isConnected || !leadId || !messageId || selected!==leadId || generation!==mediaGeneration)return;
   if(mediaUrls.has(messageId)){
     const {url,type}=mediaUrls.get(messageId);
@@ -1447,6 +1457,7 @@ function syncSelection(){
 let sendingEnabled=false,sending=false,composerLeadId=null;
 const unresolvedSends=new Map();
 async function checkSending(){
+  if(isSupervision)return;
   try{
     const r=await fetch('/api/crm-send-text',{cache:'no-store'});
     const d=await r.json();
@@ -1494,6 +1505,7 @@ el('use-return-template').addEventListener('click',()=>{
   status.textContent='Proposta no campo de resposta. Revise antes de enviar.';
 });
 async function sendMessage(){
+  if(isSupervision)return;
   if(sending||!sendingEnabled||!selected)return;
   const leadId=selected;
   const field=el('send-content');
@@ -1609,6 +1621,7 @@ el('search-product').addEventListener('click',async()=>{
   const longest=words.reduce((a,b)=>a.length>=b.length?a:b);
   // Fetch broad matches for accented spellings and verify the full phrase locally.
   const pattern='%'+longest.replace(/[aeioucn]/g,'_')+'%';
+  if(isSupervision){status.textContent='Busca por produto disponível no acesso do consultor.';return;}
   const candidates=leads.filter(lead=>lead.stage!=='ganho');
   if(!candidates.length){status.textContent='Nenhum contato elegível na carteira carregada.';return;}
   status.textContent='Buscando menções nas mensagens do cliente…';
@@ -1714,7 +1727,9 @@ function renderLeads(next){
 async function refreshMessages(lead,manual=false){
   const request=++messageRequest;
   try{
-    const {data,error}=await sb.from('crm_pilot_messages')
+    const {data,error}=isSupervision
+      ?{data:(await readSupervision('messages',lead.id)).messages?.slice().reverse()}
+      :await sb.from('crm_pilot_messages')
       .select('id,direction,kind,body,media_name,event_at').eq('lead_id',lead.id)
       .order('event_at',{ascending:false}).limit(200);
     if(request!==messageRequest || selected!==lead.id)return;
@@ -1733,7 +1748,7 @@ async function refreshMessages(lead,manual=false){
         (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
       return {id:m.id,direction:m.direction,eventAt:m.event_at,
         time:new Date(m.event_at).toLocaleString('pt-BR'),
-        content,mediaName:m.media_name,mediaKind:['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
+        content,mediaName:m.media_name,mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
         text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+new Date(m.event_at).toLocaleString('pt-BR')+'\n'+content};
     });
     if(rows.length){
@@ -1765,7 +1780,7 @@ async function refreshMessages(lead,manual=false){
       }
     }
     renderedMessages=rows;
-    if(selected===lead.id){
+    if(!isSupervision&&selected===lead.id){
       const freshContext=buildCopilotBriefing(lead);
       if(!copilotDirty)el('ai-briefing').value=freshContext;
       checkCopilotContext();
@@ -1859,6 +1874,7 @@ function showLeadTools(lead){
 
 }
 async function updateLeadFields(changes){
+  if(isSupervision)return;
   if(!selected)return;
   const id=selected;
   const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder')];
@@ -1887,6 +1903,7 @@ async function updateLeadFields(changes){
 }
 let returnTasksRequest=0;
 async function showPendingReturnTasks(lead){
+  if(isSupervision)return;
   const request=++returnTasksRequest;
   const controls=el('return-task-controls');
   controls.hidden=true;
@@ -1932,12 +1949,41 @@ async function openLead(lead){
     el('title').textContent=lead.display_name||lead.phone;
     el('messages').textContent='Carregando...';
     syncSelection();
-    showLeadTools(lead);
-    updateSuggestion();
+    if(!isSupervision){showLeadTools(lead);updateSuggestion();}
   }
-  if(lead.next_contact_on)void showPendingReturnTasks(lead);
+  if(!isSupervision&&lead.next_contact_on)void showPendingReturnTasks(lead);
   else {returnTasksRequest++;el('return-task-controls').hidden=true;}
   await refreshMessages(lead,true);
+}
+async function readSupervision(view,leadId){
+  const {data}=await sb.auth.getSession();
+  const token=data?.session?.access_token;
+  if(!token)throw new Error('Entre com sua conta Master para abrir esta carteira.');
+  const params='view='+view+'&consultant_id='+encodeURIComponent(supervisionId)+(leadId?'&lead_id='+encodeURIComponent(leadId):'');
+  const response=await fetch('/api/crm-master?'+params,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(!response.ok)throw new Error('Não foi possível consultar esta carteira com a sessão Master.');
+  return response.json();
+}
+async function loadSupervision(){
+  const [result,execution]=await Promise.all([
+    readSupervision('summary'),
+    readSupervision('return-execution').catch(()=>null)
+  ]);
+  const consultant=result.consultants?.find(c=>c.id===supervisionId);
+  if(!consultant)throw new Error('Consultor indisponível na supervisão.');
+  renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
+  el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
+  el('supervision-execution').hidden=false;
+  const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks:null;
+  const done=tasks?.filter(task=>task.completed_at).length;
+  el('supervision-execution-status').textContent=tasks?
+    tasks.length+' previstos · '+done+' concluídos · '+(tasks.length-done)+' pendentes'+
+    (tasks.length?' · '+Math.round(100*done/tasks.length)+'% concluído':''):
+    'Execução dos retornos indisponível.';
+  const current=leads.find(lead=>lead.id===selected);
+  if(current)await refreshMessages(current);
+  else if(selected){selected=null;messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
+  setSync('Supervisão · atualização a cada 15 segundos');
 }
 async function load(){
   // Evita requisições sobrepostas e pausa consultas em segundo plano.
@@ -1945,6 +1991,7 @@ async function load(){
   if(navigator.onLine===false){setSync('Sem internet. Atualizaremos quando a conexão voltar.');return}
   loading=true;
   try{
+    if(isSupervision){await loadSupervision();return;}
     const {data:{user},error:authError}=await sb.auth.getUser();
     if(authError||!user){
       clearInbox();
