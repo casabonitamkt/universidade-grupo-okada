@@ -389,7 +389,9 @@ function renderDayExecutionDetails(owner,records){
   $('day-execution-detail-title').textContent='Ver registros dos retornos · '+consultantName(owner);
   const contacts=new Map(leads.map(lead=>[lead.id,lead]));
   for(const [completed,container] of [[true,'day-execution-done'],[false,'day-execution-pending']]){
-    const rows=tasks.filter(task=>Boolean(task.completed_at)===completed).map(task=>{
+    const group=tasks.filter(task=>Boolean(task.completed_at)===completed);
+    if(completed)group.sort((a,b)=>Date.parse(b.completed_at)-Date.parse(a.completed_at));
+    const rows=group.map(task=>{
       const lead=contacts.get(task.lead_id);
       const title=lead?clientName(lead):'Contato fora da lista carregada';
       const row=node(lead?'button':'div',null,'follow-button');
