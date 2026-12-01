@@ -79,6 +79,8 @@ video.media-preview{width:min(100%,580px)}
 .day-chart-row[aria-pressed="true"]{border-color:var(--gold)}
 .day-chart-row meter{grid-column:1/-1;width:100%;height:12px}
 .day-chart-row meter::-webkit-meter-optimum-value{background:var(--gold)}
+.consultant-identity{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.consultant-identity .refresh{display:inline-block;padding:6px 10px;font-size:12px;line-height:1.35}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -506,12 +508,15 @@ function renderSummary(){
     const c=consultants[i],own=c?leads.filter(l=>l.owner_consultant_id===c.id):[];
     const name=c?.full_name||'Aguardando cadastro';
     const row=node('tr');row.append(td(name),td(own.length),td(count(own,'proposta')),td(count(own,'ganho')),td(own.length?(100*count(own,'ganho')/own.length).toFixed(1).replace('.',',')+'%':'—'));overview.push(row);
-    const consultantCell=td(name);
+    const consultantCell=td('');
+    const consultantIdentity=node('div',null,'consultant-identity');
+    consultantIdentity.append(node('strong',name));
+    consultantCell.append(consultantIdentity);
     if(c){
       const link=node('a','Abrir CRM do consultor','refresh');
       link.href='/crm-piloto.html?supervisao='+encodeURIComponent(c.id);
       link.setAttribute('aria-label','Abrir CRM de '+name);
-      consultantCell.append(node('br'),link);
+      consultantIdentity.append(link);
     }
     const full=node('tr');full.append(consultantCell,td(c?.store||'—'),td(own.length),td(own.filter(l=>!['ganho','perdido'].includes(l.stage)).length),td(count(own,'proposta')),td(count(own,'ganho')));
     const returns=groupTeamReturns(own,today);
