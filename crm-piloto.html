@@ -2071,8 +2071,7 @@ async function openLead(lead){
     syncSelection();
     if(!isSupervision){showLeadTools(lead);updateSuggestion();}
   }
-  if(!isSupervision&&lead.next_contact_on)void showPendingReturnTasks(lead);
-  else {returnTasksRequest++;el('return-task-controls').hidden=true;}
+  if(!isSupervision)void showPendingReturnTasks(lead);
   await refreshMessages(lead,true);
 }
 async function readSupervision(view,leadId){
