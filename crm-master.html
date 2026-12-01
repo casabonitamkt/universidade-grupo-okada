@@ -301,7 +301,7 @@ function groupTeamReturns(contacts,today,owner){
   upcoming.sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
   return {overdue,due,upcoming,undated};
 }
-const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Clientes para prospectar',construtoras:'Construtoras para prospectar',aguardando:'Aguardando resposta do cliente',retorno:'Follow-up',amanha:'Retornos de amanhã',proposta:'Propostas sem retorno definido',orcamento:'Orçamentos a elaborar',resposta:'Respostas pendentes',prioridade:'Respostas prioritárias',naoLida:'Conversas não lidas'};
+const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Clientes para prospectar',construtoras:'Construtoras para prospectar',aguardando:'Aguardando resposta do cliente',retorno:'Retornos agendados',sugerido:'Follow-up sugerido',amanha:'Retornos de amanhã',proposta:'Propostas sem retorno definido',orcamento:'Orçamentos a elaborar',resposta:'Respostas pendentes',prioridade:'Respostas prioritárias',naoLida:'Mensagens sem leitura no CRM'};
 let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
@@ -327,6 +327,10 @@ function getTeamDayTasks(contacts,today,owner,now){
     if(lead.crm_last_message_direction==='saida'){
       folders.push('aguardando');
       reasons.push('Última mensagem enviada pelo consultor');
+      if(!lead.next_contact_on&&now-sent>=48*60*60*1000){
+        folders.push('sugerido');
+        reasons.push('Sem resposta há pelo menos 48 horas e sem retorno agendado');
+      }
     }
     const waiting=lead.crm_last_message_direction==='entrada';
     const priority=waiting&&now-Date.parse(lead.last_message_at)>=15*60*1000;
@@ -334,8 +338,8 @@ function getTeamDayTasks(contacts,today,owner,now){
     if(priority)folders.push('prioridade');
     if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
     if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim())){folders.push('proposta');reasons.push('Proposta sem retorno definido');}
-    if(unread(lead)){folders.push('naoLida');reasons.push('Conversa não lida');}
-    if(folders.some(folder=>['retorno','orcamento','resposta','proposta','naoLida'].includes(folder)))folders.push('todos');
+    if(waiting&&unread(lead)){folders.push('naoLida');reasons.push('Mensagem recebida sem leitura registrada no CRM');}
+    if(folders.some(folder=>['retorno','sugerido','orcamento','resposta','proposta','naoLida'].includes(folder)))folders.push('todos');
     if(folders.length)tasks.push({lead,reasons,folders,priority,dueDate});
   }
   return tasks.sort((a,b)=>{
@@ -397,7 +401,7 @@ function renderDayExecution(owner,records){
 }
 function renderDayWorkload(items){
   const chart=$('day-chart-grid');
-  const categories=['resposta','aguardando','retorno','proposta','orcamento','prospeccao','construtoras','naoLida'];
+  const categories=['resposta','aguardando','sugerido','retorno','proposta','orcamento','prospeccao','construtoras','naoLida'];
   $('day-chart-note').textContent=(partial?'Dados parciais. ':'')+
     'Contatos por categoria na carteira selecionada. Um contato pode aparecer em várias barras.';
   chart.replaceChildren(...categories.map(key=>{
@@ -442,7 +446,7 @@ function renderTeamDay(){
       node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Última mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
     if(lead.next_contact_action&&(lead.next_contact_on<=today||dayFolder==='amanha'))
       button.append(node('span',lead.next_contact_action));
-    else if(dayFolder==='aguardando')button.append(node('span','Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'));
+    else if(dayFolder==='aguardando'||dayFolder==='sugerido')button.append(node('span','Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'));
     button.onclick=()=>selectLead(lead);
     return button;
   });
