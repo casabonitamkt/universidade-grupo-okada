@@ -223,6 +223,10 @@
     .today-queue-header h2{margin:0;font-size:1.15rem}
     #today-queue-folders{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
     #today-queue-folders button[aria-pressed="true"]{background:#dfc18e;color:#201911}
+    .today-priorities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:9px;margin:10px 0}
+    .today-priority{display:grid;grid-template-columns:1fr auto;gap:7px;align-items:center;text-align:left;min-height:58px;padding:10px 12px;border:1px solid #716044;border-radius:10px;background:#292821;color:#f2e9da;font:inherit;cursor:pointer}
+    .today-priority strong{font-size:1.2rem;color:#f3cb8b}
+    .today-priority[aria-pressed="true"]{border-color:#f3cb8b;background:#3b3022}
     .today-queue-filter{display:grid;gap:4px;color:#eee4d5;font-size:.85rem}
     .today-queue-filter select{min-height:44px;border:1px solid #8d7b60;border-radius:8px;background:#292a2b;color:#f0e9dd;padding:0 10px}
     #today-queue{grid-template-columns:repeat(auto-fit,minmax(min(100%, 16rem),1fr))}
@@ -353,13 +357,14 @@
 </section>
 <section class="today-queue-panel" aria-labelledby="today-queue-heading">
         <div class="today-queue-header">
-          <h2 id="today-queue-heading">Minha fila de hoje</h2>
+          <h2 id="today-queue-heading">Meu dia</h2>
           <label class="today-queue-filter" for="today-queue-filter">Filtrar pendências
             <select id="today-queue-filter">
               <option value="">Pendências</option>
               <option value="atendidos">Atendidos hoje</option>
               <option value="prospeccao">Clientes para prospectar</option>
               <option value="construtoras">Construtoras para prospectar</option>
+              <option value="sugerido">Follow-up sugerido</option>
               <option value="aguardando">Aguardando resposta do cliente</option>
               <option value="retorno">Follow-up de hoje e atrasado</option>
               <option value="amanha">Retornos de amanhã</option>
@@ -371,7 +376,10 @@
             </select>
           </label>
         </div>
-        <div id="today-queue-folders" role="group" aria-label="Pastas do dia"></div>
+        <div id="today-priorities" class="today-priorities" role="group" aria-label="Ações do dia"></div>
+        <details class="today-queue-details"><summary>Mais filtros</summary>
+          <div id="today-queue-folders" role="group" aria-label="Pastas do dia"></div>
+        </details>
         <p id="today-queue-status" role="status"></p>
         <div id="today-queue" class="followup-list"></div>
       </section>
@@ -740,6 +748,29 @@ function renderTodayQueue(today){
   nextDay.setUTCDate(nextDay.getUTCDate()+1);
   const tomorrow=nextDay.toISOString().slice(0,10);
   const folderSelect=el('today-queue-filter');
+  const suggestions=active.filter(lead=>lead.crm_last_message_direction==='saida'&&
+    !lead.next_contact_on&&now-Date.parse(lead.last_message_at)>=48*60*60*1000);
+  const priorities=el('today-priorities');
+  if(!priorities.children.length){
+    for(const [key,label] of [['resposta','Responder clientes'],['retorno','Retornos devidos'],['sugerido','Follow-ups sugeridos']]){
+      const button=node('button','');
+      button.type='button';
+      button.className='today-priority';
+      button.dataset.folder=key;
+      button.append(node('span',label),node('strong','0'));
+      button.onclick=()=>{folderSelect.value=key;renderReturnAgenda();};
+      priorities.append(button);
+    }
+  }
+  const priorityCounts={
+    resposta:active.filter(lead=>lead.crm_last_message_direction==='entrada').length,
+    retorno:active.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today).length,
+    sugerido:suggestions.length
+  };
+  for(const button of priorities.children){
+    button.children[1].textContent=String(priorityCounts[button.dataset.folder]);
+    button.setAttribute('aria-pressed',String(button.dataset.folder===filter));
+  }
   const folderButtons=el('today-queue-folders');
   if(folderButtons&&!folderButtons.children.length){
     for(const option of folderSelect.options||[]){
@@ -800,6 +831,10 @@ function renderTodayQueue(today){
       if(matches)items.set(lead.id,{lead,reasons:[[filter,filter==='aguardando'?'Última mensagem enviada pelo consultor':'Sem contato registrado']]});
     }
   }
+  if(filter==='sugerido'){
+    items.clear();
+    for(const lead of suggestions)items.set(lead.id,{lead,reasons:[['sugerido','Sem resposta registrada há pelo menos 48 horas e sem retorno agendado']]});
+  }
   const isPriority=({reasons})=>reasons.some(([category])=>category==='prioridade-resposta');
   const visible=[...items.values()].filter(({reasons})=>!filter||reasons.some(([category])=>category===filter))
     .sort((a,b)=>Number(isPriority(b))-Number(isPriority(a))||
@@ -815,7 +850,7 @@ function renderTodayQueue(today){
     button.className=isPriority(item)?'followup-item response-priority':'followup-item';
     button.type='button';
     const action=filter==='atendidos'?'Abra a conversa para ver o atendimento.':
-      filter==='aguardando'?(lead.next_contact_action||'Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'):lead.next_contact_action||(lead.crm_last_message_direction==='entrada'
+      (filter==='aguardando'||filter==='sugerido')?(lead.next_contact_action||'Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'):lead.next_contact_action||(lead.crm_last_message_direction==='entrada'
       ?'Confira o último pedido no histórico e se houve resposta no WhatsApp.'
       :FOLLOWUP_ACTIONS[lead.stage]||FOLLOWUP_ACTIONS.em_atendimento);
     button.append(node('strong',clientName(lead)),node('small',reasons.map(([,label])=>label).join(' · ')),node('span',action));
