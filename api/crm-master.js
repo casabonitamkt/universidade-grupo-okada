@@ -48,7 +48,12 @@ module.exports=async function handler(req,res){
     const consultants=(await rest(cfg,'profiles',{
       select:'id,full_name,store,role',role:'eq.consultant',order:'full_name.asc',limit:'4'
     })).filter(x=>UUID.test(x.id)&&x.role==='consultant').slice(0,4);
-    const ids=consultants.map(x=>x.id);
+    const consultantId=req.query?.consultant_id;
+    const scoped=consultantId!==undefined;
+    if(scoped&&(typeof consultantId!=='string'||!consultants.some(c=>c.id===consultantId)))
+      return reply(res,404,{error:'not_found'});
+    const selectedConsultants=scoped?consultants.filter(c=>c.id===consultantId):consultants;
+    const ids=selectedConsultants.map(x=>x.id);
     if(view==='return-execution'){
       const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
       const tasks=ids.length?await rest(cfg,'crm_return_tasks',{
@@ -68,7 +73,7 @@ module.exports=async function handler(req,res){
       if(!found.length)return reply(res,404,{error:'not_found'});
       const messages=await rest(cfg,'crm_pilot_messages',{
         select:'id,lead_id,direction,kind,body,media_name,event_at',
-        lead_id:'eq.'+leadId,order:'event_at.desc',limit:'150'
+        lead_id:'eq.'+leadId,order:'event_at.desc',limit:scoped?'200':'150'
       });
       return reply(res,200,{messages:messages.reverse()});
     }
@@ -76,9 +81,10 @@ module.exports=async function handler(req,res){
     // Máximo de 400 leads na visão; quando atingir o limite, sinalizar relatório parcial.
     const rows=await rest(cfg,'crm_pilot_leads',{
       select:'id,display_name,phone,store,source,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction',
-      owner_consultant_id:'in.('+ids.join(',')+')',order:'last_message_at.desc.nullslast',limit:'401'
+      owner_consultant_id:'in.('+ids.join(',')+')',order:'last_message_at.desc.nullslast',limit:scoped?'101':'401'
     });
-    return reply(res,200,{consultants,leads:rows.slice(0,400),slots:4,partial:rows.length>400});
+    const maxLeads=scoped?100:400;
+    return reply(res,200,{consultants:selectedConsultants,leads:rows.slice(0,maxLeads),slots:4,partial:rows.length>maxLeads});
   }catch(error){
     console.error('crm_master_read_failure',String(error.message||'unknown').slice(0,80));
     return reply(res,503,{error:'temporarily_unavailable'});
