@@ -103,7 +103,7 @@ video.media-preview{width:min(100%,580px)}
 <article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos atribuídos</small></article>
 <article class="card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
-<article class="card gold"><span>Vendas concluídas</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
+<article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
@@ -149,13 +149,13 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
 </div></section>
-<section id="results" class="section" hidden><h2>Resultados consolidados</h2><div class="cards">
+<section id="results" class="section" hidden><h2>Resultados consolidados</h2><p class="note" id="result-coverage"></p><div class="cards">
 <article class="card"><span>Leads</span><strong id="result-total">—</strong></article>
-<article class="card"><span>Vendas concluídas</span><strong id="result-won">—</strong></article>
-<article class="card"><span>Conversão por quantidade</span><strong id="result-conversion">—</strong></article>
+<article class="card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong></article>
+<article class="card"><span>Conversão registrada no CRM</span><strong id="result-conversion">—</strong></article>
 <article class="card"><span>Ticket médio</span><strong>—</strong><small>Aguardando valores de vendas</small></article>
 <article class="card"><span>Orçamentos em R$</span><strong>—</strong><small>Aguardando integração de PDFs</small></article>
-</div><article class="panel"><h2>Funil comercial</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados. A integração de orçamentos em PDF e valores efetivos ainda será necessária.</p></section>
+</div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados. A integração de orçamentos em PDF e valores efetivos ainda será necessária.</p></section>
 </main>
 <script src="/assets/crm-checklist.js?v=retornos"></script>
 <script>
@@ -490,8 +490,11 @@ function renderSummary(){
   $('kpi-consultants').textContent=consultants.length+' / 4';
   $('kpi-leads').textContent=total;
   $('kpi-unread').textContent=leads.filter(unread).length;
-  $('kpi-proposals').textContent=count(leads,'proposta')+count(leads,'negociacao');
+  $('kpi-proposals').textContent=count(leads,'proposta');
   $('kpi-won').textContent=won;
+  const newLeads=count(leads,'novo');
+  $('result-coverage').textContent=(partial?'Carteira parcial. ':'')+newLeads+' de '+total+
+    ' contatos na etapa Novo lead. Os resultados refletem as etapas cadastradas no CRM.';
   $('result-total').textContent=total;$('result-won').textContent=won;
   $('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
   const overview=[],table=[];
