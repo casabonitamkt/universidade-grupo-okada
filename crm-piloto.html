@@ -370,7 +370,7 @@
         <article class="kpi-card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
         <article class="kpi-card"><span>Em propostas</span><strong id="kpi-proposals">—</strong><small>Etapa registrada</small></article>
         <article class="kpi-card"><span>Fechamentos possíveis</span><strong id="kpi-negotiations">—</strong><small>Em negociação</small></article>
-        <article class="kpi-card kpi-highlight"><span>Vendas concluídas</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
+        <article class="kpi-card kpi-highlight"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
       </div>
       <section class="followup-alerts" id="followup-alerts" aria-labelledby="followup-alerts-title">
         <div class="followup-alerts-heading"><div><span class="eyebrow">ACOMPANHAMENTO PRIORITÁRIO</span><h2 id="followup-alerts-title">Follow-ups para revisar <span id="followup-total" class="followup-total">0</span></h2><p>Contatos sem movimentação recente. Confira o histórico antes de retomar o atendimento.</p></div><button type="button" id="open-followup-alerts" class="followup-alerts-action">Ver todos os follow-ups ↗</button></div>
@@ -583,9 +583,9 @@
         <article class="result-card"><span>Total de contatos</span><strong id="result-total">—</strong><small>Carteira atribuída</small></article>
         <article class="result-card"><span>Orçamentos a elaborar</span><strong id="result-quotes-pending">—</strong></article>
         <article class="result-card"><span>Orçamentos enviados</span><strong id="result-quotes-sent">—</strong><small>Contatos na etapa “Orçamento enviado”</small></article>
-        <article class="result-card"><span>Follow-ups pendentes</span><strong id="result-followups">—</strong><small>Contatos na etapa “Follow-up”</small></article>
-        <article class="result-card"><span>Vendas concluídas</span><strong id="result-won">—</strong><small>Etapa “Venda concluída”</small></article>
-        <article class="result-card"><span>Conversão por quantidade</span><strong id="result-conversion">—</strong><small>Vendas concluídas ÷ contatos cadastrados</small></article>
+        <article class="result-card"><span>Retornos para hoje e atrasados</span><strong id="result-followups">—</strong><small>Contatos ativos com data de retorno cadastrada</small></article>
+        <article class="result-card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong><small>Etapa “Venda concluída”</small></article>
+        <article class="result-card"><span>Conversão registrada no CRM</span><strong id="result-conversion">—</strong><small>Vendas concluídas ÷ contatos cadastrados</small></article>
         <article class="result-card"><span>Conversão por valor</span><strong>—</strong><small>Aguardando integração de propostas e vendas</small></article>
       </div>
       <div class="pipeline-card"><h3>Funil dos atendimentos</h3><div id="pipeline-rows" class="pipeline-rows"></div></div>
@@ -861,7 +861,9 @@ function renderBusinessPanels(){
   el('result-total').textContent=total;
   el('result-quotes-pending').textContent=stageCount('orcamento_a_elaborar');
   el('result-quotes-sent').textContent=proposals;
-  el('result-followups').textContent=stageCount('followup');
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  el('result-followups').textContent=leads.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today&&
+    !['ganho','perdido'].includes(lead.stage)).length;
   el('result-won').textContent=won;
   el('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
   const groups=followupAlertGroups();
