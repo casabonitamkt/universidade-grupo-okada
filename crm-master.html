@@ -447,7 +447,7 @@ function renderTeamDay(){
   const buttons=visible.map(({lead,reasons})=>{
     const button=node('button',null,'follow-button');
     button.type='button';
-    button.append(node('strong',lead.display_name||'Cliente'),
+    button.append(node('strong',clientName(lead)),
       node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Última mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
     if(lead.next_contact_action&&(lead.next_contact_on<=today||dayFolder==='amanha'))
       button.append(node('span',lead.next_contact_action));
@@ -479,7 +479,7 @@ function renderTeamReturns(){
       const button=node('button',null,'follow-button');
       button.type='button';
       const date=lead.next_contact_on?.split('-').reverse().join('/');
-      button.append(node('strong',lead.display_name||'Cliente'),
+      button.append(node('strong',clientName(lead)),
         node('small',consultantName(lead.owner_consultant_id)+' · '+(date||labels[lead.stage]||'Em atendimento')));
       if(lead.next_contact_action)button.append(node('span',lead.next_contact_action));
       button.onclick=()=>selectLead(lead);
@@ -533,7 +533,7 @@ function renderSummary(){
   for(const [start,end,id,countId] of [[24,72,'fu24','fu24-count'],[72,168,'fu72','fu72-count'],[168,Infinity,'fu168','fu168-count']]){
     const matches=leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=start&&activityHours(l)<end);
     $(countId).textContent=matches.length;
-    const buttons=matches.map(l=>{const b=node('button',null,'follow-button');b.type='button';b.append(node('strong',l.display_name||'Cliente'),node('small',consultantName(l.owner_consultant_id)+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR'):'Sem mensagens')));b.onclick=()=>{setView('conversations');selectLead(l)};return b});
+    const buttons=matches.map(l=>{const b=node('button',null,'follow-button');b.type='button';b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR'):'Sem mensagens')));b.onclick=()=>{setView('conversations');selectLead(l)};return b});
     $(id).replaceChildren(...(buttons.length?buttons:[node('p','Nenhum contato nesta faixa.','empty')]));
   }
 }
@@ -549,6 +549,13 @@ function renderConversationTeam(){
   }));
 }
 const conversationNames=new Map();
+function hasClientName(lead){
+  const name=String(lead.display_name||'').trim();
+  return Boolean(name)&&!/^cliente$/i.test(name)&&!/^thiago\s*[-–—]\s*casa bonita atendimento$/i.test(name);
+}
+function clientName(lead){
+  return hasClientName(lead)?lead.display_name:(conversationNames.get(lead.id)||'Cliente');
+}
 function findConversationName(history){
   const names=new Map();
   for(const message of history){
@@ -556,7 +563,7 @@ function findConversationName(history){
     const match=String(message.body||'').trim().match(/^(?:(?:oi|olá)[!, ]+)?(?:meu nome é|me chamo)\s+([\p{L}][\p{L}\p{M}'’-]*(?:[ \t]+[\p{L}][\p{L}\p{M}'’-]*){0,4})[.!]?$/iu);
     if(match){
       const name=match[1].normalize('NFC').replace(/\s+/g,' ');
-      names.set(name.toLocaleLowerCase('pt-BR'),name);
+      if(hasClientName({display_name:name}))names.set(name.toLocaleLowerCase('pt-BR'),name);
     }
   }
   return names.size===1?[...names.values()][0]:null;
@@ -566,8 +573,8 @@ function renderConversations(){
   const matches=filtered();$('conversation-count').textContent=matches.length;
   const nodes=matches.map(l=>{
     const b=node('button',null,'conversation-button');b.type='button';b.setAttribute('aria-pressed',String(selectedLead===l.id));
-    const suggested=conversationNames.get(l.id);
-    b.append(node('strong',suggested||l.display_name||l.phone||'Cliente'),node('small',consultantName(l.owner_consultant_id)+' · '+(labels[l.stage]||'Novo contato')));
+    const suggested=!hasClientName(l)&&conversationNames.get(l.id);
+    b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(labels[l.stage]||'Novo contato')));
     if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
     if(l.last_message_at)b.append(node('small','Última mensagem · '+new Date(l.last_message_at).toLocaleString('pt-BR')));
     b.onclick=()=>selectLead(l);return b;
@@ -578,7 +585,7 @@ let activeConversation=null;
 async function selectLead(lead){
   for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
   selectedLead=lead.id;setView('conversations');renderConversations();
-  $('conversation-title').textContent=conversationNames.get(lead.id)||lead.display_name||'Cliente';
+  $('conversation-title').textContent=clientName(lead);
   $('conversation-meta').textContent=consultantName(lead.owner_consultant_id)+' · '+(lead.phone||'Sem telefone')+' · '+(labels[lead.stage]||'Novo contato')+(lead.is_builder?' · Construtora':'');
   renderCrmReturnStatus($('conversation-next-contact'),lead);
   $('messages').replaceChildren(node('p','Carregando histórico...','empty'));
@@ -600,12 +607,12 @@ async function refreshConversation(conversation){
     $('conversation-live').textContent='Atualização automática a cada 15 s · última consulta às '+new Date().toLocaleTimeString('pt-BR');
     const historyKey=JSON.stringify(history);
     if(historyKey===conversation.historyKey)return;
-    if(!lead.display_name||lead.display_name.trim().toLowerCase()==='cliente'){
+    if(!hasClientName(lead)){
       const suggestion=findConversationName(history);
       if(suggestion!== (conversationNames.get(lead.id)||null)){
         if(suggestion)conversationNames.set(lead.id,suggestion);
         else conversationNames.delete(lead.id);
-        $('conversation-title').textContent=suggestion||lead.display_name||'Cliente';
+        $('conversation-title').textContent=clientName(lead);
         renderConversations();
       }
     }

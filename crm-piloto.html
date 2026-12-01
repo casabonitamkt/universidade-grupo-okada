@@ -704,7 +704,7 @@ function renderFollowupAlerts(groups){
   const top=[...groups[168],...groups[72],...groups[24]].slice(0,3);
   const links=top.map(lead=>{
     const button=document.createElement('button');button.type='button';button.className='followup-quicklink';
-    button.textContent=(lead.display_name||'Cliente')+' · '+Math.floor(inactivityHours(lead)/24)+'d';
+    button.textContent=(clientName(lead))+' · '+Math.floor(inactivityHours(lead)/24)+'d';
     button.addEventListener('click',()=>{navigateCRM('conversas');openLead(lead)});
     return button;
   });
@@ -818,7 +818,7 @@ function renderTodayQueue(today){
       filter==='aguardando'?(lead.next_contact_action||'Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'):lead.next_contact_action||(lead.crm_last_message_direction==='entrada'
       ?'Confira o último pedido no histórico e se houve resposta no WhatsApp.'
       :FOLLOWUP_ACTIONS[lead.stage]||FOLLOWUP_ACTIONS.em_atendimento);
-    button.append(node('strong',lead.display_name||'Cliente'),node('small',reasons.map(([,label])=>label).join(' · ')),node('span',action));
+    button.append(node('strong',clientName(lead)),node('small',reasons.map(([,label])=>label).join(' · ')),node('span',action));
     button.addEventListener('click',()=>{
       const current=leads.find(item=>item.id===lead.id);
       if(current)openFollowupLead(current);
@@ -854,7 +854,7 @@ function renderReturnAgenda(){
       button.type='button';
       const date=lead.next_contact_on?.split('-').reverse().join('/')||STAGE_LABELS[lead.stage];
       const action=lead.next_contact_action||'Combine um próximo passo e uma data com o cliente.';
-      button.append(node('strong',lead.display_name||'Cliente'),node('small',date),node('span',action));
+      button.append(node('strong',clientName(lead)),node('small',date),node('span',action));
       button.addEventListener('click',()=>openFollowupLead(lead));
       return button;
     });
@@ -1702,8 +1702,28 @@ function applyContactFilter(){
   el('empty-search').hidden=matching>0||leads.length===0;
   el('empty-search').textContent=leads.length===0?'': 'Nenhum contato corresponde à busca.';
 }
+const conversationNames=new Map();
+function hasClientName(lead){
+  const name=String(lead.display_name||'').trim();
+  return Boolean(name)&&!/^cliente$/i.test(name)&&!/^thiago\s*[-–—]\s*casa bonita atendimento$/i.test(name);
+}
+function clientName(lead){
+  return hasClientName(lead)?lead.display_name:(conversationNames.get(lead.id)||'Cliente');
+}
+function findConversationName(history){
+  const names=new Map();
+  for(const message of history){
+    if(message.direction!=='entrada'||message.kind!=='text')continue;
+    const match=String(message.body||'').trim().match(/^(?:(?:oi|olá)[!, ]+)?(?:meu nome é|me chamo)\s+([\p{L}][\p{L}\p{M}'’-]*(?:[ \t]+[\p{L}][\p{L}\p{M}'’-]*){0,4})[.!]?$/iu);
+    if(match){
+      const name=match[1].normalize('NFC').replace(/\s+/g,' ');
+      if(hasClientName({display_name:name}))names.set(name.toLocaleLowerCase('pt-BR'),name);
+    }
+  }
+  return names.size===1?[...names.values()][0]:null;
+}
 function renderLeads(next){
-  const signature=JSON.stringify(next.map(l=>[l.id,l.display_name,l.phone,l.stage,l.last_message_at,l.last_read_at]));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at]));
   leads=next;
   renderBusinessPanels();updateSuggestion();
   const total=el('conversation-count');if(total)total.textContent=next.length+' conversas';
@@ -1715,7 +1735,7 @@ function renderLeads(next){
   const buttons=leads.map(l=>{
     const b=document.createElement('button');b.className='lead';
     const top=document.createElement('span');top.className='lead-top';
-    const name=node('span',(l.display_name||'Cliente')+' • '+l.phone);name.className='lead-name';
+    const name=node('span',clientName(l));name.className='lead-name';
     const time=node('span',l.last_message_at?new Date(l.last_message_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
     time.className='lead-time';top.append(name,time);
     const preview=node('span',previewCache.get(l.id)||('WhatsApp • '+l.phone));preview.className='lead-preview';
@@ -1744,6 +1764,16 @@ async function refreshMessages(lead,manual=false){
     // Consulta as 200 mensagens mais recentes e exibe em ordem cronológica.
     const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida',unknown:'Mensagem com formato não identificado'};
     const history=(data||[]).slice().reverse();
+    if(!hasClientName(lead)){
+      const suggested=findConversationName(history);
+      const previous=conversationNames.get(lead.id)||null;
+      if(suggested!==previous){
+        if(suggested)conversationNames.set(lead.id,suggested);
+        else conversationNames.delete(lead.id);
+        renderLeads(leads.slice());
+        el('title').textContent=clientName(lead);
+      }
+    }
     renderCrmChecklist(el('crm-checklist'),history,el('crm-review-summary'),lead.stage);
     renderCrmReturnStatus(el('contact-return-status'),lead);
   renderConversationReturn(lead);
@@ -1861,7 +1891,7 @@ function showLeadTools(lead){
   const summary=el('contact-summary');
   if(summary){
     summary.replaceChildren();
-    summary.append(node('strong',lead.display_name||'Cliente'),node('span','WhatsApp: '+lead.phone),
+    summary.append(node('strong',clientName(lead)),node('span','WhatsApp: '+lead.phone),
       node('span','Etapa: '+(STAGE_LABELS[lead.stage]||'Novo contato')));
     if(/^[0-9]{10,15}$/.test(lead.phone||'')){
       const whatsapp=node('a','Abrir conversa no WhatsApp');
@@ -1953,7 +1983,7 @@ async function openLead(lead){
     disposeMedia();
     selected=lead.id;renderedMessages=[];
     el('crm-checklist-panel').hidden=true;
-    el('title').textContent=lead.display_name||lead.phone;
+    el('title').textContent=clientName(lead);
     el('messages').textContent='Carregando...';
     syncSelection();
     if(!isSupervision){showLeadTools(lead);updateSuggestion();}
