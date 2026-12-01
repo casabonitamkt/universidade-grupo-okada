@@ -317,6 +317,9 @@
       .layout[data-mobile-thread="true"] #back-to-contact-list{display:inline-flex;align-items:center;min-height:44px}
       .layout:not([data-mobile-thread="true"])>.contacts-box{max-height:none}
     }
+    .return-editor{flex:1 0 100%;min-width:0}
+    .return-editor input{width:100%;min-width:0}
+    #return-task-controls{flex:1 0 100%}
 </style>
 </head>
 <body>
@@ -450,7 +453,17 @@
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
         <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
           <div><strong>Próximo passo</strong><p id="conversation-return-summary" role="status"></p></div>
-          <button id="edit-conversation-return" class="workspace-button" type="button">Agendar retorno</button>
+          <button id="edit-conversation-return" class="workspace-button" type="button" aria-expanded="false" aria-controls="return-editor">Agendar retorno</button>
+          <div id="return-editor" class="field return-editor" hidden>
+            <label for="next-contact-on">Data do próximo retorno</label>
+            <input id="next-contact-on" type="date">
+            <label for="next-contact-action">Próximo passo combinado</label>
+            <input id="next-contact-action" type="text" maxlength="300" placeholder="Ex.: Revisar a proposta por telefone">
+            <button id="save-next-contact" type="button" class="panel-button">Salvar retorno</button>
+            <small>Para remover o compromisso, limpe os dois campos e salve.</small>
+            <button id="cancel-return-editor" type="button" class="workspace-button">Cancelar</button>
+            <p id="return-editor-status" role="status"></p>
+          </div>
           <div id="return-task-controls" hidden><div id="return-task-buttons"></div><p id="return-task-status" role="status"></p></div>
         </section>
         <section id="send-panel" class="composer" hidden aria-label="Enviar resposta pelo CRM">
@@ -495,12 +508,6 @@
           <button id="save-notes" type="button" class="panel-button">Salvar observações</button>
           <div class="field">
             <p id="contact-return-status" class="small-note" role="status" hidden></p>
-            <label for="next-contact-on">Data do próximo retorno</label>
-            <input id="next-contact-on" type="date">
-            <label for="next-contact-action">Próximo passo combinado</label>
-            <input id="next-contact-action" type="text" maxlength="300" placeholder="Ex.: Revisar a proposta por telefone">
-            <button id="save-next-contact" type="button" class="panel-button">Salvar retorno</button>
-            <small>Para remover o compromisso, limpe os dois campos e salve.</small>
           </div>
           <div class="field">
             <button id="toggle-builder" type="button" class="panel-button" aria-pressed="false">Marcar como construtora</button>
@@ -1913,6 +1920,7 @@ function renderConversationReturn(lead){
   const date=lead.next_contact_on?.split('-').reverse().join('/');
   el('conversation-return-summary').textContent=[date,lead.next_contact_action].filter(Boolean).join(' · ')||
     'Combine uma data e uma ação para retomar a conversa.';
+  el('edit-conversation-return').hidden=isSupervision;
   el('edit-conversation-return').textContent=date?'Editar retorno':'Agendar retorno';
 }
 function setConversationTools(open,focusTarget){
@@ -1931,8 +1939,22 @@ el('conversation-tools-panel').addEventListener('keydown',event=>{
     setConversationTools(false,'open-conversation-tools');
   }
 });
-el('edit-conversation-return').addEventListener('click',()=>setConversationTools(true,'next-contact-on'));
-el('ai-review-return').addEventListener('click',()=>setConversationTools(true,'next-contact-on'));
+function setReturnEditor(open){
+  if(open&&(isSupervision||!selected))return;
+  el('return-editor').hidden=!open;
+  el('edit-conversation-return').setAttribute('aria-expanded',String(open));
+  if(open)el('next-contact-on').focus();
+}
+el('edit-conversation-return').addEventListener('click',()=>setReturnEditor(el('return-editor').hidden));
+el('ai-review-return').addEventListener('click',()=>setReturnEditor(true));
+el('cancel-return-editor').addEventListener('click',()=>{
+  const lead=leads.find(item=>item.id===selected);
+  el('next-contact-on').value=lead?.next_contact_on||'';
+  el('next-contact-action').value=lead?.next_contact_action||'';
+  el('return-editor-status').textContent='';
+  setReturnEditor(false);
+  el('edit-conversation-return').focus();
+});
 
 function showLeadTools(lead){
   selectedLeadId=lead.id;
@@ -1963,9 +1985,11 @@ async function updateLeadFields(changes){
   if(isSupervision)return;
   if(!selected)return;
   const id=selected;
+  const savingReturn=Object.hasOwn(changes,'next_contact_on');
+  const status=el(savingReturn?'return-editor-status':'action-status');
   const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder')];
   buttons.forEach(b=>b.disabled=true);
-  el('action-status').textContent='Salvando...';
+  status.textContent='Salvando...';
   try{
     const {data,error}=await sb.from('crm_pilot_leads').update(changes)
       .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder').single();
@@ -1980,11 +2004,12 @@ async function updateLeadFields(changes){
     }
     leadSignature='';
     renderLeads(leads.slice());
-    el('action-status').textContent='Alteração salva.';
+    status.textContent=savingReturn?'Retorno atualizado.':'Alteração salva.';
+    if(savingReturn&&current)void showPendingReturnTasks(current);
     if(Object.hasOwn(changes,'is_builder')&&!el('builder-prospecting').hidden)await refreshBuilderReport();
     if(Object.hasOwn(changes,'stage')&&current)await refreshMessages(current);
   }catch(error){
-    el('action-status').textContent='Não foi possível salvar: '+error.message;
+    if(selected===id)status.textContent='Não foi possível salvar: '+error.message;
   }finally{buttons.forEach(b=>b.disabled=false)}
 }
 let returnTasksRequest=0;
@@ -2038,6 +2063,8 @@ async function openLead(lead){
   if(selected!==lead.id){
     disposeMedia();
     selected=lead.id;renderedMessages=[];
+    setReturnEditor(false);
+    el('return-editor-status').textContent='';
     el('crm-checklist-panel').hidden=true;
     el('title').textContent=clientName(lead);
     el('messages').textContent='Carregando...';
@@ -2147,7 +2174,7 @@ el('save-next-contact').addEventListener('click',()=>{
   const date=el('next-contact-on').value;
   const action=el('next-contact-action').value.trim();
   if(Boolean(date)!==Boolean(action)||action.length>300){
-    el('action-status').textContent='Preencha a data e o próximo passo juntos.';
+    el('return-editor-status').textContent='Preencha a data e o próximo passo juntos.';
     return;
   }
   return updateLeadFields({next_contact_on:date||null,next_contact_action:action||null});

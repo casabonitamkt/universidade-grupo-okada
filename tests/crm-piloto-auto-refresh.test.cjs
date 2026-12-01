@@ -564,7 +564,7 @@ test('salva data e ação do retorno no contato e mostra o compromisso na agenda
   await h.elements.get('leads').children[0].onclick();
   h.elements.get('next-contact-on').value='2099-12-01';
   await h.elements.get('save-next-contact').listeners.click();
-  assert.match(h.elements.get('action-status').textContent,/Preencha a data/);
+  assert.match(h.elements.get('return-editor-status').textContent,/Preencha a data/);
   h.elements.get('next-contact-action').value='Revisar a proposta';
   await h.elements.get('save-next-contact').listeners.click();
   assert.equal(h.leads[0].next_contact_on,'2099-12-01');
@@ -658,8 +658,11 @@ test('a conversa mostra o retorno salvo e abre o campo de data pelo atalho',asyn
   assert.equal(h.elements.get('edit-conversation-return').textContent,'Editar retorno');
   let focused=false;
   h.elements.get('next-contact-on').focus=()=>{focused=true};
+  h.elements.get('conversation-tools-panel').hidden=true;
   h.elements.get('edit-conversation-return').listeners.click();
   assert.equal(focused,true);
+  assert.equal(h.elements.get('return-editor').hidden,false);
+  assert.equal(h.elements.get('conversation-tools-panel').hidden,true);
 });
 
 test('a proposta de retorno preenche o rascunho no formato reconhecido sem enviar',async()=>{
