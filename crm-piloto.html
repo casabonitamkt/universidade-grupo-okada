@@ -288,7 +288,14 @@
     .message:has(audio,video,iframe,.media-image-button){width:min(100%,620px);box-sizing:border-box}
     .media-pdf-preview{width:100%;height:clamp(200px,40dvh,380px)}
     audio.media-preview{width:min(100%,460px)}
-    #conversation-tools-panel{position:fixed;inset:12px 12px 12px auto;width:min(440px,calc(100vw - 24px));z-index:20;overflow:auto;box-shadow:0 18px 50px #0009}
+    #conversation-tools-panel{position:static;width:auto;min-width:0;min-height:0;overflow:auto}
+    @media(min-width:1101px){
+      .layout:has(>#conversation-tools-panel:not([hidden])){grid-template-columns:clamp(170px,20%,240px) minmax(0,1fr) clamp(245px,28%,340px);grid-template-rows:minmax(0,1fr)}
+    }
+    @media(max-width:1100px){
+      .layout:has(>#conversation-tools-panel:not([hidden])){height:auto}
+      #conversation-tools-panel{grid-column:1/-1}
+    }
     #conversation-tools-panel[hidden]{display:none}
     #conversation-tools-panel .contact-tools{display:block;overflow:visible}
     #conversation-tools-panel .contact-tools[hidden]{display:none}
