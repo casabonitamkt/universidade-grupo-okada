@@ -644,7 +644,8 @@
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co', KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
 const supervisionId=/[?&]supervisao=([^&]*)/.exec(window.location?.search||'')?.[1]??null;
-const isSupervision=supervisionId!==null;
+const demoMode=/[?&]visao=demonstracao(?:&|$)/.test(window.location?.search||'');
+const isSupervision=supervisionId!==null||demoMode;
 const sb=supabase.createClient(SBURL,KEY,{auth:{persistSession:true,storage}});
 const REFRESH_MS=15000;
 const STAGE_LABELS={
@@ -2082,6 +2083,10 @@ async function openLead(lead){
     if(!isSupervision){showLeadTools(lead);updateSuggestion();}
   }
   if(!isSupervision)void showPendingReturnTasks(lead);
+  if(demoMode){
+    el('messages').textContent='Histórico fictício para demonstração.';
+    return;
+  }
   await refreshMessages(lead,true);
 }
 async function readSupervision(view,leadId){
@@ -2132,7 +2137,29 @@ async function refreshArchitectPortfolio(owner){
     status.textContent='Não foi possível carregar a carteira. Tente novamente.';
   }
 }
+async function loadConsultantDemo(){
+  const {data}=await sb.auth.getSession();
+  const token=data?.session?.access_token;
+  if(!token){
+    el('status').textContent='Entre com sua conta Master para abrir a demonstração.';
+    return;
+  }
+  const response=await fetch('/api/crm-master?view=summary',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(!response.ok){
+    el('status').textContent='A demonstração está disponível com acesso Master.';
+    return;
+  }
+  const now=new Date().toISOString();
+  renderLeads([
+    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',stage:'proposta',last_message_at:now,crm_last_message_direction:'saida'},
+    {id:'demo-orcamento',display_name:'Cliente exemplo · Sala de jantar',stage:'orcamento_a_elaborar',last_message_at:now,crm_last_message_direction:'entrada'},
+    {id:'demo-prospeccao',display_name:'Cliente exemplo · Prospecção',stage:'novo'}
+  ]);
+  el('status').textContent='Demonstração · carteira fictícia e somente leitura';
+  setSync('Demonstração · os dados são exemplos.');
+}
 async function load(){
+  if(demoMode)return;
   // Evita requisições sobrepostas e pausa consultas em segundo plano.
   if(loading||document.hidden)return;
   if(navigator.onLine===false){setSync('Sem internet. Atualizaremos quando a conexão voltar.');return}
@@ -2213,6 +2240,10 @@ setInterval(()=>{if(!document.hidden)load()},REFRESH_MS);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 window.addEventListener('focus',()=>{if(!document.hidden)load()});
 window.addEventListener('online',()=>load());
-load();
-checkSending();
+if(demoMode){
+  loadConsultantDemo().catch(()=>{el('status').textContent='Não foi possível abrir a demonstração agora.';});
+}else{
+  load();
+  checkSending();
+}
 </script></body></html>
