@@ -81,6 +81,7 @@ video.media-preview{width:min(100%,580px)}
 .day-chart-row meter::-webkit-meter-optimum-value{background:var(--gold)}
 .consultant-identity{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .consultant-identity .refresh{display:inline-block;padding:6px 10px;font-size:12px;line-height:1.35}
+.conversation-button .recent-reply{color:var(--gold);font-weight:700}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -112,7 +113,7 @@ video.media-preview{width:min(100%,580px)}
 </section>
 <section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
 <section id="conversations" class="section" hidden><div id="conversation-team" role="group" aria-label="Conversas por consultor"></div><div class="toolbar"><select id="conversation-filter" aria-label="Consultor das conversas"><option value="">Todos os consultores</option></select><select id="conversation-stage" aria-label="Etapa da conversa"><option value="">Todas as etapas</option></select><input id="search" type="search" placeholder="Buscar cliente ou telefone" aria-label="Buscar cliente"></div>
-<div class="conversation-layout"><article class="panel"><h2>Conversas <span class="badge" id="conversation-count">0</span></h2><div class="conversation-list" id="conversation-list"></div></article>
+<div class="conversation-layout"><article class="panel"><h2>Conversas <span class="badge" id="conversation-count">0</span></h2><p class="note">Atividade sincronizada a cada 15 s · horário de Brasília</p><div class="conversation-list" id="conversation-list"></div></article>
 <article class="panel"><h2 id="conversation-title">Histórico do cliente</h2><p class="sub" id="conversation-meta">Selecione uma conversa para acompanhar o atendimento.</p><p id="conversation-next-contact" class="note" hidden></p><p class="note" id="conversation-live" role="status" hidden></p><div id="messages" class="messages" tabindex="0" aria-label="Mensagens da conversa"></div><details id="crm-checklist-panel" hidden><summary>Revisão do atendimento</summary><p id="crm-review-summary"></p><p class="note">Menções nas mensagens de texto do consultor no histórico exibido.</p><ul id="crm-checklist"></ul></details><p class="note">Acesso de supervisão somente leitura. O envio continua exclusivo do consultor responsável. Mídias compatíveis podem ser abertas neste histórico.</p></article></div></section>
 <section id="team-day" class="section" hidden>
 <div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select><a class="refresh" id="day-consultant-crm" hidden>Abrir CRM do consultor</a></div>
@@ -617,15 +618,23 @@ function findConversationName(history){
   }
   return names.size===1?[...names.values()][0]:null;
 }
+const conversationClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
+function hasRecentReply(lead,now){
+  const age=now-Date.parse(lead.last_message_at);
+  return lead.crm_last_message_direction==='saida'&&age>=0&&age<=5*60*1000;
+}
 function renderConversations(){
   renderConversationTeam();
   const matches=filtered();$('conversation-count').textContent=matches.length;
+  const now=Date.now();
   const nodes=matches.map(l=>{
     const b=node('button',null,'conversation-button');b.type='button';b.setAttribute('aria-pressed',String(selectedLead===l.id));
     const suggested=!hasClientName(l)&&conversationNames.get(l.id);
     b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(labels[l.stage]||'Novo contato')));
     if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
-    if(l.last_message_at)b.append(node('small','Última mensagem · '+new Date(l.last_message_at).toLocaleString('pt-BR')));
+    const recent=hasRecentReply(l,now);
+    const timestamp=Date.parse(l.last_message_at);
+    if(Number.isFinite(timestamp))b.append(node('small',(recent?'Respondido há pouco':'Última mensagem')+' · '+conversationClock.format(timestamp),recent?'recent-reply':undefined));
     b.onclick=()=>selectLead(l);return b;
   });
   $('conversation-list').replaceChildren(...(nodes.length?nodes:[node('p','Nenhum contato encontrado.','empty')]));
@@ -675,7 +684,7 @@ async function refreshConversation(conversation){
       const previous=conversation.nodes.get(key);
       if(previous){nextNodes.set(key,previous);return previous;}
       const b=node('div',null,'message'+(m.direction==='saida'?' out':''));
-      b.append(node('small',(m.direction==='saida'?'Consultor':'Cliente')+' · '+new Date(m.event_at).toLocaleString('pt-BR')));
+      b.append(node('small',(m.direction==='saida'?'Consultor':'Cliente')+' · '+(Number.isFinite(Date.parse(m.event_at))?conversationClock.format(Date.parse(m.event_at)):'Horário indisponível')));
       if(m.kind==='text')b.append(node('div',m.body||'Mensagem sem texto'));
       else{
         b.append(node('div',(m.kind==='image'?'📷 Foto':m.kind==='audio'?'🎤 Áudio':m.kind==='video'?'🎬 Vídeo':m.kind==='sticker'?'Figurinha':'📎 '+(m.kind||'Arquivo'))+' recebido'+(m.media_name?' · '+m.media_name:''),'media'));
@@ -704,7 +713,9 @@ async function refreshConversation(conversation){
   }finally{conversation.pending=false}
 }
 setInterval(()=>{
-  if(view==='conversations'&&!document.hidden&&activeConversation)void refreshConversation(activeConversation);
+  if(view!=='conversations'||document.hidden)return;
+  void load();
+  if(activeConversation)void refreshConversation(activeConversation);
 },15000);
 function populateFilters(){
   for(const id of ['consultant-filter','conversation-filter','team-return-filter','day-owner']){
@@ -716,6 +727,7 @@ function populateFilters(){
   }
 }
 async function load(){
+  if($('refresh').disabled)return;
   $('refresh').disabled=true;$('status').textContent='Atualizando dados da equipe...';
   try{
     const data=await api('/api/crm-master?view=summary');
