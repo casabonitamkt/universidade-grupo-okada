@@ -1061,7 +1061,7 @@ const COPILOT_PURPOSE={
   rascunho_proposta:'Prepare um rascunho comercial para revisão. Na análise, liste produto, medidas, acabamento, local de entrega e investimento somente se constarem no histórico. Separe os dados a confirmar. Na mensagem de WhatsApp, resuma a solução e proponha o próximo passo. Nunca invente preço, estoque, desconto, frete ou prazo, nem trate o interesse do cliente como pedido confirmado.',
   pre_atendimento:'Prepare a abertura conforme o roteiro da Casa Bonita. Faça a pergunta mais útil ainda sem resposta. Se o consultor já se apresentou, continue a conversa.',
   objecao:'Identifique a objeção real e proponha uma resposta consultiva. Se houver receio de comprar de outra cidade, acolha a preocupação, use os fatos da Casa Bonita quando forem pertinentes e ofereça vídeo da peça ou confirmação da entrega. Só mencione frete, prazo ou pós-venda quando confirmados. Se a objeção estiver incerta, pergunte com naturalidade.',
-  followup:'Retome com um detalhe real da conversa. Se houve proposta, confirme se o cliente conseguiu avaliá-la, ofereça ajuda para revisar a composição e sugira combinar a próxima data de retorno. Se não houver proposta no histórico, não presuma que foi enviada.',
+  followup:'Retome com um detalhe real da conversa. Na análise, indique a evidência do histórico que sustenta o próximo passo. Se a última mensagem do cliente fizer uma pergunta ainda aberta, responda a ela antes de retomar a proposta. Se houver retorno combinado, priorize a ação registrada, salvo se mensagem posterior mudar o combinado. Se houve proposta enviada e ela ainda estiver em avaliação, ofereça ajuda para revisar. Sem histórico suficiente, peça ao consultor que confirme o contexto. Na mensagem, proponha uma única ação.',
   retomada:'Retome o último interesse registrado com uma pergunta leve sobre se o projeto ainda está nos planos. Evite cobrança, urgência artificial e motivos presumidos para o silêncio.',
   prospeccao:'Prepare um primeiro contato individual para um contato autorizado. Apresente a Casa Bonita, use somente um motivo real de contato quando houver e faça uma pergunta curta sobre peça, projeto novo ou renovação. Não invente indicação, visita ou relação prévia.',
   arquiteto:'Prepare um contato de relacionamento com arquiteto. Pergunte se há projeto novo ou ambiente em andamento e ofereça apoio em especificação, acabamentos ou proposta. Use os dados reais do projeto quando existirem e respeite a condução do profissional.',
@@ -1137,7 +1137,7 @@ function updateLiveTip(lead){
   review.hidden=true;
   if(!active)return;
   if(lead.next_contact_on&&lead.next_contact_action?.trim()){
-    reminder.textContent='Próximo passo já registrado na agenda.';
+    reminder.textContent='Próximo passo na agenda: '+lead.next_contact_action.trim()+' · '+lead.next_contact_on.split('-').reverse().join('/');
     return;
   }
   const outgoing=renderedMessages.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
