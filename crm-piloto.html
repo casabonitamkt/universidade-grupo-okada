@@ -1835,6 +1835,7 @@ function renderLeads(next){
   el('leads').replaceChildren(...buttons);
   applyContactFilter();
 }
+const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 async function refreshMessages(lead,manual=false){
   const request=++messageRequest;
   try{
@@ -1867,10 +1868,12 @@ async function refreshMessages(lead,manual=false){
         (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
         (m.media_name?' • '+m.media_name:'')+
         (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
+      const timestamp=Date.parse(m.event_at);
+      const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
       return {id:m.id,direction:m.direction,eventAt:m.event_at,
-        time:new Date(m.event_at).toLocaleString('pt-BR'),
+        time,
         content,mediaName:m.media_name,mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
-        text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+new Date(m.event_at).toLocaleString('pt-BR')+'\n'+content};
+        text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
     });
     if(rows.length){
       const last=rows[rows.length-1];
