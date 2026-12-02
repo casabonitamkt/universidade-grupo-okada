@@ -393,6 +393,11 @@
         </details>
         <p id="today-queue-status" role="status"></p>
         <div id="today-queue" class="followup-list"></div>
+        <details id="architect-portfolio" class="today-queue-details" hidden>
+          <summary>Prospecção de arquitetos</summary>
+          <p id="architect-status" role="status">Carregando carteira…</p>
+          <ul id="architect-list"></ul>
+        </details>
       </section>
       <div class="overview-title"><div><span class="eyebrow">VISÃO GERAL</span><h2>Seu dia em um só lugar</h2></div><span class="period-chip">Dados dos contatos atribuídos à sua conta</span></div>
       <div class="crm-kpis">
@@ -1625,6 +1630,9 @@ async function sendMessage(){
   }
 }
 function clearInbox(){
+  el('architect-portfolio').hidden=true;
+  el('architect-portfolio').open=false;
+  el('architect-list').replaceChildren();
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   clearProductSearch();
@@ -1991,6 +1999,8 @@ async function updateLeadFields(changes){
   buttons.forEach(b=>b.disabled=true);
   status.textContent='Salvando...';
   try{
+    el('architect-portfolio').hidden=false;
+    if(el('architect-portfolio').open)await refreshArchitectPortfolio(user.id);
     const {data,error}=await sb.from('crm_pilot_leads').update(changes)
       .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder').single();
     if(error)throw error;
@@ -2104,6 +2114,24 @@ async function loadSupervision(){
   else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
   setSync('Supervisão · atualização a cada 15 segundos');
 }
+const architectMonth=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'});
+async function refreshArchitectPortfolio(owner){
+  const panel=el('architect-portfolio');
+  if(!panel.open)return;
+  const status=el('architect-status'),list=el('architect-list');
+  try{
+    const {data,error}=await sb.from('architect_portfolio')
+      .select('architect_name,last_contact_at').eq('consultant_id',owner).order('architect_name');
+    if(error)throw error;
+    const month=architectMonth.format(new Date());
+    const pending=(data||[]).filter(row=>!row.last_contact_at||architectMonth.format(new Date(row.last_contact_at))!==month);
+    status.textContent=pending.length+' de '+(data||[]).length+' contatos pendentes neste mês.';
+    list.replaceChildren(...pending.map(row=>node('li',row.architect_name)));
+  }catch{
+    list.replaceChildren();
+    status.textContent='Não foi possível carregar a carteira. Tente novamente.';
+  }
+}
 async function load(){
   // Evita requisições sobrepostas e pausa consultas em segundo plano.
   if(loading||document.hidden)return;
@@ -2154,6 +2182,9 @@ async function load(){
     loading=false;
   }
 }
+el('architect-portfolio').addEventListener('toggle',()=>{
+  if(el('architect-portfolio').open)void load();
+});
 window.addEventListener('pagehide',disposeMedia);
 el('send-button').addEventListener('click',sendMessage);
 el('send-content').addEventListener('keydown',event=>{
