@@ -244,3 +244,25 @@ test('captura metadados privados de imagem recebida sem incluir em campos visív
   assert.equal(value.mediaLength,1024);
   assert.ok(!value.body.includes('unit-test-private-key'));
 });
+
+test('envio pelo dispositivo usa o mesmo identificador no reenvio e no eco', () => {
+  const sent = {
+    event: 'message.sent',
+    timestamp: Date.parse('2026-12-02T01:30:00Z') / 1000,
+    payload: {
+      instance_id: instance, message_id: 'device-test-1', source: 'device',
+      to: '5544777777777@s.whatsapp.net', type: 'text',
+      message: { id: 'device-test-1', chat: '5544777777777@s.whatsapp.net', is_from_me: true,
+        type: 'text', text: 'Resposta fictícia' }
+    }
+  };
+  const first = normalizeEvent(sent, instance);
+  assert.equal(first.phone, '5544777777777');
+  assert.equal(first.direction, 'saida');
+  assert.equal(first.body, 'Resposta fictícia');
+  assert.equal(first.eventAt, '2026-12-02T01:30:00.000Z');
+  const identity = event => [event.instanceId, event.messageId];
+  const echo = {...sent, event: 'message.received'};
+  assert.deepEqual(identity(normalizeEvent(JSON.parse(JSON.stringify(sent)), instance)), identity(first));
+  assert.deepEqual(identity(normalizeEvent(echo, instance)), identity(first));
+});
