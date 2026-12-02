@@ -144,7 +144,7 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel">
 <h3 id="team-day-heading">Retornos do dia por consultor</h3>
 <div class="table-wrap"><table aria-labelledby="team-day-heading"><thead><tr><th scope="col">Consultor</th><th scope="col">Marcados para hoje</th><th scope="col">Atrasados</th><th scope="col">Na agenda atual</th><th scope="col">Concluídos</th><th scope="col">Execução</th></tr></thead><tbody id="team-day-table"></tbody></table></div>
-<p class="note" id="team-day-note">A agenda atual registra a data do próximo retorno. A conclusão de cada tarefa ainda precisa de um registro próprio para apurar a execução.</p>
+<p class="note" id="team-day-note">A fila usa a data do próximo retorno de cada contato. O gráfico de execução usa os retornos agendados para hoje e as conclusões registradas.</p>
 </article>
 <div class="toolbar"><label for="team-return-filter">Consultor da agenda</label><select id="team-return-filter"><option value="">Todos os consultores</option></select></div>
 <div class="follow-grid">
@@ -512,7 +512,7 @@ function renderTeamReturns(){
   const {overdue,due,upcoming,undated}=groupTeamReturns(leads,today,owner);
   $('team-day-heading').textContent='Retornos do dia · '+today.split('-').reverse().join('/');
   $('team-day-note').textContent=(partial?'Dados parciais pelo limite da consulta. ':'')+
-    'A agenda atual registra o próximo retorno. Concluídos e execução dependem de um registro por tarefa.';
+    'A fila usa a data do próximo retorno de cada contato. O gráfico de execução usa os retornos agendados para hoje e as conclusões registradas.';
   const rows=consultants.filter(consultant=>!owner||consultant.id===owner).map(consultant=>{
     const scheduled=groupTeamReturns(leads,today,consultant.id);
     const row=node('tr');
