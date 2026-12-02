@@ -492,6 +492,7 @@ test('dica ao vivo muda quando chega objeção no histórico sem consultar a IA'
   h.intervals[0].cb();
   await settle();
   assert.match(h.elements.get('ai-live-tip').textContent,/objeção de preço/);
+  assert.match(h.elements.get('ai-live-tip').textContent,/Última mensagem sincronizada do cliente: “Encontrei mais barato\.”/);
   assert.equal(h.aiCalls.length,0);
 });
 
