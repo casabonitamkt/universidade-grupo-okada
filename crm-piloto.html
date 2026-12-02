@@ -1124,7 +1124,11 @@ function updateLiveTip(lead){
   const text=lead&&latest
     ? (distanceConcern?'A última mensagem indica receio de comprar à distância. Acolha a preocupação e ofereça mostrar a peça por vídeo ou explicar a entrega. Confira o roteiro de confiança da Casa Bonita.':price?'A última mensagem indica uma objeção de preço. Confirme o que está sendo comparado antes de propor condições.':qualification||FOLLOWUP_ACTIONS[lead.stage])||'Confira se ficou algum compromisso combinado com o cliente.'
     : 'Selecione uma conversa com histórico para acompanhar o atendimento.';
-  if(tip.textContent!==text)tip.textContent=text;
+  const evidenceText=lead&&(price||distanceConcern)
+    ? ' Última mensagem sincronizada do cliente: “'+latest.content.trim().slice(0,180)+(latest.content.trim().length>180?'…':'')+'”'
+    : '';
+  const tipText=text+evidenceText;
+  if(tip.textContent!==tipText)tip.textContent=tipText;
   setTipFeedback(lead,latest,distanceConcern?'distancia':price?'preco':qualification?'medidas':null);
   const reminder=el('ai-return-tip');
   const active=lead&&latest&&!['ganho','perdido'].includes(lead.stage);
