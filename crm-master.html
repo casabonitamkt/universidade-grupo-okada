@@ -367,15 +367,21 @@ function summarizeDayExecution(tasks){
 }
 let dayExecutionRecords=null;
 let dayExecutionDay=null;
+let dayExecutionRequest=0;
 async function loadDayExecution(){
+  const request=++dayExecutionRequest;
   try{
     const result=await api('/api/crm-master?view=return-execution');
+    if(request!==dayExecutionRequest)return;
     dayExecutionRecords=null;
     dayExecutionDay=result.day;
     if(!result.partial&&Array.isArray(result.tasks)){
       dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
     }
-  }catch{dayExecutionRecords=null;}
+  }catch{
+    if(request!==dayExecutionRequest)return;
+    dayExecutionRecords=null;
+  }
   if(view==='team-day')renderTeamDay();
 }
 function renderDayExecutionDetails(owner,records){
