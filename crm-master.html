@@ -117,7 +117,7 @@ video.media-preview{width:min(100%,580px)}
 <section id="team-day" class="section" hidden>
 <div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select><a class="refresh" id="day-consultant-crm" hidden>Abrir CRM do consultor</a></div>
 <h2>Execução dos retornos do dia</h2>
-<p class="note" id="day-execution-status"></p>
+<p class="note" id="day-execution-status" role="status"></p>
 <div id="day-execution" class="day-execution-grid" role="group" aria-label="Execução por consultor"></div>
 <details id="day-execution-detail" class="panel day-chart" hidden>
   <summary id="day-execution-detail-title">Ver registros dos retornos</summary>
@@ -368,19 +368,26 @@ function summarizeDayExecution(tasks){
 let dayExecutionRecords=null;
 let dayExecutionDay=null;
 let dayExecutionRequest=0;
+let dayExecutionNotice='Consultando os retornos do dia…';
 async function loadDayExecution(){
   const request=++dayExecutionRequest;
+  dayExecutionNotice='Consultando os retornos do dia…';
+  if(view==='team-day')renderTeamDay();
   try{
     const result=await api('/api/crm-master?view=return-execution');
     if(request!==dayExecutionRequest)return;
     dayExecutionRecords=null;
     dayExecutionDay=result.day;
+    dayExecutionNotice=result.partial
+      ?'O relatório recebeu dados parciais. Os totais ficam indisponíveis.'
+      :'Execução indisponível para a data atual.';
     if(!result.partial&&Array.isArray(result.tasks)){
       dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
     }
   }catch{
     if(request!==dayExecutionRequest)return;
     dayExecutionRecords=null;
+    dayExecutionNotice='Falha ao consultar os retornos. Clique em Atualizar para tentar novamente.';
   }
   if(view==='team-day')renderTeamDay();
 }
