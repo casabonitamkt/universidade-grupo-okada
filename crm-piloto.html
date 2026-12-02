@@ -396,6 +396,7 @@
         <details id="architect-portfolio" class="today-queue-details" hidden>
           <summary>Prospecção de arquitetos</summary>
           <p id="architect-status" role="status">Carregando carteira…</p>
+          <p id="architect-feedback" role="status"></p>
           <ul id="architect-list"></ul>
         </details>
       </section>
@@ -1634,6 +1635,7 @@ function clearInbox(){
   el('architect-portfolio').hidden=true;
   el('architect-portfolio').open=false;
   el('architect-list').replaceChildren();
+  el('architect-feedback').textContent='';
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   clearProductSearch();
@@ -2119,19 +2121,50 @@ async function loadSupervision(){
   else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
   setSync('Supervisão · atualização a cada 15 segundos');
 }
-const architectMonth=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'});
+const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+const savingArchitectContacts=new Set();
+async function recordArchitectContact(owner,row,button){
+  if(isSupervision||savingArchitectContacts.has(row.id)||!window.confirm('Registrar contato realizado hoje com '+row.architect_name+'?'))return;
+  savingArchitectContacts.add(row.id);
+  button.disabled=true;
+  const feedback=el('architect-feedback');
+  feedback.textContent='Registrando contato…';
+  try{
+    const date=architectCalendar.format(new Date());
+    let update=sb.from('architect_portfolio').update({last_contact_at:date}).eq('id',row.id).eq('consultant_id',owner);
+    update=row.last_contact_at?update.eq('last_contact_at',row.last_contact_at):update.is('last_contact_at',null);
+    const {data,error}=await update.select('id');
+    if(error)throw error;
+    feedback.textContent=data?.length?'Contato registrado.':'Este registro mudou. A carteira foi atualizada.';
+    await refreshArchitectPortfolio(owner);
+  }catch{
+    feedback.textContent='Não foi possível registrar o contato. Tente novamente.';
+  }finally{
+    savingArchitectContacts.delete(row.id);
+    button.disabled=false;
+  }
+}
 async function refreshArchitectPortfolio(owner){
   const panel=el('architect-portfolio');
   if(!panel.open)return;
   const status=el('architect-status'),list=el('architect-list');
   try{
     const {data,error}=await sb.from('architect_portfolio')
-      .select('architect_name,last_contact_at').eq('consultant_id',owner).order('architect_name');
+      .select('id,architect_name,last_contact_at').eq('consultant_id',owner).order('architect_name');
     if(error)throw error;
-    const month=architectMonth.format(new Date());
-    const pending=(data||[]).filter(row=>!row.last_contact_at||architectMonth.format(new Date(row.last_contact_at))!==month);
+    const month=architectCalendar.format(new Date()).slice(0,7);
+    const pending=(data||[]).filter(row=>row.last_contact_at?.slice(0,7)!==month);
     status.textContent=pending.length+' de '+(data||[]).length+' contatos pendentes neste mês.';
-    list.replaceChildren(...pending.map(row=>node('li',row.architect_name)));
+    list.replaceChildren(...pending.map(row=>{
+      const item=node('li','');
+      const button=node('button','Registrar contato');
+      button.type='button';
+      button.className='workspace-button';
+      button.setAttribute('aria-label','Registrar contato com '+row.architect_name);
+      button.onclick=()=>recordArchitectContact(owner,row,button);
+      item.append(node('span',row.architect_name),' ',button);
+      return item;
+    }));
   }catch{
     list.replaceChildren();
     status.textContent='Não foi possível carregar a carteira. Tente novamente.';
