@@ -2000,7 +2000,7 @@ async function updateLeadFields(changes){
   status.textContent='Salvando...';
   try{
     el('architect-portfolio').hidden=false;
-    await refreshArchitectPortfolio(user.id);
+    if(el('architect-portfolio').open)await refreshArchitectPortfolio(user.id);
     const {data,error}=await sb.from('crm_pilot_leads').update(changes)
       .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder').single();
     if(error)throw error;
