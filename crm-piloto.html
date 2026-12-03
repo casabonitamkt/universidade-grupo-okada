@@ -544,6 +544,7 @@
                 <p id="live-tip-feedback-status" class="small-note" role="status"></p>
               </div>
               <p id="ai-return-tip" class="small-note" aria-live="polite" hidden></p>
+              <button id="ai-view-return-evidence" class="suggestion-copy" type="button" hidden>Ver mensagem sobre o retorno</button>
               <button id="ai-review-return" class="suggestion-copy" type="button" hidden>Revisar na agenda</button>
             </div>
             <details class="ai-context-details">
@@ -1156,8 +1157,11 @@ function updateLiveTip(lead){
   const reminder=el('ai-return-tip');
   const active=lead&&latest&&!['ganho','perdido'].includes(lead.stage);
   const review=el('ai-review-return');
+  const returnEvidence=el('ai-view-return-evidence');
   reminder.hidden=!active;
   review.hidden=true;
+  returnEvidence.hidden=true;
+  returnEvidence.onclick=null;
   if(!active)return;
   if(lead.next_contact_on&&lead.next_contact_action?.trim()){
     reminder.textContent='Próximo passo na agenda: '+lead.next_contact_action.trim()+' · '+lead.next_contact_on.split('-').reverse().join('/');
@@ -1182,6 +1186,10 @@ function updateLiveTip(lead){
     : 'Atendimento em aberto. Combine com o cliente qual será o próximo passo e em que data vocês voltam a conversar.';
   review.hidden=!(proposed||customerRequest);
   const evidence=customerRequest?latest:proposed;
+  if(evidence?.id){
+    returnEvidence.hidden=false;
+    returnEvidence.onclick=()=>showCopilotEvidence(lead.id,evidence.id);
+  }
   const sentAt=Date.parse(evidence?.eventAt);
   const evidenceTime=Number.isFinite(sentAt)
     ? ' Mensagem de '+new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(sentAt)+' (Umuarama).'
