@@ -21,6 +21,20 @@ function rest(cfg,table,params){
     apikey:cfg.service,Authorization:'Bearer '+cfg.service
   });
 }
+async function fetchPortfolio(cfg,ids){
+  const pageSize=400,maxLeads=2000;
+  const leads=new Map();
+  for(let offset=0;offset<=maxLeads;offset+=pageSize){
+    const rows=await rest(cfg,'crm_pilot_leads',{
+      select:'id,display_name,phone,store,source,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction',
+      owner_consultant_id:'in.('+ids.join(',')+')',order:'last_message_at.desc.nullslast,id.asc',
+      offset:String(offset),limit:String(offset===maxLeads?1:pageSize)
+    });
+    if(offset===maxLeads)return {leads:[...leads.values()],partial:rows.length>0};
+    for(const row of rows)leads.set(row.id,row);
+    if(rows.length<pageSize)return {leads:[...leads.values()],partial:false};
+  }
+}
 async function verifyMaster(cfg,token){
   const response=await fetch(cfg.url+'/auth/v1/user',{
     headers:{apikey:cfg.service,Authorization:'Bearer '+token},signal:AbortSignal.timeout(7000)
@@ -80,13 +94,8 @@ module.exports=async function handler(req,res){
       return reply(res,200,{messages:messages.reverse()});
     }
     if(!ids.length)return reply(res,200,{consultants:[],leads:[],slots:4,partial:false});
-    // Máximo de 400 leads na visão; quando atingir o limite, sinalizar relatório parcial.
-    const rows=await rest(cfg,'crm_pilot_leads',{
-      select:'id,display_name,phone,store,source,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction',
-      owner_consultant_id:'in.('+ids.join(',')+')',order:'last_message_at.desc.nullslast',limit:scoped?'101':'401'
-    });
-    const maxLeads=scoped?100:400;
-    return reply(res,200,{consultants:selectedConsultants,leads:rows.slice(0,maxLeads),slots:4,partial:rows.length>maxLeads});
+    const portfolio=await fetchPortfolio(cfg,ids);
+    return reply(res,200,{consultants:selectedConsultants,slots:4,...portfolio});
   }catch(error){
     console.error('crm_master_read_failure',String(error.message||'unknown').slice(0,80));
     return reply(res,503,{error:'temporarily_unavailable'});
