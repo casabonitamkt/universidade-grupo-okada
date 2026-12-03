@@ -325,6 +325,7 @@
 .message,.message.from-client{background:#FFFFFF;color:#202A22}
 .message.out,.message.from-consultant{background:#E6EEDC;color:#202A22;border-color:#CED5C8}
 .message-body{color:#202A22}.pipeline-fill{background:#486247}
+.message:focus{outline:2px solid var(--brand);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -536,6 +537,7 @@
             <div class="field">
               <strong>Próximo passo sugerido</strong>
               <p id="ai-live-tip" class="small-note" aria-live="polite">Selecione uma conversa.</p>
+              <button id="ai-view-evidence" class="suggestion-copy" type="button" hidden>Ver mensagem original</button>
               <div id="live-tip-feedback" hidden>
                 <button id="live-tip-followed" class="suggestion-copy" type="button">Segui a dica</button>
                 <button id="live-tip-not-relevant" class="suggestion-copy" type="button">Não se aplica</button>
@@ -1113,6 +1115,14 @@ async function saveTipFeedback(decision){
   }
 }
 
+function showCopilotEvidence(leadId,messageId){
+  if(selected!==leadId)return;
+  const message=Array.from(el('messages').children).find(row=>row.dataset.messageId===String(messageId));
+  if(!message)return;
+  message.tabIndex=-1;
+  message.focus({preventScroll:true});
+  message.scrollIntoView({block:'nearest'});
+}
 function updateLiveTip(lead){
   const tip=el('ai-live-tip');
   const latest=renderedMessages.at(-1);
@@ -1133,6 +1143,10 @@ function updateLiveTip(lead){
   const text=lead&&latest
     ? (distanceConcern?'A última mensagem indica receio de comprar à distância. Acolha a preocupação e ofereça mostrar a peça por vídeo ou explicar a entrega. Confira o roteiro de confiança da Casa Bonita.':price?'A última mensagem indica uma objeção de preço. Confirme o que está sendo comparado antes de propor condições.':qualification||FOLLOWUP_ACTIONS[lead.stage])||'Confira se ficou algum compromisso combinado com o cliente.'
     : 'Selecione uma conversa com histórico para acompanhar o atendimento.';
+  const evidenceButton=el('ai-view-evidence');
+  const evidenceId=lead&&(price||distanceConcern)?latest.id:null;
+  evidenceButton.hidden=!evidenceId;
+  evidenceButton.onclick=evidenceId?()=>showCopilotEvidence(lead.id,evidenceId):null;
   const evidenceText=lead&&(price||distanceConcern)
     ? ' Última mensagem sincronizada do cliente: “'+latest.content.trim().slice(0,180)+(latest.content.trim().length>180?'…':'')+'”'
     : '';
@@ -1511,6 +1525,7 @@ function createMediaElement(kind,url,type){
 }
 function renderMessage(row){
   const div=document.createElement('div');div.className='message'+(row.direction==='saida'?' from-consultant':' from-client');
+  div.dataset.messageId=String(row.id);
   const head=node('div',(row.direction==='saida'?'Consultor':'Cliente')+' • '+row.time);head.className='message-head';
   const body=node('div',row.content);body.className='message-body';div.append(head,body);
   if(row.mediaKind){
