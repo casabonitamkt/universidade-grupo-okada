@@ -87,6 +87,13 @@ video.media-preview{width:min(100%,580px)}
 .message,.message.from-client{background:#FFFFFF;color:#202A22}
 .message.out,.message.from-consultant{background:#E6EEDC;color:#202A22;border-color:#CED5C8}
 .fill{background:#486247}
+.calendar-navigation h2{margin:0;text-transform:capitalize}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 18px;text-align:center}
+.calendar-grid button{min-width:0;min-height:48px;padding:4px 2px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.calendar-grid button[aria-pressed="true"]{border-color:var(--gold);outline:1px solid var(--gold);background:#E6EEDC}
+.calendar-grid button[aria-current="date"]{font-weight:750}
+.calendar-grid small,.calendar-grid strong{display:block}
+.calendar-grid small{color:var(--gold)}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -97,6 +104,7 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" data-view="consultants">♙ Consultores</button>
 <button type="button" data-view="conversations">◉ Conversas</button>
 <button type="button" data-view="team-day">Meu dia da equipe</button>
+<button type="button" data-view="calendar">Calendário</button>
 <button type="button" data-view="followup">◷ Follow-up</button>
 <button type="button" data-view="results">▥ Resultados</button>
 </nav>
@@ -164,6 +172,11 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
 </div></section>
+<section id="calendar" class="section" hidden>
+<article class="panel"><div class="toolbar"><label for="calendar-owner">Consultor</label><select id="calendar-owner"><option value="">Todos os consultores</option></select></div>
+<div class="toolbar calendar-navigation"><button type="button" class="refresh" id="calendar-prev" aria-label="Mês anterior">←</button><h2 id="calendar-month" aria-live="polite"></h2><button type="button" class="refresh" id="calendar-next" aria-label="Próximo mês">→</button><button type="button" class="refresh" id="calendar-today">Hoje</button></div>
+<p class="note" id="calendar-note"></p><div id="calendar-grid" class="calendar-grid" role="group" aria-label="Dias do mês"></div>
+<h3 id="calendar-day"></h3><div id="calendar-items" class="follow-list"></div></article></section>
 <section id="results" class="section" hidden><h2>Resultados consolidados</h2><p class="note" id="result-coverage"></p><div class="cards">
 <article class="card"><span>Leads</span><strong id="result-total">—</strong></article>
 <article class="card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong></article>
@@ -280,11 +293,12 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
 function setView(next){
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',results:'Resultados comerciais'};
+  const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais'};
   $('page-title').textContent=titles[next];
   if(next==='conversations')renderConversations();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
   if(next==='followup')loadBuilderProspecting();
+  if(next==='calendar')renderCalendar();
 }
 async function loadBuilderProspecting(){
   const status=$('master-builder-progress');
@@ -512,6 +526,60 @@ function renderTeamDay(){
   });
   $('day-tasks').replaceChildren(...(buttons.length?buttons:[node('p','Nenhum cliente nesta pasta.','empty')]));
 }
+const calendarToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+const calendarLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+let calendarDay=calendarToday();
+function calendarMonthDate(day,offset=0){
+  const [year,month]=day.split('-').map(Number);
+  return new Date(Date.UTC(year,month-1+offset,1));
+}
+function calendarCommitments(contacts,month,owner){
+  const byDay=new Map();
+  for(const lead of contacts){
+    if(!lead.next_contact_on?.startsWith(month+'-')||(owner&&lead.owner_consultant_id!==owner)||['ganho','perdido'].includes(lead.stage))continue;
+    const key=lead.next_contact_on;
+    if(!byDay.has(key))byDay.set(key,[]);
+    byDay.get(key).push(lead);
+  }
+  return byDay;
+}
+function changeCalendarMonth(offset){
+  calendarDay=calendarMonthDate(calendarDay,offset).toISOString().slice(0,10);
+  renderCalendar();
+}
+function renderCalendar(){
+  const first=calendarMonthDate(calendarDay),month=calendarDay.slice(0,7);
+  const days=new Date(calendarMonthDate(calendarDay,1).getTime()-86400000).getUTCDate();
+  const today=calendarToday();
+  const byDay=calendarCommitments(leads,month,$('calendar-owner').value);
+  $('calendar-month').textContent=calendarLabel.format(first);
+  $('calendar-note').textContent=partial?'Carteira parcial. Alguns compromissos podem estar fora dos dados carregados.':'Próximos retornos registrados na carteira da equipe.';
+  const cells=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=>node('strong',day));
+  for(let index=0;index<first.getUTCDay();index++)cells.push(node('span'));
+  for(let day=1;day<=days;day++){
+    const date=month+'-'+String(day).padStart(2,'0');
+    const count=byDay.get(date)?.length||0;
+    const button=node('button');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(date===calendarDay));
+    button.setAttribute('aria-label',date.split('-').reverse().join('/')+' · '+count+' compromissos');
+    if(date===today)button.setAttribute('aria-current','date');
+    button.append(node('strong',day));
+    if(count)button.append(node('small',count));
+    button.onclick=()=>{calendarDay=date;renderCalendar();$('calendar-grid').querySelector('[aria-pressed="true"]')?.focus()};
+    cells.push(button);
+  }
+  $('calendar-grid').replaceChildren(...cells);
+  $('calendar-day').textContent='Compromissos de '+calendarDay.split('-').reverse().join('/');
+  const items=(byDay.get(calendarDay)||[]).map(lead=>{
+    const button=node('button',null,'follow-button');
+    button.type='button';
+    button.append(node('strong',clientName(lead)),node('small',consultantName(lead.owner_consultant_id)+' · '+(lead.next_contact_action||'Retorno agendado')));
+    button.onclick=()=>selectLead(lead);
+    return button;
+  });
+  $('calendar-items').replaceChildren(...(items.length?items:[node('p','Nenhum retorno registrado neste dia.','empty')]));
+}
 function renderTeamReturns(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const owner=$('team-return-filter').value;
@@ -544,6 +612,7 @@ function renderTeamReturns(){
   }
 }
 function renderSummary(){
+  if(view==='calendar')renderCalendar();
   renderTeamReturns();
   if(view==='team-day')renderTeamDay();
   const total=leads.length,won=count(leads,'ganho');
@@ -723,7 +792,7 @@ setInterval(()=>{
   if(activeConversation)void refreshConversation(activeConversation);
 },15000);
 function populateFilters(){
-  for(const id of ['consultant-filter','conversation-filter','team-return-filter','day-owner']){
+  for(const id of ['consultant-filter','conversation-filter','team-return-filter','day-owner','calendar-owner']){
     const sel=$(id);const prev=sel.value;
     sel.replaceChildren(node('option','Todos os consultores'));
     sel.children[0].value='';
@@ -745,6 +814,10 @@ async function load(){
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
+$('calendar-owner').addEventListener('change',renderCalendar);
+$('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
+$('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
+$('calendar-today').addEventListener('click',()=>{calendarDay=calendarToday();renderCalendar()});
 $('conversation-filter').addEventListener('change',renderConversations);
 for(const [value,label] of Object.entries(labels)){
   const option=node('option',label);
