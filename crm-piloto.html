@@ -326,6 +326,13 @@
 .message.out,.message.from-consultant{background:#E6EEDC;color:#202A22;border-color:#CED5C8}
 .message-body{color:#202A22}.pipeline-fill{background:#486247}
 .message:focus{outline:2px solid var(--brand);outline-offset:2px}
+.calendar-navigation h2{margin:0;text-transform:capitalize}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 18px;text-align:center}
+.calendar-grid button{min-width:0;min-height:48px;padding:4px 2px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.calendar-grid button[aria-pressed="true"]{border-color:var(--brand);outline:1px solid var(--brand);background:#E6EEDC}
+.calendar-grid button[aria-current="date"]{font-weight:750}
+.calendar-grid small,.calendar-grid strong{display:block}
+.calendar-grid small{color:var(--brand)}
 </style>
 </head>
 <body>
@@ -339,6 +346,7 @@
       <button type="button" class="crm-nav-link" data-crm-view="leads"><span>♧</span> Leads</button>
       <button type="button" class="crm-nav-link" data-crm-view="clientes"><span>♙</span> Clientes</button>
       <button type="button" class="crm-nav-link" data-crm-view="propostas"><span>▤</span> Propostas</button>
+      <button type="button" class="crm-nav-link" data-crm-view="calendar">Calendário</button>
       <button type="button" class="crm-nav-link" data-crm-view="followup"><span>◷</span> Follow-up</button>
       <button type="button" class="crm-nav-link" data-crm-view="resultados"><span>▥</span> Resultados</button>
     </nav>
@@ -609,6 +617,11 @@
       </aside>
     </div>
 
+    <section id="calendar-panel" class="crm-workspace" hidden>
+<article class="panel">
+<div class="toolbar calendar-navigation"><button type="button" class="workspace-button" id="calendar-prev" aria-label="Mês anterior">←</button><h2 id="calendar-month" aria-live="polite"></h2><button type="button" class="workspace-button" id="calendar-next" aria-label="Próximo mês">→</button><button type="button" class="workspace-button" id="calendar-today">Hoje</button></div>
+<p class="note" id="calendar-note"></p><div id="calendar-grid" class="calendar-grid" role="group" aria-label="Dias do mês"></div>
+<h3 id="calendar-day"></h3><div id="calendar-items" class="followup-list"></div></article></section>
     <section id="followup-panel" class="crm-workspace" hidden aria-label="Acompanhamento de follow-ups">
       <div class="workspace-heading"><div><span class="eyebrow">GESTÃO DE CARTEIRA</span><h2>Follow-up e recuperação</h2><p>Contatos sem movimentação recente. Confirme no histórico se o próximo contato é necessário.</p></div><button type="button" class="workspace-button" data-open-conversations>Ir às conversas ↗</button></div>
       <section id="builder-prospecting" aria-label="Prospecção de construtoras" hidden>
@@ -702,7 +715,7 @@ if(fullscreenToggle){
 
 /* Navegação e métricas do CRM: sempre derivadas dos dados reais da conta. */
 let crmView='inicio';
-const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.']};
+const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.']};
 function navigateCRM(view){
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
@@ -717,12 +730,13 @@ function navigateCRM(view){
   }
   el('overview').hidden=view!=='inicio';
   el('followup-panel').hidden=view!=='followup';
+  el('calendar-panel').hidden=view!=='calendar';
   el('results-panel').hidden=view!=='resultados';
-  document.querySelector('.layout').hidden=view==='followup'||view==='resultados';
+  document.querySelector('.layout').hidden=['followup','resultados','calendar'].includes(view);
   const stage=el('filter-stage');
   stage.value=view==='propostas'?'proposta':view==='leads'?'novo':'';
   applyContactFilter();
-  if(view==='followup'||view==='resultados')renderBusinessPanels();
+  if(view==='followup'||view==='resultados'||view==='calendar')renderBusinessPanels();
 }
 function inactivityHours(lead){return lead.last_message_at?Math.max(0,(Date.now()-Date.parse(lead.last_message_at))/3600000):Infinity}
 function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
@@ -935,7 +949,63 @@ function renderReturnAgenda(){
     el(id).replaceChildren(...(items.length?items:[node('p','Sem retornos.')]));
   }
 }
+const calendarToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+const calendarLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+let calendarDay=calendarToday();
+function calendarMonthDate(day,offset=0){
+  const [year,month]=day.split('-').map(Number);
+  return new Date(Date.UTC(year,month-1+offset,1));
+}
+function calendarCommitments(contacts,month){
+  const byDay=new Map();
+  for(const lead of contacts){
+    if(!lead.next_contact_on?.startsWith(month+'-')||['ganho','perdido'].includes(lead.stage))continue;
+    const key=lead.next_contact_on;
+    if(!byDay.has(key))byDay.set(key,[]);
+    byDay.get(key).push(lead);
+  }
+  return byDay;
+}
+function changeCalendarMonth(offset){
+  calendarDay=calendarMonthDate(calendarDay,offset).toISOString().slice(0,10);
+  renderCalendar();
+}
+function renderCalendar(){
+  const first=calendarMonthDate(calendarDay),month=calendarDay.slice(0,7);
+  const days=new Date(calendarMonthDate(calendarDay,1).getTime()-86400000).getUTCDate();
+  const today=calendarToday();
+  const byDay=calendarCommitments(leads,month);
+  el('calendar-month').textContent=calendarLabel.format(first);
+  el('calendar-note').textContent='Reuniões e retornos cadastrados como próximo passo de cada cliente.';
+  const cells=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=>node('strong',String(day)));
+  for(let index=0;index<first.getUTCDay();index++)cells.push(node('span',''));
+  for(let day=1;day<=days;day++){
+    const date=month+'-'+String(day).padStart(2,'0');
+    const count=byDay.get(date)?.length||0;
+    const button=node('button','');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(date===calendarDay));
+    button.setAttribute('aria-label',date.split('-').reverse().join('/')+' · '+count+' compromissos');
+    if(date===today)button.setAttribute('aria-current','date');
+    button.append(node('strong',day));
+    if(count)button.append(node('small',String(count)));
+    button.onclick=()=>{calendarDay=date;renderCalendar();el('calendar-grid').querySelector('[aria-pressed="true"]')?.focus()};
+    cells.push(button);
+  }
+  el('calendar-grid').replaceChildren(...cells);
+  el('calendar-day').textContent='Compromissos de '+calendarDay.split('-').reverse().join('/');
+  const items=(byDay.get(calendarDay)||[]).map(lead=>{
+    const button=node('button','');
+    button.className='followup-item';
+    button.type='button';
+    button.append(node('strong',clientName(lead)),node('small',(lead.next_contact_action||'Retorno agendado')));
+    button.onclick=()=>{navigateCRM('conversas');void openLead(lead)};
+    return button;
+  });
+  el('calendar-items').replaceChildren(...(items.length?items:[node('p','Nenhum retorno registrado neste dia.','empty')]));
+}
 function renderBusinessPanels(){
+  if(crmView==='calendar')renderCalendar();
   renderReturnAgenda();
   const total=leads.length;
   const stageCount=stage=>leads.filter(l=>l.stage===stage).length;
@@ -1360,6 +1430,9 @@ el('ai-generate').addEventListener('click',async()=>{
     }
   }
 });
+el('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
+el('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
+el('calendar-today').addEventListener('click',()=>{calendarDay=calendarToday();renderCalendar()});
 document.querySelectorAll('[data-crm-view]').forEach(button=>button.addEventListener('click',()=>navigateCRM(button.dataset.crmView)));
 document.querySelectorAll('[data-open-conversations]').forEach(button=>button.addEventListener('click',()=>navigateCRM('conversas')));
 el('view-all-conversations').addEventListener('click',()=>navigateCRM('conversas'));
