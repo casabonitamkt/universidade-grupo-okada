@@ -2211,6 +2211,22 @@ async function loadConsultantDemo(){
   el('status').textContent='Demonstração · carteira fictícia e somente leitura';
   setSync('Demonstração · os dados são exemplos.');
 }
+async function loadConsultantLeads(owner){
+  const pageSize=100;
+  const contacts=new Map();
+  for(let offset=0;;offset+=pageSize){
+    const query=sb.from('crm_pilot_leads')
+      .select('id,display_name,phone,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction')
+      .eq('owner_consultant_id',owner)
+      .order('last_message_at',{ascending:false,nullsFirst:false})
+      .order('id',{ascending:true});
+    const {data,error}=await (offset?query.range(offset,offset+pageSize-1):query.limit(pageSize));
+    if(error)throw error;
+    const rows=data||[];
+    for(const row of rows)contacts.set(row.id,row);
+    if(rows.length<pageSize)return [...contacts.values()];
+  }
+}
 async function load(){
   if(demoMode)return;
   // Evita requisições sobrepostas e pausa consultas em segundo plano.
@@ -2226,11 +2242,7 @@ async function load(){
       setSync('Atualização automática pausada: entre na sua conta.');
       return;
     }
-    const {data,error}=await sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction').eq('owner_consultant_id',user.id)
-      .order('last_message_at',{ascending:false,nullsFirst:false}).limit(100);
-    if(error)throw error;
-    renderLeads(data||[]);
+    renderLeads(await loadConsultantLeads(user.id));
     el('builder-prospecting').hidden=user.id!==THIAGO_PROSPECTING_ID;
     if(!el('builder-prospecting').hidden)await refreshBuilderReport();
     renderBusinessPanels();
