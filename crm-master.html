@@ -808,7 +808,7 @@ async function load(){
     consultants=data.consultants||[];leads=data.leads||[];partial=Boolean(data.partial);
     populateFilters();renderSummary();renderConversations();
     if(view==='team-day')void loadDayExecution();
-    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR')+(partial?' · relatório parcial: limite de 400 leads':'');
+    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR')+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){$('status').textContent=e.message}
   finally{$('refresh').disabled=false}
 }
