@@ -275,7 +275,7 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
       if(data.error==='provider_download_unavailable')throw Error('A Zappy não disponibilizou este arquivo.');
       if(data.error==='provider_response_unrecognized')throw Error('A Zappy retornou um formato inesperado.');
       if(data.error==='media_format_not_supported')throw Error('Este formato não é compatível com a prévia.');
-      if(data.error==='media_too_large')throw Error('Este arquivo excede o limite de prévia do CRM.');
+      if(r.status===413||data.error==='media_too_large')throw Object.assign(Error('Este arquivo é grande demais para a prévia do CRM. O consultor pode abrir a mídia no WhatsApp.'),{mediaTooLarge:true});
       if(r.status===401)throw Error('Sessão expirada. Entre novamente na Universidade.');
       throw Error('Não foi possível abrir esta mídia (código '+r.status+').');
     }
@@ -287,6 +287,7 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
   }catch(error){
     if(button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
       card.append(node('p',error.message,'media-error'));button.textContent='Tentar abrir novamente';
+      button.hidden=Boolean(error.mediaTooLarge);
     }
   }finally{button.disabled=false}
 }
