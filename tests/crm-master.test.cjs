@@ -18,8 +18,12 @@ function harness(userId,view='summary',leadId){
     const u=new URL(url);
     let data=[];
     if(u.pathname==='/auth/v1/user')data={id:userId};
-    else if(u.pathname==='/rest/v1/profiles'&&u.searchParams.get('id'))data=[{id:userId,role:userId===BRUNO||userId===FERNANDA?'admin':'consultant'}];
-    else if(u.pathname==='/rest/v1/profiles')data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
+    else if(u.pathname==='/rest/v1/profiles'&&u.searchParams.get('id')?.startsWith('eq.'))data=[{id:userId,role:userId===BRUNO||userId===FERNANDA?'admin':'consultant'}];
+    else if(u.pathname==='/rest/v1/profiles'){
+      assert.equal(u.searchParams.get('id'),'neq.e83b95a9-49be-4577-b56e-1a57232df7ec');
+      assert.equal(u.searchParams.get('limit'),'4');
+      data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
+    }
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];

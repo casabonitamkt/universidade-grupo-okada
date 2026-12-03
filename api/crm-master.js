@@ -2,6 +2,8 @@
 // CRM Master: consulta gerencial SOMENTE leitura, para os dois diretores autorizados.
 // Não altera RLS, não cria dados e não envia mensagens.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Perfil de homologação, fora da lista comercial no Master.
+const TEST_CONSULTANT_ID='e83b95a9-49be-4577-b56e-1a57232df7ec';
 const MASTER_IDS=new Set(['4215da90-7c48-4c6b-bd96-af504c9557b5','2846416e-03af-432d-b2d2-26431d5d069f']);
 function reply(res,status,payload){
   res.setHeader('Cache-Control','private, no-store, max-age=0');
@@ -46,7 +48,7 @@ module.exports=async function handler(req,res){
     if(view==='builders')return reply(res,200,{contacts:await rest(cfg,'rpc/crm_thiago_builder_prospecting',{})});
     // Somente os 4 consultores comerciais registrados, nunca usuários administrativos.
     const consultants=(await rest(cfg,'profiles',{
-      select:'id,full_name,store,role',role:'eq.consultant',order:'full_name.asc',limit:'4'
+      select:'id,full_name,store,role',role:'eq.consultant',id:'neq.'+TEST_CONSULTANT_ID,order:'full_name.asc',limit:'4'
     })).filter(x=>UUID.test(x.id)&&x.role==='consultant').slice(0,4);
     const consultantId=req.query?.consultant_id;
     const scoped=consultantId!==undefined;
