@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[]}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -90,7 +90,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[]}={}){
             }
             const items=(messages[this.filter.value]||[]).map(m=>({...m}));
             items.sort((a,b)=>(this.ascending?1:-1)*(new Date(a.event_at)-new Date(b.event_at)));
-            return Promise.resolve({data:items.slice(0,max),error:null});
+            return Promise.resolve(beforeMessageRead?.()).then(()=>({data:items.slice(0,max),error:null}));
           }
           throw new Error('Tabela não esperada: '+table);
         }};
@@ -896,4 +896,24 @@ test('lista de conversas mostra a data e hora de Umuarama perto da meia-noite UT
   const row=h.elements.get('leads').children[0];
   const clock=row.children[0].children[1];
   assert.equal(clock.textContent,'03/12, 22:30');
+});
+
+test('abrir Construtoras durante a atualização carrega a carteira ao concluir',async()=>{
+  let pendingRead;
+  const h=harness({
+    userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',
+    builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}],
+    beforeMessageRead:()=>pendingRead
+  });
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  let release;
+  pendingRead=new Promise(resolve=>{release=resolve;});
+  h.intervals[0].cb();
+  await settle();
+  h.elements.get('prospecting-nav').listeners.click();
+  pendingRead=null;
+  release();
+  await settle();
+  assert.match(h.elements.get('builder-progress')?.textContent||'',/1 de 5 construtoras distintas/);
 });

@@ -743,7 +743,10 @@ function navigateCRM(view){
   stage.value=view==='propostas'?'proposta':view==='leads'?'novo':'';
   applyContactFilter();
   if(view==='followup'||view==='resultados'||view==='calendar')renderBusinessPanels();
-  if(view==='prospeccao')void load();
+  if(view==='prospeccao'){
+    if(loading)prospectingRefreshPending=true;
+    else void load();
+  }
 }
 function inactivityHours(lead){return lead.last_message_at?Math.max(0,(Date.now()-Date.parse(lead.last_message_at))/3600000):Infinity}
 function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
@@ -2329,6 +2332,7 @@ async function loadConsultantLeads(owner){
     if(rows.length<pageSize)return [...contacts.values()];
   }
 }
+let prospectingRefreshPending=false;
 async function load(){
   if(demoMode)return;
   // Evita requisições sobrepostas e pausa consultas em segundo plano.
@@ -2381,6 +2385,10 @@ async function load(){
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
   }finally{
     loading=false;
+    if(prospectingRefreshPending){
+      prospectingRefreshPending=false;
+      if(crmView==='prospeccao')void load();
+    }
   }
 }
 window.addEventListener('pagehide',disposeMedia);
