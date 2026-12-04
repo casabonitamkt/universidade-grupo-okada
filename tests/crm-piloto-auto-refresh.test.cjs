@@ -971,3 +971,23 @@ test('atalho de retornos vencidos mostra apenas compromissos anteriores a hoje',
   assert.match(queue,/Cliente atrasado.*Retorno atrasado/);
   assert.doesNotMatch(queue,/Cliente de hoje/);
 });
+
+test('proposta sem resposta sai do aviso ao receber mensagem ou agendar retorno',async()=>{
+  const h=harness();
+  const aged=new Date(Date.now()-49*3600000).toISOString();
+  const recent=new Date(Date.now()-47*3600000).toISOString();
+  const first={id:'quote-first',display_name:'Proposta Ana',stage:'proposta',last_message_at:aged,crm_last_message_direction:'saida'};
+  const second={...first,id:'quote-second',display_name:'Proposta Bia'};
+  h.leads.push(first,second,{...first,id:'quote-recent',last_message_at:recent});
+  await settle();
+  const card=h.elements.get('today-priorities').children.find(item=>item.dataset.folder==='proposta-sem-resposta');
+  assert.equal(card.children[1].textContent,'2');
+  card.onclick();
+  assert.match(h.elements.get('today-queue').textContent,/Proposta Ana/);
+  first.crm_last_message_direction='entrada';
+  second.next_contact_on='2099-01-01';
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(card.children[1].textContent,'0');
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Proposta Ana|Proposta Bia/);
+});
