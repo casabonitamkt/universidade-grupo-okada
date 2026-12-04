@@ -955,3 +955,19 @@ test('contexto revisável do Copiloto indica autor e horário local da última t
   assert.match(briefing,/Cliente \[03\/12\/2026, 22:25:00\]: Prefiro tecido bege/);
   assert.match(briefing,/Consultor \[03\/12\/2026, 22:30:00\]: Confirmo as opções amanhã/);
 });
+
+test('atalho de retornos vencidos mostra apenas compromissos anteriores a hoje',async()=>{
+  const h=harness();
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  h.leads.push(
+    {id:'late',display_name:'Cliente atrasado',stage:'followup',next_contact_on:'2020-01-01'},
+    {id:'due',display_name:'Cliente de hoje',stage:'followup',next_contact_on:today}
+  );
+  await settle();
+  const card=h.elements.get('today-priorities').children.find(item=>item.dataset.folder==='atrasado');
+  assert.equal(card.children[1].textContent,'1');
+  card.onclick();
+  const queue=h.elements.get('today-queue').textContent;
+  assert.match(queue,/Cliente atrasado.*Retorno atrasado/);
+  assert.doesNotMatch(queue,/Cliente de hoje/);
+});
