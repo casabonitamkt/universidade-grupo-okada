@@ -12,6 +12,8 @@ const vars = {
   INSTAGRAM_PILOT_TEST_SENDER_ID:'200',
   INSTAGRAM_PILOT_SIERRA_ACCOUNT_ID:'300',
   INSTAGRAM_PILOT_SIERRA_TEST_SENDER_ID:'400',
+  INSTAGRAM_PILOT_OUTLET_ACCOUNT_ID:'',
+  INSTAGRAM_PILOT_OUTLET_TEST_SENDER_ID:'',
   INSTAGRAM_APP_SECRET:'test-secret',
 };
 async function request(options) {
@@ -90,4 +92,16 @@ test('diagnostic logs contain only fixed categories and preserve rejection statu
   assert.equal(JSON.stringify(result.logs).includes('Private content'),false);
   const invalid=payload('200'); delete invalid.entry[0].messaging[0].message.mid;
   assert.deepEqual((await request({body:invalid})).logs,[['instagram_webhook_delivery','signed_unsupported_message']]);
+});
+
+test('Outlet optional pilot remains isolated from Casa Bonita and Sierra',async()=>{
+  const env={INSTAGRAM_PILOT_OUTLET_ACCOUNT_ID:'500',INSTAGRAM_PILOT_OUTLET_TEST_SENDER_ID:'600'};
+  assert.deepEqual(await request({body:payload('600',{},'500'),env}),{code:204,body:undefined,logs:[['instagram_internal_direct_received','outlet']]});
+  assert.deepEqual((await request({body:payload('200',{},'500'),env})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
+  assert.deepEqual((await request({body:payload('600',{},'100'),env})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
+  assert.deepEqual((await request({body:payload('600',{},'300'),env})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
+  assert.deepEqual((await request({body:payload('200'),env})).logs,[['instagram_internal_direct_received','casa_bonita']]);
+  assert.deepEqual((await request({body:payload('400',{},'300'),env})).logs,[['instagram_internal_direct_received','sierra']]);
+  assert.equal((await request({body:payload('600',{},'500'),env,signature:'invalid'})).code,401);
+  assert.equal((await request({body:payload('600',{},'500'),env:{...env,INSTAGRAM_PILOT_OUTLET_TEST_SENDER_ID:''}})).code,503);
 });
