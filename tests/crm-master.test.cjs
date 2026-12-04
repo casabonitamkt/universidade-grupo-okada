@@ -115,3 +115,16 @@ test('somente o Master consulta a prospecção semanal pela API gerencial',async
     }finally{h.restore()}
   }
 });
+
+test('Master conta contatos com pendência uma vez por consultor',()=>{
+  const source=html.slice(html.indexOf('function countPendingContacts'),html.indexOf('function renderDayExecution(owner'));
+  const count=new Function(source+';return countPendingContacts;')();
+  const result=count([
+    {lead:{owner_consultant_id:THIAGO},folders:['resposta','retorno','todos']},
+    {lead:{owner_consultant_id:THIAGO},folders:['aguardando']},
+    {lead:{owner_consultant_id:MARKETING},folders:['proposta','todos']},
+    {lead:{owner_consultant_id:THIAGO},folders:['orcamento','todos']}
+  ]);
+  assert.equal(result.get(THIAGO),2);
+  assert.equal(result.get(MARKETING),1);
+});
