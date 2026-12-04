@@ -942,3 +942,16 @@ test('cards abrem propostas e prospecção e não tratam mensagem apenas não li
   filter.listeners.change();
   assert.match(queue.textContent,/Só não lido/);
 });
+
+test('contexto revisável do Copiloto indica autor e horário local da última troca',async()=>{
+  const h=harness();
+  h.messages['lead-1']=[
+    {id:'request',direction:'entrada',kind:'text',body:'Prefiro tecido bege',event_at:'2026-12-04T01:25:00Z'},
+    {id:'answer',direction:'saida',kind:'text',body:'Confirmo as opções amanhã',event_at:'2026-12-04T01:30:00Z'}
+  ];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const briefing=h.elements.get('ai-briefing').value;
+  assert.match(briefing,/Cliente \[03\/12\/2026, 22:25:00\]: Prefiro tecido bege/);
+  assert.match(briefing,/Consultor \[03\/12\/2026, 22:30:00\]: Confirmo as opções amanhã/);
+});
