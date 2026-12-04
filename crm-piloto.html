@@ -1116,10 +1116,12 @@ function buildCopilotBriefing(lead){
     (lead.next_contact_on&&lead.next_contact_action&&!['ganho','perdido'].includes(lead.stage))
       ? 'Retorno registrado no CRM: '+lead.next_contact_on+' · '+redactCrmContext(lead.next_contact_action).slice(0,300)+'. Use a data e a ação como referência e confira se mensagens mais recentes mudaram o combinado.'
       : 'Agenda do CRM: sem compromisso ativo registrado.',
-    'Últimas mensagens em ordem cronológica. Para mídias, conhecemos somente o tipo, não seu conteúdo:'];
+    'Últimas mensagens em ordem cronológica, no horário de Umuarama. Use a última troca para identificar quem ficou de responder e se o combinado mudou. Para mídias, conhecemos somente o tipo:'];
   const messages=[];
   for(const row of renderedMessages.slice(-12)){
-    messages.push((row.direction==='saida'?'Consultor: ':'Cliente: ')+redactCrmContext(row.content||'').slice(0,240));
+    const date=Date.parse(row.eventAt);
+    const sentAt=Number.isFinite(date)?' ['+messageClock.format(date)+']':'';
+    messages.push((row.direction==='saida'?'Consultor':'Cliente')+sentAt+': '+redactCrmContext(row.content||'').slice(0,240));
   }
   if(!renderedMessages.length)lines.push('Histórico ainda não carregado; não suponha conversas anteriores.');
   lines.unshift('Forneça uma próxima ação e uma única mensagem curta para revisão humana. Nunca envie automaticamente.');
