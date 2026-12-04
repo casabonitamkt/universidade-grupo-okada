@@ -888,3 +888,12 @@ test('dados e Copiloto abrem sob demanda e fecham com Escape',async()=>{
   assert.equal(panel.hidden,true);
   assert.equal(trigger.getAttribute('aria-expanded'),'false');
 });
+
+test('lista de conversas mostra a data e hora de Umuarama perto da meia-noite UTC',async()=>{
+  const h=harness();
+  h.leads[0].last_message_at='2026-12-04T01:30:00Z';
+  await settle();
+  const row=h.elements.get('leads').children[0];
+  const clock=row.children[0].children[1];
+  assert.equal(clock.textContent,'03/12, 22:30');
+});
