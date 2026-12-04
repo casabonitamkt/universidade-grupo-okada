@@ -393,6 +393,7 @@
               <option value="sugerido">Follow-up sugerido</option>
               <option value="aguardando">Aguardando resposta do cliente</option>
               <option value="retorno">Follow-up de hoje e atrasado</option>
+              <option value="atrasado">Retornos vencidos</option>
               <option value="amanha">Retornos de amanhã</option>
               <option value="orcamento">Orçamentos a elaborar</option>
               <option value="resposta">Possível resposta pendente</option>
@@ -817,7 +818,7 @@ function renderTodayQueue(today){
   const needsProspecting=lead=>lead.stage==='novo'&&!lead.last_message_at;
   const priorities=el('today-priorities');
   if(!priorities.children.length){
-    for(const [key,label] of [['resposta','Responder clientes'],['retorno','Retornos devidos'],['proposta','Propostas sem retorno'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
+    for(const [key,label] of [['resposta','Responder clientes'],['retorno','Retornos devidos'],['atrasado','Retornos vencidos'],['proposta','Propostas sem retorno'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
       const button=node('button','');
       button.type='button';
       button.className='today-priority';
@@ -830,6 +831,7 @@ function renderTodayQueue(today){
   const priorityCounts={
     resposta:active.filter(lead=>lead.crm_last_message_direction==='entrada').length,
     retorno:active.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today).length,
+    atrasado:active.filter(lead=>lead.next_contact_on&&lead.next_contact_on<today).length,
     proposta:active.filter(needsProposalReturn).length,
     prospeccao:active.filter(lead=>needsProspecting(lead)&&!lead.is_builder).length,
     construtoras:active.filter(lead=>needsProspecting(lead)&&lead.is_builder).length,
@@ -859,7 +861,8 @@ function renderTodayQueue(today){
   for(const lead of due){
     const date=lead.next_contact_on.split('-').reverse().join('/');
     const label=filter==='amanha'?'Retorno amanhã':lead.next_contact_on<today?'Retorno atrasado':'Retorno hoje';
-    items.set(lead.id,{lead,reasons:[[filter==='amanha'?'amanha':'retorno',label+' · '+date]]});
+    const category=filter==='amanha'?'amanha':filter==='atrasado'&&lead.next_contact_on<today?'atrasado':'retorno';
+    items.set(lead.id,{lead,reasons:[[category,label+' · '+date]]});
   }
   for(const lead of filter==='amanha'?[]:active){
     const reasons=[];
