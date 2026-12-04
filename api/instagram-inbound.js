@@ -99,6 +99,22 @@ module.exports = async function handler(req, res) {
       console.info('instagram_internal_direct_received',label);
     }
   }
-  if(!matched)logDelivery(entries.length?'signed_outside_pilot':'signed_without_instagram_entries');
+  if(!matched){
+    // Diagnostic categories only: never log message content or raw identifiers.
+    if(!entries.length)logDelivery('signed_without_instagram_entries');
+    else {
+      const known = entries.filter(entry=>pairs.some(pair=>entry?.id===pair.account));
+      if(!known.length)logDelivery('signed_unknown_account');
+      else {
+        const items = known.flatMap(entry=>Array.isArray(entry.messaging)?
+          entry.messaging.map(item=>({item,pair:pairs.find(pair=>pair.account===entry.id)})):[]);
+        const valid = items.filter(({item,pair})=>item?.recipient?.id===pair.account &&
+          typeof item?.sender?.id==='string' && ACCOUNT_ID.test(item.sender.id) &&
+          typeof item?.message?.mid==='string' && !item.message.is_echo);
+        if(valid.length)logDelivery('signed_unauthorized_sender');
+        else logDelivery('signed_unsupported_message');
+      }
+    }
+  }
   return res.status(204).end();
 };
