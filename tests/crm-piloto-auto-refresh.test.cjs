@@ -22,6 +22,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[]}={}){
     constructor(tag){this.isConnected=true;this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.attrs={};this.className='';this.onclick=null;this._text='';this.listeners={};this.hidden=false;this.value='';this.style={};this.classList={toggle(){},add(){},remove(){}}}
     set textContent(value){this._text=String(value);this.children=[]}
     get textContent(){return this._text+this.children.map(c=>c.textContent).join('')}
+    removeAttribute(name){delete this.attrs[name]}
     setAttribute(name,value){this.attrs[name]=value}
     getAttribute(name){return this.attrs[name]??null}
     querySelector(tag){return this.querySelectorAll(tag)[0]??null}
@@ -33,10 +34,13 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[]}={}){
   const elements=new Map(['status','sync','sync-light','search','filter-stage','empty-search','contact-tools','lead-stage','lead-notes','save-notes','action-status','reply-whatsapp','send-panel','send-content','send-button','send-status','leads','title','messages'].map(id=>[id,new Element('div')]));
   elements.set('media-image-dialog',new Element('dialog'));
   elements.get('media-image-dialog').append(new Element('img'));
+  const prospectingNav=new Element('button');
+  prospectingNav.dataset.crmView='prospeccao';
+  elements.set('prospecting-nav',prospectingNav);
   const document={
     hidden:false,
     getElementById:id=>{if(!elements.has(id))elements.set(id,new Element('div'));return elements.get(id)},
-    querySelectorAll:()=>[],
+    querySelectorAll:selector=>selector==='[data-crm-view]'?[prospectingNav]:[],
     querySelector:()=>new Element('div'),
     createElement:tag=>new Element(tag),
     addEventListener:(type,handler)=>{documentListeners[type]=handler}
@@ -614,9 +618,13 @@ test('conversa informa o retorno atrasado, de hoje e fechado',async()=>{
   assert.equal(status.hidden,true);
 });
 
-test('Thiago marca a conversa e vê a meta de cinco no follow-up',async()=>{
+test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
   const h=harness({userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}]});
   await settle();
+  assert.equal(h.elements.get('prospecting-nav').textContent,'Construtoras');
+  h.elements.get('prospecting-nav').listeners.click();
+  await settle();
+  assert.equal(h.elements.get('prospecting-panel').hidden,false);
   assert.equal(h.elements.get('builder-prospecting').hidden,false);
   assert.match(h.elements.get('builder-progress').textContent,/1 de 5 construtoras distintas/);
   await h.elements.get('leads').children[0].onclick();
