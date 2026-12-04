@@ -60,14 +60,14 @@ test('rejects unsigned, oversized and invalid events',async()=>{
 });
 test('acknowledges signed events and logs only a test receipt without identifiers or text',async()=>{
   assert.deepEqual((await request({body:payload('200')})).logs,[['instagram_internal_direct_received','casa_bonita']]);
-  assert.deepEqual((await request({body:payload('201')})).logs,[['instagram_webhook_delivery','signed_outside_pilot']]);
-  assert.deepEqual((await request({body:payload('200',{is_echo:true})})).logs,[['instagram_webhook_delivery','signed_outside_pilot']]);
+  assert.deepEqual((await request({body:payload('201')})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
+  assert.deepEqual((await request({body:payload('200',{is_echo:true})})).logs,[['instagram_webhook_delivery','signed_unsupported_message']]);
 });
 
 test('confirms Sierra independently and ignores swapped senders and Outlet as a receiver',async()=>{
   assert.deepEqual((await request({body:payload('400',{},'300')})).logs,[['instagram_internal_direct_received','sierra']]);
-  assert.deepEqual((await request({body:payload('200',{},'300')})).logs,[['instagram_webhook_delivery','signed_outside_pilot']]);
-  assert.deepEqual((await request({body:payload('400',{},'500')})).logs,[['instagram_webhook_delivery','signed_outside_pilot']]);
+  assert.deepEqual((await request({body:payload('200',{},'300')})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
+  assert.deepEqual((await request({body:payload('400',{},'500')})).logs,[['instagram_webhook_delivery','signed_unknown_account']]);
 });
 
 test('callback refuses to verify when signed delivery cannot be processed',async()=>{
@@ -79,4 +79,15 @@ test('callback refuses to verify when signed delivery cannot be processed',async
   ]) {
     assert.equal((await request({method:'GET',query,env})).code,503);
   }
+});
+
+test('diagnostic logs contain only fixed categories and preserve rejection status',async()=>{
+  const body=payload('987654321');
+  const result=await request({body});
+  assert.equal(result.code,204);
+  assert.deepEqual(result.logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
+  assert.equal(JSON.stringify(result.logs).includes('987654321'),false);
+  assert.equal(JSON.stringify(result.logs).includes('Private content'),false);
+  const invalid=payload('200'); delete invalid.entry[0].messaging[0].message.mid;
+  assert.deepEqual((await request({body:invalid})).logs,[['instagram_webhook_delivery','signed_unsupported_message']]);
 });
