@@ -917,3 +917,28 @@ test('abrir Construtoras durante a atualização carrega a carteira ao concluir'
   await settle();
   assert.match(h.elements.get('builder-progress')?.textContent||'',/1 de 5 construtoras distintas/);
 });
+
+test('cards abrem propostas e prospecção e não tratam mensagem apenas não lida como pendência',async()=>{
+  const h=harness();
+  h.leads.push(
+    {id:'quote-card',display_name:'Cliente da proposta',stage:'proposta'},
+    {id:'builder-card',display_name:'Construtora da fila',stage:'novo',is_builder:true},
+    {id:'unread-card',display_name:'Só não lido',stage:'em_atendimento',last_message_at:'2026-10-30T12:00:00Z'}
+  );
+  await settle();
+  const queue=h.elements.get('today-queue');
+  const cards=h.elements.get('today-priorities').children;
+  assert.doesNotMatch(queue.textContent,/Só não lido/);
+  const proposal=cards.find(card=>card.dataset.folder==='proposta');
+  assert.equal(proposal.children[1].textContent,'1');
+  proposal.onclick();
+  assert.match(queue.textContent,/Cliente da proposta/);
+  const builder=cards.find(card=>card.dataset.folder==='construtoras');
+  assert.equal(builder.children[1].textContent,'1');
+  builder.onclick();
+  assert.match(queue.textContent,/Construtora da fila/);
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='nao-lida';
+  filter.listeners.change();
+  assert.match(queue.textContent,/Só não lido/);
+});
