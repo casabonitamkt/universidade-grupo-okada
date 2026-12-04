@@ -1039,7 +1039,7 @@ function renderBusinessPanels(){
     const nodes=matches.map(l=>{
       const b=document.createElement('button');b.type='button';b.className='followup-item';
       const name=node('strong',l.display_name||'Cliente sem nome');
-      const stage=node('small',(STAGE_LABELS[l.stage]||'Novo contato')+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR'):'Sem mensagem registrada'));
+      const stage=node('small',(STAGE_LABELS[l.stage]||'Novo contato')+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem mensagem registrada'));
       const action=node('span',FOLLOWUP_ACTIONS[l.stage]||FOLLOWUP_ACTIONS.em_atendimento);
       b.append(name,stage,action);
       b.addEventListener('click',()=>openFollowupLead(l));
@@ -1924,7 +1924,7 @@ function renderLeads(next){
     const b=document.createElement('button');b.className='lead';
     const top=document.createElement('span');top.className='lead-top';
     const name=node('span',clientName(l));name.className='lead-name';
-    const time=node('span',l.last_message_at?new Date(l.last_message_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
+    const time=node('span',l.last_message_at?new Date(l.last_message_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
     time.className='lead-time';top.append(name,time);
     const preview=node('span',previewCache.get(l.id)||('WhatsApp • '+l.phone));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
@@ -2375,7 +2375,7 @@ async function load(){
       }
     }
     setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
-      new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}));
+      new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   }catch(error){
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
