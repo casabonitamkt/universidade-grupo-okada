@@ -439,10 +439,18 @@ function renderDayExecutionDetails(owner,records){
     $(container).replaceChildren(...(rows.length?rows:[node('p',completed?'Nenhum retorno concluído.':'Nenhum retorno pendente.','empty')]));
   }
 }
-function renderDayExecution(owner,records){
+function countPendingContacts(items){
+  const counts=new Map();
+  for(const {lead,folders} of items){
+    if(!folders.includes('todos'))continue;
+    counts.set(lead.owner_consultant_id,(counts.get(lead.owner_consultant_id)||0)+1);
+  }
+  return counts;
+}
+function renderDayExecution(owner,records,pendingContacts){
   renderDayExecutionDetails(owner,records);
   $('day-execution-status').textContent=records
-    ?'Selecione um consultor para abrir os detalhes do dia.'
+    ?'Selecione um consultor para abrir a fila do dia e os registros de retorno.'
     :'Execução indisponível para a data atual.';
   $('day-execution').replaceChildren(...consultants.map(consultant=>{
     const card=node('button',null,'day-execution-card');
@@ -461,8 +469,11 @@ function renderDayExecution(owner,records){
       }
       card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
     }else card.append(node('small','Execução sem registro'));
+    const pending=pendingContacts.get(consultant.id)||0;
+    card.append(node('small',pending+(pending===1?' contato com pendência na fila':' contatos com pendências na fila')+(partial?' · dados parciais':'')));
     card.onclick=()=>{
       $('day-owner').value=owner===consultant.id?'':consultant.id;
+      dayFolder='todos';
       renderTeamDay();
       if(!$('day-execution-detail').hidden)$('day-execution-detail').open=true;
       const cards=$('day-execution').querySelectorAll('button');
@@ -500,8 +511,9 @@ function renderTeamDay(){
   const link=$('day-consultant-crm');
   link.hidden=!owner;
   if(owner)link.href='/crm-piloto.html?supervisao='+encodeURIComponent(owner);
-  renderDayExecution(owner,dayExecutionDay===today?dayExecutionRecords:null);
-  const items=getTeamDayTasks(leads,today,owner,Date.now());
+  const teamItems=getTeamDayTasks(leads,today,'',Date.now());
+  renderDayExecution(owner,dayExecutionDay===today?dayExecutionRecords:null,countPendingContacts(teamItems));
+  const items=owner?teamItems.filter(({lead})=>lead.owner_consultant_id===owner):teamItems;
   renderDayWorkload(items);
   const visible=items.filter(item=>item.folders.includes(dayFolder));
   $('day-folders').replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
