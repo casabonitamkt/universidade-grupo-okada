@@ -128,3 +128,15 @@ test('Master conta contatos com pendência uma vez por consultor',()=>{
   assert.equal(result.get(THIAGO),2);
   assert.equal(result.get(MARKETING),1);
 });
+
+test('Master destaca proposta sem resposta pelo mesmo critério da fila do consultor',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const now=Date.parse('2026-12-04T15:00:00Z');
+  const proposal={stage:'proposta',owner_consultant_id:THIAGO,crm_last_message_direction:'saida',last_message_at:'2026-12-02T15:00:00Z'};
+  const rows=tasks([proposal,{...proposal,last_message_at:'2026-12-02T15:01:00Z'},
+    {...proposal,crm_last_message_direction:'entrada'},{...proposal,next_contact_on:'2026-12-06'},
+    {...proposal,stage:'negociacao'}],'2026-12-04',THIAGO,now);
+  assert.deepEqual(rows.filter(row=>row.folders.includes('propostaSemResposta')).map(row=>row.lead),[proposal]);
+});
+

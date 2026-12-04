@@ -331,7 +331,7 @@ function groupTeamReturns(contacts,today,owner){
   upcoming.sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
   return {overdue,due,upcoming,undated};
 }
-const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Clientes para prospectar',construtoras:'Construtoras para prospectar',aguardando:'Aguardando resposta do cliente',retorno:'Retornos agendados',sugerido:'Follow-up sugerido',amanha:'Retornos de amanhã',proposta:'Propostas sem retorno definido',orcamento:'Orçamentos a elaborar',resposta:'Respostas pendentes',prioridade:'Respostas prioritárias',naoLida:'Mensagens sem leitura no CRM'};
+const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Clientes para prospectar',construtoras:'Construtoras para prospectar',aguardando:'Aguardando resposta do cliente',retorno:'Retornos agendados',sugerido:'Follow-up sugerido',propostaSemResposta:'Propostas sem resposta há 48 h',amanha:'Retornos de amanhã',proposta:'Propostas sem retorno definido',orcamento:'Orçamentos a elaborar',resposta:'Respostas pendentes',prioridade:'Respostas prioritárias',naoLida:'Mensagens sem leitura no CRM'};
 let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
@@ -359,6 +359,7 @@ function getTeamDayTasks(contacts,today,owner,now){
       reasons.push('Última mensagem enviada pelo consultor');
       if(!lead.next_contact_on&&now-sent>=48*60*60*1000){
         folders.push('sugerido');
+        if(lead.stage==='proposta')folders.push('propostaSemResposta');
         reasons.push('Sem resposta há pelo menos 48 horas e sem retorno agendado');
       }
     }
@@ -484,7 +485,7 @@ function renderDayExecution(owner,records,pendingContacts){
 }
 function renderDayWorkload(items){
   const chart=$('day-chart-grid');
-  const categories=['resposta','aguardando','sugerido','retorno','proposta','orcamento','prospeccao','construtoras','naoLida'];
+  const categories=['resposta','aguardando','sugerido','retorno','propostaSemResposta','proposta','orcamento','prospeccao','construtoras','naoLida'];
   $('day-chart-note').textContent=(partial?'Dados parciais. ':'')+
     'Contatos por categoria na carteira selecionada. Um contato pode aparecer em várias barras.';
   chart.replaceChildren(...categories.map(key=>{
