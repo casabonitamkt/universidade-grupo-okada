@@ -343,6 +343,7 @@
     <nav class="crm-nav" id="crm-nav" aria-label="Seções do CRM">
       <button type="button" class="crm-nav-link active" data-crm-view="inicio" aria-current="page"><span>◫</span> Início</button>
       <button type="button" class="crm-nav-link" data-crm-view="conversas"><span>◉</span> Conversas</button>
+      <button type="button" class="crm-nav-link" id="prospecting-nav" data-crm-view="prospeccao" hidden>Prospecção</button>
       <button type="button" class="crm-nav-link" data-crm-view="leads"><span>♧</span> Leads</button>
       <button type="button" class="crm-nav-link" data-crm-view="clientes"><span>♙</span> Clientes</button>
       <button type="button" class="crm-nav-link" data-crm-view="propostas"><span>▤</span> Propostas</button>
@@ -407,12 +408,7 @@
         </details>
         <p id="today-queue-status" role="status"></p>
         <div id="today-queue" class="followup-list"></div>
-        <details id="architect-portfolio" class="today-queue-details" hidden>
-          <summary>Prospecção de arquitetos</summary>
-          <p id="architect-status" role="status">Carregando carteira…</p>
-          <p id="architect-feedback" role="status"></p>
-          <ul id="architect-list"></ul>
-        </details>
+        
       </section>
       <div class="overview-title"><div><span class="eyebrow">VISÃO GERAL</span><h2>Seu dia em um só lugar</h2></div><span class="period-chip">Dados dos contatos atribuídos à sua conta</span></div>
       <div class="crm-kpis">
@@ -622,13 +618,22 @@
 <div class="toolbar calendar-navigation"><button type="button" class="workspace-button" id="calendar-prev" aria-label="Mês anterior">←</button><h2 id="calendar-month" aria-live="polite"></h2><button type="button" class="workspace-button" id="calendar-next" aria-label="Próximo mês">→</button><button type="button" class="workspace-button" id="calendar-today">Hoje</button></div>
 <p class="note" id="calendar-note"></p><div id="calendar-grid" class="calendar-grid" role="group" aria-label="Dias do mês"></div>
 <h3 id="calendar-day"></h3><div id="calendar-items" class="followup-list"></div></article></section>
-    <section id="followup-panel" class="crm-workspace" hidden aria-label="Acompanhamento de follow-ups">
-      <div class="workspace-heading"><div><span class="eyebrow">GESTÃO DE CARTEIRA</span><h2>Follow-up e recuperação</h2><p>Contatos sem movimentação recente. Confirme no histórico se o próximo contato é necessário.</p></div><button type="button" class="workspace-button" data-open-conversations>Ir às conversas ↗</button></div>
+    <section id="prospecting-panel" class="crm-workspace" hidden aria-label="Prospecção">
       <section id="builder-prospecting" aria-label="Prospecção de construtoras" hidden>
         <h3>Construtoras contatadas nesta semana</h3>
         <p id="builder-progress" role="status"></p>
         <div id="builder-list" class="followup-list"></div>
       </section>
+      <section id="architect-portfolio" aria-label="Prospecção de arquitetos" hidden>
+          <h3>Prospecção de arquitetos</h3>
+          <p id="architect-status" role="status">Carregando carteira…</p>
+          <p id="architect-feedback" role="status"></p>
+          <ul id="architect-list"></ul>
+        </section>
+    </section>
+    <section id="followup-panel" class="crm-workspace" hidden aria-label="Acompanhamento de follow-ups">
+      <div class="workspace-heading"><div><span class="eyebrow">GESTÃO DE CARTEIRA</span><h2>Follow-up e recuperação</h2><p>Contatos sem movimentação recente. Confirme no histórico se o próximo contato é necessário.</p></div><button type="button" class="workspace-button" data-open-conversations>Ir às conversas ↗</button></div>
+      
       <section aria-label="Agenda de retornos">
         <h3>Retornos combinados</h3>
         <div class="followup-grid">
@@ -715,7 +720,7 @@ if(fullscreenToggle){
 
 /* Navegação e métricas do CRM: sempre derivadas dos dados reais da conta. */
 let crmView='inicio';
-const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.']};
+const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Prospecção','Acompanhe a carteira de prospecção atribuída à sua conta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.']};
 function navigateCRM(view){
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
@@ -730,13 +735,15 @@ function navigateCRM(view){
   }
   el('overview').hidden=view!=='inicio';
   el('followup-panel').hidden=view!=='followup';
+  el('prospecting-panel').hidden=view!=='prospeccao';
   el('calendar-panel').hidden=view!=='calendar';
   el('results-panel').hidden=view!=='resultados';
-  document.querySelector('.layout').hidden=['followup','resultados','calendar'].includes(view);
+  document.querySelector('.layout').hidden=['followup','resultados','calendar','prospeccao'].includes(view);
   const stage=el('filter-stage');
   stage.value=view==='propostas'?'proposta':view==='leads'?'novo':'';
   applyContactFilter();
   if(view==='followup'||view==='resultados'||view==='calendar')renderBusinessPanels();
+  if(view==='prospeccao')void load();
 }
 function inactivityHours(lead){return lead.last_message_at?Math.max(0,(Date.now()-Date.parse(lead.last_message_at))/3600000):Infinity}
 function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
@@ -1747,7 +1754,7 @@ async function sendMessage(){
 }
 function clearInbox(){
   el('architect-portfolio').hidden=true;
-  el('architect-portfolio').open=false;
+  el('prospecting-nav').hidden=true;
   el('architect-list').replaceChildren();
   el('architect-feedback').textContent='';
   el('conversation-layout').dataset.mobileThread='false';
@@ -2119,8 +2126,6 @@ async function updateLeadFields(changes){
   buttons.forEach(b=>b.disabled=true);
   status.textContent='Salvando...';
   try{
-    el('architect-portfolio').hidden=false;
-    if(el('architect-portfolio').open)await refreshArchitectPortfolio(user.id);
     const {data,error}=await sb.from('crm_pilot_leads').update(changes)
       .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder').single();
     if(error)throw error;
@@ -2263,7 +2268,7 @@ async function recordArchitectContact(owner,row,button){
 }
 async function refreshArchitectPortfolio(owner){
   const panel=el('architect-portfolio');
-  if(!panel.open)return;
+  if(panel.hidden||crmView!=='prospeccao')return;
   const status=el('architect-status'),list=el('architect-list');
   try{
     const {data,error}=await sb.from('architect_portfolio')
@@ -2340,8 +2345,15 @@ async function load(){
       return;
     }
     renderLeads(await loadConsultantLeads(user.id));
-    el('builder-prospecting').hidden=user.id!==THIAGO_PROSPECTING_ID;
-    if(!el('builder-prospecting').hidden)await refreshBuilderReport();
+    const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
+    el('prospecting-nav').hidden=false;
+    el('prospecting-nav').textContent=builderPortfolio?'Construtoras':'Arquitetos';
+    el('builder-prospecting').hidden=!builderPortfolio;
+    el('architect-portfolio').hidden=builderPortfolio;
+    if(crmView==='prospeccao'){
+      if(builderPortfolio)await refreshBuilderReport();
+      else await refreshArchitectPortfolio(user.id);
+    }
     renderBusinessPanels();
     el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.';
     if(selected){
@@ -2371,9 +2383,6 @@ async function load(){
     loading=false;
   }
 }
-el('architect-portfolio').addEventListener('toggle',()=>{
-  if(el('architect-portfolio').open)void load();
-});
 window.addEventListener('pagehide',disposeMedia);
 el('send-button').addEventListener('click',sendMessage);
 el('send-content').addEventListener('keydown',event=>{
