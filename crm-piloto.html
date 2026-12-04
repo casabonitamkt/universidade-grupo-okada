@@ -390,6 +390,7 @@
               <option value="atendidos">Atendidos hoje</option>
               <option value="prospeccao">Clientes para prospectar</option>
               <option value="construtoras">Construtoras para prospectar</option>
+              <option value="proposta-sem-resposta">Propostas sem resposta há 48 horas</option>
               <option value="sugerido">Follow-up sugerido</option>
               <option value="aguardando">Aguardando resposta do cliente</option>
               <option value="retorno">Follow-up de hoje e atrasado</option>
@@ -814,11 +815,12 @@ function renderTodayQueue(today){
   const folderSelect=el('today-queue-filter');
   const suggestions=active.filter(lead=>lead.crm_last_message_direction==='saida'&&
     !lead.next_contact_on&&now-Date.parse(lead.last_message_at)>=48*60*60*1000);
+  const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
   const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
   const needsProspecting=lead=>lead.stage==='novo'&&!lead.last_message_at;
   const priorities=el('today-priorities');
   if(!priorities.children.length){
-    for(const [key,label] of [['resposta','Responder clientes'],['retorno','Retornos devidos'],['atrasado','Retornos vencidos'],['proposta','Propostas sem retorno'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
+    for(const [key,label] of [['resposta','Responder clientes'],['retorno','Retornos devidos'],['atrasado','Retornos vencidos'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
       const button=node('button','');
       button.type='button';
       button.className='today-priority';
@@ -832,6 +834,7 @@ function renderTodayQueue(today){
     resposta:active.filter(lead=>lead.crm_last_message_direction==='entrada').length,
     retorno:active.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today).length,
     atrasado:active.filter(lead=>lead.next_contact_on&&lead.next_contact_on<today).length,
+    'proposta-sem-resposta':unansweredProposals.length,
     proposta:active.filter(needsProposalReturn).length,
     prospeccao:active.filter(lead=>needsProspecting(lead)&&!lead.is_builder).length,
     construtoras:active.filter(lead=>needsProspecting(lead)&&lead.is_builder).length,
@@ -901,6 +904,10 @@ function renderTodayQueue(today){
         needsProspecting(lead)&&Boolean(lead.is_builder)===(filter==='construtoras');
       if(matches)items.set(lead.id,{lead,reasons:[[filter,filter==='aguardando'?'Última mensagem enviada pelo consultor':'Sem contato registrado']]});
     }
+  }
+  if(filter==='proposta-sem-resposta'){
+    items.clear();
+    for(const lead of unansweredProposals)items.set(lead.id,{lead,reasons:[[filter,'Proposta aguardando resposta há pelo menos 48 horas, sem retorno agendado']]});
   }
   if(filter==='sugerido'){
     items.clear();
