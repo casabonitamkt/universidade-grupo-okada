@@ -813,9 +813,11 @@ function renderTodayQueue(today){
   const folderSelect=el('today-queue-filter');
   const suggestions=active.filter(lead=>lead.crm_last_message_direction==='saida'&&
     !lead.next_contact_on&&now-Date.parse(lead.last_message_at)>=48*60*60*1000);
+  const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
+  const needsProspecting=lead=>lead.stage==='novo'&&!lead.last_message_at;
   const priorities=el('today-priorities');
   if(!priorities.children.length){
-    for(const [key,label] of [['resposta','Responder clientes'],['retorno','Retornos devidos'],['sugerido','Follow-ups sugeridos']]){
+    for(const [key,label] of [['resposta','Responder clientes'],['retorno','Retornos devidos'],['proposta','Propostas sem retorno'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
       const button=node('button','');
       button.type='button';
       button.className='today-priority';
@@ -828,6 +830,9 @@ function renderTodayQueue(today){
   const priorityCounts={
     resposta:active.filter(lead=>lead.crm_last_message_direction==='entrada').length,
     retorno:active.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today).length,
+    proposta:active.filter(needsProposalReturn).length,
+    prospeccao:active.filter(lead=>needsProspecting(lead)&&!lead.is_builder).length,
+    construtoras:active.filter(lead=>needsProspecting(lead)&&lead.is_builder).length,
     sugerido:suggestions.length
   };
   for(const button of priorities.children){
@@ -870,10 +875,10 @@ function renderTodayQueue(today){
       }
       reasons.push(['resposta','Possível resposta pendente'+elapsed]);
     }
-    if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim()))
+    if(needsProposalReturn(lead))
       reasons.push(['proposta','Proposta sem retorno definido']);
     if(isUnread(lead))reasons.push(['nao-lida','Conversa não lida']);
-    if(!reasons.length)continue;
+    if(!reasons.length||(!filter&&!items.has(lead.id)&&reasons.every(([category])=>category==='nao-lida')))continue;
     if(items.has(lead.id))items.get(lead.id).reasons.push(...reasons);
     else items.set(lead.id,{lead,reasons});
   }
@@ -890,7 +895,7 @@ function renderTodayQueue(today){
     items.clear();
     for(const lead of active){
       const matches=filter==='aguardando'?lead.crm_last_message_direction==='saida':
-        lead.stage==='novo'&&!lead.last_message_at&&Boolean(lead.is_builder)===(filter==='construtoras');
+        needsProspecting(lead)&&Boolean(lead.is_builder)===(filter==='construtoras');
       if(matches)items.set(lead.id,{lead,reasons:[[filter,filter==='aguardando'?'Última mensagem enviada pelo consultor':'Sem contato registrado']]});
     }
   }
