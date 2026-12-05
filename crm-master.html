@@ -671,7 +671,7 @@ function renderSummary(){
   for(const [start,end,id,countId] of [[24,72,'fu24','fu24-count'],[72,168,'fu72','fu72-count'],[168,Infinity,'fu168','fu168-count']]){
     const matches=leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=start&&activityHours(l)<end);
     $(countId).textContent=matches.length;
-    const buttons=matches.map(l=>{const b=node('button',null,'follow-button');b.type='button';b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR'):'Sem mensagens')));b.onclick=()=>{setView('conversations');selectLead(l)};return b});
+    const buttons=matches.map(l=>{const b=node('button',null,'follow-button');b.type='button';b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem mensagens')));b.onclick=()=>{setView('conversations');selectLead(l)};return b});
     $(id).replaceChildren(...(buttons.length?buttons:[node('p','Nenhum contato nesta faixa.','empty')]));
   }
 }
@@ -750,7 +750,7 @@ async function refreshConversation(conversation){
     const result=await api('/api/crm-master?view=messages&lead_id='+encodeURIComponent(lead.id));
     if(req!==requestCounter||selectedLead!==lead.id)return;
     const history=result.messages||[];
-    $('conversation-live').textContent='Atualização automática a cada 15 s · última consulta às '+new Date().toLocaleTimeString('pt-BR');
+    $('conversation-live').textContent='Atualização automática a cada 15 s · última consulta às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'});
     const historyKey=JSON.stringify(history);
     if(historyKey===conversation.historyKey)return;
     if(!hasClientName(lead)){
@@ -822,7 +822,7 @@ async function load(){
     consultants=data.consultants||[];leads=data.leads||[];partial=Boolean(data.partial);
     populateFilters();renderSummary();renderConversations();
     if(view==='team-day')void loadDayExecution();
-    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR')+(partial?' · relatório parcial: limite da consulta':'');
+    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){$('status').textContent=e.message}
   finally{$('refresh').disabled=false}
 }
