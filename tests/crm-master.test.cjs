@@ -158,3 +158,21 @@ test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   assert.deepEqual(tomorrow.map(row=>row.lead.id),['amanha']);
   assert.ok(tomorrow[0].reasons.includes('Retorno amanhã · 06/12/2026'));
 });
+
+test('detalhe de execução mostra ação vigente apenas no retorno pendente da mesma data',()=>{
+  const source=html.slice(html.indexOf('function renderDayExecutionDetails'),html.indexOf('function countPendingContacts'));
+  const today='2026-12-05';
+  const leads=[
+    {id:'current',next_contact_on:today,next_contact_action:'Confirmar tecido'},
+    {id:'moved',next_contact_on:'2026-12-06',next_contact_action:'Ação de outro dia'},
+    {id:'done',next_contact_on:today,next_contact_action:'Ação atual de retorno concluído'}
+  ];
+  const elements=new Map();
+  const node=(tag,text)=>({tag,text,children:[],append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}});
+  const select=id=>{if(!elements.has(id))elements.set(id,node('div'));return elements.get(id)};
+  const render=new Function('$','leads','node','consultantName','clientName',source+';return renderDayExecutionDetails;')(select,leads,node,id=>id,lead=>lead.id);
+  render(THIAGO,{[THIAGO]:leads.map(lead=>({lead_id:lead.id,scheduled_on:today,completed_at:lead.id==='done'?'2026-12-05T15:00:00Z':null}))});
+  assert.equal(select('day-execution-pending').children[0].children[2].text,'Confirmar tecido');
+  assert.equal(select('day-execution-pending').children[1].children.length,2);
+  assert.equal(select('day-execution-done').children[0].children.length,2);
+});
