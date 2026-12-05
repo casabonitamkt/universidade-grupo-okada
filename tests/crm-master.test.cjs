@@ -153,4 +153,5 @@ test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
     {...base,id:'outro',owner_consultant_id:MARKETING,next_contact_on:'2026-12-04'}
   ],'2026-12-05',THIAGO,Date.parse('2026-12-05T15:00:00Z'));
   assert.deepEqual(rows.filter(row=>row.folders.includes('atrasado')).map(row=>row.lead.id),['atrasado']);
+  assert.deepEqual(rows.filter(row=>row.folders.includes('retornoHoje')).map(row=>row.lead.id),['hoje']);
 });
