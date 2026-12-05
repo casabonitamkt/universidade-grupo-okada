@@ -335,6 +335,7 @@ const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Cli
 let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
+  const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   for(const lead of contacts){
     if(owner&&lead.owner_consultant_id!==owner)continue;
     const reasons=[];
@@ -349,7 +350,10 @@ function getTeamDayTasks(contacts,today,owner,now){
     if(dueDate)folders.push('retorno');
     if(dueDate===today)folders.push('retornoHoje');
     if(dueDate&&dueDate<today)folders.push('atrasado');
-    if(lead.next_contact_on===new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10))folders.push('amanha');
+    if(lead.next_contact_on===tomorrow){
+      folders.push('amanha');
+      reasons.push('Retorno amanhã · '+tomorrow.split('-').reverse().join('/'));
+    }
     if(dueDate)reasons.push((dueDate===today?'Retorno hoje':'Retorno atrasado')+' · '+dueDate.split('-').reverse().join('/'));
     if(lead.stage==='orcamento_a_elaborar'){folders.push('orcamento');reasons.push('Orçamento a elaborar');}
     if(lead.stage==='novo'&&!lead.last_message_at){
@@ -487,7 +491,7 @@ function renderDayExecution(owner,records,pendingContacts){
 }
 function renderDayWorkload(items){
   const chart=$('day-chart-grid');
-  const categories=['resposta','aguardando','sugerido','retornoHoje','atrasado','propostaSemResposta','proposta','orcamento','prospeccao','construtoras','naoLida'];
+  const categories=['resposta','aguardando','sugerido','retornoHoje','atrasado','amanha','propostaSemResposta','proposta','orcamento','prospeccao','construtoras','naoLida'];
   $('day-chart-note').textContent=(partial?'Dados parciais. ':'')+
     'Contatos por categoria na carteira selecionada. Um contato pode aparecer em várias barras.';
   chart.replaceChildren(...categories.map(key=>{
