@@ -140,3 +140,17 @@ test('Master destaca proposta sem resposta pelo mesmo critério da fila do consu
   assert.deepEqual(rows.filter(row=>row.folders.includes('propostaSemResposta')).map(row=>row.lead),[proposal]);
 });
 
+
+test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const base={stage:'negociacao',owner_consultant_id:THIAGO};
+  const rows=tasks([
+    {...base,id:'atrasado',next_contact_on:'2026-12-04'},
+    {...base,id:'hoje',next_contact_on:'2026-12-05'},
+    {...base,id:'amanha',next_contact_on:'2026-12-06'},
+    {...base,id:'fechado',stage:'ganho',next_contact_on:'2026-12-04'},
+    {...base,id:'outro',owner_consultant_id:MARKETING,next_contact_on:'2026-12-04'}
+  ],'2026-12-05',THIAGO,Date.parse('2026-12-05T15:00:00Z'));
+  assert.deepEqual(rows.filter(row=>row.folders.includes('atrasado')).map(row=>row.lead.id),['atrasado']);
+});
