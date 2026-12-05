@@ -154,4 +154,7 @@ test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   ],'2026-12-05',THIAGO,Date.parse('2026-12-05T15:00:00Z'));
   assert.deepEqual(rows.filter(row=>row.folders.includes('atrasado')).map(row=>row.lead.id),['atrasado']);
   assert.deepEqual(rows.filter(row=>row.folders.includes('retornoHoje')).map(row=>row.lead.id),['hoje']);
+  const tomorrow=rows.filter(row=>row.folders.includes('amanha'));
+  assert.deepEqual(tomorrow.map(row=>row.lead.id),['amanha']);
+  assert.ok(tomorrow[0].reasons.includes('Retorno amanhã · 06/12/2026'));
 });
