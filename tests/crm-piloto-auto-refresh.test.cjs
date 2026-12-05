@@ -970,6 +970,11 @@ test('atalho de retornos vencidos mostra apenas compromissos anteriores a hoje',
   const queue=h.elements.get('today-queue').textContent;
   assert.match(queue,/Cliente atrasado.*Retorno atrasado/);
   assert.doesNotMatch(queue,/Cliente de hoje/);
+  const todayCard=h.elements.get('today-priorities').children.find(item=>item.dataset.folder==='retorno-hoje');
+  assert.equal(todayCard.children[1].textContent,'1');
+  todayCard.onclick();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente de hoje.*Retorno hoje/);
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Cliente atrasado/);
 });
 
 test('proposta sem resposta sai do aviso ao receber mensagem ou agendar retorno',async()=>{
