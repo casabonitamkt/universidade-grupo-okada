@@ -816,6 +816,8 @@ function renderTodayQueue(today){
   const folderSelect=el('today-queue-filter');
   const suggestions=active.filter(lead=>lead.crm_last_message_direction==='saida'&&
     !lead.next_contact_on&&now-Date.parse(lead.last_message_at)>=48*60*60*1000);
+  const suggestedIds=new Set(suggestions.map(lead=>lead.id));
+  const suggestionReason='Sem resposta registrada há pelo menos 48 horas e sem retorno agendado';
   const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
   const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
   const needsProspecting=lead=>lead.stage==='novo'&&!lead.last_message_at;
@@ -886,6 +888,7 @@ function renderTodayQueue(today){
     }
     if(needsProposalReturn(lead))
       reasons.push(['proposta','Proposta sem retorno definido']);
+    if(suggestedIds.has(lead.id))reasons.push(['sugerido',suggestionReason]);
     if(isUnread(lead))reasons.push(['nao-lida','Conversa não lida']);
     if(!reasons.length||(!filter&&!items.has(lead.id)&&reasons.every(([category])=>category==='nao-lida')))continue;
     if(items.has(lead.id))items.get(lead.id).reasons.push(...reasons);
@@ -914,7 +917,7 @@ function renderTodayQueue(today){
   }
   if(filter==='sugerido'){
     items.clear();
-    for(const lead of suggestions)items.set(lead.id,{lead,reasons:[['sugerido','Sem resposta registrada há pelo menos 48 horas e sem retorno agendado']]});
+    for(const lead of suggestions)items.set(lead.id,{lead,reasons:[['sugerido',suggestionReason]]});
   }
   const isPriority=({reasons})=>reasons.some(([category])=>category==='prioridade-resposta');
   const visible=[...items.values()].filter(({reasons})=>!filter||reasons.some(([category])=>category===filter))
