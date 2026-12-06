@@ -1024,3 +1024,16 @@ test('nome inferido no histórico não é reutilizado após perder a sessão',as
   assert.match(h.elements.get('today-queue').textContent,/Cliente/);
   assert.doesNotMatch(h.elements.get('today-queue').textContent,/Ana/);
 });
+
+test('fila principal inclui follow-up sugerido sem repetir a conversa',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{
+    stage:'negociacao',
+    crm_last_message_direction:'saida',
+    last_message_at:new Date(Date.now()-49*3600000).toISOString()
+  });
+  await settle();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,1);
+  assert.match(queue.textContent,/Cliente Um.*Sem resposta registrada há pelo menos 48 horas/);
+});
