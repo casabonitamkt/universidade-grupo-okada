@@ -800,9 +800,9 @@ test('fila de amanhã mostra somente os retornos do próximo dia em Umuarama',as
     {id:'closed-tomorrow',display_name:'Venda encerrada',stage:'ganho',next_contact_on:tomorrow},
   );
   await settle();
-  const filter=h.elements.get('today-queue-filter');
-  filter.value='amanha';
-  filter.listeners.change();
+  const card=h.elements.get('today-priorities').children.find(item=>item.dataset.folder==='amanha');
+  assert.equal(card.children[1].textContent,'1');
+  card.onclick();
   const queue=h.elements.get('today-queue');
   assert.equal(queue.children.length,1);
   assert.match(queue.textContent,/Compromisso de amanhã.*Retorno amanhã.*Passar o orçamento/);
