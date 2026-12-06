@@ -1799,6 +1799,7 @@ function clearInbox(){
   el('title').textContent='Conversa';
   el('messages').textContent='Selecione um contato.';
   previewCache.clear();
+  conversationNames.clear();
   renderBusinessPanels();updateSuggestion();
   const summary=el('contact-summary');if(summary)summary.textContent='Selecione um contato para ver seus dados.';
 }
@@ -1983,7 +1984,6 @@ async function refreshMessages(lead,manual=false){
         if(suggested)conversationNames.set(lead.id,suggested);
         else conversationNames.delete(lead.id);
         renderLeads(leads.slice());
-        renderTodayQueue(calendarToday());
         el('title').textContent=clientName(lead);
       }
     }

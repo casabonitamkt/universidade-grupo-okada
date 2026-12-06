@@ -50,7 +50,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
   const supabase={createClient:()=>({
-    auth:{getUser:async()=>({data:{user:{id:userId}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null})},
+    auth:{getUser:async()=>({data:{user:navigator.signedOut?null:{id:userId}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null})},
     functions:{invoke:async(name,options)=>{
       aiCalls.push({name,options});
       if(generate)return generate();
@@ -110,7 +110,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     console,Date,setTimeout:(cb)=>{cb();return 1}};
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
   vm.runInNewContext(checklist+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls};
+  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,navigator};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -1006,4 +1006,21 @@ test('fila de compromissos mostra o nome confirmado pela conversa',async()=>{
   await h.elements.get('leads').children[0].onclick();
   await settle();
   assert.match(h.elements.get('today-queue').textContent,/Ana.*Orçamento a elaborar/);
+});
+
+test('nome inferido no histórico não é reutilizado após perder a sessão',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{display_name:'Cliente',stage:'orcamento_a_elaborar'});
+  h.messages['lead-1'][0].body='Meu nome é Ana.';
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('today-queue').textContent,/Ana/);
+  h.navigator.signedOut=true;
+  h.intervals[0].cb();
+  await settle();
+  h.navigator.signedOut=false;
+  h.intervals[0].cb();
+  await settle();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente/);
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Ana/);
 });
