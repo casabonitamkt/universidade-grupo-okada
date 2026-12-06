@@ -821,7 +821,7 @@ function renderTodayQueue(today){
   const needsProspecting=lead=>lead.stage==='novo'&&!lead.last_message_at;
   const priorities=el('today-priorities');
   if(!priorities.children.length){
-    for(const [key,label] of [['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
+    for(const [key,label] of [['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
       const button=node('button','');
       button.type='button';
       button.className='today-priority';
@@ -834,6 +834,7 @@ function renderTodayQueue(today){
   const priorityCounts={
     resposta:active.filter(lead=>lead.crm_last_message_direction==='entrada').length,
     'retorno-hoje':active.filter(lead=>lead.next_contact_on===today).length,
+    amanha:active.filter(lead=>lead.next_contact_on===tomorrow).length,
     atrasado:active.filter(lead=>lead.next_contact_on&&lead.next_contact_on<today).length,
     'proposta-sem-resposta':unansweredProposals.length,
     proposta:active.filter(needsProposalReturn).length,
