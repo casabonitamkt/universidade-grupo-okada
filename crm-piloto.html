@@ -921,7 +921,7 @@ function renderTodayQueue(today){
     .sort((a,b)=>Number(isPriority(b))-Number(isPriority(a))||
       (isPriority(a)?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
   const signature=JSON.stringify([filter,items.size,visible.map(({lead,reasons})=>
-    [lead.id,lead.display_name,lead.stage,lead.next_contact_action,reasons])]);
+    [lead.id,clientName(lead),lead.stage,lead.next_contact_action,reasons])]);
   if(signature===todayQueueSignature)return;
   todayQueueSignature=signature;
   el('today-queue-status').textContent=filter&&filter!=='amanha'&&filter!=='atendidos'?visible.length+' de '+items.size+' contatos':items.size+' '+(items.size===1?'contato':'contatos');
@@ -1983,6 +1983,7 @@ async function refreshMessages(lead,manual=false){
         if(suggested)conversationNames.set(lead.id,suggested);
         else conversationNames.delete(lead.id);
         renderLeads(leads.slice());
+        renderTodayQueue(calendarToday());
         el('title').textContent=clientName(lead);
       }
     }
