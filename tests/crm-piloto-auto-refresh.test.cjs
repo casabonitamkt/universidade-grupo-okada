@@ -1046,4 +1046,6 @@ test('abrir proposta com resposta pendente prepara o Copiloto para responder',as
   await settle();
   assert.equal(h.elements.get('ai-purpose').value,'resposta');
   assert.equal(h.aiCalls.length,0);
+  await h.elements.get('ai-generate').listeners.click();
+  assert.match(h.aiCalls[0].options.body.briefing,/Responda primeiro à última pergunta ou solicitação pendente/);
 });
