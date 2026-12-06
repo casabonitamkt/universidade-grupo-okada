@@ -800,7 +800,8 @@ const FOLLOWUP_ACTIONS={
 function openFollowupLead(lead){
   navigateCRM('conversas');
   openLead(lead);
-  el('ai-purpose').value=['proposta','negociacao'].includes(lead.stage)?'followup':'retomada';
+  if(lead.crm_last_message_direction==='entrada')el('ai-purpose').value='resposta';
+  else el('ai-purpose').value=['proposta','negociacao'].includes(lead.stage)?'followup':'retomada';
   checkCopilotContext();
 }
 const RESPONSE_PRIORITY_MS=15*60*1000;
