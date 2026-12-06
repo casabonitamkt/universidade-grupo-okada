@@ -1037,3 +1037,13 @@ test('fila principal inclui follow-up sugerido sem repetir a conversa',async()=>
   assert.equal(queue.children.length,1);
   assert.match(queue.textContent,/Cliente Um.*Sem resposta registrada há pelo menos 48 horas/);
 });
+
+test('abrir proposta com resposta pendente prepara o Copiloto para responder',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{stage:'proposta',crm_last_message_direction:'entrada'});
+  await settle();
+  h.elements.get('today-queue').children[0].listeners.click();
+  await settle();
+  assert.equal(h.elements.get('ai-purpose').value,'resposta');
+  assert.equal(h.aiCalls.length,0);
+});
