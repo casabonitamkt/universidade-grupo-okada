@@ -996,3 +996,14 @@ test('proposta sem resposta sai do aviso ao receber mensagem ou agendar retorno'
   assert.equal(card.children[1].textContent,'0');
   assert.doesNotMatch(h.elements.get('today-queue').textContent,/Proposta Ana|Proposta Bia/);
 });
+
+test('fila de compromissos mostra o nome confirmado pela conversa',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{display_name:'Cliente',stage:'orcamento_a_elaborar'});
+  h.messages['lead-1'][0].body='Meu nome é Ana.';
+  await settle();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente/);
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  assert.match(h.elements.get('today-queue').textContent,/Ana.*Orçamento a elaborar/);
+});
