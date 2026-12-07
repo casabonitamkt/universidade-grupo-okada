@@ -23,8 +23,16 @@ const salesPlaybook=[
 
 let session=null, contacts=[], generation=0, generating=false;
 const sessionKey='okadaCopilotSession';
+const rememberedSessionKey='okadaCopilotRememberedSession';
 
 async function request(path,{body,accessToken}={}){
+  const active=session;
+  if(accessToken&&active?.accessToken===accessToken&&active.expiresAt&&active.expiresAt<=Date.now()+30000){
+    const renewed=await getStoredSession(active.userId);
+    if(session!==active)throw new Error('A sessão mudou durante a consulta.');
+    if(renewed)Object.assign(active,renewed);
+    accessToken=active.accessToken;
+  }
   const headers={apikey:publicKey};
   if(accessToken)headers.Authorization='Bearer '+accessToken;
   if(body!==undefined)headers['Content-Type']='application/json';
@@ -49,11 +57,14 @@ function clearResult(){
 
 function endSession(){
   session=null;contacts=[];
-  void chrome.storage.session.remove(sessionKey).catch(()=>{});
+  void navigator.locks.request(rememberedSessionKey,()=>Promise.all([
+    chrome.storage.session.remove(sessionKey),chrome.storage.local.remove(rememberedSessionKey)
+  ])).catch(()=>{});
   $('login').hidden=false;
   $('workspace').hidden=true;
   $('contact').replaceChildren(new Option('Selecione um contato',''));
   $('search').value='';$('question').value='';
+  clearNameConfirmation();
   clearResult();
   resetLive();
 }
@@ -82,12 +93,20 @@ function redact(value){
     .replace(/\b\d{13,19}\b/g,'[sequência numérica omitida]');
 }
 
-function loadContacts({accessToken,userId}){
-  const query=new URLSearchParams({
-    select:'id,display_name,phone,stage,next_contact_on,next_contact_action',
-    owner_consultant_id:'eq.'+userId,order:'last_message_at.desc.nullslast',limit:'100',
-  });
-  return request('/rest/v1/crm_pilot_leads?'+query,{accessToken});
+async function loadContacts({accessToken,userId}){
+  const pageSize=100;
+  const contacts=new Map();
+  for(let offset=0;;offset+=pageSize){
+    const query=new URLSearchParams({
+      select:'id,display_name,phone,stage,next_contact_on,next_contact_action',
+      owner_consultant_id:'eq.'+userId,
+      order:'last_message_at.desc.nullslast,id.asc',
+      offset:String(offset),limit:String(pageSize),
+    });
+    const page=await request('/rest/v1/crm_pilot_leads?'+query,{accessToken});
+    for(const contact of page)contacts.set(contact.id,contact);
+    if(page.length<pageSize)return [...contacts.values()];
+  }
 }
 
 let liveRun=0, lastHistory='', livePending=false;
@@ -107,13 +126,14 @@ async function checkLive(){
   const contactId=$('contact').value;
   if(!session||!contactId||!$('live-enabled').checked||livePending)return;
   const run=liveRun;
-  const {accessToken}=session;
+  const active=session;
   livePending=true;
   try{
+    if(!await stillOnConfirmedConversation()||run!==liveRun)return;
     const query=new URLSearchParams({
       select:'id,direction,kind,body',lead_id:'eq.'+contactId,order:'event_at.desc,id.desc',limit:'20',
     });
-    const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken});
+    const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
     if(run!==liveRun)return;
     if(!messages.length){
       $('live-status').textContent='Aguardando mensagens sincronizadas no CRM.';
@@ -131,8 +151,8 @@ async function checkLive(){
       ...[...messages].reverse().map(message=>(message.direction==='saida'?'Consultor: ':'Cliente: ')+
         (message.kind==='text'?redact(message.body).slice(0,115):'[Mídia]')),
     ].join('\n');
-    const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken,body:{briefing}});
-    if(run!==liveRun)return;
+    const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing}});
+    if(!await stillOnConfirmedConversation()||run!==liveRun)return;
     const advice=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!advice)throw Error('Sugestão indisponível.');
     lastHistory=history;
@@ -157,53 +177,149 @@ async function checkLive(){
 $('live-enabled').addEventListener('change',resetLive);
 setInterval(checkLive,30000);
 
-let followRequest=0;
+let followRequest=0,followPending=false;
+let nameCandidate=null,confirmedConversation=null;
+const reconnectAttempts=new Map();
+
+function clearNameConfirmation(){
+  nameCandidate=null;
+  confirmedConversation=null;
+  $('confirm-chat').hidden=true;
+}
+function connectionScript(tabUrl){
+  if(!tabUrl)return null;
+  const url=new URL(tabUrl);
+  if(url.protocol!=='https:')return null;
+  if(url.hostname==='web.whatsapp.com')return 'active-chat.js';
+  if(['universidade-grupo-okada.vercel.app','universidade.lojacasabonitamoveis.com.br'].includes(url.hostname)&&
+    url.pathname==='/crm-piloto.html')return 'active-crm.js';
+  return null;
+}
 async function readWhatsApp(type='okada-active-chat'){
-  const [tab]=await chrome.tabs.query({active:true,currentWindow:true}).catch(()=>[]);
-  return tab?.id!=null?chrome.tabs.sendMessage(tab.id,{type}).catch(()=>null):null;
+  let [tab]=await chrome.tabs.query({active:true,currentWindow:true}).catch(()=>[]);
+  if(tab?.id==null){
+    [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true}).catch(()=>[]);
+  }
+  if(tab?.id==null)return null;
+  const message={type};
+  try{
+    return await chrome.tabs.sendMessage(tab.id,message);
+  }catch(error){
+    if(!/receiving end does not exist|could not establish connection/i.test(error.message))return null;
+  }
+  const file=connectionScript(tab.url);
+  if(!file)return null;
+  let reconnect=reconnectAttempts.get(tab.id);
+  if(!reconnect){
+    reconnect=chrome.scripting.executeScript({target:{tabId:tab.id},files:[file]});
+    reconnectAttempts.set(tab.id,reconnect);
+  }
+  try{
+    await reconnect;
+    return await chrome.tabs.sendMessage(tab.id,message);
+  }catch{
+    return null;
+  }finally{
+    if(reconnectAttempts.get(tab.id)===reconnect)reconnectAttempts.delete(tab.id);
+  }
 }
 function linkKey(userId,privateId){
   return 'okadaChatLink:'+userId+':'+privateId;
 }
 
+async function stillOnConfirmedConversation(){
+  const confirmation=confirmedConversation;
+  if(!confirmation)return true;
+  const chat=await readWhatsApp();
+  if(confirmedConversation===confirmation&&chat?.contextKey===confirmation.key)return true;
+  void followWhatsApp();
+  return false;
+}
+
+function contactNameMatch(chat,contacts){
+  if(!['no-phone','private-id'].includes(chat?.reason)||!chat.label)return null;
+  const normalize=value=>String(value||'').normalize('NFC').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
+  const name=normalize(chat.label);
+  if(!/\p{L}/u.test(name))return null;
+  const matches=contacts.filter(contact=>normalize(contact.display_name)===name);
+  return matches.length===1?matches[0]:null;
+}
+
 async function followWhatsApp(){
   const active=session;
   if(!active||!$('follow-whatsapp').checked)return;
-  const requestId=++followRequest;
-  const chat=await readWhatsApp();
-  const key=chat?.privateId?linkKey(active.userId,chat.privateId):null;
-  const linkedId=key?(await chrome.storage.local.get(key).catch(()=>({})))[key]:null;
-  if(requestId!==followRequest||session!==active||!$('follow-whatsapp').checked)return;
-  const matches=chat?.phone?contacts.filter(item=>String(item.phone||'').replace(/\D/g,'')===chat.phone):contacts.filter(item=>item.id===linkedId);
-  const contact=matches.length===1?matches[0]:null;
-  $('unlink-chat').hidden=!linkedId;
-  $('contact').disabled=Boolean(contact);
-  $('search').disabled=Boolean(contact);
-  const issue={
-    'no-chat':'Abra uma conversa no WhatsApp Web.',
-    'unsupported':'A seleção automática está disponível para conversas individuais.',
-    'private-id':'Selecione o contato correto e clique em Vincular conversa aberta para reconhecer esta conversa nas próximas vezes.',
-    'ambiguous':'O WhatsApp mostrou telefones diferentes. Selecione o contato manualmente.',
-    'no-phone':'O WhatsApp não mostrou um telefone verificável. Selecione o contato manualmente.',
-  };
-  $('follow-status').textContent=contact?'Conversa localizada na carteira do CRM.':
-    chat?.phone?'Telefone sem contato único na carteira. Selecione manualmente.':
-    issue[chat?.reason]||'Abra ou atualize a aba do WhatsApp Web para conectar o painel.';
-  if($('contact').value!==(contact?.id||'')){
-    $('search').value='';
-    filterContacts();
-    $('contact').value=contact?.id||'';
-    $('question').value='';
-    clearResult();
-    resetLive();
+  if(followPending)return;
+  followPending=true;
+  try{
+    const requestId=++followRequest;
+    const chat=await readWhatsApp('okada-follow-chat');
+    const key=chat?.privateId?linkKey(active.userId,chat.privateId):null;
+    const linkedId=key?(await chrome.storage.local.get(key).catch(()=>({})))[key]:null;
+    if(requestId!==followRequest||session!==active||!$('follow-whatsapp').checked)return;
+    const nameMatch=contactNameMatch(chat,contacts);
+    nameCandidate=chat?.contextKey&&nameMatch?{key:chat.contextKey,contact:nameMatch}:null;
+    if(confirmedConversation&&(confirmedConversation.key!==chat?.contextKey||
+      !contacts.some(entry=>entry.id===confirmedConversation.id)))confirmedConversation=null;
+    const leadId=chat?.source==='crm'?chat.leadId:linkedId||confirmedConversation?.id;
+    const matches=chat?.phone?contacts.filter(item=>String(item.phone||'').replace(/\D/g,'')===chat.phone):contacts.filter(item=>item.id===leadId);
+    const contact=matches.length===1?matches[0]:null;
+    $('confirm-chat').hidden=!nameCandidate||Boolean(contact);
+    $('unlink-chat').hidden=!linkedId;
+    $('contact').disabled=Boolean(contact);
+    $('search').disabled=Boolean(contact);
+    const issue={
+      'no-chat':'Abra uma conversa no WhatsApp Web.',
+      'unsupported':'A seleção automática está disponível para conversas individuais.',
+      'private-id':'Selecione o contato correto e clique em Vincular conversa aberta para reconhecer esta conversa nas próximas vezes.',
+      'ambiguous':'O WhatsApp mostrou telefones diferentes. Selecione o contato manualmente.',
+      'no-phone':'O WhatsApp não mostrou um telefone verificável. Selecione o contato manualmente.',
+    };
+    $('follow-status').textContent=confirmedConversation?'Acompanhando o contato confirmado nesta conversa.':
+      contact?'Conversa localizada na carteira do CRM.':
+      nameCandidate?'Possível contato pelo nome: '+nameCandidate.contact.display_name+'. Confira antes de acompanhar.':
+      nameMatch?'Possível contato pelo nome: '+nameMatch.display_name+'. Confira e selecione em Contato no CRM.':
+      chat?.source==='crm'?(chat.leadId?'Contato fora da lista carregada no Copiloto.':'Abra uma conversa no CRM.'):
+      chat?.phone?'Telefone sem contato único na carteira. Selecione manualmente.':
+      issue[chat?.reason]||'Abra ou atualize a aba do CRM ou do WhatsApp Web para conectar o painel.';
+    if($('contact').value!==(contact?.id||'')){
+      $('search').value='';
+      filterContacts();
+      $('contact').value=contact?.id||'';
+      $('question').value='';
+      clearResult();
+      resetLive();
+    }
+  }finally{
+    followPending=false;
   }
 }
+
+async function confirmNameConversation(active,chat,contact){
+  const wasFollowing=$('follow-whatsapp').checked;
+  const selected=$('contact').value;
+  if(!confirm('Confirma que “'+chat.label+'” é o atendimento individual de “'+contact.display_name+'” do CRM? O acompanhamento vale só para a conversa aberta.'))return;
+  const current=await readWhatsApp();
+  if(current?.contextKey!==chat.contextKey||session!==active||$('follow-whatsapp').checked!==wasFollowing||
+    $('contact').value!==selected||!contacts.some(entry=>entry.id===contact.id))return;
+  confirmedConversation={key:chat.contextKey,id:contact.id};
+  $('follow-whatsapp').checked=true;
+  await followWhatsApp();
+}
+
+$('confirm-chat').addEventListener('click',async()=>{
+  const active=session;
+  const candidate=nameCandidate;
+  if(!active||!candidate||!$('follow-whatsapp').checked)return;
+  const chat=await readWhatsApp();
+  if(chat?.contextKey!==candidate.key||session!==active||!$('follow-whatsapp').checked)return;
+  await confirmNameConversation(active,chat,candidate.contact);
+});
 
 $('copy-chat-diagnostic').addEventListener('click',async()=>{
   const result=await readWhatsApp('okada-chat-diagnostic');
   const status=$('chat-diagnostic-status');
   if(!result){
-    status.textContent='Atualize a aba do WhatsApp Web e tente novamente.';
+    status.textContent='Recarregue a aba ativa do CRM ou WhatsApp Web após atualizar a extensão e tente novamente.';
     return;
   }
   const version=chrome.runtime.getManifest().version;
@@ -223,8 +339,13 @@ $('link-chat').addEventListener('click',async()=>{
     return;
   }
   const chat=await readWhatsApp();
-  if(!chat?.privateId||session!==active||$('contact').value!==contact.id){
-    $('follow-status').textContent='Abra uma conversa individual com identificador privado para vincular.';
+  if(session!==active||$('contact').value!==contact.id)return;
+  if(chat?.contextKey){
+    await confirmNameConversation(active,chat,contact);
+    return;
+  }
+  if(!chat?.privateId){
+    $('follow-status').textContent='Não foi possível confirmar o vínculo com a conversa aberta.';
     return;
   }
   if(!confirm('Vincular a conversa aberta “'+chat.label+'” ao contato “'+(contact.display_name||'Cliente')+'” do CRM?'))return;
@@ -258,6 +379,7 @@ $('unlink-chat').addEventListener('click',async()=>{
 
 $('follow-whatsapp').addEventListener('change',()=>{
   followRequest++;
+  clearNameConfirmation();
   const enabled=$('follow-whatsapp').checked;
   $('unlink-chat').hidden=true;
   $('contact').disabled=false;
@@ -285,19 +407,35 @@ async function openSession(credentials){
   $('status').textContent=contacts.length?'Selecione o contato aberto no WhatsApp.':'Sua conta não tem contatos atribuídos no CRM.';
 }
 
+async function getStoredSession(expectedUserId){
+  return navigator.locks.request(rememberedSessionKey,async()=>{
+    const temporary=(await chrome.storage.session.get(sessionKey))[sessionKey];
+    if(temporary?.expiresAt>Date.now()+30000&&(!expectedUserId||temporary.userId===expectedUserId))return temporary;
+    const remembered=(await chrome.storage.local.get(rememberedSessionKey))[rememberedSessionKey];
+    if(!remembered||(expectedUserId&&remembered.userId!==expectedUserId))return null;
+    if(!expectedUserId){
+      $('email').value=remembered.email;
+      $('keep-session').checked=true;
+    }
+    const data=await request('/auth/v1/token?grant_type=refresh_token',{body:{refresh_token:remembered.refreshToken}});
+    if(!data.access_token||!data.refresh_token||!Number.isFinite(data.expires_in)||data.expires_in<=0||data.user?.id!==remembered.userId){
+      throw Object.assign(new Error('Sessão inválida.'),{status:401});
+    }
+    const credentials={accessToken:data.access_token,userId:data.user.id,expiresAt:Date.now()+data.expires_in*1000};
+    await chrome.storage.local.set({[rememberedSessionKey]:{...remembered,refreshToken:data.refresh_token}});
+    await chrome.storage.session.set({[sessionKey]:credentials});
+    return credentials;
+  });
+}
+
 async function restoreSession(){
   const button=$('login').querySelector('button[type="submit"]');
   button.disabled=true;
   try{
-    const saved=(await chrome.storage.session.get(sessionKey))[sessionKey];
-    if(!saved)return;
-    if(saved.expiresAt<=Date.now()){
-      endSession();
-      return;
-    }
-    await openSession(saved);
+    const saved=await getStoredSession();
+    if(saved)await openSession(saved);
   }catch(error){
-    if(error.status===401)endSession();
+    if([400,401,403].includes(error.status))endSession();
     $('status').textContent='Não foi possível restaurar a sessão. Entre para tentar novamente.';
   }finally{
     button.disabled=false;
@@ -312,14 +450,17 @@ $('login').addEventListener('submit',async event=>{
   $('password').value='';
   $('status').textContent='Conectando ao CRM…';
   try{
-    const data=await request('/auth/v1/token?grant_type=password',{body:{email:$('email').value.trim(),password}});
+    const email=$('email').value.trim();
+    const data=await request('/auth/v1/token?grant_type=password',{body:{email,password}});
     if(!data.access_token||!data.user?.id)throw Error('Sessão indisponível.');
-    const credentials={accessToken:data.access_token,userId:data.user.id};
-    if(Number.isFinite(data.expires_in)&&data.expires_in>0){
-      await chrome.storage.session.set({
-        [sessionKey]:{...credentials,expiresAt:Date.now()+data.expires_in*1000},
-      }).catch(()=>{});
-    }
+    const credentials={accessToken:data.access_token,userId:data.user.id,expiresAt:Date.now()+data.expires_in*1000};
+    await navigator.locks.request(rememberedSessionKey,async()=>{
+      if(Number.isFinite(credentials.expiresAt))await chrome.storage.session.set({[sessionKey]:credentials});
+      if($('keep-session').checked&&data.refresh_token){
+        await chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
+        await chrome.storage.local.set({[rememberedSessionKey]:{email,userId:credentials.userId,refreshToken:data.refresh_token}});
+      }else await chrome.storage.local.remove(rememberedSessionKey);
+    });
     await openSession(credentials);
   }catch{
     endSession();
@@ -358,9 +499,11 @@ $('refresh-contacts').addEventListener('click',async()=>{
 $('search').addEventListener('input',filterContacts);
 $('contact').addEventListener('change',()=>{
   if($('follow-whatsapp').checked&&!$('contact').disabled){
+    // Keep explicit manual mode until following is re-enabled.
     $('follow-whatsapp').checked=false;
     followRequest++;
-    $('follow-status').textContent='Seleção manual ativa.';
+    clearNameConfirmation();
+    $('follow-status').textContent='Seleção manual ativa. Marque Seguir conversa aberta para retomar a troca automática.';
   }
   $('question').value='';
   clearResult();
@@ -373,15 +516,16 @@ $('generate').addEventListener('click',async()=>{
   const contact=contacts.find(contact=>contact.id===$('contact').value);
   if(!session||!contact||generating)return;
   clearResult();
-  const run=generation, accessToken=session.accessToken;
+  const run=generation,active=session;
   generating=true;
   $('generate').disabled=true;
   $('status').textContent='Lendo o histórico sincronizado…';
   try{
+    if(!await stillOnConfirmedConversation()||run!==generation)return;
     const query=new URLSearchParams({
       select:'direction,kind,body',lead_id:'eq.'+contact.id,order:'event_at.desc,id.desc',limit:'10',
     });
-    const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken});
+    const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
     if(run!==generation)return;
     const context=[
       salesPlaybook,
@@ -393,8 +537,8 @@ $('generate').addEventListener('click',async()=>{
       ...[...messages].reverse().map(message=>(message.direction==='saida'?'Consultor: ':'Cliente: ')+
         (message.kind==='text'?redact(message.body).slice(0,200):'[Mídia: '+message.kind+']')),
     ].join('\n');
-    const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken,body:{briefing:context}});
-    if(run!==generation)return;
+    const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing:context}});
+    if(!await stillOnConfirmedConversation()||run!==generation)return;
     const analysis=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!analysis)throw Error('Sugestão indisponível.');
     const draft=extractDraft(analysis);

@@ -19,6 +19,7 @@
     <input id="email" type="email" autocomplete="username" required>
     <label for="password">Senha</label>
     <input id="password" type="password" autocomplete="current-password" required>
+    <label><input id="keep-session" type="checkbox"> Manter conectado neste computador</label>
     <button type="submit" class="primary">Entrar</button>
   </form>
 
@@ -27,8 +28,9 @@
       <a href="https://universidade-grupo-okada.vercel.app/crm-piloto.html" target="_blank" rel="noopener noreferrer">Abrir CRM</a>
       <button id="sign-out" type="button">Sair</button>
     </div>
-    <label><input id="follow-whatsapp" type="checkbox" checked> Seguir conversa do WhatsApp Web</label>
+    <label><input id="follow-whatsapp" type="checkbox" checked> Seguir conversa aberta no CRM ou WhatsApp Web</label>
     <p id="follow-status" class="note" role="status"></p>
+    <button id="confirm-chat" type="button" hidden>Confirmar contato e acompanhar</button>
     <button id="copy-chat-diagnostic" type="button">Copiar diagnóstico da conversa</button>
     <p id="chat-diagnostic-status" class="note" role="status"></p>
     <button id="unlink-chat" type="button" hidden>Remover vínculo desta conversa</button>
