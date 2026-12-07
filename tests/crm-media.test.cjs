@@ -87,8 +87,10 @@ test('devolve imagem sem expor chave de mídia ao navegador',async()=>{
  assert.equal(JSON.stringify(x.headers).includes('private-unit-key'),false);
  }finally{h.restore()}
 });
-test('rejeita mídia maior do que o limite de segurança',()=>{
- assert.equal(handler.decodeMediaAnswer({data:Buffer.alloc(12*1024*1024+1).toString('base64')}),null);
+test('aceita base64 exatamente no limite de 12 MiB',()=>{
+ const bytes=Buffer.alloc(12*1024*1024);
+ assert.deepEqual(handler.decodeMediaAnswer({data:bytes.toString('base64')}),bytes);
+ assert.equal(handler.decodeMediaAnswer({data:'inválido!'}),null);
 });
 test('aceita somente formatos seguros para pré-visualização',()=>{
  assert.equal(handler.safeType('image','image/svg+xml'),null);
@@ -165,3 +167,13 @@ for(const viewer of mediaViewers){
   }finally{h.restore()}
  });
 }
+test('vídeo JSON acima do limite com tamanho subestimado recebe erro de tamanho',async()=>{
+ const h=setup({kind:'video',mime:'video/mp4',bytes:Buffer.alloc(12*1024*1024+1)});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,413);
+  assert.deepEqual(x.body,{error:'media_too_large'});
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
+
