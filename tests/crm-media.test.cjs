@@ -1,5 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const handler=require('../api/crm-media.js');
 const owner='ff819b24-a03e-4e24-a37b-8369db465fd9';
 const other='8f819b24-a03e-4e24-a37b-8369db465fd9';
@@ -126,3 +127,41 @@ test('falha no download registra categoria fixa sem expor detalhes da exceção'
   assert.deepEqual(logs,[['crm_media_proxy_failure',{reason:'timeout'}]]);
  }finally{console.error=original;h.restore()}
 });
+
+
+const mediaViewers=[
+ {file:'crm-piloto.html',name:'viewMedia',end:'function createMediaElement',user:owner,scope:[1,lead],help:/Abra o arquivo na conversa do WhatsApp/},
+ {file:'crm-master.html',name:'openMasterMedia',end:'function setView',user:master,scope:[lead,1],help:/consultor.*abra o arquivo na conversa do WhatsApp/}
+];
+for(const viewer of mediaViewers){
+ test(`${viewer.file} orienta abrir ZIP no WhatsApp sem repetir a prévia`,async()=>{
+  const h=setup({user:viewer.user,kind:'document',mime:'application/zip'});
+  const token='unit-user-token-very-long';
+  const button={isConnected:true,hidden:false};
+  const notices=[];
+  const container={append:notice=>notices.push(notice)};
+  const context={
+   selected:lead,mediaGeneration:1,isSupervision:false,mediaUrls:new Map(),
+   selectedLead:lead,requestCounter:1,sessionToken:async()=>token,
+   sb:{auth:{getSession:async()=>({data:{session:{access_token:token}}})}},
+   node:(_tag,message)=>({message}),
+   fetch:async(url,options)=>{
+    assert.equal(url,'/api/crm-media?message_id='+mid);
+    assert.equal(options.headers.Authorization,'Bearer '+token);
+    const result=res();await handler(req(),result);
+    assert.equal(result.code,415);
+    return {ok:false,status:result.code,json:async()=>result.body};
+   }
+  };
+  try{
+   const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
+   const source=html.slice(html.indexOf('async function '+viewer.name),html.indexOf(viewer.end));
+   const open=vm.runInNewContext(source+';'+viewer.name,context);
+   await open(mid,'document',button,container,...viewer.scope);
+   assert.equal(h.downloads,0);
+   assert.equal(notices.length,1);
+   assert.match(notices[0].message,viewer.help,viewer.file);
+   assert.equal(button.hidden,true,viewer.file);
+  }finally{h.restore()}
+ });
+}
