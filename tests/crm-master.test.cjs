@@ -8,8 +8,37 @@ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
+test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
+  const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
+  const h=harness(BRUNO,'global',undefined,rows);
+  try{
+    h.request.query.contact=LEAD;h.request.query.before='100';
+    const res=mockRes();await handler(h.request,res);
+    assert.equal(res.statusCode,200);assert.equal(res.data.activity.length,25);assert.equal(res.data.next,'75');
+    const url=new URL(h.calls.at(-1).url);
+    assert.equal(url.pathname,'/rest/v1/gdv_contact_activity');assert.equal(url.searchParams.get('contact_id'),'eq.'+LEAD);
+    assert.equal(url.searchParams.get('id'),'lt.100');assert.equal(url.searchParams.get('order'),'id.desc');
+    assert.ok(h.calls.every(call=>!call.url.includes('crm_pilot_')));
+  }finally{h.restore()}
+});
+test('Global limita o histórico ao diretor autorizado, inclusive quando outra diretora tem acesso Master',async()=>{
+  for(const user of [THIAGO,FERNANDA,MARKETING]){
+    const h=harness(user,'global');
+    try{const res=mockRes();await handler(h.request,res);assert.equal(res.statusCode,403);assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')))}
+    finally{h.restore()}
+  }
+});
+test('carteira Global vazia não gera exemplos e rejeita filtros inválidos',async()=>{
+  for(const [args,status] of [[{},200],[{before:'abc'},400],[{contact:'invalido'},400]]){
+    const h=harness(BRUNO,'global');
+    try{Object.assign(h.request.query,args);const res=mockRes();await handler(h.request,res);assert.equal(res.statusCode,status);
+      if(status===200)assert.deepEqual(res.data,{activity:[],next:null});
+      else assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')));
+    }finally{h.restore()}
+  }
+});
 function mockRes(){return {statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v},status(n){this.statusCode=n;return this},json(data){this.data=data;return this}}}
-function harness(userId,view='summary',leadId){
+function harness(userId,view='summary',leadId,globalRows=[]){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
   const oldFetch=global.fetch;const calls=[];
@@ -24,6 +53,7 @@ function harness(userId,view='summary',leadId){
       assert.equal(u.searchParams.get('limit'),'4');
       data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
     }
+    else if(u.pathname==='/rest/v1/gdv_contact_activity')data=globalRows;
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
