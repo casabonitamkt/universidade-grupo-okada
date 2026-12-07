@@ -177,3 +177,49 @@ test('vídeo JSON acima do limite com tamanho subestimado recebe erro de tamanho
  }finally{h.restore()}
 });
 
+test('vídeo maior que a prévia exibe orientação no CRM do consultor e no Master',async t=>{
+ const scenarios=[
+  {
+   file:'crm-piloto.html',fn:'viewMedia',user:owner,
+   variables:{selected:lead,mediaGeneration:1,isSupervision:false,
+    sb:{auth:{getSession:async()=>({data:{session:{access_token:'unit-user-token-very-long'}}})}}},
+   args:[1,lead],message:'Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'
+  },
+  {
+   file:'crm-master.html',fn:'openMasterMedia',user:master,
+   variables:{selectedLead:lead,requestCounter:1,sessionToken:async()=> 'unit-user-token-very-long'},
+   args:[lead,1],message:'Este arquivo é grande demais para a prévia do CRM. O consultor pode abrir a mídia no WhatsApp.'
+  }
+ ];
+ const bytes=Buffer.alloc(12*1024*1024+1);
+ for(const {file,fn,user,variables,args,message} of scenarios){
+  await t.test(file,async()=>{
+   const h=setup({user,kind:'video',mime:'video/mp4',bytes});
+   try{
+    const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+    const start=html.indexOf('async function '+fn+'(');
+    assert.notEqual(start,-1);
+    const end=html.indexOf('\nfunction ',start);
+    assert.notEqual(end,-1);
+    const button={isConnected:true,hidden:false};
+    const children=[];
+    const container={append:element=>children.push(element)};
+    const render=vm.runInNewContext(html.slice(start,end)+'\n'+fn,{
+     ...variables,mediaUrls:new Map(),node:(tag,text)=>({tag,text}),
+     fetch:async(url,{headers})=>{
+      assert.equal(url,'/api/crm-media?message_id='+mid);
+      const x=res();
+      await handler({...req(),headers:{authorization:headers.Authorization}},x);
+      return json(x.code,x.body);
+     }
+    },{filename:file});
+    await render(mid,'video',button,container,...args);
+    assert.deepEqual(children.map(item=>item.text),[message]);
+    assert.equal(button.hidden,true);
+    assert.equal(button.disabled,false);
+    assert.equal(h.downloads,1);
+   }finally{h.restore()}
+  });
+ }
+});
+
