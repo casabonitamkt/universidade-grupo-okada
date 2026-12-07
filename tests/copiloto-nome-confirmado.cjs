@@ -114,7 +114,7 @@ async function run() {
           assert.equal(url.searchParams.get('owner_consultant_id'), 'eq.' + account);
           payload = [
             { id: 'ana', display_name: 'Ana Teste', phone: '5500999990001' },
-            { id: 'bia', display_name: 'Bia Teste', phone: '5500999990002' },
+            { id: 'bia', display_name: 'Bia Teste', phone: '551187650002' },
             { id: 'same-one', display_name: 'Nome igual' },
             { id: 'same-two', display_name: 'NOME IGUAL' },
           ];
@@ -243,6 +243,16 @@ async function run() {
   assert.equal(element('contact').value, 'bia');
   assert.equal(element('live-copy').dataset.draft, 'Resposta para bia');
   console.log('PASS seleção no CRM atualiza o histórico e a sugestão de Bia');
+
+  activeTab=whatsapp;
+  name='Nome salvo no WhatsApp';
+  messages=[{getAttribute:()=> 'false_5511987650002@c.us_mensagem-ficticia'}];
+  await follow();
+  assert.equal(element('contact').value, 'bia');
+  assert.match(element('follow-status').textContent, /Conversa localizada na carteira do CRM/);
+  assert.equal(element('confirm-chat').hidden, true);
+  assert.deepEqual(writtenLinks, []);
+  console.log('PASS identificador telefônico do WhatsApp seleciona cadastro antigo com o mesmo celular');
 }
 
 module.exports = run;

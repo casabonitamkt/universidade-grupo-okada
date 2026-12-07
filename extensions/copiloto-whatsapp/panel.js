@@ -246,9 +246,22 @@ function contactNameMatch(chat,contacts){
   return matches.length===1?matches[0]:null;
 }
 
+function contactPhoneKey(value){
+  const digits=String(value||'').replace(/\D/g,'');
+  // A agenda da Zappy ainda pode trazer celulares brasileiros de oito dígitos.
+  return digits.replace(/^55([1-9][1-9])([6-9]\d{7})$/,(_match,ddd,number)=>`55${ddd}9${number}`);
+}
+
 async function followWhatsApp(){
   const active=session;
   if(!active||!$('follow-whatsapp').checked)return;
+  const portfolio=contacts;
+  if(!portfolio.length){
+    clearNameConfirmation();
+    $('unlink-chat').hidden=true;
+    $('follow-status').textContent='Abra o painel com a conta do consultor responsável por este contato.';
+    return;
+  }
   if(followPending)return;
   followPending=true;
   try{
@@ -256,8 +269,8 @@ async function followWhatsApp(){
     const chat=await readWhatsApp('okada-follow-chat');
     const key=chat?.privateId?linkKey(active.userId,chat.privateId):null;
     const linkedId=key?(await chrome.storage.local.get(key).catch(()=>({})))[key]:null;
-    if(requestId!==followRequest||session!==active||!$('follow-whatsapp').checked)return;
-    const nameMatch=contactNameMatch(chat,contacts);
+    if(requestId!==followRequest||session!==active||contacts!==portfolio||!$('follow-whatsapp').checked)return;
+    const nameMatch=contactNameMatch(chat,portfolio);
     nameCandidate=chat?.contextKey&&nameMatch?{key:chat.contextKey,contact:nameMatch}:null;
     const onCrm=chat?.source==='crm';
     // Another tab can take focus without changing the confirmed WhatsApp conversation.
@@ -265,7 +278,8 @@ async function followWhatsApp(){
       (chat&&!onCrm&&confirmedConversation.key!==chat.contextKey)))confirmedConversation=null;
     activeConfirmation=confirmedConversation&&chat?.contextKey===confirmedConversation.key?confirmedConversation:null;
     const leadId=onCrm?chat.leadId:linkedId||activeConfirmation?.id;
-    const matches=chat?.phone?contacts.filter(item=>String(item.phone||'').replace(/\D/g,'')===chat.phone):contacts.filter(item=>item.id===leadId);
+    const phone=contactPhoneKey(chat?.phone);
+    const matches=phone?portfolio.filter(item=>contactPhoneKey(item.phone)===phone):portfolio.filter(item=>item.id===leadId);
     const contact=matches.length===1?matches[0]:null;
     $('confirm-chat').hidden=!nameCandidate||Boolean(contact);
     $('unlink-chat').hidden=!linkedId;

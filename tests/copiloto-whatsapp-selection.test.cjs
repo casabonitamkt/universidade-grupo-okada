@@ -45,6 +45,9 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let finishAdvice;
   let priceObjection=false;
   let lastBriefing;
+  let includePhoneCollision = false;
+  let emptyPortfolio = false;
+  let whatsappReads = 0;
   let activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
   const element = id => elements[id] ??= {
     value: '',
@@ -56,7 +59,10 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
     addEventListener(event, handler) { this.events[event] = handler; },
   };
   const chrome = {
-    tabs: { query: async () => [{ id: 1 }], sendMessage: async () => activeChat },
+    tabs: { query: async () => [{ id: 1 }], sendMessage: async () => {
+      whatsappReads++;
+      return activeChat;
+    } },
     storage: {
       session: {
         get: async () => ({
@@ -84,12 +90,17 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
     fetch: async (url, options) => ({
       ok: true,
       json: async () => {
-        if (url.includes('_leads')) return [
-          { id: 'bruno', display_name: 'Bruno' },
-          { id: 'ana-1', display_name: 'Ana' },
-          { id: 'ana-2', display_name: 'ANA' },
-          { id: 'lucas', display_name: 'Lucas', phone: '5544999992222' },
-        ];
+        if (url.includes('_leads')) {
+          assert.equal(new URL(url).searchParams.get('owner_consultant_id'), 'eq.pilot');
+          if (emptyPortfolio) return [];
+          return [
+            { id: 'bruno', display_name: 'Bruno' },
+            { id: 'ana-1', display_name: 'Ana' },
+            { id: 'ana-2', display_name: 'ANA' },
+            { id: 'lucas', display_name: 'Lucas', phone: '554499992222' },
+            ...(includePhoneCollision ? [{ id: 'outro', display_name: 'Outro', phone: '5544999992222' }] : []),
+          ];
+        }
         if (url.includes('_messages')) return [
           ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
           { id: url, kind: 'text', body: 'Teste interno' }
@@ -155,7 +166,16 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   activeChat = { phone: '5544999992222' };
   await timers[900]();
   await flush();
-  assert.equal(element('contact').value, 'lucas');
+  assert.equal(element('contact').value, 'lucas', 'O celular salvo sem o nono dígito continua sendo o mesmo contato');
+
+  includePhoneCollision = true;
+  await element('refresh-contacts').events.click();
+  await timers[900]();
+  assert.equal(element('contact').value, '');
+  assert.equal(element('live-advice').hidden, true);
+  assert.match(element('follow-status').textContent, /Selecione manualmente/);
+  includePhoneCollision = false;
+  await element('refresh-contacts').events.click();
 
   activeChat = { reason: 'no-phone', label: 'Bruno' };
   await timers[900]();
@@ -201,6 +221,17 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('contact').value, '');
   assert.equal(element('live-advice').hidden, true);
   assert.equal(element('unlink-chat').hidden, true);
+
+  emptyPortfolio = true;
+  activeChat = { reason: 'no-phone', label: 'Bruno' };
+  const readsBeforeEmptyPortfolio = whatsappReads;
+  await element('refresh-contacts').events.click();
+  await timers[900]();
+  assert.equal(whatsappReads, readsBeforeEmptyPortfolio, 'Carteira vazia não precisa consultar a aba');
+  assert.equal(element('contact').value, '');
+  assert.match(element('follow-status').textContent, /Abra o painel com a conta do consultor responsável/);
+  assert.equal(element('confirm-chat').hidden, true);
+  assert.equal(element('live-advice').hidden, true);
 });
 
 test('reads the selected CRM conversation after a change', () => {
