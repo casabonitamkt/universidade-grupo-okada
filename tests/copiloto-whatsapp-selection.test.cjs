@@ -423,7 +423,7 @@ test('uses the contact info button and keeps only the verified active conversati
   const anchor = {getAttribute: () => messageId};
   const row = {querySelectorAll: s => s === '[title]' ? [title] : [], getAttribute: () => null};
   const button = {
-    getAttribute: () => 'Informações de contato ' + name,
+    getAttribute: attribute => ['aria-label','title'].includes(attribute) ? 'Informações de contato' : null,
     click() { clicks++; drawerOpen = true; }
   };
   const header = {
