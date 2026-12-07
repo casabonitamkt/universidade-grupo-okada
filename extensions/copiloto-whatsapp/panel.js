@@ -417,7 +417,7 @@ $('theme').addEventListener('click',()=>{
 });
 async function openSession(credentials){
   contacts=await loadContacts(credentials);
-  // Sessions created before 0.3.21 do not include the account label.
+  // Sessions created before 0.3.22 do not include the account label.
   if(!credentials.email){
     const user=await request('/auth/v1/user',{accessToken:credentials.accessToken}).catch(()=>null);
     if(user?.id===credentials.userId)credentials.email=user.email;
