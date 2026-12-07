@@ -241,6 +241,37 @@ test('filtra por etapa sem perder a conversa selecionada',async()=>{
   assert.equal(h.elements.get('contact-tools').hidden,false);
 });
 
+test('as nove etapas do funil podem ser registradas e filtradas no CRM do consultor',async()=>{
+  const expected=['novo','em_atendimento','levantamento','orcamento_a_elaborar','proposta',
+    'followup','negociacao','ganho','perdido'];
+  for(const id of ['lead-stage','filter-stage']){
+    const options=html.match(new RegExp('<select id="'+id+'"[^>]*>([\\s\\S]*?)</select>'))?.[1]||'';
+    const values=[...options.matchAll(/<option value="([^"]+)"/g)].map(match=>match[1]);
+    assert.deepEqual(values,expected,id);
+  }
+
+  const h=harness();await settle();
+  h.leads.push({id:'lead-2',display_name:'Outro contato',stage:'novo'});
+  await h.intervals[0].cb();await settle();
+  h.elements.get('leads').children[0].onclick();await settle();
+  const stage=h.elements.get('lead-stage');
+  const filter=h.elements.get('filter-stage');
+  const queueFilter=h.elements.get('today-queue-filter');
+  queueFilter.value='orcamento';queueFilter.listeners.change();
+  for(const next of ['levantamento','orcamento_a_elaborar','followup']){
+    stage.value=next;
+    await stage.listeners.change();await settle();
+    assert.equal(h.leads[0].stage,next);
+    assert.equal(h.leads[1].stage,'novo');
+    assert.equal(h.elements.get('result-quotes-pending').textContent,next==='orcamento_a_elaborar'?'1':'0');
+    assert.equal(h.elements.get('today-queue').textContent.includes('Cliente Um'),next==='orcamento_a_elaborar');
+    filter.value=next;filter.listeners.change();
+    const [first,second]=h.elements.get('leads').children;
+    assert.equal(first.hidden,false);
+    assert.equal(second.hidden,true);
+  }
+});
+
 test('legendas de mídia são apresentadas sem chaves de mídia no navegador',async()=>{
   const h=harness();await settle();
   h.messages['lead-1']=[{id:'media-1',direction:'entrada',kind:'image',body:'Foto do sofá',media_name:'sofa.jpg',event_at:'2026-10-30T13:00:00Z'}];
