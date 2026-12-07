@@ -90,6 +90,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
     fetch: async (url, options) => ({
       ok: true,
       json: async () => {
+        if(url.endsWith('/auth/v1/user'))return {id:'pilot',email:'pilot@example.test'};
         if (url.includes('_leads')) {
           assert.equal(new URL(url).searchParams.get('owner_consultant_id'), 'eq.pilot');
           if (emptyPortfolio) return [];
@@ -173,9 +174,14 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await timers[900]();
   assert.equal(element('contact').value, '');
   assert.equal(element('live-advice').hidden, true);
-  assert.match(element('follow-status').textContent, /Selecione manualmente/);
+  assert.match(element('follow-status').textContent, /Mais de um cadastro.*Selecione manualmente/);
   includePhoneCollision = false;
   await element('refresh-contacts').events.click();
+
+  activeChat={phone:'5500000000000'};
+  await timers[900]();
+  assert.match(element('follow-status').textContent,/Nenhum cadastro/);
+  assert.equal(element('live-advice').hidden,true);
 
   activeChat = { reason: 'no-phone', label: 'Bruno' };
   await timers[900]();
@@ -403,3 +409,83 @@ test('preserva o nome do cabeçalho quando a lista não expõe uma linha selecio
 });
 
 test('acompanha o contato confirmado pelo nome e descarta a sugestão ao trocar de conversa', verifyNameConfirmation);
+
+test('uses the contact info button and keeps only the verified active conversation', () => {
+  let name = 'Pessoa A';
+  let phone = '+55 11 99999 0011';
+  let drawerOpen = false;
+  let clicks = 0;
+  let messageId = 'opaque-history-a';
+  const timers = [];
+  const events = {};
+  const title = { getAttribute: () => name, click() { assert.fail('The header name is plain text'); } };
+  const leaf = textContent => ({textContent,childElementCount:0,getClientRects:()=>[{}]});
+  const anchor = {getAttribute: () => messageId};
+  const row = {querySelectorAll: s => s === '[title]' ? [title] : [], getAttribute: () => null};
+  const button = {
+    getAttribute: () => 'Informações de contato ' + name,
+    click() { clicks++; drawerOpen = true; }
+  };
+  const header = {
+    querySelector: () => title,
+    querySelectorAll: s => s.startsWith('button[') ? [button] : []
+  };
+  const main = {
+    contains: node => node === anchor,
+    querySelector: s => s === 'header' ? header : anchor,
+    querySelectorAll: s => s === '[data-id]' ? [anchor] : []
+  };
+  const panel = {
+    contains: () => false, getClientRects: () => [{}],
+    querySelectorAll: () => [leaf(name),leaf(phone)],
+    querySelector: s => s.startsWith('button[aria-label=') ? {click() { drawerOpen = false; }} : null
+  };
+  let listener;
+  const source = fs.readFileSync(path.join(folder,'active-chat.js'),'utf8');
+  vm.runInNewContext(source,{
+    NodeFilter: {SHOW_TEXT:4},
+    chrome:{runtime:{id:'fixture',onMessage:{addListener(fn){listener=fn;}}}},
+    document:{
+      body:{},querySelector:s=>s==='#main'?main:title,
+      querySelectorAll:()=>[row],addEventListener:(key,fn)=>{events[key]=fn;},
+      createTreeWalker(){
+        let next=drawerOpen?{nodeValue:'Dados do contato',parentElement:panel}:null;
+        return {nextNode(){const node=next;next=null;return node;}};
+      }
+    },
+    crypto: {randomUUID:()=> 'test-context'},
+    setTimeout: fn => timers.push(fn)
+  });
+  const follow = () => {
+    let chat;
+    listener({type:'okada-follow-chat'},{id:'fixture'},value=>{chat=value;});
+    return chat;
+  };
+
+  // A drawer opened manually must stay open. Closing it keeps the right lead.
+  drawerOpen = true;
+  assert.equal(follow().phone,'5511999990011');
+  drawerOpen = false;
+  assert.equal(follow().phone,'5511999990011');
+  assert.equal(clicks,0);
+
+  // A recycled row and label are insufficient if the actual history changed.
+  messageId = 'opaque-history-b';
+  phone = '+55 11 99999 0022';
+  assert.equal(follow().phone,undefined);
+  assert.equal(clicks,1);
+  timers.shift()();
+  assert.equal(drawerOpen,false);
+  assert.equal(follow().phone,'5511999990022');
+
+  events.pointerdown({target:{closest:()=>row}});
+  name = 'Pessoa C';
+  assert.equal(follow().phone,undefined);
+  // Another switch during the asynchronous lookup must invalidate the result.
+  events.keydown({target:{closest:()=>row}});
+  name = 'Pessoa D';
+  phone = '+55 11 99999 0044';
+  timers.shift()();
+  assert.equal(drawerOpen,true);
+  assert.equal(follow().phone,'5511999990044');
+});

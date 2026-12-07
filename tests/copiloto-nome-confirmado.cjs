@@ -110,6 +110,9 @@ async function run() {
       assert.equal(options.headers.Authorization, 'Bearer fixture');
       let payload;
       switch (url.pathname) {
+        case '/auth/v1/user':
+          payload = {id:account,email:'consultor@example.test'};
+          break;
         case '/rest/v1/crm_pilot_leads':
           assert.equal(url.searchParams.get('owner_consultant_id'), 'eq.' + account);
           payload = [
@@ -151,6 +154,7 @@ async function run() {
     await follow();
   };
   await flush();
+  assert.match(element('panel-account').textContent,/consultor@example\.test/);
   assert.equal(clicks, 1);
   await expireProbe();
   const diagnostic = await whatsapp('okada-chat-diagnostic');

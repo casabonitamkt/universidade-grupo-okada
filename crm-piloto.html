@@ -2391,7 +2391,7 @@ async function load(){
       else await refreshArchitectPortfolio(user.id);
     }
     renderBusinessPanels();
-    el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.';
+    el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.'+(user.email?' Conta do CRM · '+user.email:'');
     if(selected){
       const current=leads.find(l=>l.id===selected);
       if(current){

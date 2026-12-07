@@ -57,6 +57,8 @@ function clearResult(){
 
 function endSession(){
   session=null;contacts=[];
+  $('panel-account').textContent='';
+  $('panel-account').hidden=true;
   void navigator.locks.request(rememberedSessionKey,()=>Promise.all([
     chrome.storage.session.remove(sessionKey),chrome.storage.local.remove(rememberedSessionKey)
   ])).catch(()=>{});
@@ -297,7 +299,7 @@ async function followWhatsApp(){
       nameCandidate?'Possível contato pelo nome: '+nameCandidate.contact.display_name+'. Confira antes de acompanhar.':
       nameMatch?'Possível contato pelo nome: '+nameMatch.display_name+'. Confira e selecione em Contato no CRM.':
       chat?.source==='crm'?(chat.leadId?'Contato fora da lista carregada no Copiloto.':'Abra uma conversa no CRM.'):
-      chat?.phone?'Telefone sem contato único na carteira. Selecione manualmente.':
+      chat?.phone?(matches.length?'Mais de um cadastro na sua carteira tem este telefone. Selecione manualmente.':'Nenhum cadastro na sua carteira corresponde a este telefone. Selecione manualmente.'):
       issue[chat?.reason]||'Abra ou atualize a aba do CRM ou do WhatsApp Web para conectar o painel.';
     if($('contact').value!==(contact?.id||'')){
       $('search').value='';
@@ -415,7 +417,14 @@ $('theme').addEventListener('click',()=>{
 });
 async function openSession(credentials){
   contacts=await loadContacts(credentials);
+  // Sessions created before 0.3.21 do not include the account label.
+  if(!credentials.email){
+    const user=await request('/auth/v1/user',{accessToken:credentials.accessToken}).catch(()=>null);
+    if(user?.id===credentials.userId)credentials.email=user.email;
+  }
   session=credentials;
+  $('panel-account').textContent=credentials.email?'Conta do Copiloto · '+credentials.email:'';
+  $('panel-account').hidden=!credentials.email;
   $('login').hidden=true;
   $('workspace').hidden=false;
   $('contact').disabled=false;
@@ -439,7 +448,7 @@ async function getStoredSession(expectedUserId){
     if(!data.access_token||!data.refresh_token||!Number.isFinite(data.expires_in)||data.expires_in<=0||data.user?.id!==remembered.userId){
       throw Object.assign(new Error('Sessão inválida.'),{status:401});
     }
-    const credentials={accessToken:data.access_token,userId:data.user.id,expiresAt:Date.now()+data.expires_in*1000};
+    const credentials={accessToken:data.access_token,userId:data.user.id,email:data.user.email||remembered.email,expiresAt:Date.now()+data.expires_in*1000};
     await chrome.storage.local.set({[rememberedSessionKey]:{...remembered,refreshToken:data.refresh_token}});
     await chrome.storage.session.set({[sessionKey]:credentials});
     return credentials;
@@ -471,7 +480,7 @@ $('login').addEventListener('submit',async event=>{
     const email=$('email').value.trim();
     const data=await request('/auth/v1/token?grant_type=password',{body:{email,password}});
     if(!data.access_token||!data.user?.id)throw Error('Sessão indisponível.');
-    const credentials={accessToken:data.access_token,userId:data.user.id,expiresAt:Date.now()+data.expires_in*1000};
+    const credentials={accessToken:data.access_token,userId:data.user.id,email:data.user.email||email,expiresAt:Date.now()+data.expires_in*1000};
     await navigator.locks.request(rememberedSessionKey,async()=>{
       if(Number.isFinite(credentials.expiresAt))await chrome.storage.session.set({[sessionKey]:credentials});
       if($('keep-session').checked&&data.refresh_token){
