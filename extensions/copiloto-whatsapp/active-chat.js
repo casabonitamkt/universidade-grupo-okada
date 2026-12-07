@@ -96,6 +96,7 @@ function contactInfoControl(header,title,label){
   const controls=header?.querySelectorAll('button[aria-label], [role="button"][aria-label]')||[];
   for(const control of controls){
     const name=control.getAttribute('aria-label');
+    if(name===control.getAttribute('title') && ['Informa\u00e7\u00f5es de contato','Contact info'].includes(name))return control;
     if(name==='Informações de contato '+label||name==='Contact info '+label)return control;
   }
   return title;
