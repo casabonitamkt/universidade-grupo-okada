@@ -2,76 +2,116 @@
 <title>CRM Master | Casa Bonita e Móveis Modernos</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-:root{color-scheme:dark;--bg:#101114;--panel:#1c1e21;--panel2:#242528;--line:#3c3933;--gold:#c9a56e;--muted:#b5afa5;--text:#f3f0e8}
+:root{color-scheme:light;--bg:#F7F5EF;--panel:#FFFFFF;--panel2:#F0F2EB;--line:#CED5C8;--gold:#486247;--muted:#535E53;--text:#202A22}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-button,input,select{font:inherit}button{cursor:pointer}a{color:#e4c38d;text-decoration:none}a:hover{text-decoration:underline}
-.sidebar{position:fixed;inset:0 auto 0 0;width:230px;background:#151619;border-right:1px solid var(--line);padding:23px 13px;display:flex;flex-direction:column}
+button,input,select{font:inherit}button{cursor:pointer}a{color:#273328;text-decoration:none}a:hover{text-decoration:underline}
+.sidebar{position:fixed;inset:0 auto 0 0;width:230px;background:#F7F5EF;border-right:1px solid var(--line);padding:23px 13px;display:flex;flex-direction:column}
 .brand{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:4px 8px 24px}
-.monogram{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--gold);border-radius:11px;font:700 19px Georgia,serif;color:#e6c892}
-.brand strong{display:block;font-size:13px;letter-spacing:.1em}.brand small{font-size:9px;color:#b7a98e;letter-spacing:.12em}
-.side-caption{font-size:10px;letter-spacing:.15em;color:#9a9389;margin:24px 11px 12px}
-.nav{display:grid;gap:6px}.nav button{width:100%;text-align:left;background:none;border:1px solid transparent;color:#c7c3bb;padding:12px 14px;border-radius:10px;font-weight:600}
-.nav button.active,.nav button:hover{background:#302a20;border-color:#695638;color:#f2d9ad}
+.brand-logo{display:block;width:100px;height:54px;object-fit:cover;border-radius:7px;flex:none}.brand small{font-size:9px;color:#4C594D;letter-spacing:.12em}
+.side-caption{font-size:10px;letter-spacing:.15em;color:#4C594D;margin:24px 11px 12px}
+.nav{display:grid;gap:6px}.nav button{width:100%;text-align:left;background:none;border:1px solid transparent;color:#4C594D;padding:12px 14px;border-radius:10px;font-weight:600}
+.nav button.active,.nav button:hover{background:#FFFFFF;border-color:#CED5C8;color:#273328}
 .sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding:18px 12px 0;display:grid;gap:8px;font-size:12px}
-.sidebar-bottom small{color:#918d85}
+.sidebar-bottom small{color:#4C594D}
 main{margin-left:230px;padding:25px clamp(15px,2.2vw,38px) 40px;min-height:100vh}
 .eyebrow{color:var(--gold);letter-spacing:.15em;font-weight:750;font-size:10px}.page-head{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:24px}
 h1{font-size:clamp(23px,2.7vw,35px);line-height:1.2;margin:5px 0}h2{font-size:18px;margin:0 0 12px}h3{font-size:14px;margin:0}
-.sub{color:var(--muted);font-size:12px;margin:0}.status{font-size:11px;color:#cbbd9f}
-.refresh{border:1px solid #8d724b;border-radius:9px;padding:9px 14px;background:#30281f;color:#e9cf9e}
+.sub{color:var(--muted);font-size:12px;margin:0}.status{font-size:11px;color:#4C594D}
+.refresh{border:1px solid #839780;border-radius:9px;padding:9px 14px;background:#FFFFFF;color:#273328}
 .cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:18px 0 25px}
 .card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px}
-.card span{display:block;font-size:11px;color:#c3beb5}.card strong{display:block;font-size:clamp(25px,2.5vw,36px);margin:7px 0;color:#f7f3eb}.card small{color:#9c978e;font-size:10px}
-.card.gold{background:linear-gradient(125deg,#3a3023,#202122);border-color:#95744b}.card.gold strong{color:#ebcd99}
+.card span{display:block;font-size:11px;color:#4C594D}.card strong{display:block;font-size:clamp(25px,2.5vw,36px);margin:7px 0;color:#273328}.card small{color:#4C594D;font-size:10px}
+.card.gold{background:linear-gradient(125deg,#FFFFFF,#FFFFFF);border-color:#839780}.card.gold strong{color:#273328}
 .grid{display:grid;grid-template-columns:1.35fr 1fr;gap:15px}
 .table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
-th{font-size:10px;letter-spacing:.08em;color:#bca983;font-weight:750;text-transform:uppercase}
-th,td{padding:12px 9px;border-bottom:1px solid #393833}tr:last-child td{border-bottom:0}
-.empty{color:#a9a49b;padding:15px 0;font-size:12px}.badge{border:1px solid #65543b;border-radius:99px;color:#e2c38e;padding:3px 8px;font-size:10px}
+th{font-size:10px;letter-spacing:.08em;color:#4C594D;font-weight:750;text-transform:uppercase}
+th,td{padding:12px 9px;border-bottom:1px solid #CED5C8}tr:last-child td{border-bottom:0}
+.empty{color:#4C594D;padding:15px 0;font-size:12px}.badge{border:1px solid #CED5C8;border-radius:99px;color:#273328;padding:3px 8px;font-size:10px}
 .section[hidden]{display:none}.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
-select,input{background:#17191c;color:var(--text);border:1px solid #4b453b;border-radius:9px;padding:10px 12px;max-width:100%}
+select,input{background:#FFFFFF;color:var(--text);border:1px solid #CED5C8;border-radius:9px;padding:10px 12px;max-width:100%}
 .conversation-layout{display:grid;grid-template-columns:minmax(240px,34%) minmax(0,1fr);gap:14px;min-height:530px}
 .conversation-list{max-height:67vh;overflow-y:auto;display:grid;align-content:start;gap:7px}
-.conversation-button,.follow-button{width:100%;text-align:left;border:1px solid #474137;background:#252628;border-radius:10px;color:#eee8dc;padding:11px}
-.conversation-button:hover,.conversation-button[aria-pressed="true"],.follow-button:hover{border-color:#b38d56;background:#332c23}
+.conversation-button,.follow-button{width:100%;text-align:left;border:1px solid #CED5C8;background:#FFFFFF;border-radius:10px;color:#273328;padding:11px}
+.conversation-button:hover,.conversation-button[aria-pressed="true"],.follow-button:hover{border-color:#839780;background:#FFFFFF}
 .conversation-button strong,.follow-button strong{display:block;font-size:12px}
-.conversation-button small,.follow-button small{display:block;color:#b7afa3;font-size:10px;margin-top:3px}
+.conversation-button small,.follow-button small{display:block;color:#4C594D;font-size:10px;margin-top:3px}
 .messages{max-height:57vh;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:10px 2px}
-.message{max-width:85%;padding:11px 13px;border-radius:12px;background:#2d2e31;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
-.message.out{align-self:flex-end;background:#3d352a;border:1px solid #71583a}
-.message small{display:block;font-size:9px;color:#c3b6a4;margin-bottom:5px}
-.message .media{color:#dfbd84;font-style:italic}
-.media-open{display:block;margin:8px 0 3px;border:1px solid #806746;background:#3b3022;color:#f3e2c4;border-radius:8px;padding:7px 10px;font:inherit;font-size:12px}
+.message{max-width:85%;padding:11px 13px;border-radius:12px;background:#FFFFFF;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.message.out{align-self:flex-end;background:#E6EEDC;border:1px solid #839780}
+.message small{display:block;font-size:9px;color:#4C594D;margin-bottom:5px}
+.message .media{color:#486247;font-style:italic}
+.media-open{display:block;margin:8px 0 3px;border:1px solid #839780;background:#FFFFFF;color:#273328;border-radius:8px;padding:7px 10px;font:inherit;font-size:12px}
 .media-open:disabled{opacity:.55;cursor:wait}
 .media-preview{display:block;max-width:100%;max-height:360px;margin:8px 0;border-radius:8px;object-fit:contain}
 audio.media-preview{width:min(100%,380px);height:48px}
 video.media-preview{width:min(100%,580px)}
-.media-link{display:inline-block;margin:7px 0;color:#e4c38d;text-decoration:underline}
+.media-link{display:inline-block;margin:7px 0;color:#273328;text-decoration:underline}
 .media-pdf-preview{display:block;width:min(100%,420px);height:270px;margin:9px 0;border:0;border-radius:8px;pointer-events:none}
-.media-error{font-size:11px;color:#ffc16c;margin:5px 0}
+.media-error{font-size:11px;color:#84400C;margin:5px 0}
 .follow-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
 .follow-grid .panel{min-width:0}.follow-list{display:grid;gap:8px;margin-top:12px}
 .pipeline-row{display:grid;grid-template-columns:150px 1fr 30px;align-items:center;gap:10px;font-size:12px;margin:12px 0}
-.track{height:9px;border-radius:99px;background:#37332d;overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,#8d7049,#e1bd83)}
-.note{color:#aba59a;font-size:11px;margin-top:18px}
+.track{height:9px;border-radius:99px;background:#FFFFFF;overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,#DCE7D8,#DCE7D8)}
+.note{color:#4C594D;font-size:11px;margin-top:18px}
 @media(max-width:1300px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
 @media(max-width:800px){.sidebar{position:static;width:100%;height:auto;padding:10px}.brand{padding:3px 8px 10px}.side-caption,.sidebar-bottom{display:none}.nav{display:flex;overflow-x:auto;gap:5px}.nav button{width:auto;white-space:nowrap;padding:9px 12px}main{margin:0;padding:15px 12px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.follow-grid,.conversation-layout{grid-template-columns:1fr}.conversation-list{max-height:260px}.page-head{align-items:flex-start}.refresh{flex-shrink:0}.messages{max-height:420px}}
+
+#conversation-team{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+#day-folders button[aria-pressed="true"],#conversation-team button[aria-pressed="true"]{background:#DCE7D8;color:#486247}
+.conversation-layout{grid-template-columns:minmax(210px,290px) minmax(0,1fr)}
+.conversation-button small{font-size:12px}
+.messages{height:clamp(290px,54dvh,680px);max-height:none;overflow-anchor:none}
+.messages .message{flex:none;overflow-wrap:anywhere}
+#conversation-live{margin:6px 0 0}
+@media(max-width:800px){.conversation-layout{grid-template-columns:1fr}.conversation-list{max-height:190px}}
+
+.day-execution-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:12px 0 22px}
+.day-execution-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px;color:var(--text);text-align:left}
+.day-execution-card[aria-pressed="true"]{border-color:var(--gold);outline:1px solid var(--gold)}
+.day-execution-card strong,.day-execution-card small{display:block}
+.day-execution-card small{margin-top:6px;color:var(--muted)}
+.day-execution-card progress{display:block;width:100%;margin:10px 0 4px;accent-color:var(--gold)}
+
+.day-chart{margin:0 0 16px}
+.day-chart h2{margin-top:0}
+.day-chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:8px 14px}
+.day-chart-row{display:grid;grid-template-columns:1fr auto;gap:5px 10px;width:100%;padding:8px 10px;text-align:left;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px}
+.day-chart-row[aria-pressed="true"]{border-color:var(--gold)}
+.day-chart-row meter{grid-column:1/-1;width:100%;height:12px}
+.day-chart-row meter::-webkit-meter-optimum-value{background:var(--gold)}
+.consultant-identity{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.consultant-identity .refresh{display:inline-block;padding:6px 10px;font-size:12px;line-height:1.35}
+.conversation-button .recent-reply{color:var(--gold);font-weight:700}
+
+.messages{background:#F7F5EF;border-radius:12px}
+.message,.message.from-client{background:#FFFFFF;color:#202A22}
+.message.out,.message.from-consultant{background:#E6EEDC;color:#202A22;border-color:#CED5C8}
+.fill{background:#486247}
+.calendar-navigation h2{margin:0;text-transform:capitalize}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 18px;text-align:center}
+.calendar-grid button{min-width:0;min-height:48px;padding:4px 2px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.calendar-grid button[aria-pressed="true"]{border-color:var(--gold);outline:1px solid var(--gold);background:#E6EEDC}
+.calendar-grid button[aria-current="date"]{font-weight:750}
+.calendar-grid small,.calendar-grid strong{display:block}
+.calendar-grid small{color:var(--gold)}
 </style></head>
 <body>
 <aside class="sidebar">
-<div class="brand"><span class="monogram">CB</span><span><strong>CASA BONITA</strong><small>CRM MASTER · DIRETORIA</small></span></div>
+<div class="brand"><img class="brand-logo" src="data:image/jpeg;base64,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" alt="Casa Bonita Móveis" width="100" height="54"><small>CRM MASTER · DIRETORIA</small></div>
 <div class="side-caption">VISÃO GERENCIAL</div>
 <nav class="nav" id="nav" aria-label="Navegação gerencial">
 <button type="button" data-view="overview" class="active">◫ Visão geral</button>
 <button type="button" data-view="consultants">♙ Consultores</button>
 <button type="button" data-view="conversations">◉ Conversas</button>
+<button type="button" data-view="team-day">Meu dia da equipe</button>
+<button type="button" data-view="calendar">Calendário</button>
 <button type="button" data-view="followup">◷ Follow-up</button>
 <button type="button" data-view="results">▥ Resultados</button>
 </nav>
 <div class="sidebar-bottom"><a href="/">↗ Voltar à Universidade</a><small>Leitura gerencial · sem envio de mensagens</small></div>
 </aside>
 <main>
-<div class="page-head"><div><span class="eyebrow">CASA BONITA & MÓVEIS MODERNOS · DIRETORIA</span><h1 id="page-title">CRM Master</h1><p class="sub" id="page-subtitle">Acompanhe os quatro consultores em um único painel.</p></div><div><a class="refresh" href="/crm-ajuda.html">Ajuda do CRM</a> <button type="button" class="refresh" id="refresh">Atualizar ↻</button></div></div>
+<div class="page-head"><div><span class="eyebrow">CASA BONITA & MÓVEIS MODERNOS · DIRETORIA</span><h1 id="page-title">CRM Master</h1><p class="sub" id="page-subtitle">Acompanhe os quatro consultores em um único painel.</p></div><div><a class="refresh" href="/crm-ajuda.html">Ajuda do CRM</a> <a class="refresh" href="/crm-piloto.html?visao=demonstracao">Ver como consultor</a> <button type="button" class="refresh" id="refresh">Atualizar ↻</button></div></div>
 <p class="status" id="status" role="status">Validando seu acesso gerencial...</p>
 <section id="overview" class="section">
 <div class="cards">
@@ -79,17 +119,47 @@ video.media-preview{width:min(100%,580px)}
 <article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos atribuídos</small></article>
 <article class="card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
-<article class="card gold"><span>Vendas concluídas</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
+<article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
 </section>
-<section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
-<section id="conversations" class="section" hidden><div class="toolbar"><select id="conversation-filter" aria-label="Consultor das conversas"><option value="">Todos os consultores</option></select><select id="conversation-stage" aria-label="Etapa da conversa"><option value="">Todas as etapas</option></select><input id="search" type="search" placeholder="Buscar cliente ou telefone" aria-label="Buscar cliente"></div>
-<div class="conversation-layout"><article class="panel"><h2>Conversas <span class="badge" id="conversation-count">0</span></h2><div class="conversation-list" id="conversation-list"></div></article>
-<article class="panel"><h2 id="conversation-title">Histórico do cliente</h2><p class="sub" id="conversation-meta">Selecione uma conversa para acompanhar o atendimento.</p><p id="conversation-next-contact" class="note" hidden></p><div id="messages" class="messages"></div><details id="crm-checklist-panel" hidden><summary>Revisão do atendimento</summary><p id="crm-review-summary"></p><p class="note">Menções nas mensagens de texto do consultor no histórico exibido.</p><ul id="crm-checklist"></ul></details><p class="note">Acesso de supervisão somente leitura. O envio continua exclusivo do consultor responsável. Mídias compatíveis podem ser abertas neste histórico.</p></article></div></section>
+<section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
+<section id="conversations" class="section" hidden><div id="conversation-team" role="group" aria-label="Conversas por consultor"></div><div class="toolbar"><select id="conversation-filter" aria-label="Consultor das conversas"><option value="">Todos os consultores</option></select><select id="conversation-stage" aria-label="Etapa da conversa"><option value="">Todas as etapas</option></select><input id="search" type="search" placeholder="Buscar cliente ou telefone" aria-label="Buscar cliente"></div>
+<div class="conversation-layout"><article class="panel"><h2>Conversas <span class="badge" id="conversation-count">0</span></h2><p class="note">Atividade sincronizada a cada 15 s · horário de Brasília</p><div class="conversation-list" id="conversation-list"></div></article>
+<article class="panel"><h2 id="conversation-title">Histórico do cliente</h2><p class="sub" id="conversation-meta">Selecione uma conversa para acompanhar o atendimento.</p><p id="conversation-next-contact" class="note" hidden></p><p class="note" id="conversation-live" role="status" hidden></p><div id="messages" class="messages" tabindex="0" aria-label="Mensagens da conversa"></div><details id="crm-checklist-panel" hidden><summary>Revisão do atendimento</summary><p id="crm-review-summary"></p><p class="note">Menções nas mensagens de texto do consultor no histórico exibido.</p><ul id="crm-checklist"></ul></details><p class="note">Acesso de supervisão somente leitura. O envio continua exclusivo do consultor responsável. Mídias compatíveis podem ser abertas neste histórico.</p></article></div></section>
+<section id="team-day" class="section" hidden>
+<div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select><a class="refresh" id="day-consultant-crm" hidden>Abrir CRM do consultor</a></div>
+<h2>Execução dos retornos do dia</h2>
+<p class="note" id="day-execution-status" role="status"></p>
+<div id="day-execution" class="day-execution-grid" role="group" aria-label="Execução por consultor"></div>
+<details id="day-execution-detail" class="panel day-chart" hidden>
+  <summary id="day-execution-detail-title">Ver registros dos retornos</summary>
+  <div class="follow-grid">
+    <section><h3>Concluídos</h3><div id="day-execution-done" class="follow-list"></div></section>
+    <section><h3>Pendentes</h3><div id="day-execution-pending" class="follow-list"></div></section>
+  </div>
+</details>
+<section class="panel day-chart" aria-labelledby="day-chart-title">
+<h2 id="day-chart-title">Carga de trabalho por categoria</h2>
+<p class="note" id="day-chart-note"></p>
+<div id="day-chart-grid" class="day-chart-grid" role="group" aria-label="Gráfico de contatos por categoria"></div>
+</section>
+<article class="panel"><h2 id="day-title">Fila de hoje</h2>
+<p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
+</section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
+<article class="panel">
+<h3>Prospecção do Thiago · Construtoras</h3>
+<p id="master-builder-progress" role="status">Aguardando consulta.</p>
+<div id="master-builder-list" class="follow-list"></div>
+</article>
 <h3>Agenda da equipe</h3>
+<article class="panel">
+<h3 id="team-day-heading">Retornos do dia por consultor</h3>
+<div class="table-wrap"><table aria-labelledby="team-day-heading"><thead><tr><th scope="col">Consultor</th><th scope="col">Marcados para hoje</th><th scope="col">Atrasados</th><th scope="col">Na agenda atual</th><th scope="col">Concluídos</th><th scope="col">Execução</th></tr></thead><tbody id="team-day-table"></tbody></table></div>
+<p class="note" id="team-day-note">A fila usa a data do próximo retorno de cada contato. O gráfico de execução usa os retornos agendados para hoje e as conclusões registradas.</p>
+</article>
 <div class="toolbar"><label for="team-return-filter">Consultor da agenda</label><select id="team-return-filter"><option value="">Todos os consultores</option></select></div>
 <div class="follow-grid">
 <article class="panel"><h3>Atrasados <span id="master-overdue-count" class="badge">0</span></h3><div id="master-overdue" class="follow-list"></div></article>
@@ -102,13 +172,18 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
 </div></section>
-<section id="results" class="section" hidden><h2>Resultados consolidados</h2><div class="cards">
+<section id="calendar" class="section" hidden>
+<article class="panel"><div class="toolbar"><label for="calendar-owner">Consultor</label><select id="calendar-owner"><option value="">Todos os consultores</option></select></div>
+<div class="toolbar calendar-navigation"><button type="button" class="refresh" id="calendar-prev" aria-label="Mês anterior">←</button><h2 id="calendar-month" aria-live="polite"></h2><button type="button" class="refresh" id="calendar-next" aria-label="Próximo mês">→</button><button type="button" class="refresh" id="calendar-today">Hoje</button></div>
+<p class="note" id="calendar-note"></p><div id="calendar-grid" class="calendar-grid" role="group" aria-label="Dias do mês"></div>
+<h3 id="calendar-day"></h3><div id="calendar-items" class="follow-list"></div></article></section>
+<section id="results" class="section" hidden><h2>Resultados consolidados</h2><p class="note" id="result-coverage"></p><div class="cards">
 <article class="card"><span>Leads</span><strong id="result-total">—</strong></article>
-<article class="card"><span>Vendas concluídas</span><strong id="result-won">—</strong></article>
-<article class="card"><span>Conversão por quantidade</span><strong id="result-conversion">—</strong></article>
+<article class="card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong></article>
+<article class="card"><span>Conversão registrada no CRM</span><strong id="result-conversion">—</strong></article>
 <article class="card"><span>Ticket médio</span><strong>—</strong><small>Aguardando valores de vendas</small></article>
 <article class="card"><span>Orçamentos em R$</span><strong>—</strong><small>Aguardando integração de PDFs</small></article>
-</div><article class="panel"><h2>Funil comercial</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados. A integração de orçamentos em PDF e valores efetivos ainda será necessária.</p></section>
+</div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados. A integração de orçamentos em PDF e valores efetivos ainda será necessária.</p></section>
 </main>
 <script src="/assets/crm-checklist.js?v=retornos"></script>
 <script>
@@ -200,7 +275,7 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
       if(data.error==='provider_download_unavailable')throw Error('A Zappy não disponibilizou este arquivo.');
       if(data.error==='provider_response_unrecognized')throw Error('A Zappy retornou um formato inesperado.');
       if(data.error==='media_format_not_supported')throw Error('Este formato não é compatível com a prévia.');
-      if(data.error==='media_too_large')throw Error('Este arquivo excede o limite de prévia do CRM.');
+      if(r.status===413||data.error==='media_too_large')throw Object.assign(Error('Este arquivo é grande demais para a prévia do CRM. O consultor pode abrir a mídia no WhatsApp.'),{mediaTooLarge:true});
       if(r.status===401)throw Error('Sessão expirada. Entre novamente na Universidade.');
       throw Error('Não foi possível abrir esta mídia (código '+r.status+').');
     }
@@ -212,15 +287,34 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
   }catch(error){
     if(button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
       card.append(node('p',error.message,'media-error'));button.textContent='Tentar abrir novamente';
+      button.hidden=Boolean(error.mediaTooLarge);
     }
   }finally{button.disabled=false}
 }
 function setView(next){
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores',followup:'Follow-up da equipe',results:'Resultados comerciais'};
+  const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais'};
   $('page-title').textContent=titles[next];
   if(next==='conversations')renderConversations();
+  if(next==='team-day'){renderTeamDay();void loadDayExecution();}
+  if(next==='followup')loadBuilderProspecting();
+  if(next==='calendar')renderCalendar();
+}
+async function loadBuilderProspecting(){
+  const status=$('master-builder-progress');
+  status.textContent='Carregando…';
+  try{
+    const result=await api('/api/crm-master?view=builders');
+    const contacts=result.contacts||[];
+    status.textContent=contacts.length+' de 5 construtoras distintas · Semana de segunda a domingo, horário de Umuarama.';
+    $('master-builder-list').replaceChildren(...contacts.map(row=>{
+      const lead=leads.find(item=>item.id===row.lead_id);
+      const entry=node(lead?'button':'p',row.display_name||'Construtora','follow-button');
+      if(lead){entry.type='button';entry.onclick=()=>selectLead(lead);}
+      return entry;
+    }));
+  }catch(error){status.textContent=error.message;}
 }
 function fillTable(id,rows){$(''+id).replaceChildren(...rows)}
 function td(text){return node('td',text)}
@@ -237,16 +331,300 @@ function groupTeamReturns(contacts,today,owner){
   upcoming.sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
   return {overdue,due,upcoming,undated};
 }
+const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Clientes para prospectar',construtoras:'Construtoras para prospectar',aguardando:'Aguardando resposta do cliente',retorno:'Retornos de hoje e vencidos',retornoHoje:'Retornos de hoje',atrasado:'Retornos vencidos',sugerido:'Follow-up sugerido',propostaSemResposta:'Propostas sem resposta há 48 h',amanha:'Retornos de amanhã',proposta:'Propostas sem retorno definido',orcamento:'Orçamentos a elaborar',resposta:'Respostas pendentes',prioridade:'Respostas prioritárias',naoLida:'Mensagens sem leitura no CRM'};
+let dayFolder='todos';
+function getTeamDayTasks(contacts,today,owner,now){
+  const tasks=[];
+  const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+  for(const lead of contacts){
+    if(owner&&lead.owner_consultant_id!==owner)continue;
+    const reasons=[];
+    const folders=[];
+    const sent=Date.parse(lead.last_message_at);
+    if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(sent)===today)folders.push('atendidos');
+    if(['ganho','perdido'].includes(lead.stage)){
+      if(folders.length)tasks.push({lead,reasons,folders,priority:false,dueDate:''});
+      continue;
+    }
+    const dueDate=lead.next_contact_on&&lead.next_contact_on<=today?lead.next_contact_on:'';
+    if(dueDate)folders.push('retorno');
+    if(dueDate===today)folders.push('retornoHoje');
+    if(dueDate&&dueDate<today)folders.push('atrasado');
+    if(lead.next_contact_on===tomorrow){
+      folders.push('amanha');
+      reasons.push('Retorno amanhã · '+tomorrow.split('-').reverse().join('/'));
+    }
+    if(dueDate)reasons.push((dueDate===today?'Retorno hoje':'Retorno atrasado')+' · '+dueDate.split('-').reverse().join('/'));
+    if(lead.stage==='orcamento_a_elaborar'){folders.push('orcamento');reasons.push('Orçamento a elaborar');}
+    if(lead.stage==='novo'&&!lead.last_message_at){
+      folders.push(lead.is_builder?'construtoras':'prospeccao');
+      reasons.push(lead.is_builder?'Construtora sem contato registrado':'Cliente sem contato registrado');
+    }
+    if(lead.crm_last_message_direction==='saida'){
+      folders.push('aguardando');
+      reasons.push('Última mensagem enviada pelo consultor');
+      if(!lead.next_contact_on&&now-sent>=48*60*60*1000){
+        folders.push('sugerido');
+        if(lead.stage==='proposta')folders.push('propostaSemResposta');
+        reasons.push('Sem resposta há pelo menos 48 horas e sem retorno agendado');
+      }
+    }
+    const waiting=lead.crm_last_message_direction==='entrada';
+    const priority=waiting&&now-Date.parse(lead.last_message_at)>=15*60*1000;
+    if(waiting)folders.push('resposta');
+    if(priority)folders.push('prioridade');
+    if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
+    if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim())){folders.push('proposta');reasons.push('Proposta sem retorno definido');}
+    if(waiting&&unread(lead)){folders.push('naoLida');reasons.push('Mensagem recebida sem leitura registrada no CRM');}
+    if(folders.some(folder=>['retorno','sugerido','orcamento','resposta','proposta','naoLida'].includes(folder)))folders.push('todos');
+    if(folders.length)tasks.push({lead,reasons,folders,priority,dueDate});
+  }
+  return tasks.sort((a,b)=>{
+    if(a.priority!==b.priority)return Number(b.priority)-Number(a.priority);
+    if(a.priority)return Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at);
+    if(!a.dueDate||!b.dueDate)return Number(Boolean(b.dueDate))-Number(Boolean(a.dueDate));
+    return a.dueDate.localeCompare(b.dueDate);
+  });
+}
+function summarizeDayExecution(tasks){
+  if(!Array.isArray(tasks))return null;
+  const planned=tasks.length;
+  const done=tasks.filter(task=>Boolean(task.completed_at)).length;
+  const pending=planned-done;
+  return {planned,done,pending,percent:planned?Math.round(100*done/planned):null};
+}
+let dayExecutionRecords=null;
+let dayExecutionDay=null;
+let dayExecutionRequest=0;
+let dayExecutionNotice='Consultando os retornos do dia…';
+async function loadDayExecution(){
+  const request=++dayExecutionRequest;
+  dayExecutionNotice='Consultando os retornos do dia…';
+  if(view==='team-day')renderTeamDay();
+  try{
+    const result=await api('/api/crm-master?view=return-execution');
+    if(request!==dayExecutionRequest)return;
+    dayExecutionRecords=null;
+    dayExecutionDay=result.day;
+    dayExecutionNotice=result.partial
+      ?'O relatório recebeu dados parciais. Os totais ficam indisponíveis.'
+      :'Execução indisponível para a data atual.';
+    if(!result.partial&&Array.isArray(result.tasks)){
+      dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
+    }
+  }catch{
+    if(request!==dayExecutionRequest)return;
+    dayExecutionRecords=null;
+    dayExecutionNotice='Falha ao consultar os retornos. Clique em Atualizar para tentar novamente.';
+  }
+  if(view==='team-day')renderTeamDay();
+}
+function renderDayExecutionDetails(owner,records){
+  const detail=$('day-execution-detail');
+  const tasks=records?.[owner];
+  detail.hidden=!Array.isArray(tasks)||!tasks.length;
+  if(detail.hidden){
+    detail.open=false;
+    return;
+  }
+  $('day-execution-detail-title').textContent='Ver registros dos retornos · '+consultantName(owner);
+  const contacts=new Map(leads.map(lead=>[lead.id,lead]));
+  for(const [completed,container] of [[true,'day-execution-done'],[false,'day-execution-pending']]){
+    const group=tasks.filter(task=>Boolean(task.completed_at)===completed);
+    if(completed)group.sort((a,b)=>Date.parse(b.completed_at)-Date.parse(a.completed_at));
+    const rows=group.map(task=>{
+      const lead=contacts.get(task.lead_id);
+      const title=lead?clientName(lead):'Contato fora da lista carregada';
+      const row=node(lead?'button':'div',null,'follow-button');
+      if(lead){row.type='button';row.onclick=()=>selectLead(lead);}
+      const scheduled=task.scheduled_on.split('-').reverse().join('/');
+      const result=completed?'Concluído em '+new Date(task.completed_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Aguardando conclusão';
+      const detail='Previsto para '+scheduled+' · '+result;
+      row.append(node('strong',title),node('small',detail));
+      if(!completed&&lead?.next_contact_on===task.scheduled_on&&lead.next_contact_action?.trim())
+        row.append(node('span',lead.next_contact_action.trim()));
+      return row;
+    });
+    $(container).replaceChildren(...(rows.length?rows:[node('p',completed?'Nenhum retorno concluído.':'Nenhum retorno pendente.','empty')]));
+  }
+}
+function countPendingContacts(items){
+  const counts=new Map();
+  for(const {lead,folders} of items){
+    if(!folders.includes('todos'))continue;
+    counts.set(lead.owner_consultant_id,(counts.get(lead.owner_consultant_id)||0)+1);
+  }
+  return counts;
+}
+function renderDayExecution(owner,records,pendingContacts){
+  renderDayExecutionDetails(owner,records);
+  $('day-execution-status').textContent=records
+    ?'Selecione um consultor para abrir a fila do dia e os registros de retorno.'
+    :'Execução indisponível para a data atual.';
+  $('day-execution').replaceChildren(...consultants.map(consultant=>{
+    const card=node('button',null,'day-execution-card');
+    card.type='button';
+    card.setAttribute('aria-pressed',String(owner===consultant.id));
+    card.append(node('strong',consultant.full_name));
+    const metrics=summarizeDayExecution(records?.[consultant.id]);
+    if(metrics){
+      card.append(node('small',metrics.planned+' retornos previstos · '+metrics.done+' feitos · '+metrics.pending+' pendentes'));
+      const progress=node('progress');
+      if(metrics.percent!==null){
+        progress.max=100;
+        progress.value=metrics.percent;
+        progress.setAttribute('aria-label','Percentual de execução de '+consultant.full_name);
+        card.append(progress);
+      }
+      card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
+    }else card.append(node('small','Execução sem registro'));
+    const pending=pendingContacts.get(consultant.id)||0;
+    card.append(node('small',pending+(pending===1?' contato com pendência na fila':' contatos com pendências na fila')+(partial?' · dados parciais':'')));
+    card.onclick=()=>{
+      $('day-owner').value=owner===consultant.id?'':consultant.id;
+      dayFolder='todos';
+      renderTeamDay();
+      if(!$('day-execution-detail').hidden)$('day-execution-detail').open=true;
+      const cards=$('day-execution').querySelectorAll('button');
+      cards[consultants.indexOf(consultant)]?.focus();
+    };
+    return card;
+  }));
+}
+function renderDayWorkload(items){
+  const chart=$('day-chart-grid');
+  const categories=['resposta','aguardando','sugerido','retornoHoje','atrasado','amanha','propostaSemResposta','proposta','orcamento','prospeccao','construtoras','naoLida'];
+  $('day-chart-note').textContent=(partial?'Dados parciais. ':'')+
+    'Contatos por categoria na carteira selecionada. Um contato pode aparecer em várias barras.';
+  chart.replaceChildren(...categories.map(key=>{
+    const count=items.filter(item=>item.folders.includes(key)).length;
+    const button=node('button',null,'day-chart-row');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(key===dayFolder));
+    button.append(node('span',dayFolders[key]),node('strong',String(count)));
+    const bar=node('meter');
+    bar.min=0;bar.max=Math.max(1,items.length);bar.value=count;
+    bar.setAttribute('aria-hidden','true');
+    button.append(bar);
+    button.onclick=()=>{
+      dayFolder=key;
+      renderTeamDay();
+      chart.querySelector('[aria-pressed="true"]')?.focus();
+    };
+    return button;
+  }));
+}
+function renderTeamDay(){
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const owner=$('day-owner').value;
+  const link=$('day-consultant-crm');
+  link.hidden=!owner;
+  if(owner)link.href='/crm-piloto.html?supervisao='+encodeURIComponent(owner);
+  const teamItems=getTeamDayTasks(leads,today,'',Date.now());
+  renderDayExecution(owner,dayExecutionDay===today?dayExecutionRecords:null,countPendingContacts(teamItems));
+  const items=owner?teamItems.filter(({lead})=>lead.owner_consultant_id===owner):teamItems;
+  renderDayWorkload(items);
+  const visible=items.filter(item=>item.folders.includes(dayFolder));
+  $('day-folders').replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
+    const button=node('button',label+' · '+items.filter(item=>item.folders.includes(key)).length,'refresh');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(dayFolder===key));
+    button.onclick=()=>{dayFolder=key;renderTeamDay();$('day-folders').querySelector('[aria-pressed="true"]')?.focus();};
+    return button;
+  }));
+  $('day-title').textContent=dayFolders[dayFolder]+' · '+today.split('-').reverse().join('/')+' · '+visible.length+' contatos';
+  $('day-status').textContent=(partial?'Lista parcial pelo limite da consulta. ':'')+
+    (dayFolder==='atendidos'?'Clientes cuja última mensagem registrada foi enviada pelo consultor hoje.':'Um cliente pode aparecer em mais de uma pasta.');
+  const buttons=visible.map(({lead,reasons})=>{
+    const button=node('button',null,'follow-button');
+    button.type='button';
+    button.append(node('strong',clientName(lead)),
+      node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Última mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
+    if(lead.next_contact_action&&(lead.next_contact_on<=today||dayFolder==='amanha'))
+      button.append(node('span',lead.next_contact_action));
+    else if(dayFolder==='aguardando'||dayFolder==='sugerido')button.append(node('span','Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'));
+    button.onclick=()=>selectLead(lead);
+    return button;
+  });
+  $('day-tasks').replaceChildren(...(buttons.length?buttons:[node('p','Nenhum cliente nesta pasta.','empty')]));
+}
+const calendarToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+const calendarLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+let calendarDay=calendarToday();
+function calendarMonthDate(day,offset=0){
+  const [year,month]=day.split('-').map(Number);
+  return new Date(Date.UTC(year,month-1+offset,1));
+}
+function calendarCommitments(contacts,month,owner){
+  const byDay=new Map();
+  for(const lead of contacts){
+    if(!lead.next_contact_on?.startsWith(month+'-')||(owner&&lead.owner_consultant_id!==owner)||['ganho','perdido'].includes(lead.stage))continue;
+    const key=lead.next_contact_on;
+    if(!byDay.has(key))byDay.set(key,[]);
+    byDay.get(key).push(lead);
+  }
+  return byDay;
+}
+function changeCalendarMonth(offset){
+  calendarDay=calendarMonthDate(calendarDay,offset).toISOString().slice(0,10);
+  renderCalendar();
+}
+function renderCalendar(){
+  const first=calendarMonthDate(calendarDay),month=calendarDay.slice(0,7);
+  const days=new Date(calendarMonthDate(calendarDay,1).getTime()-86400000).getUTCDate();
+  const today=calendarToday();
+  const byDay=calendarCommitments(leads,month,$('calendar-owner').value);
+  $('calendar-month').textContent=calendarLabel.format(first);
+  $('calendar-note').textContent=partial?'Carteira parcial. Alguns compromissos podem estar fora dos dados carregados.':'Próximos retornos registrados na carteira da equipe.';
+  const cells=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=>node('strong',day));
+  for(let index=0;index<first.getUTCDay();index++)cells.push(node('span'));
+  for(let day=1;day<=days;day++){
+    const date=month+'-'+String(day).padStart(2,'0');
+    const count=byDay.get(date)?.length||0;
+    const button=node('button');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(date===calendarDay));
+    button.setAttribute('aria-label',date.split('-').reverse().join('/')+' · '+count+' compromissos');
+    if(date===today)button.setAttribute('aria-current','date');
+    button.append(node('strong',day));
+    if(count)button.append(node('small',count));
+    button.onclick=()=>{calendarDay=date;renderCalendar();$('calendar-grid').querySelector('[aria-pressed="true"]')?.focus()};
+    cells.push(button);
+  }
+  $('calendar-grid').replaceChildren(...cells);
+  $('calendar-day').textContent='Compromissos de '+calendarDay.split('-').reverse().join('/');
+  const items=(byDay.get(calendarDay)||[]).map(lead=>{
+    const button=node('button',null,'follow-button');
+    button.type='button';
+    button.append(node('strong',clientName(lead)),node('small',consultantName(lead.owner_consultant_id)+' · '+(lead.next_contact_action||'Retorno agendado')));
+    button.onclick=()=>selectLead(lead);
+    return button;
+  });
+  $('calendar-items').replaceChildren(...(items.length?items:[node('p','Nenhum retorno registrado neste dia.','empty')]));
+}
 function renderTeamReturns(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
-  const {overdue,due,upcoming,undated}=groupTeamReturns(leads,today,$('team-return-filter').value);
+  const owner=$('team-return-filter').value;
+  const {overdue,due,upcoming,undated}=groupTeamReturns(leads,today,owner);
+  $('team-day-heading').textContent='Retornos do dia · '+today.split('-').reverse().join('/');
+  $('team-day-note').textContent=(partial?'Dados parciais pelo limite da consulta. ':'')+
+    'A fila usa a data do próximo retorno de cada contato. O gráfico de execução usa os retornos agendados para hoje e as conclusões registradas.';
+  const rows=consultants.filter(consultant=>!owner||consultant.id===owner).map(consultant=>{
+    const scheduled=groupTeamReturns(leads,today,consultant.id);
+    const row=node('tr');
+    const name=node('th',consultant.full_name);name.scope='row';
+    row.append(name,td(scheduled.due.length),td(scheduled.overdue.length),
+      td(scheduled.due.length+scheduled.overdue.length),td('Sem registro'),td('—'));
+    return row;
+  });
+  fillTable('team-day-table',rows);
   for(const [id,contacts] of [['master-overdue',overdue],['master-today',due],['master-upcoming',upcoming],['master-undated',undated]]){
     $(id+'-count').textContent=contacts.length;
     const items=contacts.map(lead=>{
       const button=node('button',null,'follow-button');
       button.type='button';
       const date=lead.next_contact_on?.split('-').reverse().join('/');
-      button.append(node('strong',lead.display_name||'Cliente'),
+      button.append(node('strong',clientName(lead)),
         node('small',consultantName(lead.owner_consultant_id)+' · '+(date||labels[lead.stage]||'Em atendimento')));
       if(lead.next_contact_action)button.append(node('span',lead.next_contact_action));
       button.onclick=()=>selectLead(lead);
@@ -256,21 +634,39 @@ function renderTeamReturns(){
   }
 }
 function renderSummary(){
+  if(view==='calendar')renderCalendar();
   renderTeamReturns();
+  if(view==='team-day')renderTeamDay();
   const total=leads.length,won=count(leads,'ganho');
   $('kpi-consultants').textContent=consultants.length+' / 4';
   $('kpi-leads').textContent=total;
   $('kpi-unread').textContent=leads.filter(unread).length;
-  $('kpi-proposals').textContent=count(leads,'proposta')+count(leads,'negociacao');
+  $('kpi-proposals').textContent=count(leads,'proposta');
   $('kpi-won').textContent=won;
+  const newLeads=count(leads,'novo');
+  $('result-coverage').textContent=(partial?'Carteira parcial. ':'')+newLeads+' de '+total+
+    ' contatos na etapa Novo lead. Os resultados refletem as etapas cadastradas no CRM.';
   $('result-total').textContent=total;$('result-won').textContent=won;
   $('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
   const overview=[],table=[];
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   for(let i=0;i<4;i++){
     const c=consultants[i],own=c?leads.filter(l=>l.owner_consultant_id===c.id):[];
     const name=c?.full_name||'Aguardando cadastro';
     const row=node('tr');row.append(td(name),td(own.length),td(count(own,'proposta')),td(count(own,'ganho')),td(own.length?(100*count(own,'ganho')/own.length).toFixed(1).replace('.',',')+'%':'—'));overview.push(row);
-    const full=node('tr');full.append(td(name),td(c?.store||'—'),td(own.length),td(own.filter(l=>!['ganho','perdido'].includes(l.stage)).length),td(count(own,'proposta')),td(count(own,'ganho')));table.push(full);
+    const consultantCell=td('');
+    const consultantIdentity=node('div',null,'consultant-identity');
+    consultantIdentity.append(node('strong',name));
+    consultantCell.append(consultantIdentity);
+    if(c){
+      const link=node('a','Abrir CRM do consultor','refresh');
+      link.href='/crm-piloto.html?supervisao='+encodeURIComponent(c.id);
+      link.setAttribute('aria-label','Abrir CRM de '+name);
+      consultantIdentity.append(link);
+    }
+    const full=node('tr');full.append(consultantCell,td(c?.store||'—'),td(own.length),td(own.filter(l=>!['ganho','perdido'].includes(l.stage)).length),td(count(own,'proposta')),td(count(own,'ganho')));
+    const returns=groupTeamReturns(own,today);
+    full.append(td(c?returns.overdue.length:'—'),td(c?returns.due.length:'—'));table.push(full);
   }
   fillTable('overview-consultants',overview);fillTable('consultants-table',table);
   $('overview-activity').textContent=leads.filter(unread).length+' contato(s) com nova atividade · '+leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=72).length+' contato(s) ativos sem movimentação há pelo menos 3 dias.';
@@ -283,37 +679,108 @@ function renderSummary(){
   for(const [start,end,id,countId] of [[24,72,'fu24','fu24-count'],[72,168,'fu72','fu72-count'],[168,Infinity,'fu168','fu168-count']]){
     const matches=leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=start&&activityHours(l)<end);
     $(countId).textContent=matches.length;
-    const buttons=matches.map(l=>{const b=node('button',null,'follow-button');b.type='button';b.append(node('strong',l.display_name||'Cliente'),node('small',consultantName(l.owner_consultant_id)+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR'):'Sem mensagens')));b.onclick=()=>{setView('conversations');selectLead(l)};return b});
+    const buttons=matches.map(l=>{const b=node('button',null,'follow-button');b.type='button';b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem mensagens')));b.onclick=()=>{setView('conversations');selectLead(l)};return b});
     $(id).replaceChildren(...(buttons.length?buttons:[node('p','Nenhum contato nesta faixa.','empty')]));
   }
 }
+function renderConversationTeam(){
+  const filter=$('conversation-filter');
+  const options=[{id:'',full_name:'Toda a equipe'},...consultants];
+  $('conversation-team').replaceChildren(...options.map(consultant=>{
+    const button=node('button',consultant.full_name,'refresh');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(filter.value===consultant.id));
+    button.onclick=()=>{filter.value=consultant.id;renderConversations();};
+    return button;
+  }));
+}
+const conversationNames=new Map();
+function hasClientName(lead){
+  const name=String(lead.display_name||'').trim();
+  return Boolean(name)&&!/^cliente$/i.test(name)&&!/^thiago\s*[-–—]\s*casa bonita atendimento$/i.test(name);
+}
+function clientName(lead){
+  return hasClientName(lead)?lead.display_name:(conversationNames.get(lead.id)||'Cliente');
+}
+function findConversationName(history){
+  const names=new Map();
+  for(const message of history){
+    if(message.direction!=='entrada'||message.kind!=='text')continue;
+    const match=String(message.body||'').trim().match(/^(?:(?:oi|olá)[!, ]+)?(?:meu nome é|me chamo)\s+([\p{L}][\p{L}\p{M}'’-]*(?:[ \t]+[\p{L}][\p{L}\p{M}'’-]*){0,4})[.!]?$/iu);
+    if(match){
+      const name=match[1].normalize('NFC').replace(/\s+/g,' ');
+      if(hasClientName({display_name:name}))names.set(name.toLocaleLowerCase('pt-BR'),name);
+    }
+  }
+  return names.size===1?[...names.values()][0]:null;
+}
+const conversationClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
+function hasRecentReply(lead,now){
+  const age=now-Date.parse(lead.last_message_at);
+  return lead.crm_last_message_direction==='saida'&&age>=0&&age<=5*60*1000;
+}
 function renderConversations(){
+  renderConversationTeam();
   const matches=filtered();$('conversation-count').textContent=matches.length;
+  const now=Date.now();
   const nodes=matches.map(l=>{
     const b=node('button',null,'conversation-button');b.type='button';b.setAttribute('aria-pressed',String(selectedLead===l.id));
-    b.append(node('strong',l.display_name||l.phone||'Cliente'),node('small',consultantName(l.owner_consultant_id)+' · '+(labels[l.stage]||'Novo contato')));
+    const suggested=!hasClientName(l)&&conversationNames.get(l.id);
+    b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(labels[l.stage]||'Novo contato')));
+    if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
+    const recent=hasRecentReply(l,now);
+    const timestamp=Date.parse(l.last_message_at);
+    if(Number.isFinite(timestamp))b.append(node('small',(recent?'Respondido há pouco':'Última mensagem')+' · '+conversationClock.format(timestamp),recent?'recent-reply':undefined));
     b.onclick=()=>selectLead(l);return b;
   });
   $('conversation-list').replaceChildren(...(nodes.length?nodes:[node('p','Nenhum contato encontrado.','empty')]));
 }
+let activeConversation=null;
 async function selectLead(lead){
   for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
   selectedLead=lead.id;setView('conversations');renderConversations();
-  $('conversation-title').textContent=lead.display_name||'Cliente';
-  $('conversation-meta').textContent=consultantName(lead.owner_consultant_id)+' · '+(lead.phone||'Sem telefone')+' · '+(labels[lead.stage]||'Novo contato');
+  $('conversation-title').textContent=clientName(lead);
+  $('conversation-meta').textContent=consultantName(lead.owner_consultant_id)+' · '+(lead.phone||'Sem telefone')+' · '+(labels[lead.stage]||'Novo contato')+(lead.is_builder?' · Construtora':'');
   renderCrmReturnStatus($('conversation-next-contact'),lead);
   $('messages').replaceChildren(node('p','Carregando histórico...','empty'));
   $('crm-checklist-panel').hidden=true;
-  const req=++requestCounter;
+  const conversation={lead,req:++requestCounter,pending:false,historyKey:null,nodes:new Map()};
+  activeConversation=conversation;
+  $('conversation-live').hidden=false;
+  $('conversation-live').textContent='Consultando mensagens…';
+  await refreshConversation(conversation);
+}
+async function refreshConversation(conversation){
+  if(conversation.pending)return;
+  conversation.pending=true;
+  const {lead,req}=conversation;
   try{
     const result=await api('/api/crm-master?view=messages&lead_id='+encodeURIComponent(lead.id));
     if(req!==requestCounter||selectedLead!==lead.id)return;
     const history=result.messages||[];
+    $('conversation-live').textContent='Atualização automática a cada 15 s · última consulta às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'});
+    const historyKey=JSON.stringify(history);
+    if(historyKey===conversation.historyKey)return;
+    if(!hasClientName(lead)){
+      const suggestion=findConversationName(history);
+      if(suggestion!== (conversationNames.get(lead.id)||null)){
+        if(suggestion)conversationNames.set(lead.id,suggestion);
+        else conversationNames.delete(lead.id);
+        $('conversation-title').textContent=clientName(lead);
+        renderConversations();
+      }
+    }
+    const messages=$('messages');
+    const atBottom=conversation.historyKey===null||messages.scrollHeight-messages.scrollTop-messages.clientHeight<40;
+    const nextNodes=new Map();
     renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage);
     $('crm-checklist-panel').hidden=false;
     const nodes=history.map(m=>{
+      const key=JSON.stringify(m);
+      const previous=conversation.nodes.get(key);
+      if(previous){nextNodes.set(key,previous);return previous;}
       const b=node('div',null,'message'+(m.direction==='saida'?' out':''));
-      b.append(node('small',(m.direction==='saida'?'Consultor':'Cliente')+' · '+new Date(m.event_at).toLocaleString('pt-BR')));
+      b.append(node('small',(m.direction==='saida'?'Consultor':'Cliente')+' · '+(Number.isFinite(Date.parse(m.event_at))?conversationClock.format(Date.parse(m.event_at)):'Horário indisponível')));
       if(m.kind==='text')b.append(node('div',m.body||'Mensagem sem texto'));
       else{
         b.append(node('div',(m.kind==='image'?'📷 Foto':m.kind==='audio'?'🎤 Áudio':m.kind==='video'?'🎬 Vídeo':m.kind==='sticker'?'Figurinha':'📎 '+(m.kind||'Arquivo'))+' recebido'+(m.media_name?' · '+m.media_name:''),'media'));
@@ -323,13 +790,31 @@ async function selectLead(lead){
           open.onclick=()=>openMasterMedia(m.id,m.kind,open,b,lead.id,req);b.append(open);
         }
       }
+      nextNodes.set(key,b);
       return b;
     });
-    $('messages').replaceChildren(...(nodes.length?nodes:[node('p','Nenhuma mensagem registrada.','empty')]));
-  }catch(e){if(req===requestCounter)$('messages').replaceChildren(node('p',e.message,'empty'))}
+    const wanted=nodes.length?nodes:[node('p','Nenhuma mensagem registrada.','empty')];
+    const retained=new Set(wanted);
+    for(const child of [...messages.children])if(!retained.has(child))child.remove();
+    wanted.forEach((child,index)=>{
+      if(messages.children[index]!==child)messages.insertBefore(child,messages.children[index]||null);
+    });
+    if(atBottom)messages.scrollTop=messages.scrollHeight;
+    conversation.nodes=nextNodes;
+    conversation.historyKey=historyKey;
+  }catch(e){
+    if(req!==requestCounter)return;
+    $('conversation-live').textContent='Falha na atualização. Nova tentativa em até 15 s.';
+    if(conversation.historyKey===null)$('messages').replaceChildren(node('p',e.message,'empty'));
+  }finally{conversation.pending=false}
 }
+setInterval(()=>{
+  if(view!=='conversations'||document.hidden)return;
+  void load();
+  if(activeConversation)void refreshConversation(activeConversation);
+},15000);
 function populateFilters(){
-  for(const id of ['consultant-filter','conversation-filter','team-return-filter']){
+  for(const id of ['consultant-filter','conversation-filter','team-return-filter','day-owner','calendar-owner']){
     const sel=$(id);const prev=sel.value;
     sel.replaceChildren(node('option','Todos os consultores'));
     sel.children[0].value='';
@@ -338,17 +823,23 @@ function populateFilters(){
   }
 }
 async function load(){
+  if($('refresh').disabled)return;
   $('refresh').disabled=true;$('status').textContent='Atualizando dados da equipe...';
   try{
     const data=await api('/api/crm-master?view=summary');
     consultants=data.consultants||[];leads=data.leads||[];partial=Boolean(data.partial);
     populateFilters();renderSummary();renderConversations();
-    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR')+(partial?' · relatório parcial: limite de 400 leads':'');
+    if(view==='team-day')void loadDayExecution();
+    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){$('status').textContent=e.message}
   finally{$('refresh').disabled=false}
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
+$('calendar-owner').addEventListener('change',renderCalendar);
+$('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
+$('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
+$('calendar-today').addEventListener('click',()=>{calendarDay=calendarToday();renderCalendar()});
 $('conversation-filter').addEventListener('change',renderConversations);
 for(const [value,label] of Object.entries(labels)){
   const option=node('option',label);
@@ -356,6 +847,7 @@ for(const [value,label] of Object.entries(labels)){
   $('conversation-stage').append(option);
 }
 $('conversation-stage').addEventListener('change',renderConversations);
+$('day-owner').addEventListener('change',renderTeamDay);
 $('team-return-filter').addEventListener('change',renderTeamReturns);
 $('search').addEventListener('input',renderConversations);
 $('open-filtered').addEventListener('click',()=>{$('conversation-filter').value=$('consultant-filter').value;setView('conversations')});

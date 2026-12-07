@@ -160,9 +160,10 @@ module.exports=async function handler(req,res){
     res.setHeader('Content-Length',String(content.length));
     return res.status(200).end(content);
   }catch(error){
-    console.error('crm_media_proxy_failure',error.message);
+    console.error('crm_media_proxy_failure',{reason:error?.name==='TimeoutError'?'timeout':'request_failed'});
     return response(res,503,{error:'media_temporarily_unavailable'});
   }
 };
 module.exports.decodeMediaAnswer=decodeMediaAnswer;
 module.exports.safeType=safeType;
+

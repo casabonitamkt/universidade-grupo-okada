@@ -7,24 +7,24 @@
   <title>CRM | Casa Bonita — Caixa de entrada</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    :root{color-scheme:dark;--background:#0c0d13;--surface:#181a23;--surface-2:#232631;--line:#343745;--text:#f7f7f9;--muted:#b4b6c4;--brand:#db303c;--brand-dark:#882630;--positive:#4fd08c}
+    :root{color-scheme:light;--background:#F7F5EF;--surface:#FFFFFF;--surface-2:#F0F2EB;--line:#CED5C8;--text:#202A22;--muted:#535E53;--brand:#486247;--brand-dark:#E6EEDC;--positive:#34714A}
     *{box-sizing:border-box}
     body{margin:0;min-height:100vh;background:var(--background);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
     button{font:inherit}
-    a{color:#ffadb1;text-decoration:none}
+    a{color:#273328;text-decoration:none}
     a:hover{text-decoration:underline}
-    .topbar{background:linear-gradient(130deg,#20181f 0%,#14151e 70%);border-bottom:3px solid var(--brand)}
+    .topbar{background:linear-gradient(130deg,#FFFFFF 0%,#F7F5EF 70%);border-bottom:3px solid var(--brand)}
     .header-inner{max-width:1160px;margin:auto;padding:22px 24px 25px}
     .back{font-size:13px;color:var(--muted);display:inline-block;margin-bottom:20px}
     .head-row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-    .brand{font-size:12px;font-weight:750;letter-spacing:.13em;text-transform:uppercase;color:#ff929a}
+    .brand{font-size:12px;font-weight:750;letter-spacing:.13em;text-transform:uppercase;color:#273328}
     h1{margin:3px 0;font-size:clamp(24px,4vw,32px);line-height:1.25;letter-spacing:-.03em}
     .subtitle{margin:5px 0 0;color:var(--muted);font-size:14px}
-    .auto-tag{display:inline-flex;align-items:center;gap:9px;border:1px solid #355748;background:#172a26;color:#acf4ca;border-radius:999px;padding:8px 13px;font-size:13px;font-weight:650}
+    .auto-tag{display:inline-flex;align-items:center;gap:9px;border:1px solid #CED5C8;background:#FFFFFF;color:#4C594D;border-radius:999px;padding:8px 13px;font-size:13px;font-weight:650}
     .sync-light{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--positive);flex-shrink:0}
-    .sync-error{background:#ffc16c}
+    .sync-error{background:#DCE7D8}
     main{max-width:1160px;margin:0 auto;padding:22px 24px 54px}
-    .sync-panel{display:flex;align-items:flex-start;gap:12px;padding:14px 17px;border:1px solid var(--line);background:#151721;border-radius:14px;margin-bottom:18px}
+    .sync-panel{display:flex;align-items:flex-start;gap:12px;padding:14px 17px;border:1px solid var(--line);background:#FFFFFF;border-radius:14px;margin-bottom:18px}
     .sync-panel .sync-light{margin-top:7px}
     #status{margin:0;font-weight:650}
     #sync{color:var(--muted);font-size:12px;margin:3px 0 0;line-height:1.55;overflow-wrap:anywhere}
@@ -34,22 +34,25 @@
     #leads,#messages{overflow-y:auto;scrollbar-color:#4b4c58 transparent;scrollbar-width:thin}
     #leads{max-height:calc(100vh - 316px);min-height:220px}
     #messages{max-height:calc(100vh - 274px);min-height:320px}
-    .contact-search{width:100%;padding:11px 13px;margin-bottom:14px;border-radius:10px;border:1px solid var(--line);outline:none;background:#10121a;color:var(--text);font:inherit}
-    .contact-search::placeholder{color:#9296a5}
-    .contact-search:focus{border-color:#e06570;box-shadow:0 0 0 2px rgba(219,48,60,.15)}
+    .contact-search{width:100%;padding:11px 13px;margin-bottom:14px;border-radius:10px;border:1px solid var(--line);outline:none;background:#FFFFFF;color:var(--text);font:inherit}
+    .contact-search::placeholder{color:#4C594D}
+    .contact-search:focus{border-color:#839780;box-shadow:0 0 0 2px rgba(219,48,60,.15)}
     .small-note{color:var(--muted);font-size:13px;margin:6px 0 0}
     .field{display:grid;gap:6px;margin:10px 0}
     .field label{font-size:12px;font-weight:700;color:var(--muted)}
-    .field select,.field textarea{display:block;width:100%;border-radius:9px;border:1px solid var(--line);background:#10121a;color:var(--text);padding:11px 12px;font:inherit}
+    .field select,.field textarea{display:block;width:100%;border-radius:9px;border:1px solid var(--line);background:#FFFFFF;color:var(--text);padding:11px 12px;font:inherit}
     .field textarea{resize:vertical;min-height:74px;max-height:220px}
-    .field select:focus,.field textarea:focus{outline:2px solid #f16c76;outline-offset:1px}
-    .panel-button,.action-link{background:#b12b36;color:#fff;border:0;padding:10px 15px;border-radius:9px;font-weight:700;cursor:pointer}
-    .panel-button:hover,.action-link:hover{background:#cb3c46;color:#fff;text-decoration:none}
+    .field select:focus,.field textarea:focus{outline:2px solid #839780;outline-offset:1px}
+    .panel-button,.action-link{background:#DCE7D8;color:#273328;border:0;padding:10px 15px;border-radius:9px;font-weight:700;cursor:pointer}
+    .panel-button:hover,.action-link:hover{background:#DCE7D8;color:#273328;text-decoration:none}
     .panel-button:disabled{opacity:.5;cursor:wait}
     .action-link{display:inline-flex;align-items:center;margin-top:9px}
     .contact-tools{border-top:1px solid var(--line);margin:0 0 16px;padding-top:12px}
-    .contact-tools[hidden]{display:none}
-    .media-label{font-size:12px;font-weight:700;color:#ffadb1;letter-spacing:.025em}
+    .contact-tools[hidden],.conversation-return[hidden]{display:none}
+    .conversation-return{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:10px 14px;border-top:1px solid #CED5C8;background:#FFFFFF}
+    .conversation-return p{margin:3px 0;color:#273328;overflow-wrap:anywhere}
+    .conversation-return button{min-height:44px}
+    .media-label{font-size:12px;font-weight:700;color:#273328;letter-spacing:.025em}
     .stage-count{font-size:12px;color:var(--muted);margin-left:4px}
     .message:not(:empty){max-width:830px}
     [hidden]{display:none!important}
@@ -59,23 +62,23 @@
     #leads{display:flex;flex-direction:column;gap:8px}
     .lead{display:block;width:100%;padding:13px 15px;text-align:left;border:1px solid transparent;border-radius:10px;background:var(--surface-2);color:var(--text);cursor:pointer;overflow-wrap:anywhere}
     .lead[hidden]{display:none}
-    .lead:hover{background:#303340}
-    .lead[aria-pressed="true"]{background:var(--brand-dark);border-color:#ec4955;box-shadow:inset 3px 0 0 #ff8c92}
-    .lead:focus-visible{outline:3px solid #fa8d94;outline-offset:2px}
+    .lead:hover{background:#FFFFFF}
+    .lead[aria-pressed="true"]{background:var(--brand-dark);border-color:#839780;box-shadow:inset 3px 0 0 #839780}
+    .lead:focus-visible{outline:3px solid #839780;outline-offset:2px}
     #messages{min-height:145px;color:var(--muted)}
-    .message{border:1px solid #353845;border-radius:12px;padding:13px 15px;margin:0 0 10px;background:#20222c;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+    .message{border:1px solid #CED5C8;border-radius:12px;padding:13px 15px;margin:0 0 10px;background:#FFFFFF;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
     .message:last-child{margin-bottom:0}
-    .media-open{display:block;margin:9px 0 4px;border:1px solid #a7525a;background:#542630;color:#fff;border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit;font-size:13px}
+    .media-open{display:block;margin:9px 0 4px;border:1px solid #839780;background:#FFFFFF;color:#273328;border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit;font-size:13px}
     .media-open:disabled{opacity:.5;cursor:wait}
     .media-preview{max-width:100%;max-height:360px;display:block;margin:9px 0;border-radius:8px;object-fit:contain}
     audio.media-preview{width:min(100%,380px);height:54px}
     video.media-preview{width:min(100%,580px)}
-    .media-link{display:inline-block;margin:7px 0;color:#ffadb1;text-decoration:underline}
-    .media-error{font-size:13px;color:#ffc16c;margin:5px 0}
+    .media-link{display:inline-block;margin:7px 0;color:#273328;text-decoration:underline}
+    .media-error{font-size:13px;color:#84400C;margin:5px 0}
     .composer{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
     .composer[hidden]{display:none}
-    .composer textarea{width:100%;min-height:94px;max-height:250px;resize:vertical;background:#10121a;color:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit}
-    .composer button{border:none;border-radius:10px;padding:11px 15px;margin:9px 0;background:#bd2c37;color:#fff;font-weight:700;cursor:pointer}
+    .composer textarea{width:100%;min-height:94px;max-height:250px;resize:vertical;background:#FFFFFF;color:#273328;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit}
+    .composer button{border:none;border-radius:10px;padding:11px 15px;margin:9px 0;background:#DCE7D8;color:#273328;font-weight:700;cursor:pointer}
     .composer button:disabled{opacity:.5;cursor:wait}
     #send-status{font-size:13px;color:var(--muted);margin:6px 0}
     @media(max-width:740px){.header-inner{padding:18px 18px 22px}.back{margin-bottom:15px}main{padding:15px 14px 35px}.layout{grid-template-columns:minmax(0,1fr);gap:14px}.box{padding:17px}.sync-panel{padding:13px 14px}.auto-tag{font-size:12px}.contacts-box,.conversation-box{min-height:auto}#leads,#messages{max-height:none;overflow:visible;min-height:0}}
@@ -86,32 +89,32 @@
     .layout{grid-template-columns:minmax(230px,25%) minmax(350px,1fr) minmax(240px,24%);gap:10px;align-items:stretch;height:calc(100dvh - 180px);min-height:570px}
     .box{border-radius:12px;padding:14px;box-shadow:none;min-height:0}.contacts-box,.conversation-box,.details-box{display:flex;flex-direction:column;min-height:0}
     #leads{max-height:none;min-height:0;flex:1;overflow-y:auto}
-    #messages{max-height:none;min-height:0;flex:1;overflow-y:auto;background:#141923;border-radius:10px;padding:15px 12px;display:flex;flex-direction:column;gap:9px;scroll-behavior:smooth}
-    .message{max-width:min(80%,570px);width:fit-content;margin:0;border-radius:14px 14px 14px 4px;border:1px solid #394454;padding:11px 14px;background:#293340;white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start;box-shadow:0 3px 12px #0002}
-    .message.from-consultant{align-self:flex-end;background:#4c3038;border-color:#784451;border-radius:14px 14px 4px 14px}
-    .message-head{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:5px;font-size:11px;color:#c9d3dd}.message.from-consultant .message-head{color:#efd1d4}
-    .message-body{white-space:pre-wrap;overflow-wrap:anywhere;color:#fff}
+    #messages{max-height:none;min-height:0;flex:1;overflow-y:auto;background:#FFFFFF;border-radius:10px;padding:15px 12px;display:flex;flex-direction:column;gap:9px;scroll-behavior:smooth}
+    .message{max-width:min(80%,570px);width:fit-content;margin:0;border-radius:14px 14px 14px 4px;border:1px solid #CED5C8;padding:11px 14px;background:#FFFFFF;white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start;box-shadow:0 3px 12px #0002}
+    .message.from-consultant{align-self:flex-end;background:#E6EEDC;border-color:#839780;border-radius:14px 14px 4px 14px}
+    .message-head{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:5px;font-size:11px;color:#4C594D}.message.from-consultant .message-head{color:#273328}
+    .message-body{white-space:pre-wrap;overflow-wrap:anywhere;color:#273328}
     .lead{padding:12px 11px;display:grid;gap:3px}.lead-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .lead-name{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lead-time{font-size:11px;white-space:nowrap;color:#c2c6d1}
-    .lead-preview{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#b8bfcc}.lead-stage{font-size:11px;color:#dcb0b5}
-    .lead-new{font-size:10px;display:inline-flex;border-radius:10px;background:#b32d3e;color:#fff;padding:1px 7px;white-space:nowrap}
-    .contact-summary{display:grid;gap:5px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.contact-summary strong{font-size:16px;color:#fff}
+    .lead-name{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lead-time{font-size:11px;white-space:nowrap;color:#4C594D}
+    .lead-preview{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4C594D}.lead-stage{font-size:11px;color:#486247}
+    .lead-new{font-size:10px;display:inline-flex;border-radius:10px;background:#DCE7D8;color:#273328;padding:1px 7px;white-space:nowrap}
+    .contact-summary{display:grid;gap:5px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.contact-summary strong{font-size:16px;color:#273328}
     .details-box .contact-tools{display:block;border-top:0;margin:0;padding:0;overflow-y:auto}.details-box .field textarea{min-height:100px}
     .composer{margin-top:8px;padding-top:10px;flex-shrink:0}.composer textarea{min-height:62px;max-height:130px}.composer button{margin:5px 0}.conversation-box .box-head{flex-shrink:0}
     @media(max-width:1100px){.layout{grid-template-columns:minmax(215px,30%) minmax(0,1fr);height:calc(100dvh - 165px)}.details-box{grid-column:1/-1;min-height:auto}.details-box .contact-tools{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}.details-box .box-head{margin-bottom:4px}.details-box .contact-summary{margin-bottom:5px}}
     @media(max-width:740px){.header-inner{padding:12px 14px}main{padding:10px 10px 22px}.layout{display:flex;flex-direction:column;height:auto;min-height:0;gap:10px}.contacts-box{min-height:180px;max-height:310px}.conversation-box{min-height:520px;height:min(75dvh,750px)}.details-box{min-height:auto}.details-box .contact-tools{display:block}#leads{overflow-y:auto}#messages{overflow-y:auto;min-height:200px}.message{max-width:88%}.box{padding:12px}.sync-panel{margin-bottom:9px}}
     /* CRM notebook/full-screen: ocupar viewport sem cortar colunas. */
-    :root{--brand:#b9965c;--brand-dark:#54442d;--positive:#65c996}
-    .topbar{background:linear-gradient(120deg,#17191e,#25221f);border-bottom:2px solid #b9965c}
-    .brand{color:#e8c78d}
-    a{color:#e8c78d}
-    .lead[aria-pressed="true"]{background:#393329;border-color:#b9965c;box-shadow:inset 3px 0 0 #e8c78d}
-    .lead-new,.panel-button,.composer button{background:#866839}
-    .panel-button:hover,.composer button:hover{background:#a48149}
-    .action-link{background:#866839}
-    .action-link:hover{background:#a48149}
-    .contact-search:focus{border-color:#caa971;box-shadow:0 0 0 2px #b9965c33}
-    .message.from-consultant{background:#39342c;border-color:#66563c}
+    :root{--brand:#486247;--brand-dark:#E6EEDC;--positive:#34714A}
+    .topbar{background:linear-gradient(120deg,#FFFFFF,#FFFFFF);border-bottom:2px solid #839780}
+    .brand{color:#273328}
+    a{color:#273328}
+    .lead[aria-pressed="true"]{background:#FFFFFF;border-color:#839780;box-shadow:inset 3px 0 0 #839780}
+    .lead-new,.panel-button,.composer button{background:#DCE7D8}
+    .panel-button:hover,.composer button:hover{background:#DCE7D8}
+    .action-link{background:#DCE7D8}
+    .action-link:hover{background:#DCE7D8}
+    .contact-search:focus{border-color:#839780;box-shadow:0 0 0 2px #b9965c33}
+    .message.from-consultant{background:#E6EEDC;border-color:#CED5C8}
     body{width:100%;overflow-x:hidden}
     .header-inner,main{width:100%;max-width:100%;margin:0}
     .header-inner{padding:9px clamp(10px,1.3vw,22px)}
@@ -123,8 +126,8 @@
     #leads,#messages{min-height:0}
     .box{padding:clamp(9px,1vw,14px)}
     .head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-    .fullscreen-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #b9965c;background:#25231f;color:#f1dbb6;border-radius:9px;padding:8px 12px;cursor:pointer;font-weight:650;font-size:12px}
-    .fullscreen-toggle:hover,.fullscreen-toggle:focus-visible{background:#3b3327;outline-color:#e8c78d}
+    .fullscreen-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #839780;background:#FFFFFF;color:#273328;border-radius:9px;padding:8px 12px;cursor:pointer;font-weight:650;font-size:12px}
+    .fullscreen-toggle:hover,.fullscreen-toggle:focus-visible{background:#FFFFFF;outline-color:#839780}
     :fullscreen .layout{height:calc(100dvh - 152px)}
     @media(max-width:1100px){
       .layout{grid-template-columns:minmax(200px,31%) minmax(0,1fr);height:auto;min-height:0}
@@ -149,120 +152,188 @@
     }
 
     /* Dashboard premium aprovado: navegação lateral, visão geral e operações em tela inteira. */
-    :root{--background:#101114;--surface:#1b1d21;--surface-2:#25272b;--line:#373633;--text:#f4f1e9;--muted:#b7b3a9;--brand:#c8a46b;--brand-dark:#79603b}
+    :root{--background:#F7F5EF;--surface:#FFFFFF;--surface-2:#F0F2EB;--line:#CED5C8;--text:#202A22;--muted:#535E53;--brand:#486247;--brand-dark:#E6EEDC}
     [hidden]{display:none!important}
-    body{background:#101114;color:#f4f1e9}
-    .crm-sidebar{position:fixed;z-index:10;left:0;top:0;bottom:0;width:228px;background:#151619;border-right:1px solid #35302a;display:flex;flex-direction:column;padding:22px 13px 17px}
-    .sidebar-brand{display:flex;align-items:center;gap:11px;padding:7px 10px 27px;border-bottom:1px solid #34312b}
-    .sidebar-monogram{display:grid;place-items:center;width:43px;height:43px;flex-shrink:0;border:1px solid #b89967;border-radius:12px;color:#e8cb95;font:700 18px Georgia,serif}
-    .sidebar-brand strong{display:block;letter-spacing:.12em;font-size:13px;color:#e9d6b5}
-    .sidebar-brand small{display:block;font-size:9px;letter-spacing:.14em;color:#a9a299;margin-top:3px}
-    .sidebar-caption{padding:23px 12px 11px;color:#8f8c86;font-size:10px;letter-spacing:.14em;font-weight:750}
+    body{background:#F7F5EF;color:#273328}
+    .crm-sidebar{position:fixed;z-index:10;left:0;top:0;bottom:0;width:228px;background:#F7F5EF;border-right:1px solid #CED5C8;display:flex;flex-direction:column;padding:22px 13px 17px}
+    .sidebar-brand{display:flex;align-items:center;gap:11px;padding:7px 10px 27px;border-bottom:1px solid #CED5C8}
+    .sidebar-monogram{display:grid;place-items:center;width:43px;height:43px;flex-shrink:0;border:1px solid #839780;border-radius:12px;color:#273328;font:700 18px Georgia,serif}
+    .sidebar-brand strong{display:block;letter-spacing:.12em;font-size:13px;color:#273328}
+    .sidebar-brand small{display:block;font-size:9px;letter-spacing:.14em;color:#4C594D;margin-top:3px}
+    .sidebar-caption{padding:23px 12px 11px;color:#4C594D;font-size:10px;letter-spacing:.14em;font-weight:750}
     .crm-nav{display:grid;gap:5px}
-    .crm-nav-link{border:1px solid transparent;border-radius:10px;padding:12px 14px;display:flex;gap:13px;align-items:center;width:100%;background:transparent;color:#c8c6c1;text-align:left;cursor:pointer;font-weight:650;font-size:13px}
+    .crm-nav-link{border:1px solid transparent;border-radius:10px;padding:12px 14px;display:flex;gap:13px;align-items:center;width:100%;background:transparent;color:#4C594D;text-align:left;cursor:pointer;font-weight:650;font-size:13px}
     .crm-nav-link span{font-size:19px;line-height:1;width:20px;text-align:center}
-    .crm-nav-link:hover,.crm-nav-link:focus-visible{background:#262521;color:#f5e5ca}
-    .crm-nav-link.active{background:#30291f;border-color:#69553b;color:#f5dbab}
-    .sidebar-bottom{margin-top:auto;border-top:1px solid #34312b;padding:16px 12px 0;display:grid;gap:10px}
-    .sidebar-bottom a{color:#dfc293;font-size:13px}
-    .sidebar-bottom span{font-size:10px;color:#8e8a84}
+    .crm-nav-link:hover,.crm-nav-link:focus-visible{background:#FFFFFF;color:#273328}
+    .crm-nav-link.active{background:#FFFFFF;border-color:#CED5C8;color:#273328}
+    .sidebar-bottom{margin-top:auto;border-top:1px solid #CED5C8;padding:16px 12px 0;display:grid;gap:10px}
+    .sidebar-bottom a{color:#486247;font-size:13px}
+    .sidebar-bottom span{font-size:10px;color:#4C594D}
     .topbar,main{margin-left:228px;width:calc(100% - 228px);max-width:none}
-    .topbar{background:#101114;border-bottom:1px solid #35312a}
+    .topbar{background:#F7F5EF;border-bottom:1px solid #CED5C8}
     .header-inner{padding:17px clamp(16px,2vw,36px) 12px}
     .back{display:none}
     h1{font-size:clamp(23px,2.2vw,32px);font-weight:720}
     .subtitle{font-size:12px}
-    .brand{font-size:10px;letter-spacing:.18em;color:#d6b57d}
+    .brand{font-size:10px;letter-spacing:.18em;color:#486247}
     main{padding:12px clamp(12px,1.6vw,30px) 22px}
-    .sync-panel{background:transparent;border:0;border-bottom:1px solid #302f2b;border-radius:0;margin:0 0 13px;padding:4px 2px 9px}
-    #status{font-size:11px;color:#c9c1b1}
+    .sync-panel{background:transparent;border:0;border-bottom:1px solid #CED5C8;border-radius:0;margin:0 0 13px;padding:4px 2px 9px}
+    #status{font-size:11px;color:#4C594D}
     #sync{font-size:10px}
     .crm-overview{margin-bottom:14px}
     .overview-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 13px}
-    .eyebrow{font-size:10px;color:#c4a06b;letter-spacing:.17em;font-weight:750}
-    .overview-title h2{font-size:19px;line-height:1.2;margin:5px 0 0;color:#f1ede5}
-    .period-chip{color:#bdb7aa;border:1px solid #464036;border-radius:20px;padding:6px 11px;font-size:10px}
+    .eyebrow{font-size:10px;color:#4C594D;letter-spacing:.17em;font-weight:750}
+    .overview-title h2{font-size:19px;line-height:1.2;margin:5px 0 0;color:#273328}
+    .period-chip{color:#4C594D;border:1px solid #CED5C8;border-radius:20px;padding:6px 11px;font-size:10px}
     .crm-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-    .kpi-card,.result-card{background:#1c1e21;border:1px solid #3a3732;border-radius:13px;padding:14px;min-width:0;display:grid;gap:5px}
-    .kpi-card>span,.result-card>span{font-size:11px;color:#c9c5bb}
-    .kpi-card strong,.result-card strong{font-size:clamp(24px,2.4vw,34px);line-height:1.1;color:#f4f0e7}
-    .kpi-card small,.result-card small{font-size:10px;color:#96928a;line-height:1.4}
-    .kpi-highlight{border-color:#8a6b43;background:linear-gradient(125deg,#342b21,#1f2021)}
-    .kpi-highlight strong{color:#ebca90}
+    .kpi-card,.result-card{background:#FFFFFF;border:1px solid #CED5C8;border-radius:13px;padding:14px;min-width:0;display:grid;gap:5px}
+    .kpi-card>span,.result-card>span{font-size:11px;color:#4C594D}
+    .kpi-card strong,.result-card strong{font-size:clamp(24px,2.4vw,34px);line-height:1.1;color:#273328}
+    .kpi-card small,.result-card small{font-size:10px;color:#4C594D;line-height:1.4}
+    .kpi-highlight{border-color:#839780;background:linear-gradient(125deg,#FFFFFF,#FFFFFF)}
+    .kpi-highlight strong{color:#273328}
     .overview-actions{display:flex;align-items:center;gap:12px;margin-top:15px;margin-bottom:10px}
-    .overview-actions strong{font-size:15px;color:#f3efe8}
-    .overview-actions span{font-size:11px;color:#aaa69d}
-    .overview-actions button,.workspace-button{margin-left:auto;background:#2c2923;border:1px solid #846a45;border-radius:9px;padding:7px 11px;color:#e9d0a3;cursor:pointer;font-size:11px}
+    .overview-actions strong{font-size:15px;color:#273328}
+    .overview-actions span{font-size:11px;color:#4C594D}
+    .overview-actions button,.workspace-button{margin-left:auto;background:#FFFFFF;border:1px solid #839780;border-radius:9px;padding:7px 11px;color:#273328;cursor:pointer;font-size:11px}
     .layout{height:calc(100dvh - 375px);min-height:350px;grid-template-columns:minmax(190px,24%) minmax(0,1fr) minmax(205px,25%);gap:10px}
-    .box{background:#1b1d21;border-color:#373633;border-radius:13px}
+    .box{background:#FFFFFF;border-color:#CED5C8;border-radius:13px}
     .contacts-box,.conversation-box,.details-box{min-height:0}
     .box-head h2{font-size:14px}
-    .contact-search,.field select,.field textarea{background:#121417;border-color:#414039}
-    .assist-panel{margin-top:15px;border-top:1px solid #3b3934;padding-top:14px}
+    .contact-search,.field select,.field textarea{background:#FFFFFF;border-color:#CED5C8}
+    .assist-panel{margin-top:15px;border-top:1px solid #CED5C8;padding-top:14px}
     .assist-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .assist-head span{color:#d7b981;letter-spacing:.1em;font-size:10px;font-weight:800}
-    .assist-head small{font-size:9px;color:#a3a098}
-    #suggestion-text{color:#e4dfd3;font-size:12px;line-height:1.55;white-space:pre-wrap}
-    .suggestion-copy{background:#352d22;color:#e5c48f;border:1px solid #79603b;border-radius:8px;padding:8px 10px;cursor:pointer;font-size:11px}
+    .assist-head span{color:#486247;letter-spacing:.1em;font-size:10px;font-weight:800}
+    .assist-head small{font-size:9px;color:#4C594D}
+    #suggestion-text{color:#273328;font-size:12px;line-height:1.55;white-space:pre-wrap}
+    .suggestion-copy{background:#FFFFFF;color:#273328;border:1px solid #839780;border-radius:8px;padding:8px 10px;cursor:pointer;font-size:11px}
     .suggestion-copy:disabled{opacity:.45;cursor:not-allowed}
-    .assist-disclaimer{display:block;color:#928e86;font-size:9px;line-height:1.5;margin-top:9px}
-    .crm-workspace{background:#181a1d;border:1px solid #37332d;border-radius:16px;padding:clamp(16px,2vw,28px);min-height:460px}
+    .assist-disclaimer{display:block;color:#4C594D;font-size:9px;line-height:1.5;margin-top:9px}
+    .crm-workspace{background:#FFFFFF;border:1px solid #CED5C8;border-radius:16px;padding:clamp(16px,2vw,28px);min-height:460px}
     .workspace-heading{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:25px}
     .workspace-heading h2{font-size:clamp(21px,2.3vw,29px);margin:6px 0}
-    .workspace-heading p{font-size:12px;color:#b4afa5;margin:0}
+    .workspace-heading p{font-size:12px;color:#4C594D;margin:0}
     .followup-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
-    .followup-column{border:1px solid #413c34;border-radius:13px;padding:14px;background:#202124;min-width:0}
+    .followup-column{border:1px solid #CED5C8;border-radius:13px;padding:14px;background:#FFFFFF;min-width:0}
     .followup-column h3{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin:0 0 13px}
-    .followup-column h3 span{background:#3b3225;color:#ebca91;border-radius:99px;padding:2px 9px}
+    .followup-column h3 span{background:#FFFFFF;color:#273328;border-radius:99px;padding:2px 9px}
     .followup-list{display:grid;gap:8px}
-    .followup-item{background:#292a2b;border:1px solid #454038;border-radius:9px;padding:11px;color:#f0e9dd;text-align:left;cursor:pointer;display:grid;gap:3px}
+    .today-queue-panel{padding:16px;border:1px solid #CED5C8;border-radius:12px;background:#FFFFFF}
+    .today-queue-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+    .today-queue-header h2{margin:0;font-size:1.15rem}
+    #today-queue-folders{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+    #today-queue-folders button[aria-pressed="true"]{background:#DCE7D8;color:#486247}
+    .today-priorities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:9px;margin:10px 0}
+    .today-priority{display:grid;grid-template-columns:1fr auto;gap:7px;align-items:center;text-align:left;min-height:58px;padding:10px 12px;border:1px solid #839780;border-radius:10px;background:#FFFFFF;color:#273328;font:inherit;cursor:pointer}
+    .today-priority strong{font-size:1.2rem;color:#273328}
+    .today-priority[aria-pressed="true"]{border-color:#839780;background:#FFFFFF}
+    .today-queue-filter{display:grid;gap:4px;color:#273328;font-size:.85rem}
+    .today-queue-filter select{min-height:44px;border:1px solid #839780;border-radius:8px;background:#FFFFFF;color:#273328;padding:0 10px}
+    #today-queue{grid-template-columns:repeat(auto-fit,minmax(min(100%, 16rem),1fr))}
+    #today-queue .followup-item{min-height:88px;padding:12px}
+    #today-queue .response-priority{border-left:3px solid #839780;background:#FFFFFF}
+    #today-queue .followup-item strong{font-size:.95rem}
+    #today-queue .followup-item small{font-size:.8rem;color:#273328}
+    #today-queue .followup-item:hover,#today-queue .followup-item:focus-visible{border-color:#839780}
+    #today-queue-status{color:#4C594D;margin:0 0 10px;font-size:.85rem}
+    .followup-item{background:#FFFFFF;border:1px solid #CED5C8;border-radius:9px;padding:11px;color:#273328;text-align:left;cursor:pointer;display:grid;gap:3px}
     .followup-item strong{font-size:12px;overflow-wrap:anywhere}
-    .followup-item small{color:#b2aca2;font-size:10px}
-    .empty-state{font-size:12px;color:#aaa39a;padding:14px 0}
-    .data-note{font-size:11px;color:#a7a097;margin-top:20px;line-height:1.5}
+    .followup-item small{color:#4C594D;font-size:10px}
+    .empty-state{font-size:12px;color:#4C594D;padding:14px 0}
+    .data-note{font-size:11px;color:#4C594D;margin-top:20px;line-height:1.5}
     .results-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
-    .pipeline-card{margin-top:20px;border:1px solid #3b3932;border-radius:12px;padding:20px;background:#202124}
+    .pipeline-card{margin-top:20px;border:1px solid #CED5C8;border-radius:12px;padding:20px;background:#FFFFFF}
     .pipeline-card h3{font-size:15px;margin:0 0 14px}
     .pipeline-rows{display:grid;gap:10px}
-    .pipeline-row{display:grid;grid-template-columns:135px 1fr 35px;gap:10px;align-items:center;font-size:11px;color:#ccc6bb}
-    .pipeline-track{height:9px;background:#35332e;border-radius:99px;overflow:hidden}
-    .pipeline-fill{height:100%;background:linear-gradient(90deg,#8a6c43,#e0bd82);border-radius:99px}
+    .pipeline-row{display:grid;grid-template-columns:135px 1fr 35px;gap:10px;align-items:center;font-size:11px;color:#4C594D}
+    .pipeline-track{height:9px;background:#FFFFFF;border-radius:99px;overflow:hidden}
+    .pipeline-fill{height:100%;background:linear-gradient(90deg,#DCE7D8,#DCE7D8);border-radius:99px}
     :fullscreen .layout{height:calc(100dvh - 360px)}
     @media(max-width:1300px){.crm-sidebar{width:190px}.topbar,main{margin-left:190px;width:calc(100% - 190px)}.sidebar-brand strong{font-size:11px}.crm-kpis{gap:7px}.kpi-card{padding:10px}.layout{grid-template-columns:minmax(170px,25%) minmax(0,1fr) minmax(175px,26%)}}
     @media(max-width:1100px){.layout{height:auto;grid-template-columns:minmax(180px,34%) minmax(0,1fr)}.contacts-box,.conversation-box{height:470px;min-height:0}.details-box{grid-column:1/-1}.crm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.followup-grid{grid-template-columns:1fr}.results-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media(max-width:740px){.crm-sidebar{position:static;width:100%;height:auto;padding:9px 10px}.sidebar-brand{padding:5px 8px 9px}.sidebar-caption,.sidebar-bottom{display:none}.crm-nav{display:flex;gap:5px;overflow-x:auto;padding:7px 0}.crm-nav-link{flex-shrink:0;width:auto;padding:9px 11px;white-space:nowrap}.crm-nav-link span{display:none}.topbar,main{margin-left:0;width:100%}.header-inner{padding:10px 14px}.crm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-title{align-items:flex-start}.period-chip{display:none}.overview-actions{flex-wrap:wrap}.overview-actions button{margin-left:0}.layout{display:flex;flex-direction:column;height:auto}.contacts-box{height:auto;max-height:290px}.conversation-box{height:550px;min-height:480px}.details-box{min-height:0}.results-grid{grid-template-columns:1fr 1fr}.workspace-heading{align-items:flex-start;flex-direction:column}.workspace-button{margin-left:0}}
 
     /* Alertas de follow-up visíveis na primeira tela, com prioridade por inatividade real. */
-    .followup-alerts{margin:16px 0 17px;padding:16px 18px 13px;background:linear-gradient(125deg,#28221e,#1d1e20 70%);border:1px solid #8e6d46;border-radius:15px}
+    .followup-alerts{margin:16px 0 17px;padding:16px 18px 13px;background:linear-gradient(125deg,#FFFFFF,#FFFFFF 70%);border:1px solid #839780;border-radius:15px}
     .followup-alerts-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
-    .followup-alerts-heading h2{font-size:18px;color:#f6eddd;margin:3px 0 1px}
-    .followup-alerts-heading p{font-size:11px;color:#c3b7a5;margin:3px 0}
-    .followup-total{display:inline-flex;min-width:24px;justify-content:center;align-items:center;background:#9e6b3c;border-radius:100px;padding:1px 8px;color:#fff;font-size:13px;vertical-align:middle}
-    .followup-alerts-action{background:#c9a36b;border:1px solid #d5b27d;border-radius:9px;color:#1c1916;padding:9px 12px;font-weight:750;font-size:11px;white-space:nowrap;cursor:pointer}
+    .followup-alerts-heading h2{font-size:18px;color:#273328;margin:3px 0 1px}
+    .followup-alerts-heading p{font-size:11px;color:#4C594D;margin:3px 0}
+    .followup-total{display:inline-flex;min-width:24px;justify-content:center;align-items:center;background:#DCE7D8;border-radius:100px;padding:1px 8px;color:#273328;font-size:13px;vertical-align:middle}
+    .followup-alerts-action{background:#DCE7D8;border:1px solid #839780;border-radius:9px;color:#486247;padding:9px 12px;font-weight:750;font-size:11px;white-space:nowrap;cursor:pointer}
     .followup-alert-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-    .followup-alert-card{display:grid;justify-items:start;gap:3px;padding:12px 14px;text-align:left;min-width:0;border-radius:11px;border:1px solid #735b3d;background:#332a20;color:#f3e7d6;cursor:pointer}
-    .followup-alert-card:hover,.followup-alert-card:focus-visible{outline:2px solid #e8c48c;outline-offset:1px}
+    .followup-alert-card{display:grid;justify-items:start;gap:3px;padding:12px 14px;text-align:left;min-width:0;border-radius:11px;border:1px solid #839780;background:#FFFFFF;color:#273328;cursor:pointer}
+    .followup-alert-card:hover,.followup-alert-card:focus-visible{outline:2px solid #839780;outline-offset:1px}
     .followup-alert-card .alert-label{font-size:10px;font-weight:800;letter-spacing:.1em}
-    .followup-alert-card strong{font-size:29px;line-height:1.1;color:#fff}
+    .followup-alert-card strong{font-size:29px;line-height:1.1;color:#273328}
     .followup-alert-card>span:not(.alert-label){font-size:12px;font-weight:750}
-    .followup-alert-card small{font-size:10px;color:#d1c6b9}
-    .followup-alert-card.warning{background:#302a20;border-color:#907347}.followup-alert-card.warning .alert-label{color:#f3c779}
-    .followup-alert-card.urgent{background:#3d281d;border-color:#b06b37}.followup-alert-card.urgent .alert-label{color:#ffb16d}
-    .followup-alert-card.critical{background:#452325;border-color:#b95b57}.followup-alert-card.critical .alert-label{color:#ff9990}
-    .followup-alert-card.is-clear{background:#222622;border-color:#465d48}.followup-alert-card.is-clear .alert-label{color:#99c7a0}
-    .followup-alert-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:11px;color:#c6bdb0;font-size:11px}
+    .followup-alert-card small{font-size:10px;color:#486247}
+    .followup-alert-card.warning{background:#FFFFFF;border-color:#839780}.followup-alert-card.warning .alert-label{color:#273328}
+    .followup-alert-card.urgent{background:#FFF1DC;border-color:#839780}.followup-alert-card.urgent .alert-label{color:#84400C}
+    .followup-alert-card.critical{background:#FBE9E7;border-color:#839780}.followup-alert-card.critical .alert-label{color:#8A3230}
+    .followup-alert-card.is-clear{background:#FFFFFF;border-color:#CED5C8}.followup-alert-card.is-clear .alert-label{color:#4C594D}
+    .followup-alert-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:11px;color:#4C594D;font-size:11px}
     .followup-alert-quicklist{display:flex;gap:7px;flex-wrap:wrap}
-    .followup-quicklink{border:1px solid #6c5940;background:#2f2a25;color:#f0d4a5;border-radius:99px;padding:5px 9px;font-size:10px;cursor:pointer;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .followup-quicklink{border:1px solid #CED5C8;background:#FFFFFF;color:#273328;border-radius:99px;padding:5px 9px;font-size:10px;cursor:pointer;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     @media(max-width:740px){.followup-alerts{padding:12px}.followup-alerts-heading{align-items:flex-start;flex-direction:column}.followup-alert-grid{grid-template-columns:1fr 1fr 1fr;gap:5px}.followup-alert-card{padding:9px 7px}.followup-alert-card .alert-label{font-size:8px}.followup-alert-card strong{font-size:23px}.followup-alert-card>span:not(.alert-label){font-size:10px}.followup-alert-card small{font-size:9px}.followup-alerts-action{width:100%}}
     .media-image-button{display:block;max-width:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
-    .media-image-button:focus-visible{outline:2px solid #e9d0a3;outline-offset:3px;border-radius:8px}
+    .media-image-button:focus-visible{outline:2px solid #839780;outline-offset:3px;border-radius:8px}
     .media-image-dialog{width:max-content;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text)}
     .media-image-dialog::backdrop{background:rgba(0,0,0,.8)}
     .media-image-dialog form{display:flex;justify-content:flex-end;margin:0 0 8px}
     .media-image-dialog button{padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:inherit;cursor:pointer}
     .media-image-dialog img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 100px);object-fit:contain}
     .media-pdf-preview{display:block;width:min(100%,420px);height:270px;margin:9px 0;border:1px solid var(--line);border-radius:8px;background:var(--surface);pointer-events:none}
-  </style>
+    /* Conversas ficam em duas colunas. Ferramentas abrem sob demanda. */
+    .layout{grid-template-columns:clamp(180px,24%,300px) minmax(0,1fr);height:max(480px,calc(100dvh - 205px))}
+    .layout>.contacts-box,.layout>.conversation-box{height:auto;min-width:0}
+    .conversation-box .box-head{margin-bottom:10px;flex-wrap:wrap}
+    #messages{min-height:220px;padding:clamp(12px,2vw,24px)}
+    .message{font-size:14px;max-width:min(88%,720px)}
+    .message:has(audio,video,iframe,.media-image-button){width:min(100%,620px);box-sizing:border-box}
+    .media-pdf-preview{width:100%;height:clamp(200px,40dvh,380px)}
+    audio.media-preview{width:min(100%,460px)}
+    #conversation-tools-panel{position:static;width:auto;min-width:0;min-height:0;overflow:auto}
+    @media(min-width:1101px){
+      .layout:has(>#conversation-tools-panel:not([hidden])){grid-template-columns:clamp(170px,20%,240px) minmax(0,1fr) clamp(245px,28%,340px);grid-template-rows:minmax(0,1fr)}
+    }
+    @media(max-width:1100px){
+      .layout:has(>#conversation-tools-panel:not([hidden])){height:auto}
+      #conversation-tools-panel{grid-column:1/-1}
+    }
+    #conversation-tools-panel[hidden]{display:none}
+    #conversation-tools-panel .contact-tools{display:block;overflow:visible}
+    #conversation-tools-panel .contact-tools[hidden]{display:none}
+    @media(max-width:740px){
+      .layout{height:auto}
+      .layout>.contacts-box{max-height:240px}
+      .layout>.conversation-box{height:max(510px,72dvh)}
+      #messages{min-height:200px}
+    }
+      #back-to-contact-list{display:none}
+    @media(max-width:740px){
+      .layout:not([data-mobile-thread="true"])>.conversation-box,
+      .layout:not([data-mobile-thread="true"])>#conversation-tools-panel,
+      .layout[data-mobile-thread="true"]>.contacts-box{display:none}
+      .layout[data-mobile-thread="true"] #back-to-contact-list{display:inline-flex;align-items:center;min-height:44px}
+      .layout:not([data-mobile-thread="true"])>.contacts-box{max-height:none}
+    }
+    .return-editor{flex:1 0 100%;min-width:0}
+    .return-editor input{width:100%;min-width:0}
+    #return-task-controls{flex:1 0 100%}
+
+.messages{background:#F7F5EF;border-radius:12px}
+.message,.message.from-client{background:#FFFFFF;color:#202A22}
+.message.out,.message.from-consultant{background:#E6EEDC;color:#202A22;border-color:#CED5C8}
+.message-body{color:#202A22}.pipeline-fill{background:#486247}
+.message:focus{outline:2px solid var(--brand);outline-offset:2px}
+.calendar-navigation h2{margin:0;text-transform:capitalize}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 18px;text-align:center}
+.calendar-grid button{min-width:0;min-height:48px;padding:4px 2px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.calendar-grid button[aria-pressed="true"]{border-color:var(--brand);outline:1px solid var(--brand);background:#E6EEDC}
+.calendar-grid button[aria-current="date"]{font-weight:750}
+.calendar-grid small,.calendar-grid strong{display:block}
+.calendar-grid small{color:var(--brand)}
+</style>
 </head>
 <body>
 
@@ -272,9 +343,11 @@
     <nav class="crm-nav" id="crm-nav" aria-label="Seções do CRM">
       <button type="button" class="crm-nav-link active" data-crm-view="inicio" aria-current="page"><span>◫</span> Início</button>
       <button type="button" class="crm-nav-link" data-crm-view="conversas"><span>◉</span> Conversas</button>
+      <button type="button" class="crm-nav-link" id="prospecting-nav" data-crm-view="prospeccao" hidden>Prospecção</button>
       <button type="button" class="crm-nav-link" data-crm-view="leads"><span>♧</span> Leads</button>
       <button type="button" class="crm-nav-link" data-crm-view="clientes"><span>♙</span> Clientes</button>
       <button type="button" class="crm-nav-link" data-crm-view="propostas"><span>▤</span> Propostas</button>
+      <button type="button" class="crm-nav-link" data-crm-view="calendar">Calendário</button>
       <button type="button" class="crm-nav-link" data-crm-view="followup"><span>◷</span> Follow-up</button>
       <button type="button" class="crm-nav-link" data-crm-view="resultados"><span>▥</span> Resultados</button>
     </nav>
@@ -304,13 +377,49 @@
     </section>
 
     <section id="overview" class="crm-overview" aria-label="Indicadores comerciais">
+      <section id="supervision-execution" class="today-queue-panel" hidden>
+<h2>Retornos do dia</h2><p id="supervision-execution-status" role="status"></p>
+<a href="/crm-master.html">Voltar ao CRM Master</a>
+</section>
+<section class="today-queue-panel" aria-labelledby="today-queue-heading">
+        <div class="today-queue-header">
+          <h2 id="today-queue-heading">MEUS COMPROMISSOS PARA HOJE</h2>
+          <label class="today-queue-filter" for="today-queue-filter">Filtrar pendências
+            <select id="today-queue-filter">
+              <option value="">Pendências</option>
+              <option value="atendidos">Atendidos hoje</option>
+              <option value="prospeccao">Clientes para prospectar</option>
+              <option value="construtoras">Construtoras para prospectar</option>
+              <option value="proposta-sem-resposta">Propostas sem resposta há 48 horas</option>
+              <option value="sugerido">Follow-up sugerido</option>
+              <option value="aguardando">Aguardando resposta do cliente</option>
+              <option value="retorno">Retornos de hoje e vencidos</option>
+              <option value="retorno-hoje">Retornos de hoje</option>
+              <option value="atrasado">Retornos vencidos</option>
+              <option value="amanha">Retornos de amanhã</option>
+              <option value="orcamento">Orçamentos a elaborar</option>
+              <option value="resposta">Possível resposta pendente</option>
+              <option value="prioridade-resposta">Resposta prioritária · 15 min ou mais</option>
+              <option value="proposta">Propostas sem retorno definido</option>
+              <option value="nao-lida">Conversas não lidas</option>
+            </select>
+          </label>
+        </div>
+        <div id="today-priorities" class="today-priorities" role="group" aria-label="Ações do dia"></div>
+        <details class="today-queue-details"><summary>Mais filtros</summary>
+          <div id="today-queue-folders" role="group" aria-label="Pastas do dia"></div>
+        </details>
+        <p id="today-queue-status" role="status"></p>
+        <div id="today-queue" class="followup-list"></div>
+        
+      </section>
       <div class="overview-title"><div><span class="eyebrow">VISÃO GERAL</span><h2>Seu dia em um só lugar</h2></div><span class="period-chip">Dados dos contatos atribuídos à sua conta</span></div>
       <div class="crm-kpis">
         <article class="kpi-card"><span>Leads ativos</span><strong id="kpi-active">—</strong><small>Em acompanhamento</small></article>
         <article class="kpi-card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
         <article class="kpi-card"><span>Em propostas</span><strong id="kpi-proposals">—</strong><small>Etapa registrada</small></article>
         <article class="kpi-card"><span>Fechamentos possíveis</span><strong id="kpi-negotiations">—</strong><small>Em negociação</small></article>
-        <article class="kpi-card kpi-highlight"><span>Vendas concluídas</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
+        <article class="kpi-card kpi-highlight"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
       </div>
       <section class="followup-alerts" id="followup-alerts" aria-labelledby="followup-alerts-title">
         <div class="followup-alerts-heading"><div><span class="eyebrow">ACOMPANHAMENTO PRIORITÁRIO</span><h2 id="followup-alerts-title">Follow-ups para revisar <span id="followup-total" class="followup-total">0</span></h2><p>Contatos sem movimentação recente. Confira o histórico antes de retomar o atendimento.</p></div><button type="button" id="open-followup-alerts" class="followup-alerts-action">Ver todos os follow-ups ↗</button></div>
@@ -327,7 +436,7 @@
       </div>
       <div class="overview-actions"><strong>Central de conversas</strong><span>WhatsApp conectado · atualizações automáticas</span><button id="view-all-conversations" type="button">Ver todas as conversas ↗</button></div>
     </section>
-    <div class="layout">
+    <div class="layout" id="conversation-layout">
       <section class="box contacts-box" aria-label="Lista de contatos">
         <div class="box-head"><h2>Conversas</h2><span class="small-note" id="conversation-count">0</span></div>
         <label for="search" class="small-note" style="margin:0 0 6px">Buscar contato</label>
@@ -339,24 +448,68 @@
           <option value="proposta">Proposta enviada</option><option value="negociacao">Negociação</option>
           <option value="ganho">Venda concluída</option><option value="perdido">Não convertido</option>
         </select>
+        <details id="product-recovery">
+          <summary>Buscar clientes por produto</summary>
+          <label for="product-query" class="small-note">Nome do produto</label>
+          <input id="product-query" class="contact-search" type="search" maxlength="80" placeholder="Ex.: sofá retrátil" autocomplete="off">
+          <label for="product-from" class="small-note">De</label>
+          <input id="product-from" class="contact-search" type="date" required>
+          <label for="product-to" class="small-note">Até</label>
+          <input id="product-to" class="contact-search" type="date" required>
+          <button id="search-product" type="button" class="workspace-button">Buscar na carteira</button>
+          <p id="product-status" class="small-note" role="status"></p>
+          <div id="product-results"></div>
+        </details>
         <div id="leads"></div>
         <p id="empty-search" class="small-note" hidden>Nenhum contato encontrado.</p>
       </section>
       <section class="box conversation-box">
+        <button id="back-to-contact-list" type="button" class="workspace-button">← Voltar à lista</button>
         <div class="box-head">
           <h2 id="title">Conversa</h2>
-          <span class="read-only">Atendimento WhatsApp</span>
+          <button id="open-conversation-tools" type="button" class="workspace-button" aria-controls="conversation-tools-panel" aria-expanded="false">Dados e Copiloto</button>
         </div>
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
+        <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
+          <div><strong>Próximo passo</strong><p id="conversation-return-summary" role="status"></p></div>
+          <button id="edit-conversation-return" class="workspace-button" type="button" aria-expanded="false" aria-controls="return-editor">Agendar retorno</button>
+          <div id="return-editor" class="field return-editor" hidden>
+            <label for="next-contact-on">Data do próximo retorno</label>
+            <input id="next-contact-on" type="date">
+            <label for="next-contact-action">Próximo passo combinado</label>
+            <input id="next-contact-action" type="text" maxlength="300" placeholder="Ex.: Revisar a proposta por telefone">
+            <button id="save-next-contact" type="button" class="panel-button">Salvar retorno</button>
+            <small>Para remover o compromisso, limpe os dois campos e salve.</small>
+            <button id="cancel-return-editor" type="button" class="workspace-button">Cancelar</button>
+            <p id="return-editor-status" role="status"></p>
+          </div>
+          <div id="return-task-controls" hidden><div id="return-task-buttons"></div><p id="return-task-status" role="status"></p></div>
+        </section>
         <section id="send-panel" class="composer" hidden aria-label="Enviar resposta pelo CRM">
           <label for="send-content" class="small-note" style="display:block;margin-bottom:6px">Responder ao contato selecionado</label>
           <textarea id="send-content" maxlength="4000" placeholder="Digite a resposta ao cliente..."></textarea>
           <button type="button" id="send-button">Enviar mensagem ↗</button>
           <p id="send-status" role="status">Envio direto pelo CRM — somente para o contato selecionado.</p>
+          <details id="return-message-template">
+            <summary>Propor retorno ao cliente</summary>
+            <div class="field">
+              <label for="return-template-date">Data sugerida</label>
+              <input id="return-template-date" type="date">
+              <label for="return-template-action">Ação sugerida</label>
+              <select id="return-template-action">
+                <option value="ligar">Ligar para o cliente</option>
+                <option value="whatsapp">Retomar pelo WhatsApp</option>
+                <option value="orcamento">Enviar o orçamento</option>
+                <option value="proposta">Enviar a proposta</option>
+              </select>
+              <button id="use-return-template" type="button" class="panel-button">Preencher resposta</button>
+              <p id="return-template-status" role="status"></p>
+            </div>
+          </details>
         </section>
       </section>
-      <aside class="box details-box" aria-label="Dados do atendimento">
-        <div class="box-head"><h2>Dados do cliente</h2></div>
+      <aside class="box details-box" id="conversation-tools-panel" aria-label="Dados do atendimento e Copiloto" hidden>
+        <div class="box-head"><h2>Dados e Copiloto</h2><button id="close-conversation-tools" class="workspace-button" type="button">Fechar</button></div>
         <div id="contact-summary" class="contact-summary">Selecione um contato para ver seus dados.</div>
         <section class="contact-tools" id="contact-tools" hidden>
           <div class="field">
@@ -374,12 +527,9 @@
           <button id="save-notes" type="button" class="panel-button">Salvar observações</button>
           <div class="field">
             <p id="contact-return-status" class="small-note" role="status" hidden></p>
-            <label for="next-contact-on">Data do próximo retorno</label>
-            <input id="next-contact-on" type="date">
-            <label for="next-contact-action">Próximo passo combinado</label>
-            <input id="next-contact-action" type="text" maxlength="300" placeholder="Ex.: Revisar a proposta por telefone">
-            <button id="save-next-contact" type="button" class="panel-button">Salvar retorno</button>
-            <small>Para remover o compromisso, limpe os dois campos e salve.</small>
+          </div>
+          <div class="field">
+            <button id="toggle-builder" type="button" class="panel-button" aria-pressed="false">Marcar como construtora</button>
           </div>
           <p class="small-note" id="action-status" role="status"></p>
           <p class="small-note">Use o campo “Enviar mensagem” para registrar o envio no histórico. A sincronização de envios pelo aplicativo está em validação.</p>
@@ -391,14 +541,31 @@
           </details>
           <section class="assist-panel" aria-label="Copiloto comercial com inteligência artificial">
             <div class="assist-head"><span>✧ COPILOTO COM IA</span><small>Teste assistido · revisão humana</small></div>
+            <div class="field">
+              <strong>Próximo passo sugerido</strong>
+              <p id="ai-live-tip" class="small-note" aria-live="polite">Selecione uma conversa.</p>
+              <button id="ai-view-evidence" class="suggestion-copy" type="button" hidden>Ver mensagem original</button>
+              <div id="live-tip-feedback" hidden>
+                <button id="live-tip-followed" class="suggestion-copy" type="button">Segui a dica</button>
+                <button id="live-tip-not-relevant" class="suggestion-copy" type="button">Não se aplica</button>
+                <p id="live-tip-feedback-status" class="small-note" role="status"></p>
+              </div>
+              <p id="ai-return-tip" class="small-note" aria-live="polite" hidden></p>
+              <button id="ai-view-return-evidence" class="suggestion-copy" type="button" hidden>Ver mensagem sobre o retorno</button>
+              <button id="ai-review-return" class="suggestion-copy" type="button" hidden>Revisar na agenda</button>
+            </div>
+            <details class="ai-context-details">
+              <summary>Revisar contexto enviado à IA</summary>
             <label for="ai-briefing" class="assist-disclaimer">Contexto que será enviado à IA (revise e edite antes de gerar):</label>
             <textarea id="ai-briefing" rows="5" maxlength="4500" placeholder="Selecione um atendimento para preparar o contexto." aria-label="Contexto do atendimento para a IA" disabled style="width:100%;margin:8px 0;background:#17191e;color:#e4dfd3;border:1px solid #59554d;border-radius:8px;padding:9px;font-size:12px;resize:vertical"></textarea>
+            </details>
             <div class="field">
               <label for="ai-purpose">Objetivo do Copiloto</label>
               <select id="ai-purpose">
                 <option value="resposta">Responder à conversa</option>
                 <option value="pre_atendimento">Preparar pré-atendimento</option>
                 <option value="objecao">Trabalhar objeção</option>
+                <option value="rascunho_proposta">Preparar rascunho de proposta</option>
                 <option value="followup">Follow-up de proposta</option>
                 <option value="retomada">Retomar cliente sem resposta</option>
                 <option value="prospeccao">Prospectar cliente</option>
@@ -411,11 +578,6 @@
             <button id="suggestion-use" class="suggestion-copy" type="button" disabled>Usar resposta da IA</button>
             <button id="suggestion-copy" class="suggestion-copy" type="button" disabled>Copiar mensagem sugerida</button>
             <details id="ai-analysis-details" hidden><summary style="cursor:pointer;font-size:11px;margin-top:8px">Ver análise comercial e cuidados</summary><p id="ai-analysis" style="white-space:pre-wrap;font-size:12px"></p></details>
-            <div class="field">
-              <strong>Dica ao vivo</strong> <small>Regras do CRM</small>
-              <p id="ai-live-tip" class="small-note" aria-live="polite">Selecione uma conversa.</p>
-              <p id="ai-return-tip" class="small-note" aria-live="polite" hidden></p>
-            </div>
             <details id="quick-scripts">
               <summary>Roteiros rápidos</summary>
               <div class="field">
@@ -423,6 +585,11 @@
                 <select id="quick-script">
                   <option value="abertura">Início do atendimento</option>
                   <option value="historia">História da Casa Bonita</option>
+                  <option value="preco">Objeção de preço</option>
+                  <option value="prazo">Dúvida sobre prazo</option>
+                  <option value="medidas">Dúvida sobre medidas</option>
+                  <option value="entrega">Dúvida sobre entrega</option>
+                  <option value="confianca_distancia">Confiança ao comprar de outra cidade</option>
                   <option value="proposta">Follow-up de proposta</option>
                   <option value="retomada">Retomada de conversa</option>
                   <option value="prospeccao">Prospecção</option>
@@ -430,8 +597,8 @@
                 </select>
               </div>
               <div class="field">
-                <label for="quick-script-text">Mensagem para copiar e personalizar</label>
-                <textarea id="quick-script-text" rows="5" readonly></textarea>
+                <label for="quick-script-text">Personalize a mensagem antes de copiar</label>
+                <textarea id="quick-script-text" rows="5"></textarea>
               </div>
               <button id="quick-script-copy" class="suggestion-copy" type="button">Copiar roteiro</button>
               <p id="quick-script-status" class="assist-disclaimer" role="status"></p>
@@ -443,14 +610,33 @@
               <p id="ai-question-status" class="assist-disclaimer" role="status"></p>
               <p id="ai-answer" hidden style="white-space:pre-wrap"></p>
             </form>
-            <small class="assist-disclaimer">Ao gerar, o contexto exibido acima é enviado ao provedor de IA. Revise dados pessoais antes de continuar. A IA não envia mensagens, não altera o CRM e não aprova descontos.</small>
+            <small class="assist-disclaimer">Ao gerar, o contexto em “Revisar contexto enviado à IA” é enviado ao provedor de IA. Revise dados pessoais antes de continuar. A IA não envia mensagens, não altera o CRM e não aprova descontos.</small>
           </section>
 
       </aside>
     </div>
 
+    <section id="calendar-panel" class="crm-workspace" hidden>
+<article class="panel">
+<div class="toolbar calendar-navigation"><button type="button" class="workspace-button" id="calendar-prev" aria-label="Mês anterior">←</button><h2 id="calendar-month" aria-live="polite"></h2><button type="button" class="workspace-button" id="calendar-next" aria-label="Próximo mês">→</button><button type="button" class="workspace-button" id="calendar-today">Hoje</button></div>
+<p class="note" id="calendar-note"></p><div id="calendar-grid" class="calendar-grid" role="group" aria-label="Dias do mês"></div>
+<h3 id="calendar-day"></h3><div id="calendar-items" class="followup-list"></div></article></section>
+    <section id="prospecting-panel" class="crm-workspace" hidden aria-label="Prospecção">
+      <section id="builder-prospecting" aria-label="Prospecção de construtoras" hidden>
+        <h3>Construtoras contatadas nesta semana</h3>
+        <p id="builder-progress" role="status"></p>
+        <div id="builder-list" class="followup-list"></div>
+      </section>
+      <section id="architect-portfolio" aria-label="Prospecção de arquitetos" hidden>
+          <h3>Prospecção de arquitetos</h3>
+          <p id="architect-status" role="status">Carregando carteira…</p>
+          <p id="architect-feedback" role="status"></p>
+          <ul id="architect-list"></ul>
+        </section>
+    </section>
     <section id="followup-panel" class="crm-workspace" hidden aria-label="Acompanhamento de follow-ups">
       <div class="workspace-heading"><div><span class="eyebrow">GESTÃO DE CARTEIRA</span><h2>Follow-up e recuperação</h2><p>Contatos sem movimentação recente. Confirme no histórico se o próximo contato é necessário.</p></div><button type="button" class="workspace-button" data-open-conversations>Ir às conversas ↗</button></div>
+      
       <section aria-label="Agenda de retornos">
         <h3>Retornos combinados</h3>
         <div class="followup-grid">
@@ -474,9 +660,9 @@
         <article class="result-card"><span>Total de contatos</span><strong id="result-total">—</strong><small>Carteira atribuída</small></article>
         <article class="result-card"><span>Orçamentos a elaborar</span><strong id="result-quotes-pending">—</strong></article>
         <article class="result-card"><span>Orçamentos enviados</span><strong id="result-quotes-sent">—</strong><small>Contatos na etapa “Orçamento enviado”</small></article>
-        <article class="result-card"><span>Follow-ups pendentes</span><strong id="result-followups">—</strong><small>Contatos na etapa “Follow-up”</small></article>
-        <article class="result-card"><span>Vendas concluídas</span><strong id="result-won">—</strong><small>Etapa “Venda concluída”</small></article>
-        <article class="result-card"><span>Conversão por quantidade</span><strong id="result-conversion">—</strong><small>Vendas concluídas ÷ contatos cadastrados</small></article>
+        <article class="result-card"><span>Retornos para hoje e atrasados</span><strong id="result-followups">—</strong><small>Contatos ativos com data de retorno cadastrada</small></article>
+        <article class="result-card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong><small>Etapa “Venda concluída”</small></article>
+        <article class="result-card"><span>Conversão registrada no CRM</span><strong id="result-conversion">—</strong><small>Vendas concluídas ÷ contatos cadastrados</small></article>
         <article class="result-card"><span>Conversão por valor</span><strong>—</strong><small>Aguardando integração de propostas e vendas</small></article>
       </div>
       <div class="pipeline-card"><h3>Funil dos atendimentos</h3><div id="pipeline-rows" class="pipeline-rows"></div></div>
@@ -491,6 +677,9 @@
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co', KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
+const supervisionId=/[?&]supervisao=([^&]*)/.exec(window.location?.search||'')?.[1]??null;
+const demoMode=/[?&]visao=demonstracao(?:&|$)/.test(window.location?.search||'');
+const isSupervision=supervisionId!==null||demoMode;
 const sb=supabase.createClient(SBURL,KEY,{auth:{persistSession:true,storage}});
 const REFRESH_MS=15000;
 const STAGE_LABELS={
@@ -534,8 +723,10 @@ if(fullscreenToggle){
 
 /* Navegação e métricas do CRM: sempre derivadas dos dados reais da conta. */
 let crmView='inicio';
-const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.']};
+const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Prospecção','Acompanhe a carteira de prospecção atribuída à sua conta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.']};
 function navigateCRM(view){
+  el('conversation-layout').dataset.mobileThread='false';
+  setConversationTools(false);
   if(!viewTitles[view])return;
   crmView=view;
   const title=viewTitles[view];
@@ -547,12 +738,18 @@ function navigateCRM(view){
   }
   el('overview').hidden=view!=='inicio';
   el('followup-panel').hidden=view!=='followup';
+  el('prospecting-panel').hidden=view!=='prospeccao';
+  el('calendar-panel').hidden=view!=='calendar';
   el('results-panel').hidden=view!=='resultados';
-  document.querySelector('.layout').hidden=view==='followup'||view==='resultados';
+  document.querySelector('.layout').hidden=['followup','resultados','calendar','prospeccao'].includes(view);
   const stage=el('filter-stage');
   stage.value=view==='propostas'?'proposta':view==='leads'?'novo':'';
   applyContactFilter();
-  if(view==='followup'||view==='resultados')renderBusinessPanels();
+  if(view==='followup'||view==='resultados'||view==='calendar')renderBusinessPanels();
+  if(view==='prospeccao'){
+    if(loading)prospectingRefreshPending=true;
+    else void load();
+  }
 }
 function inactivityHours(lead){return lead.last_message_at?Math.max(0,(Date.now()-Date.parse(lead.last_message_at))/3600000):Infinity}
 function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
@@ -581,7 +778,7 @@ function renderFollowupAlerts(groups){
   const top=[...groups[168],...groups[72],...groups[24]].slice(0,3);
   const links=top.map(lead=>{
     const button=document.createElement('button');button.type='button';button.className='followup-quicklink';
-    button.textContent=(lead.display_name||'Cliente')+' · '+Math.floor(inactivityHours(lead)/24)+'d';
+    button.textContent=(clientName(lead))+' · '+Math.floor(inactivityHours(lead)/24)+'d';
     button.addEventListener('click',()=>{navigateCRM('conversas');openLead(lead)});
     return button;
   });
@@ -603,11 +800,156 @@ const FOLLOWUP_ACTIONS={
 function openFollowupLead(lead){
   navigateCRM('conversas');
   openLead(lead);
-  el('ai-purpose').value=['proposta','negociacao'].includes(lead.stage)?'followup':'retomada';
+  if(lead.crm_last_message_direction==='entrada')el('ai-purpose').value='resposta';
+  else el('ai-purpose').value=['proposta','negociacao'].includes(lead.stage)?'followup':'retomada';
   checkCopilotContext();
+}
+const RESPONSE_PRIORITY_MS=15*60*1000;
+let todayQueueSignature;
+el('today-queue-filter').addEventListener('change',renderReturnAgenda);
+function renderTodayQueue(today){
+  const active=leads.filter(lead=>!['ganho','perdido'].includes(lead.stage));
+  const now=Date.now();
+  const filter=el('today-queue-filter').value;
+  const nextDay=new Date(today+'T00:00:00Z');
+  nextDay.setUTCDate(nextDay.getUTCDate()+1);
+  const tomorrow=nextDay.toISOString().slice(0,10);
+  const folderSelect=el('today-queue-filter');
+  const suggestions=active.filter(lead=>lead.crm_last_message_direction==='saida'&&
+    !lead.next_contact_on&&now-Date.parse(lead.last_message_at)>=48*60*60*1000);
+  const suggestedIds=new Set(suggestions.map(lead=>lead.id));
+  const suggestionReason='Sem resposta registrada há pelo menos 48 horas e sem retorno agendado';
+  const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
+  const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
+  const needsProspecting=lead=>lead.stage==='novo'&&!lead.last_message_at;
+  const priorities=el('today-priorities');
+  if(!priorities.children.length){
+    for(const [key,label] of [['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
+      const button=node('button','');
+      button.type='button';
+      button.className='today-priority';
+      button.dataset.folder=key;
+      button.append(node('span',label),node('strong','0'));
+      button.onclick=()=>{folderSelect.value=key;renderReturnAgenda();};
+      priorities.append(button);
+    }
+  }
+  const priorityCounts={
+    resposta:active.filter(lead=>lead.crm_last_message_direction==='entrada').length,
+    'retorno-hoje':active.filter(lead=>lead.next_contact_on===today).length,
+    amanha:active.filter(lead=>lead.next_contact_on===tomorrow).length,
+    atrasado:active.filter(lead=>lead.next_contact_on&&lead.next_contact_on<today).length,
+    'proposta-sem-resposta':unansweredProposals.length,
+    proposta:active.filter(needsProposalReturn).length,
+    prospeccao:active.filter(lead=>needsProspecting(lead)&&!lead.is_builder).length,
+    construtoras:active.filter(lead=>needsProspecting(lead)&&lead.is_builder).length,
+    sugerido:suggestions.length
+  };
+  for(const button of priorities.children){
+    button.children[1].textContent=String(priorityCounts[button.dataset.folder]);
+    button.setAttribute('aria-pressed',String(button.dataset.folder===filter));
+  }
+  const folderButtons=el('today-queue-folders');
+  if(folderButtons&&!folderButtons.children.length){
+    for(const option of folderSelect.options||[]){
+      const button=node('button',option.textContent);
+      button.type='button';
+      button.className='workspace-button';
+      button.dataset.folder=option.value;
+      button.onclick=()=>{folderSelect.value=option.value;renderReturnAgenda();};
+      folderButtons.append(button);
+    }
+  }
+  for(const button of folderButtons?.children||[])
+    button.setAttribute('aria-pressed',String(button.dataset.folder===filter));
+  const due=active.filter(lead=>lead.next_contact_on&&(
+    filter==='amanha'?lead.next_contact_on===tomorrow:lead.next_contact_on<=today))
+    .sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
+  const items=new Map();
+  for(const lead of due){
+    const date=lead.next_contact_on.split('-').reverse().join('/');
+    const label=filter==='amanha'?'Retorno amanhã':lead.next_contact_on<today?'Retorno atrasado':'Retorno hoje';
+    const category=filter==='amanha'?'amanha':filter==='atrasado'&&lead.next_contact_on<today?'atrasado':
+      filter==='retorno-hoje'&&lead.next_contact_on===today?'retorno-hoje':'retorno';
+    items.set(lead.id,{lead,reasons:[[category,label+' · '+date]]});
+  }
+  for(const lead of filter==='amanha'?[]:active){
+    const reasons=[];
+    if(lead.stage==='orcamento_a_elaborar')reasons.push(['orcamento','Orçamento a elaborar']);
+    if(lead.crm_last_message_direction==='entrada'){
+      if(now-Date.parse(lead.last_message_at)>=RESPONSE_PRIORITY_MS)
+        reasons.push(['prioridade-resposta','Prioridade · mensagem do cliente há 15 min ou mais']);
+      const minutes=Math.floor((now-Date.parse(lead.last_message_at))/60000);
+      let elapsed='';
+      if(Number.isFinite(minutes)&&minutes>=0){
+        const age=minutes<1?'menos de 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' h':Math.floor(minutes/1440)+' d';
+        elapsed=' · última mensagem há '+age;
+      }
+      reasons.push(['resposta','Possível resposta pendente'+elapsed]);
+    }
+    if(needsProposalReturn(lead))
+      reasons.push(['proposta','Proposta sem retorno definido']);
+    if(suggestedIds.has(lead.id))reasons.push(['sugerido',suggestionReason]);
+    if(isUnread(lead))reasons.push(['nao-lida','Conversa não lida']);
+    if(!reasons.length||(!filter&&!items.has(lead.id)&&reasons.every(([category])=>category==='nao-lida')))continue;
+    if(items.has(lead.id))items.get(lead.id).reasons.push(...reasons);
+    else items.set(lead.id,{lead,reasons});
+  }
+  if(filter==='atendidos'){
+    items.clear();
+    const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+    for(const lead of leads){
+      const sent=Date.parse(lead.last_message_at);
+      if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today)
+        items.set(lead.id,{lead,reasons:[['atendidos','Última mensagem enviada hoje']]});
+    }
+  }
+  if(['prospeccao','construtoras','aguardando'].includes(filter)){
+    items.clear();
+    for(const lead of active){
+      const matches=filter==='aguardando'?lead.crm_last_message_direction==='saida':
+        needsProspecting(lead)&&Boolean(lead.is_builder)===(filter==='construtoras');
+      if(matches)items.set(lead.id,{lead,reasons:[[filter,filter==='aguardando'?'Última mensagem enviada pelo consultor':'Sem contato registrado']]});
+    }
+  }
+  if(filter==='proposta-sem-resposta'){
+    items.clear();
+    for(const lead of unansweredProposals)items.set(lead.id,{lead,reasons:[[filter,'Proposta aguardando resposta há pelo menos 48 horas, sem retorno agendado']]});
+  }
+  if(filter==='sugerido'){
+    items.clear();
+    for(const lead of suggestions)items.set(lead.id,{lead,reasons:[['sugerido',suggestionReason]]});
+  }
+  const isPriority=({reasons})=>reasons.some(([category])=>category==='prioridade-resposta');
+  const visible=[...items.values()].filter(({reasons})=>!filter||reasons.some(([category])=>category===filter))
+    .sort((a,b)=>Number(isPriority(b))-Number(isPriority(a))||
+      (isPriority(a)?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
+  const signature=JSON.stringify([filter,items.size,visible.map(({lead,reasons})=>
+    [lead.id,clientName(lead),lead.stage,lead.next_contact_action,reasons])]);
+  if(signature===todayQueueSignature)return;
+  todayQueueSignature=signature;
+  el('today-queue-status').textContent=filter&&filter!=='amanha'&&filter!=='atendidos'?visible.length+' de '+items.size+' contatos':items.size+' '+(items.size===1?'contato':'contatos');
+  const rows=visible.map(item=>{
+    const {lead,reasons}=item;
+    const button=node('button','');
+    button.className=isPriority(item)?'followup-item response-priority':'followup-item';
+    button.type='button';
+    const action=filter==='atendidos'?'Abra a conversa para ver o atendimento.':
+      (filter==='aguardando'||filter==='sugerido')?(lead.next_contact_action||'Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'):lead.next_contact_action||(lead.crm_last_message_direction==='entrada'
+      ?'Confira o último pedido no histórico e se houve resposta no WhatsApp.'
+      :FOLLOWUP_ACTIONS[lead.stage]||FOLLOWUP_ACTIONS.em_atendimento);
+    button.append(node('strong',clientName(lead)),node('small',reasons.map(([,label])=>label).join(' · ')),node('span',action));
+    button.addEventListener('click',()=>{
+      const current=leads.find(item=>item.id===lead.id);
+      if(current)openFollowupLead(current);
+    });
+    return button;
+  });
+  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='atendidos'?'Nenhum cliente com última mensagem enviada hoje.':filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
 }
 function renderReturnAgenda(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  renderTodayQueue(today);
   const active=leads.filter(lead=>!['novo','ganho','perdido'].includes(lead.stage)||(
     lead.stage==='novo'&&lead.next_contact_on));
   const scheduled=active.filter(lead=>lead.next_contact_on)
@@ -632,14 +974,70 @@ function renderReturnAgenda(){
       button.type='button';
       const date=lead.next_contact_on?.split('-').reverse().join('/')||STAGE_LABELS[lead.stage];
       const action=lead.next_contact_action||'Combine um próximo passo e uma data com o cliente.';
-      button.append(node('strong',lead.display_name||'Cliente'),node('small',date),node('span',action));
+      button.append(node('strong',clientName(lead)),node('small',date),node('span',action));
       button.addEventListener('click',()=>openFollowupLead(lead));
       return button;
     });
     el(id).replaceChildren(...(items.length?items:[node('p','Sem retornos.')]));
   }
 }
+const calendarToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+const calendarLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+let calendarDay=calendarToday();
+function calendarMonthDate(day,offset=0){
+  const [year,month]=day.split('-').map(Number);
+  return new Date(Date.UTC(year,month-1+offset,1));
+}
+function calendarCommitments(contacts,month){
+  const byDay=new Map();
+  for(const lead of contacts){
+    if(!lead.next_contact_on?.startsWith(month+'-')||['ganho','perdido'].includes(lead.stage))continue;
+    const key=lead.next_contact_on;
+    if(!byDay.has(key))byDay.set(key,[]);
+    byDay.get(key).push(lead);
+  }
+  return byDay;
+}
+function changeCalendarMonth(offset){
+  calendarDay=calendarMonthDate(calendarDay,offset).toISOString().slice(0,10);
+  renderCalendar();
+}
+function renderCalendar(){
+  const first=calendarMonthDate(calendarDay),month=calendarDay.slice(0,7);
+  const days=new Date(calendarMonthDate(calendarDay,1).getTime()-86400000).getUTCDate();
+  const today=calendarToday();
+  const byDay=calendarCommitments(leads,month);
+  el('calendar-month').textContent=calendarLabel.format(first);
+  el('calendar-note').textContent='Reuniões e retornos cadastrados como próximo passo de cada cliente.';
+  const cells=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=>node('strong',String(day)));
+  for(let index=0;index<first.getUTCDay();index++)cells.push(node('span',''));
+  for(let day=1;day<=days;day++){
+    const date=month+'-'+String(day).padStart(2,'0');
+    const count=byDay.get(date)?.length||0;
+    const button=node('button','');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(date===calendarDay));
+    button.setAttribute('aria-label',date.split('-').reverse().join('/')+' · '+count+' compromissos');
+    if(date===today)button.setAttribute('aria-current','date');
+    button.append(node('strong',day));
+    if(count)button.append(node('small',String(count)));
+    button.onclick=()=>{calendarDay=date;renderCalendar();el('calendar-grid').querySelector('[aria-pressed="true"]')?.focus()};
+    cells.push(button);
+  }
+  el('calendar-grid').replaceChildren(...cells);
+  el('calendar-day').textContent='Compromissos de '+calendarDay.split('-').reverse().join('/');
+  const items=(byDay.get(calendarDay)||[]).map(lead=>{
+    const button=node('button','');
+    button.className='followup-item';
+    button.type='button';
+    button.append(node('strong',clientName(lead)),node('small',(lead.next_contact_action||'Retorno agendado')));
+    button.onclick=()=>{navigateCRM('conversas');void openLead(lead)};
+    return button;
+  });
+  el('calendar-items').replaceChildren(...(items.length?items:[node('p','Nenhum retorno registrado neste dia.','empty')]));
+}
 function renderBusinessPanels(){
+  if(crmView==='calendar')renderCalendar();
   renderReturnAgenda();
   const total=leads.length;
   const stageCount=stage=>leads.filter(l=>l.stage===stage).length;
@@ -652,7 +1050,9 @@ function renderBusinessPanels(){
   el('result-total').textContent=total;
   el('result-quotes-pending').textContent=stageCount('orcamento_a_elaborar');
   el('result-quotes-sent').textContent=proposals;
-  el('result-followups').textContent=stageCount('followup');
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  el('result-followups').textContent=leads.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today&&
+    !['ganho','perdido'].includes(lead.stage)).length;
   el('result-won').textContent=won;
   el('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
   const groups=followupAlertGroups();
@@ -664,7 +1064,7 @@ function renderBusinessPanels(){
     const nodes=matches.map(l=>{
       const b=document.createElement('button');b.type='button';b.className='followup-item';
       const name=node('strong',l.display_name||'Cliente sem nome');
-      const stage=node('small',(STAGE_LABELS[l.stage]||'Novo contato')+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR'):'Sem mensagem registrada'));
+      const stage=node('small',(STAGE_LABELS[l.stage]||'Novo contato')+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem mensagem registrada'));
       const action=node('span',FOLLOWUP_ACTIONS[l.stage]||FOLLOWUP_ACTIONS.em_atendimento);
       b.append(name,stage,action);
       b.addEventListener('click',()=>openFollowupLead(l));
@@ -720,7 +1120,7 @@ function buildCopilotBriefing(lead){
   if(!lead)return '';
   const lines=['Atendimento consultivo de móveis de alto padrão para clientes finais, arquitetos e designers.',
     'Casa Bonita: 12 anos de mercado e uma família com 70 anos de atuação em móveis de alto padrão. Referência regional, showroom de 2.000 m², arquiteta e decorador na loja para apoiar arquitetos e clientes. Use esses fatos somente quando ajudarem no atendimento da Casa Bonita.',
-    'Na abertura, cumprimente, apresente o consultor pelo nome se conhecido e explique que entender o espaço e o uso ajuda a selecionar as melhores opções antes de mandar fotos e valores.',
+    'Use o histórico para distinguir primeiro atendimento de retomada. Apresente-se no primeiro atendimento. Se já houver uma conversa em andamento, retome o assunto. Quando o cliente estiver avaliando uma peça e ainda não tiver enviado referência, peça uma foto do espaço ou do projeto onde pretende usar a peça. Se o histórico estiver incompleto, peça ao consultor que confirme o contexto.',
     'Descubra se é projeto novo ou renovação. Se houver projeto, peça o arquivo. Se ajudar na avaliação, peça uma foto do espaço. Levante aos poucos uso, medidas, materiais, cores e faixa de investimento. Aproveite o que já foi informado e pergunte só o necessário para avançar.',
     'Ao sugerir produtos, explique por que cada opção atende às necessidades levantadas. Envie uma seleção contextualizada de fotos e valores confirmados.',
     'Em oportunidade aberta, procure no histórico um próximo passo e uma data de retorno acordados. Se faltar um deles, sugira combinar com o cliente uma ação e uma data concretas. Distinga data proposta de data confirmada e não invente um compromisso. Em venda concluída ou perdida, respeite o encerramento.',
@@ -733,10 +1133,12 @@ function buildCopilotBriefing(lead){
     (lead.next_contact_on&&lead.next_contact_action&&!['ganho','perdido'].includes(lead.stage))
       ? 'Retorno registrado no CRM: '+lead.next_contact_on+' · '+redactCrmContext(lead.next_contact_action).slice(0,300)+'. Use a data e a ação como referência e confira se mensagens mais recentes mudaram o combinado.'
       : 'Agenda do CRM: sem compromisso ativo registrado.',
-    'Últimas mensagens em ordem cronológica. Para mídias, conhecemos somente o tipo, não seu conteúdo:'];
+    'Últimas mensagens em ordem cronológica, no horário de Umuarama. Use a última troca para identificar quem ficou de responder e se o combinado mudou. Para mídias, conhecemos somente o tipo:'];
   const messages=[];
   for(const row of renderedMessages.slice(-12)){
-    messages.push((row.direction==='saida'?'Consultor: ':'Cliente: ')+redactCrmContext(row.content||'').slice(0,240));
+    const date=Date.parse(row.eventAt);
+    const sentAt=Number.isFinite(date)?' ['+messageClock.format(date)+']':'';
+    messages.push((row.direction==='saida'?'Consultor':'Cliente')+sentAt+': '+redactCrmContext(row.content||'').slice(0,240));
   }
   if(!renderedMessages.length)lines.push('Histórico ainda não carregado; não suponha conversas anteriores.');
   lines.unshift('Forneça uma próxima ação e uma única mensagem curta para revisão humana. Nunca envie automaticamente.');
@@ -762,11 +1164,21 @@ function discardOutdatedSuggestion(){
 function checkCopilotContext(){
   if(copilotLastMessage&&(copilotLastContext!==getCopilotContext()||copilotLastHistory!==getCopilotHistory()))
     discardOutdatedSuggestion();
+  if(lastQuestionContext&&(lastQuestionContext.history!==getCopilotHistory()||
+    lastQuestionContext.briefing!==getCopilotContext())){
+    lastQuestionContext=null;
+    const answer=el('ai-answer');
+    answer.hidden=true;
+    answer.textContent='';
+    el('ai-question-status').textContent='O contexto mudou. Reenvie a pergunta para considerar as informações atuais.';
+  }
 }
 const COPILOT_PURPOSE={
+  resposta:'Responda primeiro à última pergunta ou solicitação pendente do cliente, com base no histórico. Se faltar uma informação, diga o que precisa confirmar. Se houver um retorno combinado, preserve a ação e a data registradas, salvo se uma mensagem posterior alterar o combinado.',
+  rascunho_proposta:'Prepare um rascunho comercial para revisão. Na análise, liste produto, medidas, acabamento, local de entrega e investimento somente se constarem no histórico. Separe os dados a confirmar. Na mensagem de WhatsApp, resuma a solução e proponha o próximo passo. Nunca invente preço, estoque, desconto, frete ou prazo, nem trate o interesse do cliente como pedido confirmado.',
   pre_atendimento:'Prepare a abertura conforme o roteiro da Casa Bonita. Faça a pergunta mais útil ainda sem resposta. Se o consultor já se apresentou, continue a conversa.',
-  objecao:'Identifique a objeção real e proponha uma resposta consultiva. Se a objeção estiver incerta, pergunte com naturalidade.',
-  followup:'Retome com um detalhe real da conversa. Se houve proposta, confirme se o cliente conseguiu avaliá-la, ofereça ajuda para revisar a composição e sugira combinar a próxima data de retorno. Se não houver proposta no histórico, não presuma que foi enviada.',
+  objecao:'Identifique a objeção real e proponha uma resposta consultiva. Se houver receio de comprar de outra cidade, acolha a preocupação, use os fatos da Casa Bonita quando forem pertinentes e ofereça vídeo da peça ou confirmação da entrega. Só mencione frete, prazo ou pós-venda quando confirmados. Se a objeção estiver incerta, pergunte com naturalidade.',
+  followup:'Retome com um detalhe real da conversa. Na análise, indique a evidência do histórico que sustenta o próximo passo. Se a última mensagem do cliente fizer uma pergunta ainda aberta, responda a ela antes de retomar a proposta. Se houver retorno combinado, priorize a ação registrada, salvo se mensagem posterior mudar o combinado. Se houve proposta enviada e ela ainda estiver em avaliação, ofereça ajuda para revisar. Sem histórico suficiente, peça ao consultor que confirme o contexto. Na mensagem, proponha uma única ação.',
   retomada:'Retome o último interesse registrado com uma pergunta leve sobre se o projeto ainda está nos planos. Evite cobrança, urgência artificial e motivos presumidos para o silêncio.',
   prospeccao:'Prepare um primeiro contato individual para um contato autorizado. Apresente a Casa Bonita, use somente um motivo real de contato quando houver e faça uma pergunta curta sobre peça, projeto novo ou renovação. Não invente indicação, visita ou relação prévia.',
   arquiteto:'Prepare um contato de relacionamento com arquiteto. Pergunte se há projeto novo ou ambiente em andamento e ofereça apoio em especificação, acabamentos ou proposta. Use os dados reais do projeto quando existirem e respeite a condução do profissional.',
@@ -776,7 +1188,47 @@ function getCopilotContext(){
   const context=redactCrmContext(el('ai-briefing').value.trim());
   return (purpose?purpose+'\n\n'+context:context).slice(0,4500);
 }
-let questionInFlight=false, questionView=0;
+let questionInFlight=false, questionView=0, lastQuestionContext=null;
+let currentTipFeedback=null;
+function setTipFeedback(lead, latest, kind){
+  const key=kind&&lead?.id&&latest?.id?lead.id+':'+latest.id+':'+kind:null;
+  if(key===currentTipFeedback?.key)return;
+  currentTipFeedback=key?{key,leadId:lead.id,messageId:latest.id,kind}:null;
+  el('live-tip-feedback').hidden=!key;
+  el('live-tip-followed').disabled=false;
+  el('live-tip-not-relevant').disabled=false;
+  el('live-tip-feedback-status').textContent='';
+}
+async function saveTipFeedback(decision){
+  if(isSupervision)return;
+  const tip=currentTipFeedback;
+  if(!tip||tip.leadId!==selected)return;
+  const buttons=[el('live-tip-followed'),el('live-tip-not-relevant')];
+  buttons.forEach(button=>{button.disabled=true;});
+  const status=el('live-tip-feedback-status');
+  status.textContent='Registrando…';
+  try{
+    const {error}=await sb.from('crm_copilot_tip_feedback').insert({
+      lead_id:tip.leadId,message_id:tip.messageId,tip_kind:tip.kind,decision,
+    });
+    if(currentTipFeedback!==tip)return;
+    if(error&&error.code!=='23505')throw error;
+    status.textContent=error?'Já existe um retorno registrado para esta dica.':'Feedback registrado.';
+  }catch{
+    if(currentTipFeedback!==tip)return;
+    status.textContent='Não foi possível registrar. Tente novamente.';
+    buttons.forEach(button=>{button.disabled=false;});
+  }
+}
+
+function showCopilotEvidence(leadId,messageId){
+  if(selected!==leadId)return;
+  const message=Array.from(el('messages').children).find(row=>row.dataset.messageId===String(messageId));
+  if(!message)return;
+  message.tabIndex=-1;
+  message.focus({preventScroll:true});
+  message.scrollIntoView({block:'nearest'});
+}
 function updateLiveTip(lead){
   const tip=el('ai-live-tip');
   const latest=renderedMessages.at(-1);
@@ -784,27 +1236,74 @@ function updateLiveTip(lead){
     ? latest.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
     : '';
   const price=/(?:achei caro|mais barato|fora do (?:meu )?orcamento|preco alto)/.test(incoming);
+  const distanceConcern=/\b(?:receio|medo|insegur\w*|confi\w*)\b/.test(incoming)&&
+    /\b(?:outra cidade|de longe|distancia|longe)\b/.test(incoming);
+  const customerHistory=renderedMessages.filter(row=>row.direction==='entrada'&&!row.mediaKind)
+    .map(row=>row.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()).join('\n');
+  const earlyStage=['novo','em_atendimento','levantamento'].includes(lead?.stage);
+  const specificPiece=/\b(?:sofa|mesa|poltrona|cadeira|estofado|aparador)\b/.test(customerHistory);
+  const hasDimensions=/\b\d+(?:[.,]\d+)?\s*(?:m|cm|metros?|centimetros?)\b/.test(customerHistory);
+  const qualification=earlyStage&&incoming&&specificPiece&&!hasDimensions
+    ? 'Antes de indicar a peça, se fizer sentido, pergunte quanto espaço o cliente tem disponível. Se ele ainda não tiver as medidas, sugira uma foto do ambiente.'
+    : '';
   const text=lead&&latest
-    ? (price?'A última mensagem indica uma objeção de preço. Confirme o que está sendo comparado antes de propor condições.':FOLLOWUP_ACTIONS[lead.stage])||'Confira se ficou algum compromisso combinado com o cliente.'
+    ? (distanceConcern?'A última mensagem indica receio de comprar à distância. Acolha a preocupação e ofereça mostrar a peça por vídeo ou explicar a entrega. Confira o roteiro de confiança da Casa Bonita.':price?'A última mensagem indica uma objeção de preço. Confirme o que está sendo comparado antes de propor condições.':qualification||FOLLOWUP_ACTIONS[lead.stage])||'Confira se ficou algum compromisso combinado com o cliente.'
     : 'Selecione uma conversa com histórico para acompanhar o atendimento.';
-  if(tip.textContent!==text)tip.textContent=text;
+  const evidenceButton=el('ai-view-evidence');
+  const evidenceId=lead&&(price||distanceConcern)?latest.id:null;
+  evidenceButton.hidden=!evidenceId;
+  evidenceButton.onclick=evidenceId?()=>showCopilotEvidence(lead.id,evidenceId):null;
+  const evidenceText=lead&&(price||distanceConcern)
+    ? ' Última mensagem sincronizada do cliente: “'+latest.content.trim().slice(0,180)+(latest.content.trim().length>180?'…':'')+'”'
+    : '';
+  const tipText=text+evidenceText;
+  if(tip.textContent!==tipText)tip.textContent=tipText;
+  setTipFeedback(lead,latest,distanceConcern?'distancia':price?'preco':qualification?'medidas':null);
   const reminder=el('ai-return-tip');
   const active=lead&&latest&&!['ganho','perdido'].includes(lead.stage);
+  const review=el('ai-review-return');
+  const returnEvidence=el('ai-view-return-evidence');
   reminder.hidden=!active;
+  review.hidden=true;
+  returnEvidence.hidden=true;
+  returnEvidence.onclick=null;
   if(!active)return;
+  if(lead.next_contact_on&&lead.next_contact_action?.trim()){
+    reminder.textContent='Próximo passo na agenda: '+lead.next_contact_action.trim()+' · '+lead.next_contact_on.split('-').reverse().join('/');
+    return;
+  }
   const outgoing=renderedMessages.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
   const date=/\b(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])(?:[/.-]\d{2,4})?\b|\b(?:amanha|segunda-feira|terca-feira|quarta-feira|quinta-feira|sexta-feira|sabado|domingo)\b/;
+  const weekday=/\b(?:segunda|terca|quarta|quinta|sexta)\b(?=\s*(?:[.!?,;](?:\s|$)|$)|\s+(?:a tarde|a noite|de manha|as \d))/;
+  const hasReturnDate=body=>date.test(body)||weekday.test(body);
   const action=/\b(?:retorno|retornar|volto a falar|te ligo|ligar|te envio|envio a proposta|enviar o orcamento|agendar|revisar a proposta)\b/;
   const proposed=outgoing.findLast(row=>{
     const body=row.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-    return date.test(body)&&action.test(body);
+    return hasReturnDate(body)&&action.test(body);
   });
-  const message=proposed
-    ? 'Possível retorno encontrado no texto do consultor. Confira com o cliente se o próximo passo e a data foram combinados.'
+  const latestText=latest.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const customerRequest=latest.direction==='entrada'&&!latest.mediaKind&&hasReturnDate(latestText)&&
+    /\b(?:pode me ligar|pode me retornar|pode me chamar|pode me mandar (?:o orcamento|a proposta)|pode me enviar (?:o orcamento|a proposta))\b/.test(latestText);
+  const message=customerRequest
+    ? 'Pedido de retorno do cliente. Confirme a data e o próximo passo antes de salvar. Trecho do cliente: “'+latest.content.trim().slice(0,280)+'”'
+    : proposed
+    ? 'Possível retorno encontrado no texto do consultor. Confira com o cliente se o próximo passo e a data foram combinados. Trecho do consultor: “'+proposed.content.trim().slice(0,280)+'”'
     : 'Atendimento em aberto. Combine com o cliente qual será o próximo passo e em que data vocês voltam a conversar.';
-  if(reminder.textContent!==message)reminder.textContent=message;
+  review.hidden=!(proposed||customerRequest);
+  const evidence=customerRequest?latest:proposed;
+  if(evidence?.id){
+    returnEvidence.hidden=false;
+    returnEvidence.onclick=()=>showCopilotEvidence(lead.id,evidence.id);
+  }
+  const sentAt=Date.parse(evidence?.eventAt);
+  const evidenceTime=Number.isFinite(sentAt)
+    ? ' Mensagem de '+new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(sentAt)+' (Umuarama).'
+    : '';
+  const reminderText=message+evidenceTime;
+  if(reminder.textContent!==reminderText)reminder.textContent=reminderText;
 }
 async function askCopilot(event){
+  if(isSupervision){event?.preventDefault();return;}
   event.preventDefault();
   if(!selected||questionInFlight)return;
   const question=redactCrmContext(el('ai-question').value.trim());
@@ -815,6 +1314,7 @@ async function askCopilot(event){
   const instruction='Pergunta do consultor: '+question+
     '\nResponda à pergunta diretamente na análise comercial para orientar o consultor. Use o histórico abaixo.';
   questionInFlight=true;
+  lastQuestionContext=null;
   el('ai-ask').disabled=true;
   answer.hidden=true;
   status.textContent='Consultando a IA…';
@@ -829,6 +1329,7 @@ async function askCopilot(event){
     }
     if(error||data?.error||typeof data?.analysis!=='string'||!data.analysis.trim())
       throw new Error('Não foi possível obter a orientação. Tente novamente.');
+    lastQuestionContext={history,briefing:context};
     answer.textContent=data.analysis.trim();
     answer.hidden=false;
     status.textContent='Orientação para o consultor.';
@@ -836,16 +1337,21 @@ async function askCopilot(event){
     if(selected===leadId&&generation===questionView)
       status.textContent='Não foi possível obter a orientação. Tente novamente.';
   }finally{
-    questionInFlight=false;
-    el('ai-ask').disabled=!selected;
+    if(generation===questionView){
+      questionInFlight=false;
+      el('ai-ask').disabled=!selected;
+    }
   }
 }
 function updateSuggestion(){
   const lead=leads.find(l=>l.id===selected);
   if(copilotForLead!==selected){
     copilotForLead=selected;copilotGeneration++;copilotDirty=false;
+    copilotBusy=false;questionInFlight=false;
+    el('ai-generate').textContent='✧ Gerar com IA';
     el('ai-purpose').value='resposta';
     questionView++;
+    lastQuestionContext=null;
     el('ai-question').value='';
     el('ai-question-status').textContent='';
     el('ai-answer').textContent='';
@@ -866,8 +1372,13 @@ function updateSuggestion(){
   el('suggestion-use').disabled=!canUseSuggestion();
 }
 const QUICK_SCRIPTS={
-  abertura:'Olá! Sou [seu nome], da Casa Bonita. Antes de te mandar fotos e valores, quero entender um pouco do seu espaço e de como você pretende usá-lo. Assim consigo selecionar opções que façam sentido para você. É um projeto novo ou você está renovando um ambiente?',
+  preco:'Entendo, [nome]. Para eu te ajudar a comparar, o que está pesando mais: o valor total, o que está incluído ou o acabamento? Posso revisar a proposta com você.',
+  prazo:'Para qual data você precisa de [peça]? Com essa informação, vou confirmar com a equipe quais opções podem atender ao seu prazo.',
+  medidas:'Você consegue me enviar a largura e a profundidade disponíveis no ambiente? Se a passagem for apertada, me mande também as medidas da porta ou do elevador para eu conferir com a equipe.',
+  entrega:'Pode me confirmar a cidade e o CEP de entrega? Com isso, vou verificar com a equipe o prazo, o valor e se há algum cuidado de acesso para essa peça.',
+  abertura:'Oi, [nome do cliente]! Sou [nome do consultor], da Casa Bonita Móveis. Vi que você está procurando [peça e características informadas]. Você poderia me enviar uma foto do espaço ou do projeto onde pretende colocar essa peça? Assim posso te indicar opções que façam sentido para o espaço.',
   historia:'A Casa Bonita tem 12 anos de mercado e vem de uma família que trabalha com móveis de alto padrão há 70 anos. Nosso showroom tem 2.000 m² e contamos com arquiteta e decorador na loja para apoiar clientes e profissionais. Nosso atendimento começa entendendo seu espaço e o que você precisa, para então apresentar as melhores opções.',
+  confianca_distancia:'Entendo sua preocupação, [nome do cliente]. A Casa Bonita está no mercado há 12 anos e vem de uma família que trabalha com móveis de alto padrão há 70 anos. Nosso showroom tem 2.000 m², com arquiteta e decorador para apoiar na escolha. Posso te mostrar a peça por vídeo ou confirmar como funciona a entrega em [cidade]. O que te deixaria mais à vontade para seguir?',
   proposta:'Olá, [nome do cliente]! Conseguiu olhar a proposta de [peça ou ambiente]? Se ficou alguma dúvida sobre a composição, o acabamento ou o que está incluído, posso revisar as opções com você. Qual seria um bom momento para conversarmos?',
   retomada:'Olá, [nome do cliente]! Quando falamos, você estava avaliando [peça ou ambiente]. Esse projeto ainda está nos seus planos? Se fizer sentido, posso retomar de onde paramos e revisar as opções com você.',
   arquiteto:'Olá, [nome]! Aqui é [seu nome], da Casa Bonita. Você tem algum projeto novo em que possamos apoiar na especificação ou preparar uma proposta? Se tiver um ambiente em andamento, posso avaliar com você quais peças e acabamentos fazem sentido.',
@@ -897,6 +1408,8 @@ el('quick-script-copy').addEventListener('click',async()=>{
 });
 showQuickScript();
 
+el('live-tip-followed').addEventListener('click',()=>saveTipFeedback('seguida'));
+el('live-tip-not-relevant').addEventListener('click',()=>saveTipFeedback('nao_aplicavel'));
 el('ai-question-form').addEventListener('submit',askCopilot);
 el('ai-briefing').addEventListener('input',()=>{
   copilotDirty=true;
@@ -904,6 +1417,7 @@ el('ai-briefing').addEventListener('input',()=>{
 });
 el('ai-purpose').addEventListener('change',checkCopilotContext);
 el('ai-generate').addEventListener('click',async()=>{
+  if(isSupervision)return;
   if(!selected||copilotBusy)return;
   const leadId=selected,request=++copilotGeneration;
   const briefing=getCopilotContext();
@@ -944,11 +1458,16 @@ el('ai-generate').addEventListener('click',async()=>{
       el('ai-status').textContent=error.message||'Falha na geração. Tente novamente.';
     }
   }finally{
-    copilotBusy=false;
-    el('ai-generate').disabled=!selected;
-    el('ai-generate').textContent='✧ Gerar novamente com IA';
+    if(request===copilotGeneration){
+      copilotBusy=false;
+      el('ai-generate').disabled=!selected;
+      el('ai-generate').textContent='✧ Gerar novamente com IA';
+    }
   }
 });
+el('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
+el('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
+el('calendar-today').addEventListener('click',()=>{calendarDay=calendarToday();renderCalendar()});
 document.querySelectorAll('[data-crm-view]').forEach(button=>button.addEventListener('click',()=>navigateCRM(button.dataset.crmView)));
 document.querySelectorAll('[data-open-conversations]').forEach(button=>button.addEventListener('click',()=>navigateCRM('conversas')));
 el('view-all-conversations').addEventListener('click',()=>navigateCRM('conversas'));
@@ -1026,6 +1545,7 @@ function pumpMedia(){
   }
 }
 async function viewMedia(messageId,kind,button,container,generation=mediaGeneration,leadId=selected){
+  if(isSupervision)return;
   if(!button.isConnected || !leadId || !messageId || selected!==leadId || generation!==mediaGeneration)return;
   if(mediaUrls.has(messageId)){
     const {url,type}=mediaUrls.get(messageId);
@@ -1047,6 +1567,7 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
       if(data.error==='media_format_not_supported')throw new Error('Formato não compatível.');
       if(data.error==='provider_download_unavailable')throw new Error('A Zappy não disponibilizou esta mídia.');
       if(data.error==='provider_response_unrecognized')throw new Error('Arquivo em formato inesperado.');
+      if(response.status===413||data.error==='media_too_large')throw Object.assign(new Error('Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'),{mediaTooLarge:true});
       if(response.status===401)throw new Error('Sessão expirada. Entre novamente.');
       throw new Error('Não foi possível carregar a mídia (código '+response.status+').');
     }
@@ -1064,7 +1585,7 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
       const errorEl=node('p',error.message);errorEl.className='media-error';
       container.append(errorEl);
       button.textContent='Tentar abrir novamente';
-      button.hidden=false;
+      button.hidden=Boolean(error.mediaTooLarge);
     }
   }finally{button.disabled=false}
 }
@@ -1121,6 +1642,7 @@ function createMediaElement(kind,url,type){
 }
 function renderMessage(row){
   const div=document.createElement('div');div.className='message'+(row.direction==='saida'?' from-consultant':' from-client');
+  div.dataset.messageId=String(row.id);
   const head=node('div',(row.direction==='saida'?'Consultor':'Cliente')+' • '+row.time);head.className='message-head';
   const body=node('div',row.content);body.className='message-body';div.append(head,body);
   if(row.mediaKind){
@@ -1153,6 +1675,7 @@ function syncSelection(){
 let sendingEnabled=false,sending=false,composerLeadId=null;
 const unresolvedSends=new Map();
 async function checkSending(){
+  if(isSupervision)return;
   try{
     const r=await fetch('/api/crm-send-text',{cache:'no-store'});
     const d=await r.json();
@@ -1166,11 +1689,41 @@ function prepareComposer(lead){
   composerLeadId=lead.id;
   if(changed){
     el('send-content').value='';
+    el('return-message-template').open=false;
+    el('return-template-date').value='';
+    el('return-template-action').value='ligar';
+    el('return-template-status').textContent='';
     el('send-status').textContent='Envio direto pelo CRM — somente para o contato selecionado.';
   }
   el('send-panel').hidden=!sendingEnabled;
 }
+const RETURN_TEMPLATE_ACTIONS={
+  ligar:'te ligar',
+  whatsapp:'te chamar no WhatsApp',
+  orcamento:'te enviar o orçamento',
+  proposta:'te enviar a proposta',
+};
+el('use-return-template').addEventListener('click',()=>{
+  if(!selected||composerLeadId!==selected||!sendingEnabled)return;
+  const status=el('return-template-status');
+  const date=el('return-template-date').value;
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const lastDay=new Date(today+'T00:00:00Z');
+  lastDay.setUTCDate(lastDay.getUTCDate()+90);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<today||date>lastDay.toISOString().slice(0,10)){
+    status.textContent='Escolha uma data de hoje até 90 dias.';
+    return;
+  }
+  const action=RETURN_TEMPLATE_ACTIONS[el('return-template-action').value];
+  if(!action)return;
+  const draft=el('send-content');
+  if(draft.value.trim()&&!window.confirm('Substituir o rascunho pela proposta de retorno?'))return;
+  draft.value='Posso '+action+' dia '+date.split('-').reverse().join('/')+'?';
+  draft.focus();
+  status.textContent='Proposta no campo de resposta. Revise antes de enviar.';
+});
 async function sendMessage(){
+  if(isSupervision)return;
   if(sending||!sendingEnabled||!selected)return;
   const leadId=selected;
   const field=el('send-content');
@@ -1228,18 +1781,30 @@ async function sendMessage(){
   }
 }
 function clearInbox(){
+  el('architect-portfolio').hidden=true;
+  el('prospecting-nav').hidden=true;
+  el('architect-list').replaceChildren();
+  el('architect-feedback').textContent='';
+  el('conversation-layout').dataset.mobileThread='false';
+  setConversationTools(false);
+  clearProductSearch();
+  builderReportRequest++;
+  el('builder-prospecting').hidden=true;
+  el('builder-list').replaceChildren();
   el('crm-checklist-panel').hidden=true;
   el('crm-checklist').replaceChildren();
   disposeMedia();
   leads=[];selected=null;leadSignature='';renderedMessages=[];messageRequest++;
   el('leads').replaceChildren();
   el('contact-tools').hidden=true;
+  el('conversation-return').hidden=true;
   el('send-panel').hidden=true;
   selectedLeadId=null;
   el('empty-search').hidden=true;
   el('title').textContent='Conversa';
   el('messages').textContent='Selecione um contato.';
   previewCache.clear();
+  conversationNames.clear();
   renderBusinessPanels();updateSuggestion();
   const summary=el('contact-summary');if(summary)summary.textContent='Selecione um contato para ver seus dados.';
 }
@@ -1249,6 +1814,95 @@ function normalizeContactSearch(value){
 function phoneSearchDigits(query){
   return /^[+()\d .-]+$/.test(query)?query.replace(/\D/g,''):'';
 }
+const productDateFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+el('product-to').value=productDateFormat.format(new Date());
+el('product-from').value=productDateFormat.format(new Date(Date.now()-89*86400000));
+let productSearchRun=0;
+function clearProductSearch(){
+  productSearchRun++;
+  el('product-results').replaceChildren();
+  el('product-status').textContent='';
+}
+for(const id of ['product-query','product-from','product-to'])el(id).addEventListener('input',clearProductSearch);
+el('search-product').addEventListener('click',async()=>{
+  clearProductSearch();
+  const run=productSearchRun;
+  const status=el('product-status');
+  const result=el('product-results');
+  const label=el('product-query').value.trim();
+  const words=normalizeContactSearch(label).match(/[a-z0-9]+/g)||[];
+  if(label.length>80||!words.some(word=>word.length>=3)){
+    status.textContent='Digite o nome do produto com pelo menos uma palavra de três caracteres.';
+    return;
+  }
+  const from=Date.parse(el('product-from').value+'T00:00:00-03:00');
+  const to=Date.parse(el('product-to').value+'T00:00:00-03:00');
+  if(!Number.isFinite(from)||!Number.isFinite(to)||from>to){
+    status.textContent='Informe um período válido.';
+    return;
+  }
+  const phrase=new RegExp('(?:^|[^a-z0-9])'+words.join('[^a-z0-9]+')+'s?(?:$|[^a-z0-9])');
+  const longest=words.reduce((a,b)=>a.length>=b.length?a:b);
+  // Fetch broad matches for accented spellings and verify the full phrase locally.
+  const pattern='%'+longest.replace(/[aeioucn]/g,'_')+'%';
+  if(isSupervision){status.textContent='Busca por produto disponível no acesso do consultor.';return;}
+  const candidates=leads.filter(lead=>lead.stage!=='ganho');
+  if(!candidates.length){status.textContent='Nenhum contato elegível na carteira carregada.';return;}
+  status.textContent='Buscando menções nas mensagens do cliente…';
+  try{
+    const {data,error}=await sb.from('crm_pilot_messages').select('lead_id,body,event_at')
+      .in('lead_id',candidates.map(lead=>lead.id)).eq('direction','entrada').eq('kind','text')
+      .gte('event_at',new Date(from).toISOString())
+      .lt('event_at',new Date(to+86400000).toISOString()).ilike('body',pattern)
+      .order('event_at',{ascending:false}).limit(500);
+    if(run!==productSearchRun)return;
+    if(error)throw error;
+    const mentions=new Map();
+    for(const message of data||[]){
+      const body=String(message.body||'').replace(/\s+/g,' ').trim();
+      const match=phrase.exec(normalizeContactSearch(body));
+      if(!match||mentions.has(message.lead_id))continue;
+      const start=Math.max(0,match.index-48);
+      const excerpt=(start?'…':'')+body.slice(start,start+180)+(body.length>start+180?'…':'');
+      mentions.set(message.lead_id,{excerpt,eventAt:message.event_at});
+    }
+    const eligible=new Set(candidates.map(lead=>lead.id));
+    const matches=leads.filter(lead=>eligible.has(lead.id)&&lead.stage!=='ganho'&&
+      mentions.has(lead.id))
+      .sort((a,b)=>Date.parse(mentions.get(b.id).eventAt)-Date.parse(mentions.get(a.id).eventAt));
+    status.textContent=matches.length+' possível(is) interessado(s). Revise cada conversa antes de enviar.';
+    if(data?.length===500||leads.length===100)status.textContent+=' A busca pode ter mais resultados no histórico.';
+    if(!matches.length)return;
+    for(const lead of matches){
+      const button=node('button','Abrir '+(lead.display_name||lead.phone||'cliente'));
+      button.type='button';
+      button.className='workspace-button';
+      button.addEventListener('click',()=>{
+        const current=leads.find(item=>item.id===lead.id&&item.stage!=='ganho');
+        if(current)void openLead(current);
+        else{clearProductSearch();status.textContent='A carteira mudou. Faça a busca novamente.';}
+      });
+      const evidence=mentions.get(lead.id);
+      const sentAt=Date.parse(evidence.eventAt);
+      const date=Number.isFinite(sentAt)?productDateFormat.format(sentAt).split('-').reverse().join('/')+' · ':'';
+      const row=node('div','');
+      row.className='followup-item';
+      row.append(button,node('small',date+'“'+evidence.excerpt+'”'));
+      result.append(row);
+    }
+    const copy=node('button','Copiar modelo de novidade');
+    copy.type='button';
+    copy.className='workspace-button';
+    copy.addEventListener('click',async()=>{
+      const text='Olá, [nome]! Lembrei da nossa conversa sobre '+'“'+label+'”'+'. Temos uma novidade que pode fazer sentido para o seu projeto. Posso te mandar os detalhes?';
+      try{await navigator.clipboard.writeText(text);status.textContent='Modelo copiado. Ajuste o nome e a oferta antes de enviar.';}
+      catch{status.textContent=text;}
+    });
+    result.append(copy);
+  }catch{
+    if(run===productSearchRun)status.textContent='Não foi possível buscar no histórico. Tente novamente.';
+  }
+});
 function applyContactFilter(){
   const query=normalizeContactSearch(el('search').value);
   const phone=phoneSearchDigits(query);
@@ -1265,8 +1919,28 @@ function applyContactFilter(){
   el('empty-search').hidden=matching>0||leads.length===0;
   el('empty-search').textContent=leads.length===0?'': 'Nenhum contato corresponde à busca.';
 }
+const conversationNames=new Map();
+function hasClientName(lead){
+  const name=String(lead.display_name||'').trim();
+  return Boolean(name)&&!/^cliente$/i.test(name)&&!/^thiago\s*[-–—]\s*casa bonita atendimento$/i.test(name);
+}
+function clientName(lead){
+  return hasClientName(lead)?lead.display_name:(conversationNames.get(lead.id)||'Cliente');
+}
+function findConversationName(history){
+  const names=new Map();
+  for(const message of history){
+    if(message.direction!=='entrada'||message.kind!=='text')continue;
+    const match=String(message.body||'').trim().match(/^(?:(?:oi|olá)[!, ]+)?(?:meu nome é|me chamo)\s+([\p{L}][\p{L}\p{M}'’-]*(?:[ \t]+[\p{L}][\p{L}\p{M}'’-]*){0,4})[.!]?$/iu);
+    if(match){
+      const name=match[1].normalize('NFC').replace(/\s+/g,' ');
+      if(hasClientName({display_name:name}))names.set(name.toLocaleLowerCase('pt-BR'),name);
+    }
+  }
+  return names.size===1?[...names.values()][0]:null;
+}
 function renderLeads(next){
-  const signature=JSON.stringify(next.map(l=>[l.id,l.display_name,l.phone,l.stage,l.last_message_at,l.last_read_at]));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at]));
   leads=next;
   renderBusinessPanels();updateSuggestion();
   const total=el('conversation-count');if(total)total.textContent=next.length+' conversas';
@@ -1278,8 +1952,8 @@ function renderLeads(next){
   const buttons=leads.map(l=>{
     const b=document.createElement('button');b.className='lead';
     const top=document.createElement('span');top.className='lead-top';
-    const name=node('span',(l.display_name||'Cliente')+' • '+l.phone);name.className='lead-name';
-    const time=node('span',l.last_message_at?new Date(l.last_message_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
+    const name=node('span',clientName(l));name.className='lead-name';
+    const time=node('span',l.last_message_at?new Date(l.last_message_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
     time.className='lead-time';top.append(name,time);
     const preview=node('span',previewCache.get(l.id)||('WhatsApp • '+l.phone));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
@@ -1294,10 +1968,13 @@ function renderLeads(next){
   el('leads').replaceChildren(...buttons);
   applyContactFilter();
 }
+const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 async function refreshMessages(lead,manual=false){
   const request=++messageRequest;
   try{
-    const {data,error}=await sb.from('crm_pilot_messages')
+    const {data,error}=isSupervision
+      ?{data:(await readSupervision('messages',lead.id)).messages?.slice().reverse()}
+      :await sb.from('crm_pilot_messages')
       .select('id,direction,kind,body,media_name,event_at').eq('lead_id',lead.id)
       .order('event_at',{ascending:false}).limit(200);
     if(request!==messageRequest || selected!==lead.id)return;
@@ -1305,18 +1982,31 @@ async function refreshMessages(lead,manual=false){
     // Consulta as 200 mensagens mais recentes e exibe em ordem cronológica.
     const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida',unknown:'Mensagem com formato não identificado'};
     const history=(data||[]).slice().reverse();
+    if(!hasClientName(lead)){
+      const suggested=findConversationName(history);
+      const previous=conversationNames.get(lead.id)||null;
+      if(suggested!==previous){
+        if(suggested)conversationNames.set(lead.id,suggested);
+        else conversationNames.delete(lead.id);
+        renderLeads(leads.slice());
+        el('title').textContent=clientName(lead);
+      }
+    }
     renderCrmChecklist(el('crm-checklist'),history,el('crm-review-summary'),lead.stage);
     renderCrmReturnStatus(el('contact-return-status'),lead);
+  renderConversationReturn(lead);
     el('crm-checklist-panel').hidden=false;
     const rows=history.map(m=>{
       const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
         (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
         (m.media_name?' • '+m.media_name:'')+
         (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
+      const timestamp=Date.parse(m.event_at);
+      const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
       return {id:m.id,direction:m.direction,eventAt:m.event_at,
-        time:new Date(m.event_at).toLocaleString('pt-BR'),
-        content,mediaName:m.media_name,mediaKind:['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
-        text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+new Date(m.event_at).toLocaleString('pt-BR')+'\n'+content};
+        time,
+        content,mediaName:m.media_name,mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
+        text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
     });
     if(rows.length){
       const last=rows[rows.length-1];
@@ -1347,7 +2037,7 @@ async function refreshMessages(lead,manual=false){
       }
     }
     renderedMessages=rows;
-    if(selected===lead.id){
+    if(!isSupervision&&selected===lead.id){
       const freshContext=buildCopilotBriefing(lead);
       if(!copilotDirty)el('ai-briefing').value=freshContext;
       checkCopilotContext();
@@ -1362,13 +2052,81 @@ async function refreshMessages(lead,manual=false){
     return false;
   }
 }
+const THIAGO_PROSPECTING_ID='c6e732c0-30d8-4d70-85b1-573a853f71e8';
+let builderReportRequest=0;
+function showBuilderLabel(lead){
+  const toggle=el('toggle-builder');
+  toggle.textContent=lead.is_builder?'Remover marcação de construtora':'Marcar como construtora';
+  toggle.setAttribute('aria-pressed',String(Boolean(lead.is_builder)));
+}
+async function refreshBuilderReport(){
+  const request=++builderReportRequest;
+  try{
+    const {data,error}=await sb.rpc('crm_thiago_builder_prospecting');
+    if(request!==builderReportRequest)return;
+    if(error)throw error;
+    const rows=data||[];
+    el('builder-progress').textContent=rows.length+' de 5 construtoras distintas · Semana de segunda a domingo, horário de Umuarama.';
+    const links=rows.map(row=>{
+      const lead=leads.find(item=>item.id===row.lead_id);
+      const entry=node(lead?'button':'p',row.display_name||'Construtora');
+      if(lead){entry.type='button';entry.className='followup-item';entry.onclick=()=>{navigateCRM('conversas');openLead(lead);};}
+      return entry;
+    });
+    el('builder-list').replaceChildren(...links);
+  }catch{
+    if(request===builderReportRequest)el('builder-progress').textContent='Não foi possível carregar a prospecção agora.';
+  }
+}
+function renderConversationReturn(lead){
+  const panel=el('conversation-return');
+  panel.hidden=['ganho','perdido'].includes(lead.stage);
+  const date=lead.next_contact_on?.split('-').reverse().join('/');
+  el('conversation-return-summary').textContent=[date,lead.next_contact_action].filter(Boolean).join(' · ')||
+    'Combine uma data e uma ação para retomar a conversa.';
+  el('edit-conversation-return').hidden=isSupervision;
+  el('edit-conversation-return').textContent=date?'Editar retorno':'Agendar retorno';
+}
+function setConversationTools(open,focusTarget){
+  el('conversation-tools-panel').hidden=!open;
+  el('open-conversation-tools').setAttribute('aria-expanded',String(open));
+  if(focusTarget)el(focusTarget).focus();
+}
+el('open-conversation-tools').addEventListener('click',()=>{
+  const open=el('conversation-tools-panel').hidden;
+  setConversationTools(open,open?'close-conversation-tools':null);
+});
+el('close-conversation-tools').addEventListener('click',()=>setConversationTools(false,'open-conversation-tools'));
+el('conversation-tools-panel').addEventListener('keydown',event=>{
+  if(event.key==='Escape'){
+    event.preventDefault();
+    setConversationTools(false,'open-conversation-tools');
+  }
+});
+function setReturnEditor(open){
+  if(open&&(isSupervision||!selected))return;
+  el('return-editor').hidden=!open;
+  el('edit-conversation-return').setAttribute('aria-expanded',String(open));
+  if(open)el('next-contact-on').focus();
+}
+el('edit-conversation-return').addEventListener('click',()=>setReturnEditor(el('return-editor').hidden));
+el('ai-review-return').addEventListener('click',()=>setReturnEditor(true));
+el('cancel-return-editor').addEventListener('click',()=>{
+  const lead=leads.find(item=>item.id===selected);
+  el('next-contact-on').value=lead?.next_contact_on||'';
+  el('next-contact-action').value=lead?.next_contact_action||'';
+  el('return-editor-status').textContent='';
+  setReturnEditor(false);
+  el('edit-conversation-return').focus();
+});
+
 function showLeadTools(lead){
   selectedLeadId=lead.id;
   el('contact-tools').hidden=false;
   const summary=el('contact-summary');
   if(summary){
     summary.replaceChildren();
-    summary.append(node('strong',lead.display_name||'Cliente'),node('span','WhatsApp: '+lead.phone),
+    summary.append(node('strong',clientName(lead)),node('span','WhatsApp: '+lead.phone),
       node('span','Etapa: '+(STAGE_LABELS[lead.stage]||'Novo contato')));
     if(/^[0-9]{10,15}$/.test(lead.phone||'')){
       const whatsapp=node('a','Abrir conversa no WhatsApp');
@@ -1377,6 +2135,7 @@ function showLeadTools(lead){
       summary.append(whatsapp);
     }
   }
+  showBuilderLabel(lead);
   prepareComposer(lead);
   el('lead-stage').value=lead.stage||'novo';
   el('lead-notes').value=lead.notes||'';
@@ -1387,48 +2146,227 @@ function showLeadTools(lead){
 
 }
 async function updateLeadFields(changes){
+  if(isSupervision)return;
   if(!selected)return;
   const id=selected;
-  const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact')];
+  const savingReturn=Object.hasOwn(changes,'next_contact_on');
+  const status=el(savingReturn?'return-editor-status':'action-status');
+  const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder')];
   buttons.forEach(b=>b.disabled=true);
-  el('action-status').textContent='Salvando...';
+  status.textContent='Salvando...';
   try{
     const {data,error}=await sb.from('crm_pilot_leads').update(changes)
-      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action').single();
+      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder').single();
     if(error)throw error;
     if(!data || selected!==id)return;
     const current=leads.find(l=>l.id===id);
     if(current){
       Object.assign(current,data);
+      showBuilderLabel(current);
       renderCrmReturnStatus(el('contact-return-status'),current);
+      renderConversationReturn(current);
     }
     leadSignature='';
     renderLeads(leads.slice());
-    el('action-status').textContent='Alteração salva.';
+    status.textContent=savingReturn?'Retorno atualizado.':'Alteração salva.';
+    if(savingReturn&&current)void showPendingReturnTasks(current);
+    if(Object.hasOwn(changes,'is_builder')&&!el('builder-prospecting').hidden)await refreshBuilderReport();
     if(Object.hasOwn(changes,'stage')&&current)await refreshMessages(current);
   }catch(error){
-    el('action-status').textContent='Não foi possível salvar: '+error.message;
+    if(selected===id)status.textContent='Não foi possível salvar: '+error.message;
   }finally{buttons.forEach(b=>b.disabled=false)}
 }
+let returnTasksRequest=0;
+async function showPendingReturnTasks(lead){
+  if(isSupervision)return;
+  const request=++returnTasksRequest;
+  const controls=el('return-task-controls');
+  controls.hidden=true;
+  el('return-task-buttons').replaceChildren();
+  el('return-task-status').textContent='';
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  try{
+    const {data,error}=await sb.from('crm_return_tasks').select('id,scheduled_on,action,completed_at')
+      .eq('lead_id',lead.id).order('scheduled_on',{ascending:false}).limit(50);
+    if(error||request!==returnTasksRequest||selected!==lead.id)return;
+    for(const task of data||[]){
+      if(!task.scheduled_on||task.scheduled_on>today||task.completed_at)continue;
+      const button=node('button','Concluir retorno de '+task.scheduled_on.split('-').reverse().join('/')+' · '+task.action);
+      button.type='button';
+      button.className='workspace-button';
+      button.onclick=async()=>{
+        button.disabled=true;
+        try{
+          const {data:completed,error:failure}=await sb.rpc('crm_complete_return_task',{task_id:task.id});
+          if(failure||!completed)throw new Error('completion_failed');
+          if(selected===lead.id&&request===returnTasksRequest){
+            button.textContent='Retorno concluído';
+            el('return-task-status').textContent='Conclusão registrada no CRM.';
+          }
+        }catch{
+          button.disabled=false;
+          if(selected===lead.id&&request===returnTasksRequest)
+            el('return-task-status').textContent='Não foi possível registrar a conclusão. Tente novamente.';
+        }
+      };
+      el('return-task-buttons').append(button);
+      controls.hidden=false;
+    }
+  }catch{
+    if(request===returnTasksRequest)controls.hidden=true;
+  }
+}
+el('back-to-contact-list').addEventListener('click',()=>{
+  el('conversation-layout').dataset.mobileThread='false';
+  setConversationTools(false);
+  el('search').focus();
+});
 async function openLead(lead){
+  el('conversation-layout').dataset.mobileThread='true';
+  if(window.matchMedia?.('(max-width:740px)').matches)el('back-to-contact-list').focus();
   if(selected!==lead.id){
     disposeMedia();
     selected=lead.id;renderedMessages=[];
+    setReturnEditor(false);
+    el('return-editor-status').textContent='';
     el('crm-checklist-panel').hidden=true;
-    el('title').textContent=lead.display_name||lead.phone;
+    el('title').textContent=clientName(lead);
     el('messages').textContent='Carregando...';
     syncSelection();
-    showLeadTools(lead);
-    updateSuggestion();
+    if(!isSupervision){showLeadTools(lead);updateSuggestion();}
+  }
+  if(!isSupervision)void showPendingReturnTasks(lead);
+  if(demoMode){
+    el('messages').textContent='Histórico fictício para demonstração.';
+    return;
   }
   await refreshMessages(lead,true);
 }
+async function readSupervision(view,leadId){
+  const {data}=await sb.auth.getSession();
+  const token=data?.session?.access_token;
+  if(!token)throw new Error('Entre com sua conta Master para abrir esta carteira.');
+  const params='view='+view+'&consultant_id='+encodeURIComponent(supervisionId)+(leadId?'&lead_id='+encodeURIComponent(leadId):'');
+  const response=await fetch('/api/crm-master?'+params,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(!response.ok)throw new Error('Não foi possível consultar esta carteira com a sessão Master.');
+  return response.json();
+}
+async function loadSupervision(){
+  const [result,execution]=await Promise.all([
+    readSupervision('summary'),
+    readSupervision('return-execution').catch(()=>null)
+  ]);
+  const consultant=result.consultants?.find(c=>c.id===supervisionId);
+  if(!consultant)throw new Error('Consultor indisponível na supervisão.');
+  renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
+  el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
+  el('supervision-execution').hidden=false;
+  const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks:null;
+  const done=tasks?.filter(task=>task.completed_at).length;
+  el('supervision-execution-status').textContent=tasks?
+    tasks.length+' previstos · '+done+' concluídos · '+(tasks.length-done)+' pendentes'+
+    (tasks.length?' · '+Math.round(100*done/tasks.length)+'% concluído':''):
+    'Execução dos retornos indisponível.';
+  const current=leads.find(lead=>lead.id===selected);
+  if(current)await refreshMessages(current);
+  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
+  setSync('Supervisão · atualização a cada 15 segundos');
+}
+const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+const savingArchitectContacts=new Set();
+async function recordArchitectContact(owner,row,button){
+  if(isSupervision||savingArchitectContacts.has(row.id)||!window.confirm('Registrar contato realizado hoje com '+row.architect_name+'?'))return;
+  savingArchitectContacts.add(row.id);
+  button.disabled=true;
+  const feedback=el('architect-feedback');
+  feedback.textContent='Registrando contato…';
+  try{
+    const date=architectCalendar.format(new Date());
+    let update=sb.from('architect_portfolio').update({last_contact_at:date}).eq('id',row.id).eq('consultant_id',owner);
+    update=row.last_contact_at?update.eq('last_contact_at',row.last_contact_at):update.is('last_contact_at',null);
+    const {data,error}=await update.select('id');
+    if(error)throw error;
+    feedback.textContent=data?.length?'Contato registrado.':'Este registro mudou. A carteira foi atualizada.';
+    await refreshArchitectPortfolio(owner);
+  }catch{
+    feedback.textContent='Não foi possível registrar o contato. Tente novamente.';
+  }finally{
+    savingArchitectContacts.delete(row.id);
+    button.disabled=false;
+  }
+}
+async function refreshArchitectPortfolio(owner){
+  const panel=el('architect-portfolio');
+  if(panel.hidden||crmView!=='prospeccao')return;
+  const status=el('architect-status'),list=el('architect-list');
+  try{
+    const {data,error}=await sb.from('architect_portfolio')
+      .select('id,architect_name,last_contact_at').eq('consultant_id',owner).order('architect_name');
+    if(error)throw error;
+    const month=architectCalendar.format(new Date()).slice(0,7);
+    const pending=(data||[]).filter(row=>row.last_contact_at?.slice(0,7)!==month);
+    status.textContent=pending.length+' de '+(data||[]).length+' contatos pendentes neste mês.';
+    list.replaceChildren(...pending.map(row=>{
+      const item=node('li','');
+      const button=node('button','Registrar contato');
+      button.type='button';
+      button.className='workspace-button';
+      button.setAttribute('aria-label','Registrar contato com '+row.architect_name);
+      button.onclick=()=>recordArchitectContact(owner,row,button);
+      item.append(node('span',row.architect_name),' ',button);
+      return item;
+    }));
+  }catch{
+    list.replaceChildren();
+    status.textContent='Não foi possível carregar a carteira. Tente novamente.';
+  }
+}
+async function loadConsultantDemo(){
+  const {data}=await sb.auth.getSession();
+  const token=data?.session?.access_token;
+  if(!token){
+    el('status').textContent='Entre com sua conta Master para abrir a demonstração.';
+    return;
+  }
+  const response=await fetch('/api/crm-master?view=summary',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(!response.ok){
+    el('status').textContent='A demonstração está disponível com acesso Master.';
+    return;
+  }
+  const now=new Date().toISOString();
+  renderLeads([
+    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',stage:'proposta',last_message_at:now,crm_last_message_direction:'saida'},
+    {id:'demo-orcamento',display_name:'Cliente exemplo · Sala de jantar',stage:'orcamento_a_elaborar',last_message_at:now,crm_last_message_direction:'entrada'},
+    {id:'demo-prospeccao',display_name:'Cliente exemplo · Prospecção',stage:'novo'}
+  ]);
+  el('status').textContent='Demonstração · carteira fictícia e somente leitura';
+  setSync('Demonstração · os dados são exemplos.');
+}
+async function loadConsultantLeads(owner){
+  const pageSize=100;
+  const contacts=new Map();
+  for(let offset=0;;offset+=pageSize){
+    const query=sb.from('crm_pilot_leads')
+      .select('id,display_name,phone,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction')
+      .eq('owner_consultant_id',owner)
+      .order('last_message_at',{ascending:false,nullsFirst:false})
+      .order('id',{ascending:true});
+    const {data,error}=await (offset?query.range(offset,offset+pageSize-1):query.limit(pageSize));
+    if(error)throw error;
+    const rows=data||[];
+    for(const row of rows)contacts.set(row.id,row);
+    if(rows.length<pageSize)return [...contacts.values()];
+  }
+}
+let prospectingRefreshPending=false;
 async function load(){
+  if(demoMode)return;
   // Evita requisições sobrepostas e pausa consultas em segundo plano.
   if(loading||document.hidden)return;
   if(navigator.onLine===false){setSync('Sem internet. Atualizaremos quando a conexão voltar.');return}
   loading=true;
   try{
+    if(isSupervision){await loadSupervision();return;}
     const {data:{user},error:authError}=await sb.auth.getUser();
     if(authError||!user){
       clearInbox();
@@ -1436,11 +2374,16 @@ async function load(){
       setSync('Atualização automática pausada: entre na sua conta.');
       return;
     }
-    const {data,error}=await sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action').eq('owner_consultant_id',user.id)
-      .order('last_message_at',{ascending:false,nullsFirst:false}).limit(100);
-    if(error)throw error;
-    renderLeads(data||[]);
+    renderLeads(await loadConsultantLeads(user.id));
+    const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
+    el('prospecting-nav').hidden=false;
+    el('prospecting-nav').textContent=builderPortfolio?'Construtoras':'Arquitetos';
+    el('builder-prospecting').hidden=!builderPortfolio;
+    el('architect-portfolio').hidden=builderPortfolio;
+    if(crmView==='prospeccao'){
+      if(builderPortfolio)await refreshBuilderReport();
+      else await refreshArchitectPortfolio(user.id);
+    }
     renderBusinessPanels();
     el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.';
     if(selected){
@@ -1451,22 +2394,27 @@ async function load(){
       }
       else{
         disposeMedia();
-        selected=null;messageRequest++;renderedMessages=[];
+        selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];
         el('crm-checklist-panel').hidden=true;
         el('crm-checklist').replaceChildren();
         el('contact-tools').hidden=true;
+        el('conversation-return').hidden=true;
         el('send-panel').hidden=true;
         el('title').textContent='Conversa';
         el('messages').textContent='Selecione um contato.';
       }
     }
     setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
-      new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}));
+      new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   }catch(error){
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
   }finally{
     loading=false;
+    if(prospectingRefreshPending){
+      prospectingRefreshPending=false;
+      if(crmView==='prospeccao')void load();
+    }
   }
 }
 window.addEventListener('pagehide',disposeMedia);
@@ -1480,11 +2428,15 @@ el('search').addEventListener('input',applyContactFilter);
 el('filter-stage').addEventListener('change',applyContactFilter);
 el('lead-stage').addEventListener('change',()=>updateLeadFields({stage:el('lead-stage').value}));
 el('save-notes').addEventListener('click',()=>updateLeadFields({notes:el('lead-notes').value.trim()}));
+el('toggle-builder').addEventListener('click',()=>{
+  const lead=leads.find(item=>item.id===selected);
+  if(lead)return updateLeadFields({is_builder:!lead.is_builder});
+});
 el('save-next-contact').addEventListener('click',()=>{
   const date=el('next-contact-on').value;
   const action=el('next-contact-action').value.trim();
   if(Boolean(date)!==Boolean(action)||action.length>300){
-    el('action-status').textContent='Preencha a data e o próximo passo juntos.';
+    el('return-editor-status').textContent='Preencha a data e o próximo passo juntos.';
     return;
   }
   return updateLeadFields({next_contact_on:date||null,next_contact_action:action||null});
@@ -1493,6 +2445,10 @@ setInterval(()=>{if(!document.hidden)load()},REFRESH_MS);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 window.addEventListener('focus',()=>{if(!document.hidden)load()});
 window.addEventListener('online',()=>load());
-load();
-checkSending();
+if(demoMode){
+  loadConsultantDemo().catch(()=>{el('status').textContent='Não foi possível abrir a demonstração agora.';});
+}else{
+  load();
+  checkSending();
+}
 </script></body></html>

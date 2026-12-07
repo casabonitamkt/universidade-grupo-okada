@@ -82,12 +82,17 @@ test('registra saída apenas com destinatário WhatsApp confiável', () => {
   const sent=clone(); sent.event='message.sent'; sent.payload.message.is_from_me=true;
   sent.payload.message.from='5544888888888@s.whatsapp.net';
   sent.payload.message.to='5544777777777@s.whatsapp.net';
+  sent.payload.message.push_name='Consultor de teste';
   const result=normalizeEvent(sent,instance);
   assert.equal(result.phone,'5544777777777');
   assert.equal(result.direction,'saida');
+  assert.equal(result.name,'Cliente');
+  assert.equal(normalizeEvent(clone(),instance).name,'Cliente Teste');
   const echo=clone();echo.payload.message.is_from_me=true;
   echo.payload.message.to='5544777777777@s.whatsapp.net';
+  echo.payload.message.push_name='Consultor de teste';
   assert.equal(normalizeEvent(echo,instance).direction,'saida');
+  assert.equal(normalizeEvent(echo,instance).name,'Cliente');
   delete sent.payload.message.to;
   assert.equal(normalizeEvent(sent,instance),null);
   sent.payload.message.to='123456@lid';
@@ -238,4 +243,26 @@ test('captura metadados privados de imagem recebida sem incluir em campos visív
   assert.equal(value.mimeType,'image/jpeg');
   assert.equal(value.mediaLength,1024);
   assert.ok(!value.body.includes('unit-test-private-key'));
+});
+
+test('envio pelo dispositivo usa o mesmo identificador no reenvio e no eco', () => {
+  const sent = {
+    event: 'message.sent',
+    timestamp: Date.parse('2026-12-02T01:30:00Z') / 1000,
+    payload: {
+      instance_id: instance, message_id: 'device-test-1', source: 'device',
+      to: '5544777777777@s.whatsapp.net', type: 'text',
+      message: { id: 'device-test-1', chat: '5544777777777@s.whatsapp.net', is_from_me: true,
+        type: 'text', text: 'Resposta fictícia' }
+    }
+  };
+  const first = normalizeEvent(sent, instance);
+  assert.equal(first.phone, '5544777777777');
+  assert.equal(first.direction, 'saida');
+  assert.equal(first.body, 'Resposta fictícia');
+  assert.equal(first.eventAt, '2026-12-02T01:30:00.000Z');
+  const identity = event => [event.instanceId, event.messageId];
+  const echo = {...sent, event: 'message.received'};
+  assert.deepEqual(identity(normalizeEvent(JSON.parse(JSON.stringify(sent)), instance)), identity(first));
+  assert.deepEqual(identity(normalizeEvent(echo, instance)), identity(first));
 });

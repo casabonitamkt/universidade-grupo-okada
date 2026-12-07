@@ -18,10 +18,15 @@ function harness(userId,view='summary',leadId){
     const u=new URL(url);
     let data=[];
     if(u.pathname==='/auth/v1/user')data={id:userId};
-    else if(u.pathname==='/rest/v1/profiles'&&u.searchParams.get('id'))data=[{id:userId,role:userId===BRUNO||userId===FERNANDA?'admin':'consultant'}];
-    else if(u.pathname==='/rest/v1/profiles')data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
+    else if(u.pathname==='/rest/v1/profiles'&&u.searchParams.get('id')?.startsWith('eq.'))data=[{id:userId,role:userId===BRUNO||userId===FERNANDA?'admin':'consultant'}];
+    else if(u.pathname==='/rest/v1/profiles'){
+      assert.equal(u.searchParams.get('id'),'neq.e83b95a9-49be-4577-b56e-1a57232df7ec');
+      assert.equal(u.searchParams.get('limit'),'4');
+      data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
+    }
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
+    else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
     else if(u.pathname==='/rest/v1/crm_pilot_messages')data=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}];
     return {ok:true,json:async()=>data};
   };
@@ -96,4 +101,78 @@ test('agenda Master agrupa retornos e permite filtrar pela carteira',()=>{
   const ids=result=>Object.values(result).map(items=>items.map(lead=>lead.id));
   assert.deepEqual(ids(group(contacts,'2026-11-25')),[['late'],['today'],['future'],['undated']]);
   assert.deepEqual(ids(group(contacts,'2026-11-25','thiago')),[['late'],[],['future'],[]]);
+});
+
+test('somente o Master consulta a prospecção semanal pela API gerencial',async()=>{
+  for(const [user,status] of [[BRUNO,200],[THIAGO,403]]){
+    const h=harness(user,'builders');
+    try{
+      const res=mockRes();
+      await handler(h.request,res);
+      assert.equal(res.statusCode,status);
+      if(status===200)assert.equal(res.data.contacts[0].lead_id,LEAD);
+      else assert.ok(h.calls.every(call=>!call.url.includes('/rpc/')));
+    }finally{h.restore()}
+  }
+});
+
+test('Master conta contatos com pendência uma vez por consultor',()=>{
+  const source=html.slice(html.indexOf('function countPendingContacts'),html.indexOf('function renderDayExecution(owner'));
+  const count=new Function(source+';return countPendingContacts;')();
+  const result=count([
+    {lead:{owner_consultant_id:THIAGO},folders:['resposta','retorno','todos']},
+    {lead:{owner_consultant_id:THIAGO},folders:['aguardando']},
+    {lead:{owner_consultant_id:MARKETING},folders:['proposta','todos']},
+    {lead:{owner_consultant_id:THIAGO},folders:['orcamento','todos']}
+  ]);
+  assert.equal(result.get(THIAGO),2);
+  assert.equal(result.get(MARKETING),1);
+});
+
+test('Master destaca proposta sem resposta pelo mesmo critério da fila do consultor',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const now=Date.parse('2026-12-04T15:00:00Z');
+  const proposal={stage:'proposta',owner_consultant_id:THIAGO,crm_last_message_direction:'saida',last_message_at:'2026-12-02T15:00:00Z'};
+  const rows=tasks([proposal,{...proposal,last_message_at:'2026-12-02T15:01:00Z'},
+    {...proposal,crm_last_message_direction:'entrada'},{...proposal,next_contact_on:'2026-12-06'},
+    {...proposal,stage:'negociacao'}],'2026-12-04',THIAGO,now);
+  assert.deepEqual(rows.filter(row=>row.folders.includes('propostaSemResposta')).map(row=>row.lead),[proposal]);
+});
+
+
+test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const base={stage:'negociacao',owner_consultant_id:THIAGO};
+  const rows=tasks([
+    {...base,id:'atrasado',next_contact_on:'2026-12-04'},
+    {...base,id:'hoje',next_contact_on:'2026-12-05'},
+    {...base,id:'amanha',next_contact_on:'2026-12-06'},
+    {...base,id:'fechado',stage:'ganho',next_contact_on:'2026-12-04'},
+    {...base,id:'outro',owner_consultant_id:MARKETING,next_contact_on:'2026-12-04'}
+  ],'2026-12-05',THIAGO,Date.parse('2026-12-05T15:00:00Z'));
+  assert.deepEqual(rows.filter(row=>row.folders.includes('atrasado')).map(row=>row.lead.id),['atrasado']);
+  assert.deepEqual(rows.filter(row=>row.folders.includes('retornoHoje')).map(row=>row.lead.id),['hoje']);
+  const tomorrow=rows.filter(row=>row.folders.includes('amanha'));
+  assert.deepEqual(tomorrow.map(row=>row.lead.id),['amanha']);
+  assert.ok(tomorrow[0].reasons.includes('Retorno amanhã · 06/12/2026'));
+});
+
+test('detalhe de execução mostra ação vigente apenas no retorno pendente da mesma data',()=>{
+  const source=html.slice(html.indexOf('function renderDayExecutionDetails'),html.indexOf('function countPendingContacts'));
+  const today='2026-12-05';
+  const leads=[
+    {id:'current',next_contact_on:today,next_contact_action:'Confirmar tecido'},
+    {id:'moved',next_contact_on:'2026-12-06',next_contact_action:'Ação de outro dia'},
+    {id:'done',next_contact_on:today,next_contact_action:'Ação atual de retorno concluído'}
+  ];
+  const elements=new Map();
+  const node=(tag,text)=>({tag,text,children:[],append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}});
+  const select=id=>{if(!elements.has(id))elements.set(id,node('div'));return elements.get(id)};
+  const render=new Function('$','leads','node','consultantName','clientName',source+';return renderDayExecutionDetails;')(select,leads,node,id=>id,lead=>lead.id);
+  render(THIAGO,{[THIAGO]:leads.map(lead=>({lead_id:lead.id,scheduled_on:today,completed_at:lead.id==='done'?'2026-12-05T15:00:00Z':null}))});
+  assert.equal(select('day-execution-pending').children[0].children[2].text,'Confirmar tecido');
+  assert.equal(select('day-execution-pending').children[1].children.length,2);
+  assert.equal(select('day-execution-done').children[0].children.length,2);
 });

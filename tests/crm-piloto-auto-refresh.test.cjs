@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -22,6 +22,7 @@ function harness({send,generate,clipboard}={}){
     constructor(tag){this.isConnected=true;this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.attrs={};this.className='';this.onclick=null;this._text='';this.listeners={};this.hidden=false;this.value='';this.style={};this.classList={toggle(){},add(){},remove(){}}}
     set textContent(value){this._text=String(value);this.children=[]}
     get textContent(){return this._text+this.children.map(c=>c.textContent).join('')}
+    removeAttribute(name){delete this.attrs[name]}
     setAttribute(name,value){this.attrs[name]=value}
     getAttribute(name){return this.attrs[name]??null}
     querySelector(tag){return this.querySelectorAll(tag)[0]??null}
@@ -33,10 +34,13 @@ function harness({send,generate,clipboard}={}){
   const elements=new Map(['status','sync','sync-light','search','filter-stage','empty-search','contact-tools','lead-stage','lead-notes','save-notes','action-status','reply-whatsapp','send-panel','send-content','send-button','send-status','leads','title','messages'].map(id=>[id,new Element('div')]));
   elements.set('media-image-dialog',new Element('dialog'));
   elements.get('media-image-dialog').append(new Element('img'));
+  const prospectingNav=new Element('button');
+  prospectingNav.dataset.crmView='prospeccao';
+  elements.set('prospecting-nav',prospectingNav);
   const document={
     hidden:false,
     getElementById:id=>{if(!elements.has(id))elements.set(id,new Element('div'));return elements.get(id)},
-    querySelectorAll:()=>[],
+    querySelectorAll:selector=>selector==='[data-crm-view]'?[prospectingNav]:[],
     querySelector:()=>new Element('div'),
     createElement:tag=>new Element(tag),
     addEventListener:(type,handler)=>{documentListeners[type]=handler}
@@ -46,17 +50,26 @@ function harness({send,generate,clipboard}={}){
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
   const supabase={createClient:()=>({
-    auth:{getUser:async()=>({data:{user:{id:'thiago-test'}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null})},
+    auth:{getUser:async()=>({data:{user:navigator.signedOut?null:{id:userId}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null})},
     functions:{invoke:async(name,options)=>{
       aiCalls.push({name,options});
       if(generate)return generate();
       return {data:{analysis:'Situação:\nCliente pediu uma referência.\nObjetivo comercial:\nIdentificar modelo.\nMensagem para WhatsApp:\nVocê consegue enviar a referência do sofá?\nCuidado:\nNão presumir modelo.'},error:null};
     }},
+    rpc:async name=>{
+      assert.equal(name,'crm_thiago_builder_prospecting');
+      return {data:builders,error:null};
+    },
     from:table=>{
       const q={filter:null,
         updated:null,
         select(){return this},
+        in(column,values){this.productLeadIds=values;return this},
+        ilike(){return this},
+        gte(column,value){this.fromDate=value;return this},
+        lt(column,value){this.toDate=value;return this},
         eq(column,value){this.filter={column,value};return this},
+        async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
         async single(){
           if(table!=='crm_pilot_leads'||!this.updated)throw Error('Unexpected single()');
@@ -69,9 +82,15 @@ function harness({send,generate,clipboard}={}){
         limit(max){requests.push({table,filter:this.filter});
           if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
           if(table==='crm_pilot_messages'){
+            if(this.productLeadIds){
+              const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
+                .filter(message=>message.direction==='entrada'&&message.kind==='text'&&message.event_at>=this.fromDate&&message.event_at<this.toDate)
+                .map(message=>({...message,lead_id})));
+              return Promise.resolve({data:items.slice(0,max),error:null});
+            }
             const items=(messages[this.filter.value]||[]).map(m=>({...m}));
             items.sort((a,b)=>(this.ascending?1:-1)*(new Date(a.event_at)-new Date(b.event_at)));
-            return Promise.resolve({data:items.slice(0,max),error:null});
+            return Promise.resolve(beforeMessageRead?.()).then(()=>({data:items.slice(0,max),error:null}));
           }
           throw new Error('Tabela não esperada: '+table);
         }};
@@ -91,7 +110,7 @@ function harness({send,generate,clipboard}={}){
     console,Date,setTimeout:(cb)=>{cb();return 1}};
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
   vm.runInNewContext(checklist+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls};
+  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,navigator};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -477,6 +496,7 @@ test('dica ao vivo muda quando chega objeção no histórico sem consultar a IA'
   h.intervals[0].cb();
   await settle();
   assert.match(h.elements.get('ai-live-tip').textContent,/objeção de preço/);
+  assert.match(h.elements.get('ai-live-tip').textContent,/Última mensagem sincronizada do cliente: “Encontrei mais barato\.”/);
   assert.equal(h.aiCalls.length,0);
 });
 
@@ -506,6 +526,18 @@ test('Copiloto lembra de combinar retorno e sinaliza possível data sem declarar
   await settle();
   assert.match(reminder.textContent,/Possível retorno/);
   assert.match(reminder.textContent,/Confira com o cliente/);
+  assert.match(reminder.textContent,/Trecho do consultor: “Te ligo na sexta-feira para revisar a proposta.”/);
+  assert.equal(h.elements.get('ai-review-return').hidden,false);
+  h.messages['lead-1'].push({id:'return-2',direction:'entrada',kind:'text',body:'Pode me ligar amanhã?',event_at:'2026-10-30T12:04:00Z'});
+  h.intervals[0].cb();
+  await settle();
+  assert.match(reminder.textContent,/Pedido de retorno do cliente.*Trecho do cliente: “Pode me ligar amanhã\?”/);
+  assert.match(reminder.textContent,/Mensagem de 30\/10\/2026.*09:04.*Umuarama/);
+  h.messages['lead-1'].push({id:'return-3',direction:'entrada',kind:'text',body:'Pode me ligar terça à tarde?',event_at:'2026-10-30T12:05:00Z'});
+  h.intervals[0].cb();
+  await settle();
+  assert.match(reminder.textContent,/Pedido de retorno do cliente.*terça à tarde/);
+  assert.equal(h.elements.get('ai-review-return').hidden,false);
   assert.equal(h.aiCalls.length,0);
 });
 
@@ -515,6 +547,7 @@ test('objetivos comerciais orientam a IA usando o histórico da conversa',async(
   await h.elements.get('leads').children[0].onclick();
   const purpose=h.elements.get('ai-purpose');
   for(const [value,expected] of [
+    ['rascunho_proposta',/Separe os dados a confirmar.*Nunca invente preço, estoque, desconto, frete ou prazo/],
     ['followup',/Se houve proposta/],
     ['retomada',/último interesse registrado/],
     ['prospeccao',/primeiro contato individual/],
@@ -536,7 +569,7 @@ test('salva data e ação do retorno no contato e mostra o compromisso na agenda
   await h.elements.get('leads').children[0].onclick();
   h.elements.get('next-contact-on').value='2099-12-01';
   await h.elements.get('save-next-contact').listeners.click();
-  assert.match(h.elements.get('action-status').textContent,/Preencha a data/);
+  assert.match(h.elements.get('return-editor-status').textContent,/Preencha a data/);
   h.elements.get('next-contact-action').value='Revisar a proposta';
   await h.elements.get('save-next-contact').listeners.click();
   assert.equal(h.leads[0].next_contact_on,'2099-12-01');
@@ -583,4 +616,436 @@ test('conversa informa o retorno atrasado, de hoje e fechado',async()=>{
   h.leads[0].stage='ganho';
   h.intervals[0].cb();await settle();
   assert.equal(status.hidden,true);
+});
+
+test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
+  const h=harness({userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}]});
+  await settle();
+  assert.equal(h.elements.get('prospecting-nav').textContent,'Construtoras');
+  h.elements.get('prospecting-nav').listeners.click();
+  await settle();
+  assert.equal(h.elements.get('prospecting-panel').hidden,false);
+  assert.equal(h.elements.get('builder-prospecting').hidden,false);
+  assert.match(h.elements.get('builder-progress').textContent,/1 de 5 construtoras distintas/);
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('toggle-builder').listeners.click();
+  assert.equal(h.leads[0].is_builder,true);
+  assert.equal(h.elements.get('toggle-builder').attrs['aria-pressed'],'true');
+});
+
+test('fila de hoje combina motivos sem repetir contatos ou incluir vendas encerradas',async()=>{
+  const h=harness();
+  h.leads.push(
+    {id:'quote',display_name:'Orçamento de teste',stage:'orcamento_a_elaborar',next_contact_on:'2020-01-01',next_contact_action:'Confirmar medidas',last_message_at:'2026-10-30T12:00:00Z'},
+    {id:'closed',display_name:'Venda encerrada na fila',stage:'ganho',next_contact_on:'2020-01-01'},
+    {id:'future',display_name:'Retorno distante',stage:'negociacao',next_contact_on:'2099-01-01'},
+  );
+  await settle();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,1);
+  assert.match(queue.textContent,/Orçamento de teste.*Retorno atrasado.*Orçamento a elaborar.*Conversa não lida.*Confirmar medidas/);
+  assert.doesNotMatch(queue.textContent,/Venda encerrada na fila|Retorno distante/);
+  assert.equal(h.elements.get('today-queue-status').textContent,'1 contato');
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='orcamento';
+  filter.listeners.change();
+  assert.equal(queue.children.length,1);
+  assert.equal(h.elements.get('today-queue-status').textContent,'1 de 1 contatos');
+  filter.value='nao-lida';
+  filter.listeners.change();
+  assert.match(queue.textContent,/Orçamento de teste/);
+
+});
+
+test('a conversa mostra o retorno salvo e abre o campo de data pelo atalho',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{next_contact_on:'2026-12-01',next_contact_action:'Revisar a proposta'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.equal(h.elements.get('conversation-return').hidden,false);
+  assert.equal(h.elements.get('conversation-return-summary').textContent,'01/12/2026 · Revisar a proposta');
+  assert.equal(h.elements.get('edit-conversation-return').textContent,'Editar retorno');
+  let focused=false;
+  h.elements.get('next-contact-on').focus=()=>{focused=true};
+  h.elements.get('conversation-tools-panel').hidden=true;
+  h.elements.get('edit-conversation-return').listeners.click();
+  assert.equal(focused,true);
+  assert.equal(h.elements.get('return-editor').hidden,false);
+  assert.equal(h.elements.get('conversation-tools-panel').hidden,true);
+});
+
+test('a proposta de retorno preenche o rascunho no formato reconhecido sem enviar',async()=>{
+  let sends=0;
+  const h=harness({send:async()=>{sends++;return {ok:true,json:async()=>({status:'sent'})};}});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const date=h.elements.get('return-template-date');
+  date.value='2020-01-01';
+  h.elements.get('use-return-template').listeners.click();
+  assert.match(h.elements.get('return-template-status').textContent,/Escolha uma data/);
+  date.value=today;
+  h.elements.get('return-template-action').value='orcamento';
+  h.elements.get('send-content').focus=()=>{};
+  h.elements.get('use-return-template').listeners.click();
+  assert.equal(h.elements.get('send-content').value,'Posso te enviar o orçamento dia '+today.split('-').reverse().join('/')+'?');
+  assert.equal(sends,0);
+});
+
+
+test('dica ao vivo e roteiro rápido apoiam objeção de confiança por distância',async()=>{
+  const h=harness();
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  h.messages['lead-1'].push({id:'distance',direction:'entrada',kind:'text',body:'Tenho receio de comprar de outra cidade.',event_at:'2026-10-30T12:04:00Z'});
+  h.intervals[0].cb();
+  await settle();
+  assert.match(h.elements.get('ai-live-tip').textContent,/receio de comprar à distância/);
+  const picker=h.elements.get('quick-script');
+  picker.value='confianca_distancia';
+  picker.listeners.change();
+  assert.match(h.elements.get('quick-script-text').value,/70 anos.*2.000 m².*vídeo/);
+  assert.equal(h.aiCalls.length,0);
+});
+
+test('uma resposta pendente de outra conversa não bloqueia nem sobrescreve o Copiloto atual',async()=>{
+  const pending=[];
+  const h=harness({generate:()=>new Promise(resolve=>pending.push(resolve))});
+  h.leads.push({id:'lead-2',display_name:'Cliente Dois',phone:'5544999992222',stage:'novo'});
+  h.messages['lead-2']=[{id:'msg-2',direction:'entrada',kind:'text',body:'Quero uma mesa.',event_at:'2026-10-30T12:01:00Z'}];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const button=h.elements.get('ai-generate');
+  const first=button.listeners.click();
+  await settle();
+  assert.equal(button.disabled,true);
+  await h.elements.get('leads').children[1].onclick();
+  assert.equal(button.disabled,false);
+  const second=button.listeners.click();
+  await settle();
+  assert.equal(pending.length,2);
+  pending[0]({data:{analysis:'Mensagem para WhatsApp: Resposta antiga.'}});
+  await first;
+  assert.equal(button.disabled,true);
+  assert.doesNotMatch(h.elements.get('suggestion-text').textContent,/Resposta antiga/);
+  pending[1]({data:{analysis:'Mensagem para WhatsApp: Vamos conversar sobre a mesa.'}});
+  await second;
+  assert.equal(button.disabled,false);
+  assert.match(h.elements.get('suggestion-text').textContent,/conversar sobre a mesa/);
+});
+
+test('retira orientação já exibida quando a conversa muda e preserva a pergunta',async()=>{
+  const h=harness();
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const field=h.elements.get('ai-question');
+  field.value='Como responder sobre o sofá?';
+  await h.elements.get('ai-question-form').listeners.submit({preventDefault(){}});
+  const answer=h.elements.get('ai-answer');
+  assert.equal(answer.hidden,false);
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(answer.hidden,false);
+  h.messages['lead-1'].push({id:'changed',direction:'entrada',kind:'text',body:'Agora procuro uma mesa.',event_at:'2026-10-30T12:05:00Z'});
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(answer.hidden,true);
+  assert.equal(answer.textContent,'');
+  assert.equal(field.value,'Como responder sobre o sofá?');
+  assert.match(h.elements.get('ai-question-status').textContent,/Reenvie a pergunta/);
+  assert.equal(h.aiCalls.length,1);
+});
+
+test('dica de qualificação considera a peça e as medidas informadas pelo cliente',async()=>{
+  const h=harness();
+  h.messages['lead-1']=[{id:'piece',direction:'entrada',kind:'text',body:'Estou procurando um sofá.',event_at:'2026-10-30T12:01:00Z'}];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('ai-live-tip').textContent,/quanto espaço/);
+  h.messages['lead-1'].push({id:'dimensions',direction:'entrada',kind:'text',body:'Tenho 2,70 m disponíveis.',event_at:'2026-10-30T12:02:00Z'});
+  h.intervals[0].cb();
+  await settle();
+  assert.doesNotMatch(h.elements.get('ai-live-tip').textContent,/quanto espaço/);
+  assert.equal(h.aiCalls.length,0);
+});
+
+
+test('fila de resposta inclui conversa lida com última mensagem do cliente',async()=>{
+  const h=harness();
+  h.leads.push(
+    {id:'lida',display_name:'Lida ainda pendente',stage:'negociacao',last_message_at:'2026-10-30T12:00:00Z',last_read_at:'2026-10-30T12:10:00Z',crm_last_message_direction:'entrada'},
+    {id:'respondida',display_name:'Consultor já respondeu',stage:'negociacao',last_message_at:'2026-10-30T12:15:00Z',last_read_at:'2026-10-30T12:10:00Z',crm_last_message_direction:'saida'},
+  );
+  await settle();
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='resposta';
+  filter.listeners.change();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,1);
+  assert.match(queue.textContent,/Lida ainda pendente.*Possível resposta pendente/);
+  assert.doesNotMatch(queue.textContent,/Consultor já respondeu|Conversa não lida/);
+});
+
+test('fila de amanhã mostra somente os retornos do próximo dia em Umuarama',async()=>{
+  const h=harness();
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const date=new Date(today+'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate()+1);
+  const tomorrow=date.toISOString().slice(0,10);
+  date.setUTCDate(date.getUTCDate()+1);
+  h.leads.push(
+    {id:'tomorrow',display_name:'Compromisso de amanhã',stage:'proposta',next_contact_on:tomorrow,next_contact_action:'Passar o orçamento'},
+    {id:'today',display_name:'Compromisso de hoje',stage:'proposta',next_contact_on:today},
+    {id:'later',display_name:'Compromisso posterior',stage:'proposta',next_contact_on:date.toISOString().slice(0,10)},
+    {id:'closed-tomorrow',display_name:'Venda encerrada',stage:'ganho',next_contact_on:tomorrow},
+  );
+  await settle();
+  const card=h.elements.get('today-priorities').children.find(item=>item.dataset.folder==='amanha');
+  assert.equal(card.children[1].textContent,'1');
+  card.onclick();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,1);
+  assert.match(queue.textContent,/Compromisso de amanhã.*Retorno amanhã.*Passar o orçamento/);
+  assert.doesNotMatch(queue.textContent,/Compromisso de hoje|Compromisso posterior|Venda encerrada/);
+});
+
+test('registra a decisão da dica sem gravar conteúdo de mensagens',async()=>{
+  const h=harness();
+  h.messages['lead-1'][0].body='Estou procurando um sofá.';
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.equal(h.elements.get('live-tip-feedback').hidden,false);
+  await h.elements.get('live-tip-followed').listeners.click();
+  const event=h.requests.find(request=>request.table==='crm_copilot_tip_feedback');
+  assert.equal(JSON.stringify(event.data),JSON.stringify({lead_id:'lead-1',message_id:'msg-1',tip_kind:'medidas',decision:'seguida'}));
+  assert.match(h.elements.get('live-tip-feedback-status').textContent,/registrado/);
+  assert.equal(h.aiCalls.length,0);
+});
+
+test('alerta prioriza a última mensagem do cliente após 15 minutos e sai após resposta',async()=>{
+  const h=harness();
+  const pending={id:'priority',display_name:'Espera longa',stage:'em_atendimento',crm_last_message_direction:'entrada',last_message_at:new Date(Date.now()-16*60000).toISOString()};
+  h.leads.push(
+    {id:'fresh',display_name:'Espera recente',stage:'em_atendimento',crm_last_message_direction:'entrada',last_message_at:new Date(Date.now()-9*60000).toISOString()},
+    pending,
+    {id:'answered',display_name:'Respondido',stage:'em_atendimento',crm_last_message_direction:'saida',last_message_at:new Date(Date.now()-30*60000).toISOString()},
+  );
+  await settle();
+  const queue=h.elements.get('today-queue');
+  assert.match(queue.children[0].textContent,/Espera longa.*Prioridade/);
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='prioridade-resposta';
+  filter.listeners.change();
+  assert.equal(queue.children.length,1);
+  assert.doesNotMatch(queue.textContent,/Espera recente|Respondido/);
+  pending.crm_last_message_direction='saida';
+  h.intervals[0].cb();
+  await settle();
+  assert.match(queue.textContent,/Nenhuma pendência neste filtro/);
+});
+
+test('busca digitada por produto respeita período e exclui venda concluída',async()=>{
+  let copied='';
+  const h=harness({clipboard:{writeText:async text=>{copied=text;}}});
+  h.leads.push({id:'notes',display_name:'Contato com anotação',stage:'perdido',notes:'Interesse em sofá'});
+  h.leads.push({id:'won',display_name:'Venda concluída de sofá',stage:'ganho',notes:'Sofá'});
+  h.leads.push({id:'other',display_name:'Só recebeu anúncio',stage:'novo'});
+  h.leads.push({id:'recent-interest',display_name:'Interesse mais recente',stage:'novo'});
+  h.messages['recent-interest']=[{direction:'entrada',kind:'text',body:'Gostei do sofá retrátil.',event_at:'2026-10-30T13:00:00Z'}];
+  h.messages['lead-1'][0].body='Gostei do sofá retrátil.';
+  h.messages.notes=[{direction:'entrada',kind:'text',body:'Quero sofá retrátil.',event_at:'2020-10-30T12:00:00Z'}];
+  h.messages.won=[{direction:'entrada',kind:'text',body:'Quero sofá retrátil.',event_at:'2026-10-30T12:00:00Z'}];
+  h.messages.other=[{direction:'saida',kind:'text',body:'Temos sofás.'}];
+  await settle();
+  h.elements.get('product-query').value='sofa retratil';
+  h.elements.get('product-from').value='2026-10-01';
+  h.elements.get('product-to').value='2026-10-30';
+  await h.elements.get('search-product').listeners.click();
+  const result=h.elements.get('product-results');
+  assert.match(result.textContent,/Interesse mais recente.*Cliente Um.*30\/10\/2026.*Gostei do sofá retrátil/);
+  assert.doesNotMatch(result.textContent,/Contato com anotação/);
+  assert.doesNotMatch(result.textContent,/Venda concluída|Só recebeu anúncio/);
+  await result.children.at(-1).listeners.click();
+  assert.match(copied,/conversa sobre “sofa retratil”/);
+  h.elements.get('product-query').listeners.input();
+  assert.equal(result.children.length,0);
+});
+
+test('dados e Copiloto abrem sob demanda e fecham com Escape',async()=>{
+  const h=harness();
+  await settle();
+  const panel=h.elements.get('conversation-tools-panel');
+  const trigger=h.elements.get('open-conversation-tools');
+  const close=h.elements.get('close-conversation-tools');
+  trigger.focus=()=>{};
+  close.focus=()=>{};
+  close.listeners.click();
+  assert.equal(panel.hidden,true);
+  trigger.listeners.click();
+  assert.equal(panel.hidden,false);
+  assert.equal(trigger.getAttribute('aria-expanded'),'true');
+  panel.listeners.keydown({key:'Escape',preventDefault(){}});
+  assert.equal(panel.hidden,true);
+  assert.equal(trigger.getAttribute('aria-expanded'),'false');
+});
+
+test('lista de conversas mostra a data e hora de Umuarama perto da meia-noite UTC',async()=>{
+  const h=harness();
+  h.leads[0].last_message_at='2026-12-04T01:30:00Z';
+  await settle();
+  const row=h.elements.get('leads').children[0];
+  const clock=row.children[0].children[1];
+  assert.equal(clock.textContent,'03/12, 22:30');
+});
+
+test('abrir Construtoras durante a atualização carrega a carteira ao concluir',async()=>{
+  let pendingRead;
+  const h=harness({
+    userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',
+    builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}],
+    beforeMessageRead:()=>pendingRead
+  });
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  let release;
+  pendingRead=new Promise(resolve=>{release=resolve;});
+  h.intervals[0].cb();
+  await settle();
+  h.elements.get('prospecting-nav').listeners.click();
+  pendingRead=null;
+  release();
+  await settle();
+  assert.match(h.elements.get('builder-progress')?.textContent||'',/1 de 5 construtoras distintas/);
+});
+
+test('cards abrem propostas e prospecção e não tratam mensagem apenas não lida como pendência',async()=>{
+  const h=harness();
+  h.leads.push(
+    {id:'quote-card',display_name:'Cliente da proposta',stage:'proposta'},
+    {id:'builder-card',display_name:'Construtora da fila',stage:'novo',is_builder:true},
+    {id:'unread-card',display_name:'Só não lido',stage:'em_atendimento',last_message_at:'2026-10-30T12:00:00Z'}
+  );
+  await settle();
+  const queue=h.elements.get('today-queue');
+  const cards=h.elements.get('today-priorities').children;
+  assert.doesNotMatch(queue.textContent,/Só não lido/);
+  const proposal=cards.find(card=>card.dataset.folder==='proposta');
+  assert.equal(proposal.children[1].textContent,'1');
+  proposal.onclick();
+  assert.match(queue.textContent,/Cliente da proposta/);
+  const builder=cards.find(card=>card.dataset.folder==='construtoras');
+  assert.equal(builder.children[1].textContent,'1');
+  builder.onclick();
+  assert.match(queue.textContent,/Construtora da fila/);
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='nao-lida';
+  filter.listeners.change();
+  assert.match(queue.textContent,/Só não lido/);
+});
+
+test('contexto revisável do Copiloto indica autor e horário local da última troca',async()=>{
+  const h=harness();
+  h.messages['lead-1']=[
+    {id:'request',direction:'entrada',kind:'text',body:'Prefiro tecido bege',event_at:'2026-12-04T01:25:00Z'},
+    {id:'answer',direction:'saida',kind:'text',body:'Confirmo as opções amanhã',event_at:'2026-12-04T01:30:00Z'}
+  ];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const briefing=h.elements.get('ai-briefing').value;
+  assert.match(briefing,/Cliente \[03\/12\/2026, 22:25:00\]: Prefiro tecido bege/);
+  assert.match(briefing,/Consultor \[03\/12\/2026, 22:30:00\]: Confirmo as opções amanhã/);
+});
+
+test('atalho de retornos vencidos mostra apenas compromissos anteriores a hoje',async()=>{
+  const h=harness();
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  h.leads.push(
+    {id:'late',display_name:'Cliente atrasado',stage:'followup',next_contact_on:'2020-01-01'},
+    {id:'due',display_name:'Cliente de hoje',stage:'followup',next_contact_on:today}
+  );
+  await settle();
+  const card=h.elements.get('today-priorities').children.find(item=>item.dataset.folder==='atrasado');
+  assert.equal(card.children[1].textContent,'1');
+  card.onclick();
+  const queue=h.elements.get('today-queue').textContent;
+  assert.match(queue,/Cliente atrasado.*Retorno atrasado/);
+  assert.doesNotMatch(queue,/Cliente de hoje/);
+  const todayCard=h.elements.get('today-priorities').children.find(item=>item.dataset.folder==='retorno-hoje');
+  assert.equal(todayCard.children[1].textContent,'1');
+  todayCard.onclick();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente de hoje.*Retorno hoje/);
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Cliente atrasado/);
+});
+
+test('proposta sem resposta sai do aviso ao receber mensagem ou agendar retorno',async()=>{
+  const h=harness();
+  const aged=new Date(Date.now()-49*3600000).toISOString();
+  const recent=new Date(Date.now()-47*3600000).toISOString();
+  const first={id:'quote-first',display_name:'Proposta Ana',stage:'proposta',last_message_at:aged,crm_last_message_direction:'saida'};
+  const second={...first,id:'quote-second',display_name:'Proposta Bia'};
+  h.leads.push(first,second,{...first,id:'quote-recent',last_message_at:recent});
+  await settle();
+  const card=h.elements.get('today-priorities').children.find(item=>item.dataset.folder==='proposta-sem-resposta');
+  assert.equal(card.children[1].textContent,'2');
+  card.onclick();
+  assert.match(h.elements.get('today-queue').textContent,/Proposta Ana/);
+  first.crm_last_message_direction='entrada';
+  second.next_contact_on='2099-01-01';
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(card.children[1].textContent,'0');
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Proposta Ana|Proposta Bia/);
+});
+
+test('fila de compromissos mostra o nome confirmado pela conversa',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{display_name:'Cliente',stage:'orcamento_a_elaborar'});
+  h.messages['lead-1'][0].body='Meu nome é Ana.';
+  await settle();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente/);
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  assert.match(h.elements.get('today-queue').textContent,/Ana.*Orçamento a elaborar/);
+});
+
+test('nome inferido no histórico não é reutilizado após perder a sessão',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{display_name:'Cliente',stage:'orcamento_a_elaborar'});
+  h.messages['lead-1'][0].body='Meu nome é Ana.';
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('today-queue').textContent,/Ana/);
+  h.navigator.signedOut=true;
+  h.intervals[0].cb();
+  await settle();
+  h.navigator.signedOut=false;
+  h.intervals[0].cb();
+  await settle();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente/);
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Ana/);
+});
+
+test('fila principal inclui follow-up sugerido sem repetir a conversa',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{
+    stage:'negociacao',
+    crm_last_message_direction:'saida',
+    last_message_at:new Date(Date.now()-49*3600000).toISOString()
+  });
+  await settle();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,1);
+  assert.match(queue.textContent,/Cliente Um.*Sem resposta registrada há pelo menos 48 horas/);
+});
+
+test('abrir proposta com resposta pendente prepara o Copiloto para responder',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{stage:'proposta',crm_last_message_direction:'entrada'});
+  await settle();
+  h.elements.get('today-queue').children[0].listeners.click();
+  await settle();
+  assert.equal(h.elements.get('ai-purpose').value,'resposta');
+  assert.equal(h.aiCalls.length,0);
+  await h.elements.get('ai-generate').listeners.click();
+  assert.match(h.aiCalls[0].options.body.briefing,/Responda primeiro à última pergunta ou solicitação pendente/);
 });
