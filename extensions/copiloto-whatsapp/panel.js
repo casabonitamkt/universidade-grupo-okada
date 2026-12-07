@@ -178,12 +178,13 @@ $('live-enabled').addEventListener('change',resetLive);
 setInterval(checkLive,30000);
 
 let followRequest=0,followPending=false;
-let nameCandidate=null,confirmedConversation=null;
+let nameCandidate=null,confirmedConversation=null,activeConfirmation=null;
 const reconnectAttempts=new Map();
 
 function clearNameConfirmation(){
   nameCandidate=null;
   confirmedConversation=null;
+  activeConfirmation=null;
   $('confirm-chat').hidden=true;
 }
 function connectionScript(tabUrl){
@@ -228,10 +229,10 @@ function linkKey(userId,privateId){
 }
 
 async function stillOnConfirmedConversation(){
-  const confirmation=confirmedConversation;
+  const confirmation=activeConfirmation;
   if(!confirmation)return true;
   const chat=await readWhatsApp();
-  if(confirmedConversation===confirmation&&chat?.contextKey===confirmation.key)return true;
+  if(activeConfirmation===confirmation&&chat?.contextKey===confirmation.key)return true;
   void followWhatsApp();
   return false;
 }
@@ -258,9 +259,12 @@ async function followWhatsApp(){
     if(requestId!==followRequest||session!==active||!$('follow-whatsapp').checked)return;
     const nameMatch=contactNameMatch(chat,contacts);
     nameCandidate=chat?.contextKey&&nameMatch?{key:chat.contextKey,contact:nameMatch}:null;
-    if(confirmedConversation&&(confirmedConversation.key!==chat?.contextKey||
-      !contacts.some(entry=>entry.id===confirmedConversation.id)))confirmedConversation=null;
-    const leadId=chat?.source==='crm'?chat.leadId:linkedId||confirmedConversation?.id;
+    const onCrm=chat?.source==='crm';
+    // Another tab can take focus without changing the confirmed WhatsApp conversation.
+    if(confirmedConversation&&(!contacts.some(entry=>entry.id===confirmedConversation.id)||
+      (chat&&!onCrm&&confirmedConversation.key!==chat.contextKey)))confirmedConversation=null;
+    activeConfirmation=confirmedConversation&&chat?.contextKey===confirmedConversation.key?confirmedConversation:null;
+    const leadId=onCrm?chat.leadId:linkedId||activeConfirmation?.id;
     const matches=chat?.phone?contacts.filter(item=>String(item.phone||'').replace(/\D/g,'')===chat.phone):contacts.filter(item=>item.id===leadId);
     const contact=matches.length===1?matches[0]:null;
     $('confirm-chat').hidden=!nameCandidate||Boolean(contact);
@@ -274,7 +278,7 @@ async function followWhatsApp(){
       'ambiguous':'O WhatsApp mostrou telefones diferentes. Selecione o contato manualmente.',
       'no-phone':'O WhatsApp não mostrou um telefone verificável. Selecione o contato manualmente.',
     };
-    $('follow-status').textContent=confirmedConversation?'Acompanhando o contato confirmado nesta conversa.':
+    $('follow-status').textContent=activeConfirmation?'Acompanhando o contato confirmado nesta conversa.':
       contact?'Conversa localizada na carteira do CRM.':
       nameCandidate?'Possível contato pelo nome: '+nameCandidate.contact.display_name+'. Confira antes de acompanhar.':
       nameMatch?'Possível contato pelo nome: '+nameMatch.display_name+'. Confira e selecione em Contato no CRM.':

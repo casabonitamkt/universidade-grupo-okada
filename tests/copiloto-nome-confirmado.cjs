@@ -63,8 +63,9 @@ async function run() {
     Date: { now: () => clock },
     setTimeout: callback => tasks.push(callback),
   });
+  let crmLead = 'bia';
   const crm = createTab('active-crm.js', {
-    querySelector: () => ({ dataset: { leadId: 'bia' } }),
+    querySelector: () => ({ dataset: { leadId: crmLead } }),
   });
 
   let activeTab = whatsapp;
@@ -183,6 +184,21 @@ async function run() {
   assert.deepEqual(writtenLinks, []);
   console.log('PASS acompanha a conversa confirmada e atualiza a sugestão quando o histórico muda');
 
+  // A different CRM conversation must not revoke the same open WhatsApp chat.
+  crmLead='ana';
+  activeTab=crm;
+  await follow();
+  assert.equal(element('contact').value, 'ana');
+  assert.equal(element('live-copy').dataset.draft, 'Resposta para ana');
+  activeTab=whatsapp;
+  await follow();
+  assert.equal(element('contact').value, 'bia', 'volta a acompanhar a mesma conversa sem nova confirmação');
+  assert.equal(element('confirm-chat').hidden, true);
+  assert.equal(element('live-copy').dataset.draft, 'Resposta para bia');
+  const historiesAfterTabSwitch=['eq.bia', 'eq.bia', 'eq.ana', 'eq.bia'];
+  assert.deepEqual(histories, historiesAfterTabSwitch);
+  console.log('PASS voltar do CRM mantém a confirmação no mesmo WhatsApp e respeita a carteira de cada aba');
+
   // The page may reuse the same nodes while changing the conversation.
   messages.forEach(message=>{message.value+='-other-chat-same-name';});
   await intervals.get(30000)();
@@ -190,7 +206,7 @@ async function run() {
   assert.equal(element('contact').value, '', 'um nome igual não autoriza histórico ao trocar de conversa');
   assert.equal(element('live-advice').hidden, true);
   assert.equal(element('live-copy').dataset.draft, '');
-  assert.deepEqual(histories, ['eq.bia', 'eq.bia']);
+  assert.deepEqual(histories, historiesAfterTabSwitch);
   await actions.get('confirm-chat:click')();
   await flush();
   gestures.get('pointerdown')({target:{closest:()=>row}});
@@ -221,6 +237,7 @@ async function run() {
   assert.deepEqual(writtenLinks, []);
   console.log('PASS evita sugestão entre homônimos e permite confirmação explícita pelo contato selecionado');
 
+  crmLead='bia';
   activeTab = crm;
   await follow();
   assert.equal(element('contact').value, 'bia');
