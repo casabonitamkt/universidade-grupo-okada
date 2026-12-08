@@ -1,4 +1,5 @@
 'use strict';
+const {listMasterConsultants}=require('./crm-master.js');
 // Proxy de mídias do CRM piloto. Chaves da Zappy e de descriptografia nunca são entregues ao navegador.
 // Acesso permitido apenas ao dono da conversa, validado com sessão do Supabase no servidor.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -88,9 +89,7 @@ module.exports=async function handler(req,res){
     if(!leads[0])return response(res,404,{error:'media_not_found'});
     if(leads[0].owner_consultant_id!==owner){
       if(!isMaster)return response(res,404,{error:'media_not_found'});
-      const consultants=await db(cfg,'profiles?'+new URLSearchParams({
-        select:'id',role:'eq.consultant',order:'full_name.asc',limit:'4'
-      }));
+      const consultants=await listMasterConsultants(cfg);
       if(!consultants.some(c=>c.id===leads[0].owner_consultant_id))return response(res,404,{error:'media_not_found'});
     }
     const mediaRows=await db(cfg,'crm_pilot_media?'+new URLSearchParams({

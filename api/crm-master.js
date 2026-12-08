@@ -23,6 +23,12 @@ function rest(cfg,table,params){
     apikey:cfg.service,Authorization:'Bearer '+cfg.service
   });
 }
+async function listMasterConsultants(cfg){
+  const profiles=await rest(cfg,'profiles',{
+    select:'id,full_name,store,role',role:'eq.consultant',id:'neq.'+TEST_CONSULTANT_ID,order:'full_name.asc,id.asc',limit:'4'
+  });
+  return profiles.filter(profile=>UUID.test(profile.id)&&profile.role==='consultant').slice(0,4);
+}
 async function fetchPortfolio(cfg,ids){
   const pageSize=400,maxLeads=2000;
   const leads=new Map();
@@ -87,9 +93,7 @@ module.exports=async function handler(req,res){
     }
     if(view==='builders')return reply(res,200,{contacts:await rest(cfg,'rpc/crm_thiago_builder_prospecting',{})});
     // Somente os 4 consultores comerciais registrados, nunca usuários administrativos.
-    const consultants=(await rest(cfg,'profiles',{
-      select:'id,full_name,store,role',role:'eq.consultant',id:'neq.'+TEST_CONSULTANT_ID,order:'full_name.asc',limit:'4'
-    })).filter(x=>UUID.test(x.id)&&x.role==='consultant').slice(0,4);
+    const consultants=await listMasterConsultants(cfg);
     const consultantId=req.query?.consultant_id;
     const scoped=consultantId!==undefined;
     if(scoped&&(typeof consultantId!=='string'||!consultants.some(c=>c.id===consultantId)))
@@ -138,3 +142,4 @@ module.exports=async function handler(req,res){
   }
 };
 module.exports.MASTER_IDS=MASTER_IDS;
+module.exports.listMasterConsultants=listMasterConsultants;

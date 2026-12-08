@@ -89,6 +89,7 @@ function harness(userId,view='summary',leadId,{
     else if(u.pathname==='/rest/v1/profiles'){
       assert.equal(u.searchParams.get('id'),'neq.e83b95a9-49be-4577-b56e-1a57232df7ec');
       assert.equal(u.searchParams.get('limit'),'4');
+      assert.equal(u.searchParams.get('order'),'full_name.asc,id.asc');
       data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
     }
     else if(u.pathname==='/rest/v1/gdv_contact_activity')data=globalRows;

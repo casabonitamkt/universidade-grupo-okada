@@ -5,6 +5,7 @@ const handler=require('../api/crm-media.js');
 const owner='ff819b24-a03e-4e24-a37b-8369db465fd9';
 const other='8f819b24-a03e-4e24-a37b-8369db465fd9';
 const master='4215da90-7c48-4c6b-bd96-af504c9557b5';
+const testConsultant='e83b95a9-49be-4577-b56e-1a57232df7ec';
 const lead='b2a03fa1-aac1-45a1-9d9d-03f096c47efa';
 const mid='c2a03fa1-aac1-45a1-9d9d-03f096c47efa';
 const inst='7f611f42-990f-4c6c-9493-e182de3c759a';
@@ -24,7 +25,11 @@ function setup(options={}){
   const u=String(url);
   if(u.endsWith('/auth/v1/user'))return json(200,{id:options.user||owner});
   if(u.includes('/rest/v1/profiles?')){
-   if(u.includes('role=eq.consultant'))return json(200,(options.consultants||[owner]).map(id=>({id})));
+   const query=new URL(u).searchParams;
+   if(query.get('role')==='eq.consultant'){
+    const profiles=(options.consultants||[owner]).filter(id=>query.get('id')!=='neq.'+id);
+    return json(200,profiles.slice(0,Number(query.get('limit'))).map(id=>({id,role:'consultant'})));
+   }
    const id=options.user||owner;
    const role=options.profileRole||([master].includes(id)?'admin':'consultant');
    return json(200,[{id,role}]);
@@ -74,6 +79,23 @@ test('permite que a diretoria autorizada veja mídia de consultores cadastrados'
 test('limita o acesso Master aos quatro consultores registrados',async()=>{
  const h=setup({user:master,consultants:[other]});try{const x=res();await handler(req(),x);assert.equal(x.code,404);assert.equal(h.downloads,0)}
  finally{h.restore()}
+});
+test('Master abre mídia da quarta carteira comercial mesmo com perfil de teste na lista',async()=>{
+ const consultants=[other,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',testConsultant,owner];
+ const h=setup({user:master,consultants});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,200);
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
+test('Master rejeita mídia da carteira de homologação antes de acionar a Zappy',async()=>{
+ const h=setup({user:master,consultants:[testConsultant,owner],leadOwner:testConsultant});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,404);
+  assert.equal(h.downloads,0);
+ }finally{h.restore()}
 });
 test('não concede acesso de mídia a usuário fora da lista Master',async()=>{
  const h=setup({user:other,profileRole:'admin'});try{const x=res();await handler(req(),x);assert.equal(x.code,404);assert.equal(h.downloads,0)}
