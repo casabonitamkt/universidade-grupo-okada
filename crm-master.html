@@ -130,6 +130,7 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" data-view="calendar">Calendário</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
+<button id="global-nav" type="button" data-view="global" hidden>Global Digital Ventures</button>
 </nav>
 <div class="sidebar-bottom"><a href="/">↗ Voltar à Universidade</a><small>Leitura gerencial · sem envio de mensagens</small></div>
 </aside>
@@ -216,6 +217,15 @@ video.media-preview{width:min(100%,580px)}
 <article class="card"><span>Ticket médio</span><strong>—</strong><small>Aguardando valores de vendas</small></article>
 <article class="card"><span>Orçamentos em R$</span><strong>—</strong><small>Aguardando integração de PDFs</small></article>
 </div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados. A integração de orçamentos em PDF e valores efetivos ainda será necessária.</p></section>
+<section id="global" class="section" hidden>
+<article class="panel">
+<h2>Atendimentos da Global</h2>
+<div class="toolbar"><span id="global-filter"></span><button type="button" class="refresh" id="global-clear" hidden>Ver todos os contatos</button></div>
+<p class="note" id="global-state" role="status"></p>
+<div class="table-wrap"><table id="global-table" hidden><thead><tr><th>Contato</th><th>Interação</th><th>Etapa</th><th>Resumo</th><th>Próximo passo registrado</th></tr></thead><tbody id="global-rows"></tbody></table></div>
+<button type="button" class="refresh" id="global-more" hidden>Ver registros anteriores</button>
+</article>
+</section>
 </div>
 </main>
 <script src="/assets/crm-checklist.js?v=retornos"></script>
@@ -325,14 +335,64 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
   }finally{button.disabled=false}
 }
 function setView(next){
+  if(next==='global' && $('global-nav').hidden)return;
+  if(next!=='global')globalRequest++;
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
   const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais'};
-  $('page-title').textContent=titles[next];
+  $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
+  $('page-subtitle').textContent=next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
+  $('status').hidden=next==='global';
+  if(next==='global')void loadGlobalActivity();
   if(next==='conversations')renderConversations();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
+}
+let globalRequest=0, globalCursor=null, globalContact=null, globalLabel='';
+const globalStages={contato:'Contato',entrevista:'Entrevista',amostra:'Amostra',interesse:'Interesse de compra',compra:'Compra confirmada',encerrado:'Encerrado'};
+const globalDirections={recebido:'Recebido',enviado:'Enviado',reuniao:'Reunião'};
+function clearGlobalActivity(){
+  globalCursor=null;
+  $('global-rows').replaceChildren();
+  $('global-table').hidden=true;
+  $('global-more').hidden=true;
+}
+async function loadGlobalActivity(older=false){
+  const request=++globalRequest;
+  if(!older)clearGlobalActivity();
+  const query=new URLSearchParams({view:'global'});
+  if(globalContact)query.set('contact',globalContact);
+  if(older && globalCursor)query.set('before',globalCursor);
+  $('global-more').disabled=true;
+  $('global-clear').hidden=!globalContact;
+  $('global-filter').textContent=globalContact?globalLabel:'Todos os contatos';
+  $('global-state').textContent='Consultando os registros da Global…';
+  try{
+    const data=await api('/api/crm-master?'+query);
+    if(request!==globalRequest||view!=='global')return;
+    for(const item of data.activity){
+      const tr=node('tr'),contactCell=node('td'),contactButton=node('button',item.contact_label,'refresh');
+      contactButton.type='button';
+      contactButton.onclick=()=>{globalContact=item.contact_id;globalLabel=item.contact_label;void loadGlobalActivity()};
+      contactCell.append(contactButton);
+      const when=new Date(item.occurred_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
+      const nextDate=item.next_contact_on?item.next_contact_on.split('-').reverse().join('/')+' · ':'';
+      tr.append(contactCell,td(when+' · '+item.channel+' · '+globalDirections[item.direction]),td(globalStages[item.stage]),td(item.summary),td(nextDate+(item.next_action||'—')));
+      $('global-rows').append(tr);
+    }
+    globalCursor=data.next;
+    const count=$('global-rows').childElementCount;
+    $('global-table').hidden=!count;
+    $('global-more').hidden=!globalCursor;
+    $('global-state').textContent=count?count+' registro(s) exibido(s) · mais recentes por ordem de registro · horário de Brasília.':'Nenhum atendimento registrado.';
+  }catch(error){
+    if(request===globalRequest){
+      if(error.status===401||error.status===403)clearGlobalActivity();
+      if(error.status===401)$('master-login').hidden=false;
+      $('global-state').textContent=error.message;
+    }
+  }finally{if(request===globalRequest)$('global-more').disabled=false}
 }
 async function loadBuilderProspecting(){
   const status=$('master-builder-progress');
@@ -863,13 +923,18 @@ async function load(){
     const data=await api('/api/crm-master?view=summary');
     if(!Array.isArray(data?.consultants)||!Array.isArray(data.leads))throw new Error('O CRM não recebeu o resumo da equipe. Toque em Atualizar para tentar novamente.');
     consultants=data.consultants;leads=data.leads;partial=Boolean(data.partial);
+    $('global-nav').hidden=data.canViewGlobal!==true;
+    if(view==='global'&&$('global-nav').hidden){clearGlobalActivity();setView('overview')}
     populateFilters();renderSummary();renderConversations();
     $('master-data').hidden=false;$('nav').hidden=false;
     if(view==='team-day')void loadDayExecution();
+    if(view==='global')void loadGlobalActivity();
     $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){
     if(e.status===401||e.status===403){
       $('master-data').hidden=true;$('nav').hidden=true;
+      globalRequest++;$('global-nav').hidden=true;clearGlobalActivity();
+      if(view==='global')setView('overview');
     }
     $('status').textContent=e.message;
     $('master-login').hidden=e.status!==401;
@@ -878,6 +943,18 @@ async function load(){
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
+$('global-more').addEventListener('click',()=>loadGlobalActivity(true));
+$('global-clear').addEventListener('click',()=>{globalContact=null;globalLabel='';void loadGlobalActivity()});
+let lastGlobalUser=null;
+sb.auth.onAuthStateChange((event,session)=>{
+  const user=session?.user?.id||null;
+  if(event==='SIGNED_OUT'||!user||(lastGlobalUser && lastGlobalUser!==user)){
+    globalRequest++;globalContact=null;globalLabel='';
+    $('global-nav').hidden=true;clearGlobalActivity();
+    if(view==='global')setView('overview');
+  }
+  lastGlobalUser=user;
+});
 $('calendar-owner').addEventListener('change',renderCalendar);
 $('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
 $('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
