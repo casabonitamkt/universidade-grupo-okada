@@ -41,12 +41,14 @@ function setup(options={}){
    assert.equal(args.headers.Authorization,'Bearer unit-api-key');
    const request=JSON.parse(args.body);
    assert.equal(request.media_key,'private-unit-key');
-   assert.equal(options.failFirst && downloads===2 ? request.media_type : request.type,options.kind||'image');
+   const fallback=options.failFirst||options.providerStatus===400;
+   assert.equal(fallback && downloads===2 ? request.media_type : request.type,options.kind||'image');
    assert.equal(request.file_length,options.fileLength||9);
    assert.equal(request.file_sha256,'hash');
-   if(options.failFirst&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
-   if(options.failFirst){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
+   if(fallback&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
+   if(fallback){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
    else {assert.equal(request.mimetype,options.mime||'image/png');assert.equal(Object.hasOwn(request,'mime_type'),false)}
+   if(options.providerStatus)return json(options.providerStatus,{error:'fixture_provider_error'});
    const bytes=options.bytes||Buffer.from('image-binary');
    return json(200,{data:bytes.toString('base64')});
   }
@@ -152,10 +154,12 @@ const mediaViewers=[
 ];
 const unavailablePreviews=[
  {name:'ZIP fora dos formatos da prévia',kind:'document',mime:'application/zip',status:415},
- {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404}
+ {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404},
+ {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
+ {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true}
 ];
 for(const viewer of mediaViewers){
- for(const scenario of unavailablePreviews)test(`${viewer.file} orienta abrir ${scenario.name} no WhatsApp`,async()=>{
+ for(const scenario of unavailablePreviews)test(`${viewer.file} apresenta a orientação para ${scenario.name}`,async()=>{
   const h=setup({user:viewer.user,...scenario});
   const token='unit-user-token-very-long';
   const button={isConnected:true,hidden:false};
@@ -179,10 +183,11 @@ for(const viewer of mediaViewers){
    const source=html.slice(html.indexOf('async function '+viewer.name),html.indexOf(viewer.end));
    const open=vm.runInNewContext(source+';'+viewer.name,context);
    await open(mid,scenario.kind,button,container,...viewer.scope);
-   assert.equal(h.downloads,0);
+   assert.equal(h.downloads,scenario.downloads??0);
    assert.equal(notices.length,1);
-   assert.match(notices[0].message,viewer.help,viewer.file);
-   assert.equal(button.hidden,true,viewer.file);
+   assert.match(notices[0].message,scenario.retry?/A Zappy não disponibilizou/:viewer.help,viewer.file);
+   assert.equal(button.hidden,!scenario.retry,viewer.file);
+   if(scenario.retry)assert.equal(button.textContent,'Tentar abrir novamente');
   }finally{h.restore()}
  });
 }
