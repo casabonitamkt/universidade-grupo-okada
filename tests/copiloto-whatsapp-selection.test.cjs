@@ -165,10 +165,16 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('contact').value, '');
   assert.equal(element('live-advice').hidden, true);
 
-  activeChat = { phone: '5544999992222' };
+  activeChat = { phone: '5544999992222', label:'Lucas - Casa Bonita' };
   await timers[900]();
   await flush();
   assert.equal(element('contact').value, 'lucas', 'O celular salvo sem o nono dígito continua sendo o mesmo contato');
+  assert.equal(element('whatsapp-contact-name').textContent,'Nome no WhatsApp · Lucas - Casa Bonita');
+  assert.equal(element('whatsapp-contact-name').hidden,false);
+  activeChat={...activeChat,label:'LUCAS'};
+  await timers[900]();
+  assert.equal(element('whatsapp-contact-name').hidden,true);
+  activeChat={...activeChat,label:'Lucas - Casa Bonita'};
 
   includePhoneCollision = true;
   await element('refresh-contacts').events.click();
@@ -176,6 +182,8 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('contact').value, '');
   assert.equal(element('live-advice').hidden, true);
   assert.match(element('follow-status').textContent, /Mais de um cadastro.*Selecione manualmente/);
+  assert.equal(element('whatsapp-contact-name').hidden,true);
+  assert.equal(element('whatsapp-contact-name').textContent,'');
   includePhoneCollision = false;
   await element('refresh-contacts').events.click();
 
@@ -342,6 +350,8 @@ test('reads the visible contact details phone when that panel replaces the conve
   assert.equal(detailsOpen, false);
   assert.equal(follow().phone, '5544999992222');
   assert.equal(verify().phone,'5544999992222','A conferência aceita o número já confirmado na conversa.');
+  assert.equal(verify().label,'Bruno - Casa Bonita','A cópia do nome usa a seleção confirmada no WhatsApp.');
+  assert.doesNotMatch(JSON.stringify(vm.runInContext('readChatDiagnostic()',context)),/Bruno|5544999992222/);
   assert.equal(vm.runInContext('getProbeStatus()', context),'close_requested');
 
   rowTitle = 'Fernanda';

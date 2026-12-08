@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.25 para homologação no Chrome
+Versão 0.3.26 para homologação no Chrome
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
@@ -17,7 +17,8 @@ Versão 0.3.25 para homologação no Chrome
 
 Para contatos salvos pelo nome, o Copiloto usa o botão de informações do
 WhatsApp para consultar o telefone e acompanha o cadastro enquanto a mesma
-conversa está selecionada. Se você abrir a ficha, pode fechá-la e continuar
+conversa está selecionada. Se o nome exibido no WhatsApp diferir do cadastro,
+o painel mostra os dois nomes. Se você abrir a ficha, pode fechá-la e continuar
 o atendimento. Em caso de divergência entre carteiras, confira a conta exibida
 no painel e a conta conectada na Universidade.
 
@@ -34,4 +35,4 @@ Ao seguir a conversa aberta, o painel confere novamente o contato antes de copia
 Se o resultado divergir, use Copiar diagnóstico da conversa e anote o aviso
 exibido no painel. Oculte dados pessoais em capturas.
 
-Para voltar, desative a 0.3.25, ative a 0.3.23 e recarregue a aba.
+Para voltar, desative a 0.3.26, ative a 0.3.23 e recarregue a aba.

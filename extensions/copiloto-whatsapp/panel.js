@@ -71,6 +71,16 @@ function endSession(){
   resetLive();
 }
 
+function showWhatsAppName(chat,contact){
+  const name=chat?.source!=='crm'&&typeof chat?.label==='string'?chat.label.trim().replace(/\s+/g,' ').slice(0,100):'';
+  const crmName=(contact?.display_name||'Cliente').trim();
+  const different=contact&&/\p{L}/u.test(name)&&name.localeCompare(crmName,'pt-BR',{sensitivity:'base'})!==0;
+  const text=different?'Nome no WhatsApp · '+name:'';
+  const note=$('whatsapp-contact-name');
+  if(note.textContent!==text)note.textContent=text;
+  note.hidden=!text;
+}
+
 function filterContacts(){
   const selected=$('contact').value;
   const key=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
@@ -80,6 +90,7 @@ function filterContacts(){
     ...matches.map(contact=>new Option(contact.display_name||'Cliente',contact.id)));
   $('contact').value=matches.some(contact=>contact.id===selected)?selected:'';
   if($('contact').value!==selected){
+    showWhatsAppName();
     $('question').value='';
     clearResult();
     resetLive();
@@ -212,6 +223,7 @@ function hidePreviousConversation(){
   activeConfirmation=null;
   $('confirm-chat').hidden=true;
   $('unlink-chat').hidden=true;
+  showWhatsAppName();
   $('contact').value='';
   $('question').value='';
   clearResult();
@@ -233,6 +245,7 @@ function clearNameConfirmation(){
   confirmedConversation=null;
   activeConfirmation=null;
   $('confirm-chat').hidden=true;
+  showWhatsAppName();
 }
 function connectionScript(tabUrl){
   if(!tabUrl)return null;
@@ -382,6 +395,7 @@ async function followWhatsApp(){
       clearResult();
       resetLive();
     }
+    showWhatsAppName(chat,contact);
   }finally{
     followPending=false;
   }

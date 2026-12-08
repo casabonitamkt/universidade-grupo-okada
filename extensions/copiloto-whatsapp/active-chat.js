@@ -76,7 +76,7 @@ function readActiveChat(){
     if(phones.size||privateIds.length)return {reason:'ambiguous'};
     return {reason:'no-phone',label};
   }
-  return {phone:[...phones][0]};
+  return {phone:[...phones][0],...(rowMatches||selected.length===0?{label}:{})};
 }
 
 // Retain a verified number only for the current visible selection.
@@ -149,7 +149,7 @@ function followActiveChat(allowProbe=true){
     contactProbe=null;
     return chat;
   }
-  if(contactProbe)return contactProbe.phone?{phone:contactProbe.phone}:chat;
+  if(contactProbe)return contactProbe.phone?{phone:contactProbe.phone,label:contactProbe.label}:chat;
   if(!allowProbe)return chat;
   if(!rowHasTitle(row,label)){
     probeStatus='selected_title_mismatch';
