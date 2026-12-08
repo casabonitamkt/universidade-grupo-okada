@@ -123,7 +123,7 @@ function closeProbedDetails(panel,row){
   return false;
 }
 
-function followActiveChat(){
+function followActiveChat(allowProbe=true){
   const chat=readActiveChat();
   const row=selectedChatRow();
   const main=document.querySelector('#main');
@@ -150,6 +150,7 @@ function followActiveChat(){
     return chat;
   }
   if(contactProbe)return contactProbe.phone?{phone:contactProbe.phone}:chat;
+  if(!allowProbe)return chat;
   if(!rowHasTitle(row,label)){
     probeStatus='selected_title_mismatch';
     return chat;
@@ -232,6 +233,7 @@ function readChatDiagnostic(){
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return;
   if(message?.type==='okada-follow-chat')reply(scopeNameConfirmation(followActiveChat()));
+  if(message?.type==='okada-verify-chat')reply(scopeNameConfirmation(followActiveChat(false)));
   if(message?.type==='okada-active-chat')reply(scopeNameConfirmation(readActiveChat()));
   if(message?.type==='okada-chat-diagnostic')reply(readChatDiagnostic());
 });

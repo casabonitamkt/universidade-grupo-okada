@@ -300,6 +300,37 @@ function contactPhoneKey(value){
   return digits.replace(/^55([1-9][1-9])([6-9]\d{7})$/,(_match,ddd,number)=>`55${ddd}9${number}`);
 }
 
+async function linkedContactId(chat,userId){
+  if(!chat?.privateId)return null;
+  const key=linkKey(userId,chat.privateId);
+  return (await chrome.storage.local.get(key).catch(()=>({})))[key]||null;
+}
+
+function matchFollowedContact(chat,portfolio,linkedId,confirmedId){
+  const phone=contactPhoneKey(chat?.phone);
+  const leadId=chat?.source==='crm'?chat.leadId:linkedId||confirmedId;
+  const matches=phone?portfolio.filter(item=>contactPhoneKey(item.phone)===phone):portfolio.filter(item=>item.id===leadId);
+  return {phone,matches,contact:matches.length===1?matches[0]:null};
+}
+
+async function canCopyDraft(isCurrent){
+  const active=session;
+  if(!active||!isCurrent())return false;
+  if(!$('follow-whatsapp').checked)return true;
+  const portfolio=contacts;
+  const contactId=$('contact').value;
+  const chat=await readWhatsApp('okada-verify-chat');
+  const linkedId=await linkedContactId(chat,active.userId);
+  if(session!==active||contacts!==portfolio||!isCurrent()||!$('follow-whatsapp').checked)return false;
+  const confirmedId=chat?.contextKey===activeConfirmation?.key?activeConfirmation?.id:null;
+  const {contact}=matchFollowedContact(chat,portfolio,linkedId,confirmedId);
+  if(contact&&contact.id===contactId)return true;
+  hidePreviousConversation();
+  $('status').textContent='Confirme a conversa atual para copiar uma resposta.';
+  void followWhatsApp();
+  return false;
+}
+
 async function followWhatsApp(){
   const active=session;
   if(!active||!$('follow-whatsapp').checked)return;
@@ -315,8 +346,7 @@ async function followWhatsApp(){
   try{
     const requestId=++followRequest;
     const chat=await readWhatsApp('okada-follow-chat');
-    const key=chat?.privateId?linkKey(active.userId,chat.privateId):null;
-    const linkedId=key?(await chrome.storage.local.get(key).catch(()=>({})))[key]:null;
+    const linkedId=await linkedContactId(chat,active.userId);
     if(requestId!==followRequest||session!==active||contacts!==portfolio||!$('follow-whatsapp').checked)return;
     const nameMatch=contactNameMatch(chat,portfolio);
     nameCandidate=chat?.contextKey&&nameMatch?{key:chat.contextKey,contact:nameMatch}:null;
@@ -325,10 +355,7 @@ async function followWhatsApp(){
     if(confirmedConversation&&(!contacts.some(entry=>entry.id===confirmedConversation.id)||
       (chat&&!onCrm&&confirmedConversation.key!==chat.contextKey)))confirmedConversation=null;
     activeConfirmation=confirmedConversation&&chat?.contextKey===confirmedConversation.key?confirmedConversation:null;
-    const leadId=onCrm?chat.leadId:linkedId||activeConfirmation?.id;
-    const phone=contactPhoneKey(chat?.phone);
-    const matches=phone?portfolio.filter(item=>contactPhoneKey(item.phone)===phone):portfolio.filter(item=>item.id===leadId);
-    const contact=matches.length===1?matches[0]:null;
+    const {phone,matches,contact}=matchFollowedContact(chat,portfolio,linkedId,activeConfirmation?.id);
     $('confirm-chat').hidden=!nameCandidate||Boolean(contact);
     $('unlink-chat').hidden=!linkedId;
     $('contact').disabled=Boolean(contact);
@@ -624,11 +651,14 @@ $('generate').addEventListener('click',async()=>{
 $('draft').addEventListener('input',()=>{$('copy').disabled=!$('draft').value.trim()});
 $('copy').addEventListener('click',async()=>{
   const draft=$('draft');
-  if(!draft.value.trim())return;
+  const text=draft.value,run=generation;
+  const isCurrent=()=>run===generation&&draft.value===text;
+  if(!text.trim()||!await canCopyDraft(isCurrent)||!isCurrent())return;
   try{
-    await navigator.clipboard.writeText(draft.value);
-    $('status').textContent='Copiado. Cole no WhatsApp e confira antes de enviar.';
+    await navigator.clipboard.writeText(text);
+    if(isCurrent())$('status').textContent='Copiado. Cole no WhatsApp e confira antes de enviar.';
   }catch{
+    if(!isCurrent())return;
     draft.focus();draft.select();
     $('status').textContent='Copie o texto selecionado.';
   }
@@ -639,13 +669,15 @@ function extractDraft(text){
 }
 
 $('live-copy').addEventListener('click',async()=>{
-  const draft=$('live-copy').dataset.draft;
-  if(!draft)return;
+  const button=$('live-copy');
+  const draft=button.dataset.draft,run=liveRun;
+  const isCurrent=()=>run===liveRun&&button.dataset.draft===draft;
+  if(!draft||!await canCopyDraft(isCurrent)||!isCurrent())return;
   try{
     await navigator.clipboard.writeText(draft);
-    $('live-status').textContent='Resposta copiada. Revise antes de enviar.';
+    if(isCurrent())$('live-status').textContent='Resposta copiada. Revise antes de enviar.';
   }catch{
-    $('live-status').textContent='Selecione e copie a resposta exibida.';
+    if(isCurrent())$('live-status').textContent='Selecione e copie a resposta exibida.';
   }
 });
 

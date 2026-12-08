@@ -48,6 +48,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let includePhoneCollision = false;
   let emptyPortfolio = false;
   let whatsappReads = 0;
+  const clipboard = [];
   let activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
   const element = id => elements[id] ??= {
     value: '',
@@ -78,7 +79,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   };
   const context = {
     chrome,
-    navigator:{locks:{request:async (_, callback)=>callback()}},
+    navigator:{locks:{request:async (_, callback)=>callback()},clipboard:{writeText:async text=>clipboard.push(text)}},
     document: { getElementById: element },
     confirm: () => true,
     Option: function () {},
@@ -121,7 +122,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           return new Promise(resolve=>{finishAdvice=resolve;});
         }
         if(briefing.includes('Achei caro'))return {analysis:'Próximo passo: revisar o que está incluído.'};
-        return { analysis: 'Próximo passo: combinar retorno.' };
+        return { analysis: 'Próximo passo: combinar retorno.\nMensagem para WhatsApp: Rascunho fictício de retorno.\nCuidado: Revisar antes de enviar.' };
       },
     }),
   };
@@ -201,6 +202,19 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.match(element('live-advice').textContent, /combinar retorno/);
   assert.equal(element('unlink-chat').hidden, false);
 
+  // A conversa muda antes de o próximo ciclo automático detectar a troca.
+  await element('generate').events.click();
+  await element('copy').events.click();
+  await element('live-copy').events.click();
+  assert.deepEqual(clipboard,['Rascunho fictício de retorno.','Rascunho fictício de retorno.']);
+  activeChat = { source: 'crm', leadId: 'lucas' };
+  await Promise.all([element('copy').events.click(),element('live-copy').events.click()]);
+  assert.equal(clipboard.length,2,'O rascunho anterior não pode ir para a área de transferência.');
+  await flush();
+  activeChat = { privateId: '123456789@lid', label: 'Bruno' };
+  await timers[900]();
+  await flush();
+
   // Start a request on one contact and switch before the AI responds.
   holdAdvice=true;
   activeChat = { source: 'crm', leadId: 'lucas' };
@@ -262,6 +276,8 @@ test('reads the selected CRM conversation after a change', () => {
   assert.equal(response.leadId,undefined);
   leadId = 'lucas';
   assert.equal(read(), 'lucas');
+  handler({ type: 'okada-verify-chat' }, { id: 'copilot' }, data => { response = data; });
+  assert.equal(response.leadId,'lucas');
   leadId = null;
   assert.equal(read(), null);
   handler({ type: 'okada-chat-diagnostic' }, { id: 'copilot' }, data => { response = data; });
@@ -317,11 +333,15 @@ test('reads the visible contact details phone when that panel replaces the conve
   fields[0] = leaf('Bruno - Casa Bonita');
   detailsOpen = false;
   const follow = () => vm.runInContext('followActiveChat()', context);
+  const verify = () => vm.runInContext('followActiveChat(false)', context);
+  assert.equal(verify().reason,'no-phone');
+  assert.equal(detailsOpen,false,'A conferência da cópia não abre a ficha do contato.');
   assert.equal(follow().reason, 'no-phone');
   assert.equal(detailsOpen, true);
   pendingChecks.shift()();
   assert.equal(detailsOpen, false);
   assert.equal(follow().phone, '5544999992222');
+  assert.equal(verify().phone,'5544999992222','A conferência aceita o número já confirmado na conversa.');
   assert.equal(vm.runInContext('getProbeStatus()', context),'close_requested');
 
   rowTitle = 'Fernanda';
