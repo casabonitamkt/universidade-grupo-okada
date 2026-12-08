@@ -158,6 +158,36 @@ const unavailablePreviews=[
  {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
  {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true}
 ];
+
+test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()=>{
+ const renderers=[
+  {file:'crm-piloto.html',name:'createMediaElement',end:'function renderMessage',help:/Abra a mídia na conversa do WhatsApp/},
+  {file:'crm-master.html',name:'masterMediaElement',end:'async function openMasterMedia',help:/Peça ao consultor que abra a mídia na conversa do WhatsApp/}
+ ];
+ function node(tag,textContent='',className=''){
+  return {tag,textContent,className,children:[],events:{},append(...children){this.children.push(...children)},
+   setAttribute(){},addEventListener(type,callback){this.events[type]=callback}};
+ }
+ for(const {file,name,end,help} of renderers){
+  const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+  const render=vm.runInNewContext(html.slice(html.indexOf('function '+name),html.indexOf(end))+';'+name,
+   {document:{createElement:node},node});
+  for(const [kind,mime] of [['video','video/mp4'],['audio','audio/ogg']]){
+   const url='blob:midia-teste';
+   const {children}=render(kind,url,mime);
+   const player=children.find(el=>el.tag===kind),notice=children.find(el=>el.className==='media-error');
+   const link=children.find(el=>el.tag==='a');
+   assert.equal(player.controls,true,file);
+   assert.equal(link.href,url,file);
+   assert.equal(notice?.hidden,true,`${file} ${kind} deve começar com o aviso oculto`);
+   player.events.error();
+   assert.equal(notice.hidden,false,file);
+   assert.match(notice.textContent,help,file);
+   assert.equal(link.textContent,'Abrir arquivo em nova aba',file);
+  }
+ }
+});
+
 for(const viewer of mediaViewers){
  for(const scenario of unavailablePreviews)test(`${viewer.file} apresenta a orientação para ${scenario.name}`,async()=>{
   const h=setup({user:viewer.user,...scenario});
