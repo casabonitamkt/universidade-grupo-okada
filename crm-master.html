@@ -219,7 +219,9 @@ video.media-preview{width:min(100%,580px)}
 </div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados. A integração de orçamentos em PDF e valores efetivos ainda será necessária.</p></section>
 <section id="global" class="section" hidden>
 <article class="panel">
-<h2>Atendimentos da Global</h2>
+<h2>Histórico comercial</h2>
+<div class="toolbar"><label for="global-group">Exibir</label>
+<select id="global-group"><option value="todos">Todas as interações</option><option value="prospeccao">Prospecções enviadas</option><option value="atendimentos">Atendimentos e retornos</option><option value="vendas">Vendas confirmadas</option></select></div>
 <div class="toolbar"><span id="global-filter"></span><button type="button" class="refresh" id="global-clear" hidden>Ver todos os contatos</button></div>
 <p class="note" id="global-state" role="status"></p>
 <div class="table-wrap"><table id="global-table" hidden><thead><tr><th>Contato</th><th>Interação</th><th>Etapa</th><th>Resumo</th><th>Próximo passo registrado</th></tr></thead><tbody id="global-rows"></tbody></table></div>
@@ -350,6 +352,7 @@ function setView(next){
   if(next==='calendar')renderCalendar();
 }
 let globalRequest=0, globalCursor=null, globalContact=null, globalLabel='';
+let openGlobalOnEntry=location.hash==='#global';
 const globalStages={contato:'Contato',entrevista:'Entrevista',amostra:'Amostra',interesse:'Interesse de compra',compra:'Compra confirmada',encerrado:'Encerrado'};
 const globalDirections={recebido:'Recebido',enviado:'Enviado',reuniao:'Reunião'};
 function clearGlobalActivity(){
@@ -362,6 +365,8 @@ async function loadGlobalActivity(older=false){
   const request=++globalRequest;
   if(!older)clearGlobalActivity();
   const query=new URLSearchParams({view:'global'});
+  const group=$('global-group').value;
+  if(group!=='todos')query.set('group',group);
   if(globalContact)query.set('contact',globalContact);
   if(older && globalCursor)query.set('before',globalCursor);
   $('global-more').disabled=true;
@@ -385,7 +390,8 @@ async function loadGlobalActivity(older=false){
     const count=$('global-rows').childElementCount;
     $('global-table').hidden=!count;
     $('global-more').hidden=!globalCursor;
-    $('global-state').textContent=count?count+' registro(s) exibido(s) · mais recentes por ordem de registro · horário de Brasília.':'Nenhum atendimento registrado.';
+    const empty={todos:'Nenhuma interação registrada.',prospeccao:'Nenhuma prospecção enviada neste filtro.',atendimentos:'Nenhum atendimento ou retorno neste filtro.',vendas:'Nenhuma venda confirmada neste filtro.'};
+    $('global-state').textContent=count?count+' registro(s) exibido(s) · mais recentes por ordem de registro · horário de Brasília.':empty[group];
   }catch(error){
     if(request===globalRequest){
       if(error.status===401||error.status===403)clearGlobalActivity();
@@ -929,6 +935,8 @@ async function load(){
     $('master-data').hidden=false;$('nav').hidden=false;
     if(view==='team-day')void loadDayExecution();
     if(view==='global')void loadGlobalActivity();
+    if(openGlobalOnEntry && !$('global-nav').hidden && view!=='global')setView('global');
+    openGlobalOnEntry=false;
     $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){
     if(e.status===401||e.status===403){
@@ -944,12 +952,14 @@ document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',(
 $('refresh').addEventListener('click',load);
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
 $('global-more').addEventListener('click',()=>loadGlobalActivity(true));
+$('global-group').addEventListener('change',()=>loadGlobalActivity());
 $('global-clear').addEventListener('click',()=>{globalContact=null;globalLabel='';void loadGlobalActivity()});
 let lastGlobalUser=null;
 sb.auth.onAuthStateChange((event,session)=>{
   const user=session?.user?.id||null;
   if(event==='SIGNED_OUT'||!user||(lastGlobalUser && lastGlobalUser!==user)){
     globalRequest++;globalContact=null;globalLabel='';
+    $('global-group').value='todos';
     $('global-nav').hidden=true;clearGlobalActivity();
     if(view==='global')setView('overview');
   }
