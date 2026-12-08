@@ -135,7 +135,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       return q;
     }
   })};
-  const context={supabase,document,window,navigator,localStorage,sessionStorage,
+  const context={supabase,document,window,navigator,localStorage,sessionStorage,URLSearchParams,
     URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
     fetch:async(path,options)=>{
@@ -234,6 +234,66 @@ function fixtureConversation(count){
     return {id:'00000000-0000-4000-8000-00000000'+number,direction:'entrada',kind:'text',body:'Histórico '+number,event_at};
   });
 }
+
+test('supervisão pagina o histórico pela API Master sem perda ou duplicação em horários iguais',async()=>{
+  const history=fixtureConversation(405);
+  const cursors=[];
+  const h=harness({search:'?supervisao='+supervisionContact.id,supervision(params){
+    const view=params.get('view');
+    if(view!=='messages')return supervisionReply(view);
+    assert.equal(params.get('consultant_id'),supervisionContact.id);
+    assert.equal(params.get('lead_id'),supervisionLead.id);
+    const before=params.get('before_id');
+    if(before){
+      assert.equal(params.get('before_at'),history[0].event_at);
+      cursors.push(before);
+    }
+    const matched=before?history.filter(row=>row.id<before):history;
+    const messages=matched.slice(-200);
+    const olderCursor=matched.length>200?{id:messages[0].id,eventAt:messages[0].event_at}:null;
+    return {ok:true,json:async()=>({messages,olderCursor})};
+  }});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const messages=h.elements.get('messages');
+  const controls=h.elements.get('previous-messages-controls');
+  const button=h.elements.get('load-previous-messages');
+  assert.equal(messages.children.length,200);
+  assert.equal(controls.hidden,false);
+  const firstVisible=messages.children[0];
+  await button.listeners.click();
+  assert.equal(messages.children.length,400);
+  assert.equal(messages.children[200],firstVisible);
+  history.push(fixtureConversation(406).at(-1));
+  h.intervals[0].cb();await settle();
+  assert.equal(messages.children.length,401);
+  await button.listeners.click();
+  assert.deepEqual(cursors,[history[205].id,history[5].id]);
+  assert.deepEqual(messages.children.map(row=>row.dataset.messageId),history.map(row=>row.id));
+  assert.match(h.elements.get('previous-messages-status').textContent,/Início do histórico/);
+  assert.equal(button.hidden,true);
+  assert.equal(h.elements.get('mark-conversation-read').hidden,true);
+  assert.equal(h.requests.filter(row=>row.table==='crm_pilot_messages'||row.updated).length,0);
+});
+
+test('supervisão retira o histórico quando a sessão é recusada ao pedir a página anterior',async()=>{
+  const history=fixtureConversation(200);
+  const h=harness({search:'?supervisao='+supervisionContact.id,supervision(params){
+    if(params.has('before_id'))return {ok:false,status:403};
+    const view=params.get('view');
+    if(view!=='messages')return supervisionReply(view);
+    const olderCursor={id:history[0].id,eventAt:history[0].event_at};
+    return {ok:true,json:async()=>({messages:history,olderCursor})};
+  }});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const button=h.elements.get('load-previous-messages');
+  await button.listeners.click();
+  assert.equal(h.elements.get('leads').children.length,0);
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Histórico 0200/);
+  assert.equal(h.elements.get('previous-messages-controls').hidden,true);
+  assert.match(h.elements.get('status').textContent,/conta Master autorizada/);
+});
 
 test('carrega páginas anteriores com o mesmo horário e preserva o histórico ao registrar leitura e atualizar',async()=>{
   const h=harness();

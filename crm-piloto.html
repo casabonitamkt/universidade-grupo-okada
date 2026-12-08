@@ -2055,6 +2055,20 @@ function messagePage(leadId){
   return sb.from('crm_pilot_messages').select('id,direction,kind,body,media_name,event_at')
     .eq('lead_id',leadId).order('event_at',{ascending:false}).order('id',{ascending:false});
 }
+async function fetchMessagePage(leadId,cursor){
+  if(isSupervision){
+    const {messages,olderCursor}=await readSupervision('messages',leadId,cursor);
+    return {history:messages||[],olderCursor:olderCursor||null};
+  }
+  const query=messagePage(leadId);
+  const scoped=cursor?query.or('event_at.lt.'+cursor.eventAt+',and(event_at.eq.'+cursor.eventAt+',id.lt.'+cursor.id+')'):query;
+  const {data,error}=await scoped.limit(MESSAGE_PAGE_SIZE+1);
+  if(error)throw error;
+  const page=(data||[]).slice(0,MESSAGE_PAGE_SIZE);
+  const oldest=page.at(-1);
+  const olderCursor=(data||[]).length>MESSAGE_PAGE_SIZE?{id:oldest.id,eventAt:oldest.event_at}:null;
+  return {history:page.reverse(),olderCursor};
+}
 function messageRow(m){
   const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
     (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
@@ -2075,7 +2089,7 @@ function resetEarlierHistory(){
 }
 async function loadPreviousMessages(){
   const state=earlierHistory;
-  if(!state?.hasMore||state.loading||selected!==state.leadId)return;
+  if(!state?.cursor||state.loading||selected!==state.leadId)return;
   state.loading=true;
   state.expanded=true;
   const button=el('load-previous-messages');
@@ -2083,27 +2097,21 @@ async function loadPreviousMessages(){
   button.disabled=true;
   status.textContent='Carregando mensagens…';
   try{
-    const {event_at,id}=state.cursor;
-    const {data,error}=await messagePage(state.leadId).or(
-      'event_at.lt.'+event_at+',and(event_at.eq.'+event_at+',id.lt.'+id+')'
-    ).limit(MESSAGE_PAGE_SIZE+1);
+    const {history,olderCursor}=await fetchMessagePage(state.leadId,state.cursor);
     if(earlierHistory!==state||selected!==state.leadId)return;
-    if(error)throw error;
-    const page=(data||[]).slice(0,MESSAGE_PAGE_SIZE);
     const visibleIds=new Set(renderedMessages.map(row=>row.id));
-    const rows=page.filter(m=>!visibleIds.has(m.id)).reverse().map(messageRow);
+    const rows=history.filter(m=>!visibleIds.has(m.id)).map(messageRow);
     const container=el('messages');
     const beforeHeight=container.scrollHeight;
     const beforeTop=container.scrollTop;
     container.prepend(...rows.map(renderMessage));
     container.scrollTo({top:beforeTop+container.scrollHeight-beforeHeight,behavior:'instant'});
     renderedMessages=[...rows,...renderedMessages];
-    state.cursor=page.at(-1)||state.cursor;
-    state.hasMore=(data||[]).length>MESSAGE_PAGE_SIZE;
-    button.hidden=!state.hasMore;
-    status.textContent=state.hasMore?'':'Início do histórico carregado.';
-  }catch{
-    if(earlierHistory===state)status.textContent='Falha ao carregar. Tente novamente.';
+    state.cursor=olderCursor;
+    button.hidden=!olderCursor;
+    status.textContent=olderCursor?'':'Início do histórico carregado.';
+  }catch(error){
+    if(earlierHistory===state&&!clearDeniedSupervision(error))status.textContent='Falha ao carregar. Tente novamente.';
   }finally{
     state.loading=false;
     if(earlierHistory===state)button.disabled=false;
@@ -2113,12 +2121,8 @@ el('load-previous-messages').addEventListener('click',loadPreviousMessages);
 async function refreshMessages(lead,manual=false){
   const request=++messageRequest;
   try{
-    const {data,error}=isSupervision
-      ?{data:(await readSupervision('messages',lead.id)).messages?.slice().reverse()}
-      :await messagePage(lead.id).limit(MESSAGE_PAGE_SIZE+1);
+    const {history,olderCursor}=await fetchMessagePage(lead.id);
     if(request!==messageRequest || selected!==lead.id)return;
-    if(error)throw error;
-    const history=(data||[]).slice(0,isSupervision?undefined:MESSAGE_PAGE_SIZE).reverse();
     if(!hasClientName(lead)){
       const suggested=findConversationName(history);
       const previous=conversationNames.get(lead.id)||null;
@@ -2134,16 +2138,14 @@ async function refreshMessages(lead,manual=false){
     renderConversationReturn(lead);
     el('crm-checklist-panel').hidden=false;
     const rows=history.map(messageRow);
-    if(!isSupervision){
-      const recentIds=earlierHistory?.expanded?new Set(rows.map(row=>row.id)):null;
-      const overlap=recentIds?renderedMessages.findIndex(row=>recentIds.has(row.id)):-1;
-      if(overlap>=0){
-        rows.unshift(...renderedMessages.slice(0,overlap));
-      }else{
-        if(earlierHistory?.expanded)resetEarlierHistory();
-        earlierHistory={leadId:lead.id,cursor:history[0],hasMore:(data||[]).length>MESSAGE_PAGE_SIZE,loading:false,expanded:false};
-        el('previous-messages-controls').hidden=!earlierHistory.hasMore;
-      }
+    const recentIds=earlierHistory?.expanded?new Set(rows.map(row=>row.id)):null;
+    const overlap=recentIds?renderedMessages.findIndex(row=>recentIds.has(row.id)):-1;
+    if(overlap>=0){
+      rows.unshift(...renderedMessages.slice(0,overlap));
+    }else{
+      if(earlierHistory?.expanded)resetEarlierHistory();
+      earlierHistory={leadId:lead.id,cursor:olderCursor,loading:false,expanded:false};
+      el('previous-messages-controls').hidden=!olderCursor;
     }
     if(rows.length){
       const last=rows[rows.length-1];
@@ -2401,11 +2403,13 @@ function clearDeniedSupervision(error){
   setSync('Supervisão indisponível nesta sessão.');
   return true;
 }
-async function readSupervision(view,leadId){
+async function readSupervision(view,leadId,cursor){
   const {data}=await sb.auth.getSession();
   const token=data?.session?.access_token;
   if(!token)throw deniedSupervision();
-  const params='view='+view+'&consultant_id='+encodeURIComponent(supervisionId)+(leadId?'&lead_id='+encodeURIComponent(leadId):'');
+  const params=new URLSearchParams({view,consultant_id:supervisionId});
+  if(leadId)params.set('lead_id',leadId);
+  if(cursor){params.set('before_id',cursor.id);params.set('before_at',cursor.eventAt);}
   const response=await fetch('/api/crm-master?'+params,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
   if(response.status===401||response.status===403)throw deniedSupervision();
   if(view==='summary'&&response.status===404)throw deniedSupervision('Esta carteira não está disponível na supervisão.');
@@ -2435,7 +2439,7 @@ async function loadSupervision(){
     'Execução dos retornos indisponível.';
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
-  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
+  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];resetEarlierHistory();el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
   if(accessAtStart===supervisionAccessVersion)setSync('Supervisão · atualização a cada 15 segundos');
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
