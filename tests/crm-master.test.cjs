@@ -49,6 +49,31 @@ test('carteira Global vazia não gera exemplos e rejeita filtros inválidos',asy
   }
 });
 function mockRes(){return {statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v},status(n){this.statusCode=n;return this},json(data){this.data=data;return this}}}
+test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
+  for(const [group,expected] of [
+    ['prospeccao',{direction:'eq.enviado',stage:'eq.contato'}],
+    ['atendimentos',{or:'(direction.in.(recebido,reuniao),stage.in.(entrevista,amostra,interesse))'}],
+    ['vendas',{stage:'eq.compra'}]
+  ]){
+    const h=harness(BRUNO,'global'),res=mockRes();
+    try{
+      Object.assign(h.request.query,{group,before:'38',contact:LEAD});
+      await handler(h.request,res);
+      assert.equal(res.statusCode,200);
+      const filters=new URL(h.calls.at(-1).url).searchParams;
+      for(const [name,value] of Object.entries(expected))assert.equal(filters.get(name),value);
+      assert.equal(filters.get('id'),'lt.38');
+      assert.equal(filters.get('contact_id'),'eq.'+LEAD);
+    }finally{h.restore()}
+  }
+  const h=harness(BRUNO,'global'),res=mockRes();
+  try{
+    h.request.query.group='constructor';
+    await handler(h.request,res);
+    assert.equal(res.statusCode,400);
+    assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')));
+  }finally{h.restore()}
+});
 function harness(userId,view='summary',leadId,globalRows=[]){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
