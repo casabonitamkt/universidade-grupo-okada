@@ -9,7 +9,7 @@ const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
 function mockRes(){return {statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v},status(n){this.statusCode=n;return this},json(data){this.data=data;return this}}}
-function harness(userId,view='summary',leadId){
+function harness(userId,view='summary',leadId,messageRows=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}]){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
   const oldFetch=global.fetch;const calls=[];
@@ -27,7 +27,7 @@ function harness(userId,view='summary',leadId){
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
-    else if(u.pathname==='/rest/v1/crm_pilot_messages')data=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}];
+    else if(u.pathname==='/rest/v1/crm_pilot_messages')data=messageRows;
     return {ok:true,json:async()=>data};
   };
   return {calls,restore(){global.fetch=oldFetch;for(const [k,v] of Object.entries(oldEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v}},
@@ -70,6 +70,61 @@ test('Mensagens gerenciais exigem lead pertencente a consultor autorizado',async
   const x=harness(FERNANDA,'messages','22222222-2222-4222-8222-222222222222'),notFound=mockRes();
   try{await handler(x.request,notFound);assert.equal(notFound.statusCode,404);assert.equal(x.calls.filter(c=>c.url.includes('crm_pilot_messages')).length,0)}
   finally{x.restore()}
+});
+
+const cursorTime='2026-12-01T12:00:00.123456+00:00';
+function messageWithId(n){
+  return {id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),event_at:cursorTime,lead_id:LEAD,kind:'text'};
+}
+
+test('mensagens da diretoria mantêm a janela atual e indicam se há outra página',async()=>{
+  for(const [consultantId,pageSize] of [[undefined,150],[THIAGO,200]]){
+    const rows=Array.from({length:pageSize+1},(_,i)=>messageWithId(pageSize+1-i));
+    const h=harness(BRUNO,'messages',LEAD,rows),result=mockRes();
+    if(consultantId)h.request.query.consultant_id=consultantId;
+    try{
+      await handler(h.request,result);
+      assert.equal(result.statusCode,200);
+      assert.equal(result.data.messages.length,pageSize);
+      assert.deepEqual(result.data.olderCursor,{id:rows[pageSize-1].id,eventAt:cursorTime});
+      assert.equal(result.data.messages[0].id,rows[pageSize-1].id);
+      const query=new URL(h.calls.at(-1).url).searchParams;
+      assert.equal(query.get('lead_id'),'eq.'+LEAD);
+      assert.equal(query.get('order'),'event_at.desc,id.desc');
+      assert.equal(query.get('limit'),String(pageSize+1));
+    }finally{h.restore()}
+  }
+});
+
+test('histórico anterior desempata no mesmo horário e permanece limitado ao contato autorizado',async()=>{
+  const h=harness(BRUNO,'messages',LEAD,[messageWithId(2),messageWithId(1)]),result=mockRes();
+  Object.assign(h.request.query,{before_id:messageWithId(3).id,before_at:cursorTime});
+  try{
+    await handler(h.request,result);
+    assert.equal(result.statusCode,200);
+    assert.equal(result.data.olderCursor,null);
+    assert.deepEqual(result.data.messages.map(row=>row.id),[messageWithId(1).id,messageWithId(2).id]);
+    const query=new URL(h.calls.at(-1).url).searchParams;
+    assert.equal(query.get('lead_id'),'eq.'+LEAD);
+    assert.equal(query.get('or'),'(event_at.lt.'+cursorTime+',and(event_at.eq.'+cursorTime+',id.lt.'+messageWithId(3).id+'))');
+  }finally{h.restore()}
+});
+
+test('histórico anterior recusa cursores inválidos e contas fora da diretoria',async()=>{
+  for(const [user,query,status] of [
+    [BRUNO,{before_id:messageWithId(3).id},400],
+    [BRUNO,{before_at:cursorTime,before_id:'invalid'},400],
+    [BRUNO,{before_at:['2026-12-01'],before_id:messageWithId(3).id},400],
+    [THIAGO,{before_at:cursorTime,before_id:messageWithId(3).id},403],
+  ]){
+    const h=harness(user,'messages',LEAD),result=mockRes();
+    Object.assign(h.request.query,query);
+    try{
+      await handler(h.request,result);
+      assert.equal(result.statusCode,status);
+      assert.ok(!h.calls.some(call=>call.url.includes('crm_pilot_messages')));
+    }finally{h.restore()}
+  }
 });
 
 test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{

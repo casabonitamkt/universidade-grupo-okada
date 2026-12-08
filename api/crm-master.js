@@ -2,6 +2,7 @@
 // CRM Master: consulta gerencial SOMENTE leitura, para os dois diretores autorizados.
 // Não altera RLS, não cria dados e não envia mensagens.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MESSAGE_TIMESTAMP=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 // Perfil de homologação, fora da lista comercial no Master.
 const TEST_CONSULTANT_ID='e83b95a9-49be-4577-b56e-1a57232df7ec';
 const MASTER_IDS=new Set(['4215da90-7c48-4c6b-bd96-af504c9557b5','2846416e-03af-432d-b2d2-26431d5d069f']);
@@ -84,16 +85,25 @@ module.exports=async function handler(req,res){
     if(view==='messages'){
       const leadId=typeof req.query?.lead_id==='string'?req.query.lead_id:'';
       if(!UUID.test(leadId)||!ids.length)return reply(res,404,{error:'not_found'});
+      const {before_at:beforeAt,before_id:beforeId}=req.query;
+      const hasCursor=beforeAt!==undefined||beforeId!==undefined;
+      if(hasCursor&&(typeof beforeId!=='string'||!UUID.test(beforeId)||typeof beforeAt!=='string'||
+        !MESSAGE_TIMESTAMP.test(beforeAt)||!Number.isFinite(Date.parse(beforeAt))))
+        return reply(res,400,{error:'invalid_message_cursor'});
       const found=await rest(cfg,'crm_pilot_leads',{
         select:'id,owner_consultant_id',id:'eq.'+leadId,
         owner_consultant_id:'in.('+ids.join(',')+')',limit:'1'
       });
       if(!found.length)return reply(res,404,{error:'not_found'});
-      const messages=await rest(cfg,'crm_pilot_messages',{
-        select:'id,lead_id,direction,kind,body,media_name,event_at',
-        lead_id:'eq.'+leadId,order:'event_at.desc',limit:scoped?'200':'150'
-      });
-      return reply(res,200,{messages:messages.reverse()});
+      const pageSize=scoped?200:150;
+      const page={select:'id,lead_id,direction,kind,body,media_name,event_at',
+        lead_id:'eq.'+leadId,order:'event_at.desc,id.desc',limit:String(pageSize+1)};
+      if(hasCursor)page.or='(event_at.lt.'+beforeAt+',and(event_at.eq.'+beforeAt+',id.lt.'+beforeId+'))';
+      const rows=await rest(cfg,'crm_pilot_messages',page);
+      const messages=rows.slice(0,pageSize);
+      const oldest=messages.at(-1);
+      const olderCursor=rows.length>pageSize?{id:oldest.id,eventAt:oldest.event_at}:null;
+      return reply(res,200,{messages:messages.reverse(),olderCursor});
     }
     if(!ids.length)return reply(res,200,{consultants:[],leads:[],slots:4,partial:false});
     const portfolio=await fetchPortfolio(cfg,ids);
