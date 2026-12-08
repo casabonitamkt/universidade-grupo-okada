@@ -156,13 +156,17 @@ async function loadContacts({accessToken,userId}){
 
 let liveRun=0, lastHistory='', livePending=false;
 
-function resetLive(){
-  liveRun++;
+function clearLiveAdvice(){
   lastHistory='';
   $('live-advice').textContent='';
   $('live-advice').hidden=true;
   $('live-copy').hidden=true;
   $('live-copy').dataset.draft='';
+}
+
+function resetLive(){
+  liveRun++;
+  clearLiveAdvice();
   $('live-status').textContent=$('live-enabled').checked?'Selecione um contato do CRM.':'Acompanhamento pausado.';
   void checkLive();
 }
@@ -181,12 +185,14 @@ async function checkLive(){
     const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
     if(run!==liveRun)return;
     if(!messages.length){
+      clearLiveAdvice();
       $('live-status').textContent='Aguardando mensagens sincronizadas no CRM.';
       return;
     }
     const contact=contacts.find(entry=>entry.id===contactId);
     const history=[contact?.stage,contact?.next_contact_on,contact?.next_contact_action,...messages.map(m=>m.id)].join('|');
     if(history===lastHistory)return;
+    clearLiveAdvice();
     $('live-status').textContent='Preparando sugestão para este contato…';
     const briefing=buildBriefing(contact,messages);
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing}});

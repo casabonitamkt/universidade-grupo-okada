@@ -238,11 +238,31 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.doesNotMatch(element('live-advice').textContent,/Sugestão atrasada de Lucas/);
   assert.match(element('live-advice').textContent,/combinar retorno/);
 
+  await element('generate').events.click();
+  element('draft').value='Rascunho editado pelo consultor.';
+  const copiedBeforeUpdate=clipboard.length;
+  holdAdvice=true;
   priceObjection=true;
-  await timers[30000]();
+  const updating=timers[30000]();
   await flush();
   assert.match(lastBriefing,/Cliente: Achei caro/);
+  assert.equal(element('contact').value,'bruno');
+  assert.equal(element('live-advice').hidden,true);
+  assert.equal(element('live-advice').textContent,'');
+  assert.equal(element('live-copy').hidden,true);
+  await element('live-copy').events.click();
+  assert.equal(clipboard.length,copiedBeforeUpdate);
+  await element('copy').events.click();
+  assert.equal(clipboard.at(-1),'Rascunho editado pelo consultor.');
+  finishAdvice({analysis:''});
+  await updating;
+  assert.match(element('live-status').textContent,/tentará novamente/);
+  assert.equal(element('live-copy').hidden,true);
+  assert.equal(element('live-advice').hidden,true);
+  await timers[30000]();
   assert.match(element('live-advice').textContent,/revisar o que está incluído/);
+  assert.equal(element('live-advice').hidden,false);
+  assert.equal(element('live-copy').hidden,true);
 
   await element('unlink-chat').events.click();
   assert.equal(linked['okadaChatLink:pilot:123456789@lid'], undefined);
