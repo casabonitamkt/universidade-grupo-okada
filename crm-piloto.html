@@ -1596,10 +1596,10 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
   }finally{button.disabled=false}
 }
 function createMediaElement(kind,url,type){
-  if(kind==='image'||kind==='sticker'){
+  if(kind==='image'||kind==='sticker'||(kind==='document'&&type==='image/png')){
     const img=document.createElement('img');
     img.src=url;
-    img.alt=kind==='image'?'Imagem recebida':'Figurinha recebida';
+    img.alt=kind==='sticker'?'Figurinha recebida':'Imagem recebida';
     img.className='media-preview';
     img.loading='eager';
     if(kind==='sticker')return img;

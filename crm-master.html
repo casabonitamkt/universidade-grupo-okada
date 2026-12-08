@@ -272,10 +272,11 @@ async function api(path){
   return r.json();
 }
 function masterMediaElement(kind,url,type){
-  const link=node('a',kind==='image'?'Ampliar foto em nova aba':'Abrir arquivo em nova aba','media-link');
+  const isPhoto=kind==='image'||(kind==='document'&&type==='image/png');
+  const link=node('a',isPhoto?'Ampliar foto em nova aba':'Abrir arquivo em nova aba','media-link');
   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
   const wrapper=node('div');
-  if(kind==='image'||kind==='sticker'){
+  if(isPhoto||kind==='sticker'){
     const img=node('img');img.src=url;img.alt='Mídia recebida';img.className='media-preview';img.loading='lazy';
     wrapper.append(img);
   }
