@@ -18,6 +18,10 @@ main{margin-left:230px;padding:25px clamp(15px,2.2vw,38px) 40px;min-height:100vh
 h1{font-size:clamp(23px,2.7vw,35px);line-height:1.2;margin:5px 0}h2{font-size:18px;margin:0 0 12px}h3{font-size:14px;margin:0}
 .sub{color:var(--muted);font-size:12px;margin:0}.status{font-size:11px;color:#4C594D}
 .refresh{border:1px solid #839780;border-radius:9px;padding:9px 14px;background:#FFFFFF;color:#273328}
+.page-actions{display:flex;align-items:stretch;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.page-actions .refresh,.login-link{align-items:center;justify-content:center;text-align:center}
+.page-actions .refresh,.login-link:not([hidden]){display:inline-flex}
+.login-link{min-height:44px}
 .cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:18px 0 25px}
 .card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px}
 .card span{display:block;font-size:11px;color:#4C594D}.card strong{display:block;font-size:clamp(25px,2.5vw,36px);margin:7px 0;color:#273328}.card small{color:#4C594D;font-size:10px}
@@ -54,7 +58,26 @@ video.media-preview{width:min(100%,580px)}
 .track{height:9px;border-radius:99px;background:#FFFFFF;overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,#DCE7D8,#DCE7D8)}
 .note{color:#4C594D;font-size:11px;margin-top:18px}
 @media(max-width:1300px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
-@media(max-width:800px){.sidebar{position:static;width:100%;height:auto;padding:10px}.brand{padding:3px 8px 10px}.side-caption,.sidebar-bottom{display:none}.nav{display:flex;overflow-x:auto;gap:5px}.nav button{width:auto;white-space:nowrap;padding:9px 12px}main{margin:0;padding:15px 12px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.follow-grid,.conversation-layout{grid-template-columns:1fr}.conversation-list{max-height:260px}.page-head{align-items:flex-start}.refresh{flex-shrink:0}.messages{max-height:420px}}
+@media(max-width:800px){
+  .sidebar{position:static;width:100%;height:auto;padding:10px 12px 0;border-right:0}
+  .brand{padding:3px 0 10px}
+  .brand-logo{width:86px;height:46px}
+  .side-caption,.sidebar-bottom{display:none}
+  .nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-top:6px}
+  .nav button{min-height:44px;padding:4px 3px;text-align:center;font-size:clamp(11px,3.1vw,13px);line-height:1.25}
+  .nav-icon{display:none}
+  main{margin:0;padding:16px 12px 28px}
+  .page-head{display:grid;gap:12px;margin-bottom:14px}
+  .page-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .page-actions .refresh{min-height:44px;padding:6px;font-size:12px;line-height:1.3}
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0 18px}
+  .cards>.card:last-child:nth-child(odd){grid-column:1/-1}
+  .card,.panel{min-width:0;padding:12px}
+  .card strong{line-height:1.15}
+  .grid,.follow-grid{grid-template-columns:minmax(0,1fr)}
+  .toolbar input,.toolbar select{font-size:16px}
+  .pipeline-row{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:6px}
+}
 
 #conversation-team{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
 #day-folders button[aria-pressed="true"],#conversation-team button[aria-pressed="true"]{background:#DCE7D8;color:#486247}
@@ -63,7 +86,7 @@ video.media-preview{width:min(100%,580px)}
 .messages{height:clamp(290px,54dvh,680px);max-height:none;overflow-anchor:none}
 .messages .message{flex:none;overflow-wrap:anywhere}
 #conversation-live{margin:6px 0 0}
-@media(max-width:800px){.conversation-layout{grid-template-columns:1fr}.conversation-list{max-height:190px}}
+@media(max-width:800px){.conversation-layout{grid-template-columns:minmax(0,1fr)}.conversation-list{max-height:190px}}
 
 .day-execution-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:12px 0 22px}
 .day-execution-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px;color:var(--text);text-align:left}
@@ -100,19 +123,27 @@ video.media-preview{width:min(100%,580px)}
 <div class="brand"><img class="brand-logo" src="data:image/jpeg;base64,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" alt="Casa Bonita Móveis" width="100" height="54"><small>CRM MASTER · DIRETORIA</small></div>
 <div class="side-caption">VISÃO GERENCIAL</div>
 <nav class="nav" id="nav" aria-label="Navegação gerencial">
-<button type="button" data-view="overview" class="active">◫ Visão geral</button>
-<button type="button" data-view="consultants">♙ Consultores</button>
-<button type="button" data-view="conversations">◉ Conversas</button>
+<button type="button" data-view="overview" class="active"><span class="nav-icon" aria-hidden="true">◫ </span>Visão geral</button>
+<button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span>Consultores</button>
+<button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
 <button type="button" data-view="team-day">Meu dia da equipe</button>
 <button type="button" data-view="calendar">Calendário</button>
-<button type="button" data-view="followup">◷ Follow-up</button>
-<button type="button" data-view="results">▥ Resultados</button>
+<button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
+<button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
 </nav>
 <div class="sidebar-bottom"><a href="/">↗ Voltar à Universidade</a><small>Leitura gerencial · sem envio de mensagens</small></div>
 </aside>
 <main>
-<div class="page-head"><div><span class="eyebrow">CASA BONITA & MÓVEIS MODERNOS · DIRETORIA</span><h1 id="page-title">CRM Master</h1><p class="sub" id="page-subtitle">Acompanhe os quatro consultores em um único painel.</p></div><div><a class="refresh" href="/crm-ajuda.html">Ajuda do CRM</a> <a class="refresh" href="/crm-piloto.html?visao=demonstracao">Ver como consultor</a> <button type="button" class="refresh" id="refresh">Atualizar ↻</button></div></div>
+<div class="page-head">
+  <div><span class="eyebrow">CASA BONITA & MÓVEIS MODERNOS · DIRETORIA</span><h1 id="page-title">CRM Master</h1><p class="sub" id="page-subtitle">Acompanhe os quatro consultores em um único painel.</p></div>
+  <div class="page-actions">
+    <a class="refresh" href="/crm-ajuda.html">Ajuda do CRM</a>
+    <a class="refresh" href="/crm-piloto.html?visao=demonstracao">Ver como consultor</a>
+    <button type="button" class="refresh" id="refresh">Atualizar ↻</button>
+  </div>
+</div>
 <p class="status" id="status" role="status">Validando seu acesso gerencial...</p>
+<a href="/" class="refresh login-link" id="master-login" hidden>Entrar na Universidade</a>
 <section id="overview" class="section">
 <div class="cards">
 <article class="card"><span>Consultores cadastrados</span><strong id="kpi-consultants">—</strong><small>Até 4 posições comerciais</small></article>
@@ -227,14 +258,14 @@ function filtered(){
 }
 async function sessionToken(){
   const {data:{session},error}=await sb.auth.getSession();
-  if(error||!session?.access_token)throw Error('Faça login na Universidade e volte a esta página.');
+  if(error||!session?.access_token)throw Object.assign(new Error('Faça login na Universidade e volte a esta página.'),{status:401});
   return session.access_token;
 }
 async function api(path){
   const token=await sessionToken();
   const r=await fetch(path,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
   if(r.status===403)throw Error('Acesso Master restrito à diretoria autorizada.');
-  if(r.status===401)throw Error('Sua sessão expirou. Entre novamente na Universidade.');
+  if(r.status===401)throw Object.assign(new Error('Sua sessão expirou. Entre novamente na Universidade.'),{status:r.status});
   if(!r.ok)throw Error('Não foi possível consultar os dados agora. Código '+r.status+'.');
   return r.json();
 }
@@ -825,14 +856,17 @@ function populateFilters(){
 async function load(){
   if($('refresh').disabled)return;
   $('refresh').disabled=true;$('status').textContent='Atualizando dados da equipe...';
+  $('master-login').hidden=true;
   try{
     const data=await api('/api/crm-master?view=summary');
     consultants=data.consultants||[];leads=data.leads||[];partial=Boolean(data.partial);
     populateFilters();renderSummary();renderConversations();
     if(view==='team-day')void loadDayExecution();
     $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
-  }catch(e){$('status').textContent=e.message}
-  finally{$('refresh').disabled=false}
+  }catch(e){
+    $('status').textContent=e.message;
+    $('master-login').hidden=e.status!==401;
+  }finally{$('refresh').disabled=false}
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
