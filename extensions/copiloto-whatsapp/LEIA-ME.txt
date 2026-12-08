@@ -1,0 +1,36 @@
+COPILOTO CRM | CASA BONITA
+Versão 0.3.23 para homologação no Chrome
+
+1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
+   que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
+2. Ative o Modo do programador. Em Carregar sem compactação, selecione a
+   pasta copiloto-whatsapp que contém manifest.json.
+3. Recarregue o WhatsApp Web e abra o Copiloto pelo ícone C. Se o painel pedir,
+   use a conta do consultor com o contato atribuído no CRM.
+4. Deixe marcadas as opções de seguir a conversa aberta e de sugestões ao vivo.
+   Se o WhatsApp exibir só o nome e houver um único contato correspondente,
+   confira o nome e clique em Confirmar contato e acompanhar.
+5. Se o nome estiver diferente, selecione manualmente o contato correto e use
+   Vincular conversa aberta ao contato selecionado para confirmar o atendimento.
+6. Abra outra conversa. O Copiloto deve retirar a sugestão anterior e, conforme
+   a identificação disponível, selecionar o novo contato ou pedir confirmação.
+
+Para contatos salvos pelo nome, o Copiloto usa o botão de informações do
+WhatsApp para consultar o telefone e acompanha o cadastro enquanto a mesma
+conversa está selecionada. Se você abrir a ficha, pode fechá-la e continuar
+o atendimento. Em caso de divergência entre carteiras, confira a conta exibida
+no painel e a conta conectada na Universidade.
+
+Um telefone verificável seleciona um único contato da carteira, incluindo
+celulares brasileiros cadastrados com ou sem o nono dígito. Se dois cadastros
+coincidirem, selecione manualmente o contato correto.
+
+A confirmação feita pelo nome vale enquanto o painel reconhece a mesma
+conversa aberta, inclusive ao consultar o CRM e retornar à aba do WhatsApp.
+O Copiloto consulta o histórico já sincronizado no CRM,
+verifica atualizações periódicas e disponibiliza o rascunho para revisão e cópia.
+
+Se o resultado divergir, use Copiar diagnóstico da conversa e anote o aviso
+exibido no painel. Oculte dados pessoais em capturas.
+
+Para voltar, desative a 0.3.23, ative a versão anterior e recarregue a aba.

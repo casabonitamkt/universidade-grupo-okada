@@ -1660,7 +1660,18 @@ function renderMessage(row){
     const generation=mediaGeneration,leadId=selected;
     button.onclick=()=>viewMedia(row.id,kind,button,div,generation,leadId);
     div.append(button);
-    if(autoDisplay){
+    if(kind==='video'){
+      button.textContent='Abrir vídeo recebido';
+      let started=false;
+      const load=()=>{
+        if(started||button.hidden||!button.isConnected)return;
+        started=true;
+        return viewMedia(row.id,kind,button,div,generation,leadId).finally(()=>{started=false});
+      };
+      button.onclick=()=>{mediaObserver?.unobserve(div);pendingMedia.delete(div);void load()};
+      if(mediaObserver){pendingMedia.set(div,load);mediaObserver.observe(div)}
+      else queueMedia(load);
+    }else if(autoDisplay){
       button.disabled=true;
       const load=()=>viewMedia(row.id,kind,button,div,generation,leadId);
       if(mediaObserver){
@@ -2391,7 +2402,7 @@ async function load(){
       else await refreshArchitectPortfolio(user.id);
     }
     renderBusinessPanels();
-    el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.';
+    el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.'+(user.email?' Conta do CRM · '+user.email:'');
     if(selected){
       const current=leads.find(l=>l.id===selected);
       if(current){
