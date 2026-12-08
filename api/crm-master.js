@@ -5,7 +5,8 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const MESSAGE_TIMESTAMP=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 // Perfil de homologação, fora da lista comercial no Master.
 const TEST_CONSULTANT_ID='e83b95a9-49be-4577-b56e-1a57232df7ec';
-const MASTER_IDS=new Set(['4215da90-7c48-4c6b-bd96-af504c9557b5','2846416e-03af-432d-b2d2-26431d5d069f']);
+const GLOBAL_DIRECTOR_ID='4215da90-7c48-4c6b-bd96-af504c9557b5';
+const MASTER_IDS=new Set([GLOBAL_DIRECTOR_ID,'2846416e-03af-432d-b2d2-26431d5d069f']);
 function reply(res,status,payload){
   res.setHeader('Cache-Control','private, no-store, max-age=0');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -46,7 +47,7 @@ async function verifyMaster(cfg,token){
   const user=await response.json();
   if(!UUID.test(user?.id||'')||!MASTER_IDS.has(user.id))return false;
   const profile=await rest(cfg,'profiles',{select:'id,role',id:'eq.'+user.id,limit:'1'});
-  return profile[0]?.id===user.id && profile[0]?.role==='admin';
+  return profile[0]?.id===user.id && profile[0]?.role==='admin' ? user.id : false;
 }
 module.exports=async function handler(req,res){
   if(req.method!=='GET')return reply(res,405,{error:'method_not_allowed'});
@@ -60,8 +61,30 @@ module.exports=async function handler(req,res){
   try{authorized=await verifyMaster(cfg,token)}catch{return reply(res,503,{error:'authentication_unavailable'})}
   if(!authorized)return reply(res,403,{error:'forbidden'});
   const view=typeof req.query?.view==='string'?req.query.view:'summary';
-  if(!['summary','messages','builders','return-execution'].includes(view))return reply(res,400,{error:'invalid_view'});
+  if(!['summary','messages','builders','return-execution','global'].includes(view))return reply(res,400,{error:'invalid_view'});
   try{
+    if(view==='global'){
+      if(authorized!==GLOBAL_DIRECTOR_ID)return reply(res,403,{error:'forbidden'});
+      const {before,contact,group='todos'}=req.query;
+      const groups={
+        todos:{},
+        prospeccao:{direction:'eq.enviado',stage:'eq.contato'},
+        atendimentos:{or:'(direction.in.(recebido,reuniao),stage.in.(entrevista,amostra,interesse))'},
+        vendas:{stage:'eq.compra'}
+      };
+      if(typeof group!=='string'||!Object.hasOwn(groups,group))
+        return reply(res,400,{error:'invalid_group'});
+      if(before!==undefined && (typeof before!=='string'||!/^\d{1,15}$/.test(before)||Number(before)<1))
+        return reply(res,400,{error:'invalid_cursor'});
+      if(contact!==undefined && (typeof contact!=='string'||!UUID.test(contact)))
+        return reply(res,400,{error:'invalid_contact'});
+      const filters={select:'id,contact_id,contact_label,occurred_at,channel,direction,stage,summary,next_action,next_contact_on',order:'id.desc',limit:'26'};
+      if(before)filters.id='lt.'+before;
+      if(contact)filters.contact_id='eq.'+contact;
+      const rows=await rest(cfg,'gdv_contact_activity',{...filters,...groups[group]});
+      const activity=rows.slice(0,25);
+      return reply(res,200,{activity,next:rows.length>25?String(activity[24].id):null});
+    }
     if(view==='builders')return reply(res,200,{contacts:await rest(cfg,'rpc/crm_thiago_builder_prospecting',{})});
     // Somente os 4 consultores comerciais registrados, nunca usuários administrativos.
     const consultants=(await rest(cfg,'profiles',{
@@ -105,9 +128,10 @@ module.exports=async function handler(req,res){
       const olderCursor=rows.length>pageSize?{id:oldest.id,eventAt:oldest.event_at}:null;
       return reply(res,200,{messages:messages.reverse(),olderCursor});
     }
-    if(!ids.length)return reply(res,200,{consultants:[],leads:[],slots:4,partial:false});
+    const canViewGlobal=authorized===GLOBAL_DIRECTOR_ID;
+    if(!ids.length)return reply(res,200,{consultants:[],leads:[],slots:4,partial:false,canViewGlobal});
     const portfolio=await fetchPortfolio(cfg,ids);
-    return reply(res,200,{consultants:selectedConsultants,slots:4,...portfolio});
+    return reply(res,200,{consultants:selectedConsultants,slots:4,...portfolio,canViewGlobal});
   }catch(error){
     console.error('crm_master_read_failure',String(error.message||'unknown').slice(0,80));
     return reply(res,503,{error:'temporarily_unavailable'});
