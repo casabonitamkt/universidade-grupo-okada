@@ -2,7 +2,7 @@ import {supabaseUrl, publicKey} from './config.js';
 
 const $=id=>document.getElementById(id);
 const instruction={
-  resposta:'Sugira uma resposta à última mensagem.',
+  resposta:'Responda primeiro à última solicitação do cliente que ainda está pendente. Indique o que o consultor precisa confirmar antes de prometer preço, estoque, prazo ou entrega.',
   objecao:'Trabalhe a objeção real sem inventar condições.',
   followup:'Retome a proposta, se registrada, e sugira combinar o próximo passo.',
   retomada:'Retome o interesse registrado sem pressionar o cliente.',
@@ -90,9 +90,41 @@ function redact(value){
   return String(value||'')
     .replace(/https?:\/\/\S+|www\.\S+/gi,'[link omitido]')
     .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'[e-mail omitido]')
+    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g,'[CNPJ omitido]')
     .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g,'[CPF omitido]')
     .replace(/(?:\+?55[ .-]?)?(?:\(?\d{2}\)?[ .-]?)?9?\d{4}[ .-]?\d{4}\b/g,'[telefone omitido]')
     .replace(/\b\d{13,19}\b/g,'[sequência numérica omitida]');
+}
+
+function buildBriefing(contact,messages,{purpose='resposta',question=''}={}){
+  const lastCustomerText=messages.find(message=>message.direction==='entrada'&&message.kind==='text');
+  const hasCustomerImage=messages.some(message=>message.direction==='entrada'&&message.kind==='image');
+  const context=[
+    'Objetivo: '+(instruction[purpose]||instruction.resposta),
+    'Em português, proponha um próximo passo e uma única mensagem curta para revisão. Identifique o rascunho com Mensagem para WhatsApp: e separe a orientação com Cuidado:.',
+    'Etapa no CRM: '+redact(contact?.stage).slice(0,80),
+    contact?.next_contact_on&&contact.next_contact_action
+      ? 'Retorno registrado: '+contact.next_contact_on+' · '+redact(contact.next_contact_action).slice(0,300)+'. Confira se a conversa alterou o combinado.'
+      : 'Sem retorno registrado com data e ação.',
+    ...(question.trim()?['Pergunta do consultor: '+redact(question).slice(0,500)]:[]),
+    ...(hasCustomerImage?['O cliente já enviou uma imagem. Confirme o que ela mostra quando isso não estiver claro no texto, antes de pedir outra foto.']:[]),
+    salesPlaybook,
+    messages.length?'Trechos recentes do histórico em ordem cronológica:':'Histórico indisponível. Confirme o contexto com o consultor antes de presumir detalhes.'
+  ].join('\n');
+  const excerpts=messages.map(message=>{
+    const text=message.kind==='text'?redact(message.body):'[Mídia: '+redact(message.kind).slice(0,32)+']';
+    const excerpt=message===lastCustomerText&&text.length>360
+      ? text.slice(0,130)+' … '+text.slice(-210)
+      : text.slice(0,message===lastCustomerText?360:180);
+    return {message,line:(message.direction==='saida'?'Consultor: ':'Cliente: ')+excerpt};
+  });
+  let length=context.length+excerpts.reduce((total,{line})=>total+line.length+1,0);
+  while(length>4500&&excerpts.length>1){
+    const last=excerpts.length-1;
+    const index=excerpts[last].message===lastCustomerText?last-1:last;
+    length-=excerpts.splice(index,1)[0].line.length+1;
+  }
+  return [context,...excerpts.reverse().map(({line})=>line)].join('\n');
 }
 
 async function loadContacts({accessToken,userId}){
@@ -145,14 +177,7 @@ async function checkLive(){
     const history=[contact?.stage,contact?.next_contact_on,contact?.next_contact_action,...messages.map(m=>m.id)].join('|');
     if(history===lastHistory)return;
     $('live-status').textContent='Preparando sugestão para este contato…';
-    const briefing=[
-      salesPlaybook,
-      'Em português, informe um próximo passo concreto e uma sugestão breve. Use o título Mensagem para WhatsApp: antes do rascunho e Cuidado: depois dele.',
-      'Etapa no CRM: '+redact(contact?.stage),
-      'Retorno registrado: '+redact(contact?.next_contact_on)+' '+redact(contact?.next_contact_action).slice(0,200),
-      ...[...messages].reverse().map(message=>(message.direction==='saida'?'Consultor: ':'Cliente: ')+
-        (message.kind==='text'?redact(message.body).slice(0,115):'[Mídia]')),
-    ].join('\n');
+    const briefing=buildBriefing(contact,messages);
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing}});
     if(!await stillOnConfirmedConversation()||run!==liveRun)return;
     const advice=typeof result.analysis==='string'?result.analysis.trim():'';
@@ -575,16 +600,7 @@ $('generate').addEventListener('click',async()=>{
     });
     const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
     if(run!==generation)return;
-    const context=[
-      salesPlaybook,
-      'Objetivo: '+instruction[$('purpose').value],
-      'Etapa no CRM: '+contact.stage,
-      contact.next_contact_on?'Retorno registrado: '+contact.next_contact_on+' · '+redact(contact.next_contact_action).slice(0,300):'Sem data de retorno registrada.',
-      'Pergunta do consultor: '+redact($('question').value).slice(0,500),
-      'Trechos recentes do histórico sincronizado:',
-      ...[...messages].reverse().map(message=>(message.direction==='saida'?'Consultor: ':'Cliente: ')+
-        (message.kind==='text'?redact(message.body).slice(0,200):'[Mídia: '+message.kind+']')),
-    ].join('\n');
+    const context=buildBriefing(contact,messages,{purpose:$('purpose').value,question:$('question').value});
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing:context}});
     if(!await stillOnConfirmedConversation()||run!==generation)return;
     const analysis=typeof result.analysis==='string'?result.analysis.trim():'';

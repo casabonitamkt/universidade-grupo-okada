@@ -703,13 +703,13 @@ test('início alerta sobre atrasos, hoje e oportunidades sem data e exclui venda
   assert.doesNotMatch(h.elements.get('returns-overdue').textContent,/Venda encerrada/);
 });
 
-test('agenda abre a retomada e usa a data e ação salvas na consulta à IA',async()=>{
+test('agenda abre o follow-up e usa a data e ação salvas na consulta à IA',async()=>{
   const h=harness();
   Object.assign(h.leads[0],{stage:'em_atendimento',next_contact_on:'2099-12-01',next_contact_action:'Confirmar tecido escolhido'});
   await settle();
   h.elements.get('returns-upcoming').children[0].listeners.click();
   await settle();
-  assert.equal(h.elements.get('ai-purpose').value,'retomada');
+  assert.equal(h.elements.get('ai-purpose').value,'followup');
   await h.elements.get('ai-generate').listeners.click();
   assert.match(h.aiCalls[0].options.body.briefing,/2099-12-01.*Confirmar tecido escolhido/);
 });
@@ -1208,4 +1208,53 @@ test('abrir proposta com resposta pendente prepara o Copiloto para responder',as
   assert.equal(h.aiCalls.length,0);
   await h.elements.get('ai-generate').listeners.click();
   assert.match(h.aiCalls[0].options.body.briefing,/Responda primeiro à última pergunta ou solicitação pendente/);
+});
+
+test('a fila abre o objetivo compatível com o compromisso ou a etapa do atendimento',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{display_name:'Retorno combinado',stage:'em_atendimento',crm_last_message_direction:'saida',next_contact_on:'2020-01-01',next_contact_action:'Confirmar o tecido escolhido'});
+  h.leads.push(
+    {id:'first',display_name:'Primeiro atendimento',stage:'novo'},
+    {id:'quote',display_name:'Preparar orçamento',stage:'orcamento_a_elaborar',crm_last_message_direction:'saida'}
+  );
+  await settle();
+  const filter=h.elements.get('today-queue-filter');
+  for(const [folder,purpose] of [['atrasado','followup'],['prospeccao','pre_atendimento'],['orcamento','rascunho_proposta']]){
+    filter.value=folder;
+    filter.listeners.change();
+    h.elements.get('today-queue').children[0].listeners.click();
+    await settle();
+    assert.equal(h.elements.get('ai-purpose').value,purpose,folder);
+  }
+  assert.equal(h.aiCalls.length,0);
+});
+
+test('Copiloto preserva a pergunta no fim do texto e evita repetir pedido de imagem',async()=>{
+  const h=harness();
+  h.messages['lead-1']=[
+    {id:'photo',direction:'entrada',kind:'image',event_at:'2026-10-30T12:00:00Z'},
+    {id:'long',direction:'entrada',kind:'text',body:'Quero um sofá bege. '+('Tenho referências de decoração para o ambiente. '.repeat(22))+'Pode confirmar quais tecidos são laváveis?',event_at:'2026-10-30T12:01:00Z'}
+  ];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const briefing=h.elements.get('ai-briefing').value;
+  assert.match(briefing,/Quero um sofá bege/);
+  assert.match(briefing,/Pode confirmar quais tecidos são laváveis/);
+  assert.match(briefing,/O cliente já enviou uma imagem/);
+  assert.match(h.elements.get('ai-live-tip').textContent,/imagem que o cliente já enviou/);
+  assert.doesNotMatch(h.elements.get('ai-live-tip').textContent,/sugira uma foto/);
+});
+
+test('follow-ups sugeridos mostram primeiro quem espera há mais tempo',async()=>{
+  const h=harness();
+  const hoursAgo=hours=>new Date(Date.now()-hours*3600000).toISOString();
+  Object.assign(h.leads[0],{display_name:'Esperando há três dias',stage:'em_atendimento',crm_last_message_direction:'saida',last_message_at:hoursAgo(72)});
+  h.leads.push({id:'oldest',display_name:'Esperando há seis dias',stage:'negociacao',crm_last_message_direction:'saida',last_message_at:hoursAgo(144)});
+  await settle();
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='sugerido';
+  filter.listeners.change();
+  const rows=h.elements.get('today-queue').children;
+  assert.match(rows[0].textContent,/Esperando há seis dias/);
+  assert.match(rows[1].textContent,/Esperando há três dias/);
 });

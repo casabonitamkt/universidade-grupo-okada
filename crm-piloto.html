@@ -811,8 +811,13 @@ const FOLLOWUP_ACTIONS={
 function openFollowupLead(lead){
   navigateCRM('conversas');
   openLead(lead);
-  if(lead.crm_last_message_direction==='entrada')el('ai-purpose').value='resposta';
-  else el('ai-purpose').value=['proposta','negociacao'].includes(lead.stage)?'followup':'retomada';
+  let purpose='retomada';
+  if(lead.crm_last_message_direction==='entrada')purpose='resposta';
+  else if(lead.next_contact_on&&lead.next_contact_action?.trim())purpose='followup';
+  else if(lead.stage==='novo'&&!lead.last_message_at)purpose='pre_atendimento';
+  else if(lead.stage==='orcamento_a_elaborar')purpose='rascunho_proposta';
+  else if(['proposta','negociacao'].includes(lead.stage))purpose='followup';
+  el('ai-purpose').value=purpose;
   checkCopilotContext();
 }
 const RESPONSE_PRIORITY_MS=15*60*1000;
@@ -933,9 +938,10 @@ function renderTodayQueue(today){
     for(const lead of suggestions)items.set(lead.id,{lead,reasons:[['sugerido',suggestionReason]]});
   }
   const isPriority=({reasons})=>reasons.some(([category])=>category==='prioridade-resposta');
+  const oldestFirst=['resposta','sugerido','proposta-sem-resposta'].includes(filter);
   const visible=[...items.values()].filter(({reasons})=>!filter||reasons.some(([category])=>category===filter))
     .sort((a,b)=>Number(isPriority(b))-Number(isPriority(a))||
-      (isPriority(a)?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
+      (isPriority(a)||oldestFirst?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
   const signature=JSON.stringify([filter,items.size,visible.map(({lead,reasons})=>
     [lead.id,clientName(lead),lead.stage,lead.next_contact_action,reasons])]);
   if(signature===todayQueueSignature)return;
@@ -1130,9 +1136,13 @@ function followUpGuidance(now,lastEventAt){
 }
 function buildCopilotBriefing(lead){
   if(!lead)return '';
+  const recent=renderedMessages.slice(-12);
+  const lastCustomerText=recent.findLast(row=>row.direction==='entrada'&&!row.mediaKind);
+  const hasCustomerImage=recent.some(row=>row.direction==='entrada'&&row.mediaKind==='image');
   const lines=['Atendimento consultivo de móveis de alto padrão para clientes finais, arquitetos e designers.',
     'Casa Bonita: 12 anos de mercado e uma família com 70 anos de atuação em móveis de alto padrão. Referência regional, showroom de 2.000 m², arquiteta e decorador na loja para apoiar arquitetos e clientes. Use esses fatos somente quando ajudarem no atendimento da Casa Bonita.',
     'Use o histórico para distinguir primeiro atendimento de retomada. Apresente-se no primeiro atendimento. Se já houver uma conversa em andamento, retome o assunto. Quando o cliente estiver avaliando uma peça e ainda não tiver enviado referência, peça uma foto do espaço ou do projeto onde pretende usar a peça. Se o histórico estiver incompleto, peça ao consultor que confirme o contexto.',
+    'Use as falas e os anexos como contexto do atendimento. Responda primeiro à pergunta pendente e verifique com o consultor o que ainda não foi confirmado.',
     'Descubra se é projeto novo ou renovação. Se houver projeto, peça o arquivo. Se ajudar na avaliação, peça uma foto do espaço. Levante aos poucos uso, medidas, materiais, cores e faixa de investimento. Aproveite o que já foi informado e pergunte só o necessário para avançar.',
     'Ao sugerir produtos, explique por que cada opção atende às necessidades levantadas. Envie uma seleção contextualizada de fotos e valores confirmados.',
     'Em oportunidade aberta, procure no histórico um próximo passo e uma data de retorno acordados. Se faltar um deles, sugira combinar com o cliente uma ação e uma data concretas. Distinga data proposta de data confirmada e não invente um compromisso. Em venda concluída ou perdida, respeite o encerramento.',
@@ -1145,17 +1155,24 @@ function buildCopilotBriefing(lead){
     (lead.next_contact_on&&lead.next_contact_action&&!['ganho','perdido'].includes(lead.stage))
       ? 'Retorno registrado no CRM: '+lead.next_contact_on+' · '+redactCrmContext(lead.next_contact_action).slice(0,300)+'. Use a data e a ação como referência e confira se mensagens mais recentes mudaram o combinado.'
       : 'Agenda do CRM: sem compromisso ativo registrado.',
+    ...(hasCustomerImage?['O cliente já enviou uma imagem. Use o texto para identificar o assunto da foto ou confirme o que ela mostra antes de pedir outra.']:[]),
     'Últimas mensagens em ordem cronológica, no horário de Umuarama. Use a última troca para identificar quem ficou de responder e se o combinado mudou. Para mídias, conhecemos somente o tipo:'];
   const messages=[];
-  for(const row of renderedMessages.slice(-12)){
+  for(const row of recent){
     const date=Date.parse(row.eventAt);
     const sentAt=Number.isFinite(date)?' ['+messageClock.format(date)+']':'';
-    messages.push((row.direction==='saida'?'Consultor':'Cliente')+sentAt+': '+redactCrmContext(row.content||'').slice(0,240));
+    const content=redactCrmContext(row.content||'');
+    const excerpt=row===lastCustomerText&&content.length>360
+      ? content.slice(0,130)+' … '+content.slice(-210)
+      : content.slice(0,row===lastCustomerText?360:240);
+    messages.push({row,text:(row.direction==='saida'?'Consultor':'Cliente')+sentAt+': '+excerpt});
   }
   if(!renderedMessages.length)lines.push('Histórico ainda não carregado; não suponha conversas anteriores.');
   lines.unshift('Forneça uma próxima ação e uma única mensagem curta para revisão humana. Nunca envie automaticamente.');
-  while(messages.length&&lines.concat(messages).join('\n').length>4000)messages.shift();
-  return lines.concat(messages).join('\n');
+  const briefing=()=>lines.concat(messages.map(message=>message.text)).join('\n');
+  while(messages.length>1&&briefing().length>4000)
+    messages.splice(messages[0].row===lastCustomerText?1:0,1);
+  return briefing();
 }
 function canUseSuggestion(){
   return sendingEnabled && selected && copilotForLead===selected && copilotLastMessage &&
@@ -1250,13 +1267,17 @@ function updateLiveTip(lead){
   const price=/(?:achei caro|mais barato|fora do (?:meu )?orcamento|preco alto)/.test(incoming);
   const distanceConcern=/\b(?:receio|medo|insegur\w*|confi\w*)\b/.test(incoming)&&
     /\b(?:outra cidade|de longe|distancia|longe)\b/.test(incoming);
-  const customerHistory=renderedMessages.slice(-MESSAGE_PAGE_SIZE).filter(row=>row.direction==='entrada'&&!row.mediaKind)
+  const recentHistory=renderedMessages.slice(-MESSAGE_PAGE_SIZE);
+  const customerHistory=recentHistory.filter(row=>row.direction==='entrada'&&!row.mediaKind)
     .map(row=>row.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()).join('\n');
   const earlyStage=['novo','em_atendimento','levantamento'].includes(lead?.stage);
   const specificPiece=/\b(?:sofa|mesa|poltrona|cadeira|estofado|aparador)\b/.test(customerHistory);
   const hasDimensions=/\b\d+(?:[.,]\d+)?\s*(?:m|cm|metros?|centimetros?)\b/.test(customerHistory);
+  const hasCustomerImage=recentHistory.some(row=>row.direction==='entrada'&&row.mediaKind==='image');
   const qualification=earlyStage&&incoming&&specificPiece&&!hasDimensions
-    ? 'Antes de indicar a peça, se fizer sentido, pergunte quanto espaço o cliente tem disponível. Se ele ainda não tiver as medidas, sugira uma foto do ambiente.'
+    ? (hasCustomerImage
+      ? 'Confirme o que aparece na imagem que o cliente já enviou e pergunte as medidas que faltam para indicar a peça.'
+      : 'Antes de indicar a peça, se fizer sentido, pergunte quanto espaço o cliente tem disponível. Se ele ainda não tiver as medidas, sugira uma foto do ambiente.')
     : '';
   const text=lead&&latest
     ? (distanceConcern?'A última mensagem indica receio de comprar à distância. Acolha a preocupação e ofereça mostrar a peça por vídeo ou explicar a entrega. Confira o roteiro de confiança da Casa Bonita.':price?'A última mensagem indica uma objeção de preço. Confirme o que está sendo comparado antes de propor condições.':qualification||FOLLOWUP_ACTIONS[lead.stage])||'Confira se ficou algum compromisso combinado com o cliente.'

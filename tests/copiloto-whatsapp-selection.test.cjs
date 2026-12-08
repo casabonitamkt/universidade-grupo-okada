@@ -489,3 +489,24 @@ test('uses the contact info button and keeps only the verified active conversati
   assert.equal(drawerOpen,true);
   assert.equal(follow().phone,'5511999990044');
 });
+
+
+test('Copiloto contextual preserva o pedido final e identifica imagem já recebida',()=>{
+ const raw=fs.readFileSync(path.join(folder,'panel.js'),'utf8');
+ const pieces=[raw.slice(raw.indexOf('const instruction='),raw.indexOf('let session=')),raw.slice(raw.indexOf('function redact('),raw.indexOf('async function loadContacts'))].join('\n');
+ const build=vm.runInNewContext(pieces+';buildBriefing');
+ const messages=[
+  {direction:'entrada',kind:'text',body:'Quero um sofá bege. '+('Texto complementar sobre o projeto. '.repeat(20))+'Confirmam tecido lavável? Meu e-mail é teste@example.com.'},
+  {direction:'entrada',kind:'image'},
+  ...Array.from({length:18},()=>({direction:'saida',kind:'text',body:'Texto anterior para ocupar o limite. '.repeat(12)}))
+ ];
+ for(const purpose of ['resposta','followup']){
+  const briefing=build({stage:'negociacao',next_contact_on:'2026-12-10',next_contact_action:'Confirmar o tecido'},messages,{purpose,question:'Quais pontos preciso confirmar?'});
+  assert.ok(briefing.length<=4500);
+  assert.match(briefing,/Quero um sofá bege/);
+  assert.match(briefing,/Confirmam tecido lavável/);
+  assert.match(briefing,/O cliente já enviou uma imagem/);
+  assert.match(briefing,/2026-12-10.*Confirmar o tecido/);
+  assert.doesNotMatch(briefing,/teste@example.com/);
+ }
+});

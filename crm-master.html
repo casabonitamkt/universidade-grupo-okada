@@ -561,6 +561,8 @@ function renderTeamDay(){
   const items=owner?teamItems.filter(({lead})=>lead.owner_consultant_id===owner):teamItems;
   renderDayWorkload(items);
   const visible=items.filter(item=>item.folders.includes(dayFolder));
+  if(['resposta','sugerido','propostaSemResposta'].includes(dayFolder))
+    visible.sort((a,b)=>Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at));
   $('day-folders').replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
     const button=node('button',label+' · '+items.filter(item=>item.folders.includes(key)).length,'refresh');
     button.type='button';
