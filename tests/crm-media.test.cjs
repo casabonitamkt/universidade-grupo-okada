@@ -31,7 +31,7 @@ function setup(options={}){
   }
   if(u.includes('crm_pilot_messages?'))return json(200,[{id:mid,lead_id:lead,kind:options.kind||'image',instance_id:inst}]);
   if(u.includes('crm_pilot_leads?'))return json(200,[{id:lead,owner_consultant_id:options.leadOwner||owner}]);
-  if(u.includes('crm_pilot_media?'))return json(200,[{
+  if(u.includes('crm_pilot_media?'))return json(200,options.missingMetadata?[]:[{
    media_type:options.kind||'image',mime_type:options.mime||'image/png',file_length:options.fileLength||9,
    download_metadata:{direct_path:'/v/abc',media_key:'private-unit-key',file_sha256:'hash',file_enc_sha256:'hash2'}
   }]);
@@ -135,9 +135,13 @@ const mediaViewers=[
  {file:'crm-piloto.html',name:'viewMedia',end:'function createMediaElement',user:owner,scope:[1,lead],help:/Abra o arquivo na conversa do WhatsApp/},
  {file:'crm-master.html',name:'openMasterMedia',end:'function setView',user:master,scope:[lead,1],help:/consultor.*abra o arquivo na conversa do WhatsApp/}
 ];
+const unavailablePreviews=[
+ {name:'ZIP fora dos formatos da prévia',kind:'document',mime:'application/zip',status:415},
+ {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404}
+];
 for(const viewer of mediaViewers){
- test(`${viewer.file} orienta abrir ZIP no WhatsApp sem repetir a prévia`,async()=>{
-  const h=setup({user:viewer.user,kind:'document',mime:'application/zip'});
+ for(const scenario of unavailablePreviews)test(`${viewer.file} orienta abrir ${scenario.name} no WhatsApp`,async()=>{
+  const h=setup({user:viewer.user,...scenario});
   const token='unit-user-token-very-long';
   const button={isConnected:true,hidden:false};
   const notices=[];
@@ -151,7 +155,7 @@ for(const viewer of mediaViewers){
     assert.equal(url,'/api/crm-media?message_id='+mid);
     assert.equal(options.headers.Authorization,'Bearer '+token);
     const result=res();await handler(req(),result);
-    assert.equal(result.code,415);
+    assert.equal(result.code,scenario.status);
     return {ok:false,status:result.code,json:async()=>result.body};
    }
   };
@@ -159,7 +163,7 @@ for(const viewer of mediaViewers){
    const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
    const source=html.slice(html.indexOf('async function '+viewer.name),html.indexOf(viewer.end));
    const open=vm.runInNewContext(source+';'+viewer.name,context);
-   await open(mid,'document',button,container,...viewer.scope);
+   await open(mid,scenario.kind,button,container,...viewer.scope);
    assert.equal(h.downloads,0);
    assert.equal(notices.length,1);
    assert.match(notices[0].message,viewer.help,viewer.file);

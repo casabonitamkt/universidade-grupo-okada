@@ -1575,8 +1575,8 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     });
     if(!response.ok){
       const data=await response.json().catch(()=>({}));
-      if(data.error==='media_not_available')throw new Error('Arquivo antigo sem dados para abrir.');
-      if(data.error==='media_format_not_supported')throw Object.assign(new Error('Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
+      if(['media_not_available','media_format_not_supported'].includes(data.error))
+        throw Object.assign(new Error('Prévia indisponível para este arquivo. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw new Error('A Zappy não disponibilizou esta mídia.');
       if(data.error==='provider_response_unrecognized')throw new Error('Arquivo em formato inesperado.');
       if(response.status===413||data.error==='media_too_large')throw Object.assign(new Error('Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'),{previewUnavailable:true});

@@ -305,10 +305,10 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
     });
     if(!r.ok){
       const data=await r.json().catch(()=>({}));
-      if(data.error==='media_not_available')throw Error('Este arquivo não tem dados de download disponíveis.');
+      if(['media_not_available','media_format_not_supported'].includes(data.error))
+        throw Object.assign(new Error('Prévia indisponível para este arquivo. Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw Error('A Zappy não disponibilizou este arquivo.');
       if(data.error==='provider_response_unrecognized')throw Error('A Zappy retornou um formato inesperado.');
-      if(data.error==='media_format_not_supported')throw Object.assign(new Error('Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(r.status===413||data.error==='media_too_large')throw Object.assign(Error('Este arquivo é grande demais para a prévia do CRM. O consultor pode abrir a mídia no WhatsApp.'),{previewUnavailable:true});
       if(r.status===401)throw Error('Sessão expirada. Entre novamente na Universidade.');
       throw Error('Não foi possível abrir esta mídia (código '+r.status+').');
