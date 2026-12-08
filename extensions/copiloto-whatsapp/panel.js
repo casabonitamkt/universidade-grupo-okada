@@ -179,7 +179,27 @@ async function checkLive(){
 $('live-enabled').addEventListener('change',resetLive);
 setInterval(checkLive,30000);
 
-let followRequest=0,followPending=false;
+let followRequest=0,followPending=false,followTabId=null;
+function hidePreviousConversation(){
+  if(!session||!$('follow-whatsapp').checked)return;
+  followRequest++;
+  nameCandidate=null;
+  activeConfirmation=null;
+  $('confirm-chat').hidden=true;
+  $('unlink-chat').hidden=true;
+  $('contact').value='';
+  $('question').value='';
+  clearResult();
+  resetLive();
+  $('follow-status').textContent='Identificando a conversa aberta…';
+}
+chrome.runtime?.onMessage?.addListener((message,sender)=>{
+  if(message?.type==='okada-selection-changing'&&sender.id===chrome.runtime.id&&sender.tab?.id===followTabId)
+    hidePreviousConversation();
+});
+chrome.tabs.onActivated?.addListener(({tabId})=>{
+  if(tabId!==followTabId)hidePreviousConversation();
+});
 let nameCandidate=null,confirmedConversation=null,activeConfirmation=null;
 const reconnectAttempts=new Map();
 
@@ -204,6 +224,7 @@ async function readWhatsApp(type='okada-active-chat'){
     [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true}).catch(()=>[]);
   }
   if(tab?.id==null)return null;
+  if(type==='okada-follow-chat')followTabId=tab.id;
   const message={type};
   try{
     return await chrome.tabs.sendMessage(tab.id,message);
@@ -417,7 +438,7 @@ $('theme').addEventListener('click',()=>{
 });
 async function openSession(credentials){
   contacts=await loadContacts(credentials);
-  // Sessions created before 0.3.22 do not include the account label.
+  // Sessions created before 0.3.23 do not include the account label.
   if(!credentials.email){
     const user=await request('/auth/v1/user',{accessToken:credentials.accessToken}).catch(()=>null);
     if(user?.id===credentials.userId)credentials.email=user.email;
