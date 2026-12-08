@@ -62,7 +62,15 @@ module.exports=async function handler(req,res){
   try{
     if(view==='global'){
       if(authorized!==GLOBAL_DIRECTOR_ID)return reply(res,403,{error:'forbidden'});
-      const {before,contact}=req.query;
+      const {before,contact,group='todos'}=req.query;
+      const groups={
+        todos:{},
+        prospeccao:{direction:'eq.enviado',stage:'eq.contato'},
+        atendimentos:{or:'(direction.in.(recebido,reuniao),stage.in.(entrevista,amostra,interesse))'},
+        vendas:{stage:'eq.compra'}
+      };
+      if(typeof group!=='string'||!Object.hasOwn(groups,group))
+        return reply(res,400,{error:'invalid_group'});
       if(before!==undefined && (typeof before!=='string'||!/^\d{1,15}$/.test(before)||Number(before)<1))
         return reply(res,400,{error:'invalid_cursor'});
       if(contact!==undefined && (typeof contact!=='string'||!UUID.test(contact)))
@@ -70,7 +78,7 @@ module.exports=async function handler(req,res){
       const filters={select:'id,contact_id,contact_label,occurred_at,channel,direction,stage,summary,next_action,next_contact_on',order:'id.desc',limit:'26'};
       if(before)filters.id='lt.'+before;
       if(contact)filters.contact_id='eq.'+contact;
-      const rows=await rest(cfg,'gdv_contact_activity',filters);
+      const rows=await rest(cfg,'gdv_contact_activity',{...filters,...groups[group]});
       const activity=rows.slice(0,25);
       return reply(res,200,{activity,next:rows.length>25?String(activity[24].id):null});
     }
