@@ -183,9 +183,11 @@ function fixtureConversation(count){
   });
 }
 
-test('carrega páginas anteriores com o mesmo horário e preserva o histórico ao atualizar',async()=>{
+test('carrega páginas anteriores com o mesmo horário e preserva o histórico ao registrar leitura e atualizar',async()=>{
   const h=harness();
   h.messages['lead-1']=fixtureConversation(405);
+  const lastShown=h.messages['lead-1'].at(-1);
+  Object.assign(h.leads[0],{crm_last_message_direction:'entrada',last_message_at:lastShown.event_at});
   await settle();
   h.elements.get('leads').children[0].onclick();await settle();
   const messages=h.elements.get('messages');
@@ -200,9 +202,17 @@ test('carrega páginas anteriores com o mesmo horário e preserva o histórico a
   assert.equal(messages.scrollTop,4100,'A posição de leitura deve ser preservada ao carregar as anteriores');
   assert.equal(messages.children[200],firstVisible);
   assert.match(messages.children[0].textContent,/Histórico 0006/);
-  h.messages['lead-1'].push(fixtureConversation(406).at(-1));
+  await h.elements.get('mark-conversation-read').listeners.click();
+  assert.equal(h.leads[0].last_read_at,lastShown.event_at);
+  assert.equal(h.elements.get('kpi-unread').textContent,'0');
+  assert.equal(messages.children.length,400);
+  const newMessage=fixtureConversation(406).at(-1);
+  newMessage.event_at=new Date(Date.parse(lastShown.event_at)+1000).toISOString();
+  h.messages['lead-1'].push(newMessage);
+  h.leads[0].last_message_at=newMessage.event_at;
   h.intervals[0].cb();await settle();
   assert.equal(messages.children.length,401);
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
   assert.equal(messages.children[200],firstVisible);
   await button.listeners.click();
   assert.equal(messages.children.length,406);
@@ -1134,7 +1144,7 @@ test('cards abrem propostas e prospecção sem classificar envio como conversa n
   assert.match(queue.textContent,/Nenhuma pendência neste filtro/);
 });
 
-test('filtro de conversas não lidas ignora envios próprios sem perder entradas ou dados antigos',async()=>{
+test('filtro e contador de não lidas exigem entrada, mantendo o histórico antigo na lista geral',async()=>{
   const h=harness();
   h.leads.push(
     {id:'unread-inbound',display_name:'Cliente escreveu',stage:'em_atendimento',last_message_at:'2026-10-30T12:00:00Z',last_read_at:'2026-10-30T11:00:00Z',crm_last_message_direction:'entrada'},
@@ -1148,10 +1158,10 @@ test('filtro de conversas não lidas ignora envios próprios sem perder entradas
   filter.listeners.change();
   const queue=h.elements.get('today-queue');
   assert.match(queue.textContent,/Cliente escreveu/);
-  assert.match(queue.textContent,/Histórico antigo/);
-  assert.doesNotMatch(queue.textContent,/Consultor enviou|Entrada já lida/);
-  assert.equal(queue.children.length,2);
-  assert.equal(h.elements.get('kpi-unread').textContent,'3');
+  assert.doesNotMatch(queue.textContent,/Consultor enviou|Entrada já lida|Histórico antigo/);
+  assert.equal(queue.children.length,1);
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
+  assert.match(h.elements.get('leads').textContent,/Histórico antigo/);
 });
 
 test('contexto revisável do Copiloto indica autor e horário local da última troca',async()=>{
