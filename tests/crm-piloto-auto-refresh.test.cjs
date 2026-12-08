@@ -68,7 +68,11 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
         lt(column,value){this.toDate=value;return this},
-        eq(column,value){this.filter={column,value};return this},
+        eq(column,value){
+          if(column.includes('.'))this.embeddedFilters={...this.embeddedFilters,[column]:value};
+          else this.filter={column,value};
+          return this;
+        },
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
         async single(){
@@ -78,8 +82,13 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           Object.assign(lead,this.updated);
           return {data:{...lead},error:null};
         },
-        order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
-        limit(max){requests.push({table,filter:this.filter});
+        order(column,options){
+          if(options?.referencedTable){this.embeddedOrder={column,...options};return this}
+          this.orderColumn=column;this.ascending=options?.ascending!==false;return this;
+        },
+        limit(max,options){
+          if(options?.referencedTable){this.embeddedLimit={max,...options};return this}
+          requests.push({table,filter:this.filter,embeddedFilters:this.embeddedFilters,embeddedOrder:this.embeddedOrder,embeddedLimit:this.embeddedLimit});
           if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
@@ -815,6 +824,35 @@ test('fila de resposta inclui conversa lida com última mensagem do cliente',asy
   assert.equal(queue.children.length,1);
   assert.match(queue.textContent,/Lida ainda pendente.*Possível resposta pendente/);
   assert.doesNotMatch(queue.textContent,/Consultor já respondeu|Conversa não lida/);
+});
+
+test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a data de Umuarama',async()=>{
+  const h=harness();
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const beforeMidnight=new Date(Date.parse(today+'T00:00:00-03:00')-60000).toISOString();
+  h.leads.push(
+    {id:'replied',display_name:'Cliente que respondeu',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{event_at:today+'T11:00:00-03:00'}]},
+    {id:'closed',display_name:'Cliente venda concluída',stage:'ganho',crm_last_message_direction:'saida',last_message_at:today+'T10:00:00-03:00',latest_outgoing:[{event_at:today+'T10:00:00-03:00'}]},
+    {id:'yesterday',display_name:'Cliente enviado ontem',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{event_at:beforeMidnight}]},
+    {id:'only-incoming',display_name:'Cliente só enviou',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[]},
+  );
+  await settle();
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='atendidos';
+  filter.listeners.change();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,2);
+  assert.match(queue.textContent,/Cliente que respondeu/);
+  assert.match(queue.textContent,/Cliente venda concluída/);
+  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente só enviou/);
+  const query=h.requests.find(request=>request.table==='crm_pilot_leads');
+  assert.deepEqual(query.filter,{column:'owner_consultant_id',value:'thiago-test'});
+  assert.deepEqual(query.embeddedFilters,{'latest_outgoing.source':'zapi','latest_outgoing.direction':'saida'});
+  assert.equal(query.embeddedOrder.column,'event_at');
+  assert.equal(query.embeddedOrder.ascending,false);
+  assert.equal(query.embeddedOrder.referencedTable,'latest_outgoing');
+  assert.equal(query.embeddedLimit.max,1);
+  assert.equal(query.embeddedLimit.referencedTable,'latest_outgoing');
 });
 
 test('fila de amanhã mostra somente os retornos do próximo dia em Umuarama',async()=>{

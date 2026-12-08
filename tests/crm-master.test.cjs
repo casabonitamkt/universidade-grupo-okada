@@ -141,6 +141,36 @@ test('Master destaca proposta sem resposta pelo mesmo critério da fila do consu
 });
 
 
+test('Master mantém o atendimento do dia mesmo quando a última mensagem é do cliente',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const base={stage:'negociacao',owner_consultant_id:THIAGO,crm_last_message_direction:'entrada',last_message_at:'2026-12-05T15:00:00Z'};
+  const rows=tasks([
+    {...base,id:'replied',latest_outgoing:[{event_at:'2026-12-05T03:00:00Z'}]},
+    {...base,id:'older',latest_outgoing:[{event_at:'2026-12-05T02:59:59Z'}]},
+    {...base,id:'incoming',latest_outgoing:[]},
+    {...base,id:'closed',stage:'ganho',latest_outgoing:[{event_at:'2026-12-05T12:00:00Z'}]},
+    {...base,id:'other',owner_consultant_id:MARKETING,latest_outgoing:[{event_at:'2026-12-05T12:00:00Z'}]},
+  ],'2026-12-05',THIAGO,Date.parse('2026-12-05T16:00:00Z'));
+  assert.deepEqual(rows.filter(row=>row.folders.includes('atendidos')).map(row=>row.lead.id),['replied','closed']);
+  assert.ok(rows.find(row=>row.lead.id==='replied').folders.includes('resposta'));
+});
+
+test('consulta Master limita os dados do atendimento à data do último envio por lead',async()=>{
+  const h=harness(BRUNO),res=mockRes();
+  try{
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    const query=new URL(h.calls.find(call=>call.url.includes('/crm_pilot_leads?')).url).searchParams;
+    assert.match(query.get('select'),/latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey\(event_at\)/);
+    assert.equal(query.get('owner_consultant_id'),'in.('+THIAGO+')');
+    assert.equal(query.get('latest_outgoing.source'),'eq.zapi');
+    assert.equal(query.get('latest_outgoing.direction'),'eq.saida');
+    assert.equal(query.get('latest_outgoing.order'),'event_at.desc');
+    assert.equal(query.get('latest_outgoing.limit'),'1');
+  }finally{h.restore()}
+});
+
 test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
   const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
