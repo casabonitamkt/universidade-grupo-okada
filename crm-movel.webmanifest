@@ -1,0 +1,19 @@
+{
+  "id": "./crm-movel.html",
+  "name": "CRM de bolso | Grupo Okada",
+  "short_name": "CRM de bolso",
+  "lang": "pt-BR",
+  "start_url": "./crm-movel.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f7f1",
+  "theme_color": "#16352d",
+  "icons": [
+    {
+      "src": "./crm-movel-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
