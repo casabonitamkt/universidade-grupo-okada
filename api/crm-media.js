@@ -167,5 +167,3 @@ module.exports=async function handler(req,res){
 };
 module.exports.decodeMediaAnswer=decodeMediaAnswer;
 module.exports.safeType=safeType;
-
-
