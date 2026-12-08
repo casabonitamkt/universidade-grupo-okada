@@ -235,6 +235,17 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(message?.type==='okada-active-chat')reply(scopeNameConfirmation(readActiveChat()));
   if(message?.type==='okada-chat-diagnostic')reply(readChatDiagnostic());
 });
+function notifyChatChange(){
+  if(!document.hidden)chrome.runtime.sendMessage?.({type:'okada-selection-changing'})?.catch(()=>{});
+}
+document.addEventListener('click',event=>{
+  if(event.target?.closest?.('#pane-side [role="row"], #pane-side [role="listitem"]'))notifyChatChange();
+},true);
+if(typeof MutationObserver==='function'){
+  new MutationObserver(records=>{
+    if(records.some(record=>record.target.closest?.('#pane-side')))notifyChatChange();
+  }).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['aria-selected']});
+}
 document.addEventListener('pointerdown',resetNameConfirmation,true);
 document.addEventListener('keydown',resetNameConfirmation,true);
 
