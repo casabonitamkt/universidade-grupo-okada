@@ -92,11 +92,29 @@ test('aceita base64 exatamente no limite de 12 MiB',()=>{
  assert.deepEqual(handler.decodeMediaAnswer({data:bytes.toString('base64')}),bytes);
  assert.equal(handler.decodeMediaAnswer({data:'inválido!'}),null);
 });
+test('PNG recebido como documento mantém a origem e retorna imagem para a prévia',async()=>{
+ const png=Buffer.from([137,80,78,71,13,10,26,10]);
+ for(const user of [owner,master]){
+  const h=setup({kind:'document',mime:'image/png',bytes:png,user});
+  try{
+   const x=res();await handler(req(),x);
+   assert.equal(x.code,200);
+   assert.equal(x.headers['Content-Type'],'image/png');
+   assert.equal(x.headers['X-Content-Type-Options'],'nosniff');
+   assert.deepEqual(x.body,png);
+   assert.equal(h.downloads,1);
+  }finally{h.restore()}
+ }
+});
+test('rejeita mídia maior do que o limite de segurança',()=>{
+ assert.equal(handler.decodeMediaAnswer({data:Buffer.alloc(12*1024*1024+1).toString('base64')}),null);
+});
 test('aceita somente formatos seguros para pré-visualização',()=>{
  assert.equal(handler.safeType('image','image/svg+xml'),null);
  assert.equal(handler.safeType('image','image/jpeg'),'image/jpeg');
  assert.equal(handler.safeType('audio','audio/ogg; codecs=opus'),'audio/ogg');
  assert.equal(handler.safeType('document','text/html'),null);
+ assert.equal(handler.safeType('document','image/svg+xml'),null);
 });
 
 test('quando provedor rejeita mimetype, tenta uma vez com mime_type normalizado',async()=>{
