@@ -911,9 +911,9 @@ function renderTodayQueue(today){
     items.clear();
     const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
     for(const lead of leads){
-      const sent=Date.parse(lead.last_message_at);
-      if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today)
-        items.set(lead.id,{lead,reasons:[['atendidos','Última mensagem enviada hoje']]});
+      const sent=Date.parse(lead.latest_outgoing?.[0]?.event_at);
+      if(Number.isFinite(sent)&&localDate.format(sent)===today)
+        items.set(lead.id,{lead,reasons:[['atendidos','Mensagem enviada hoje']]});
     }
   }
   if(['prospeccao','construtoras','aguardando'].includes(filter)){
@@ -957,7 +957,7 @@ function renderTodayQueue(today){
     });
     return button;
   });
-  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='atendidos'?'Nenhum cliente com última mensagem enviada hoje.':filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
+  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='atendidos'?'Nenhum cliente com envio registrado hoje.':filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
 }
 function renderReturnAgenda(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -2418,7 +2418,7 @@ async function loadConsultantDemo(){
   }
   const now=new Date().toISOString();
   renderLeads([
-    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',stage:'proposta',last_message_at:now,crm_last_message_direction:'saida'},
+    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',stage:'proposta',last_message_at:now,crm_last_message_direction:'saida',latest_outgoing:[{event_at:now}]},
     {id:'demo-orcamento',display_name:'Cliente exemplo · Sala de jantar',stage:'orcamento_a_elaborar',last_message_at:now,crm_last_message_direction:'entrada'},
     {id:'demo-prospeccao',display_name:'Cliente exemplo · Prospecção',stage:'novo'}
   ]);
@@ -2430,8 +2430,12 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction')
+      .select('id,display_name,phone,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at)')
       .eq('owner_consultant_id',owner)
+      .eq('latest_outgoing.source','zapi')
+      .eq('latest_outgoing.direction','saida')
+      .order('event_at',{ascending:false,referencedTable:'latest_outgoing'})
+      .limit(1,{referencedTable:'latest_outgoing'})
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
     const {data,error}=await (offset?query.range(offset,offset+pageSize-1):query.limit(pageSize));
