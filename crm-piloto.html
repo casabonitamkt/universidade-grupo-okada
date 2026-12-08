@@ -2183,6 +2183,7 @@ async function refreshMessages(lead,manual=false){
     return true;
   }catch(error){
     if(request!==messageRequest||selected!==lead.id)return;
+    if(clearDeniedSupervision(error))return false;
     if(manual&&!renderedMessages.length){
       resetReadAction();
       el('messages').textContent='Falha ao carregar mensagens: '+error.message;
@@ -2383,22 +2384,44 @@ async function openLead(lead){
   }
   await refreshMessages(lead,true);
 }
+let supervisionAccessVersion=0;
+const supervisionLoginMessage='Entre com uma conta Master autorizada para abrir esta carteira.';
+function deniedSupervision(message=supervisionLoginMessage){
+  return Object.assign(new Error(message),{supervisionDenied:true});
+}
+function clearDeniedSupervision(error){
+  if(!error.supervisionDenied)return false;
+  supervisionAccessVersion++;
+  clearInbox();
+  el('supervision-execution').hidden=true;
+  el('supervision-execution-status').textContent='';
+  el('status').textContent=error.message;
+  setSync('Supervisão indisponível nesta sessão.');
+  return true;
+}
 async function readSupervision(view,leadId){
   const {data}=await sb.auth.getSession();
   const token=data?.session?.access_token;
-  if(!token)throw new Error('Entre com sua conta Master para abrir esta carteira.');
+  if(!token)throw deniedSupervision();
   const params='view='+view+'&consultant_id='+encodeURIComponent(supervisionId)+(leadId?'&lead_id='+encodeURIComponent(leadId):'');
   const response=await fetch('/api/crm-master?'+params,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(response.status===401||response.status===403)throw deniedSupervision();
+  if(view==='summary'&&response.status===404)throw deniedSupervision('Esta carteira não está disponível na supervisão.');
   if(!response.ok)throw new Error('Não foi possível consultar esta carteira com a sessão Master.');
   return response.json();
 }
 async function loadSupervision(){
+  const accessAtStart=supervisionAccessVersion;
   const [result,execution]=await Promise.all([
     readSupervision('summary'),
-    readSupervision('return-execution').catch(()=>null)
+    readSupervision('return-execution').catch(error=>{
+      if(error.supervisionDenied)throw error;
+      return null;
+    })
   ]);
+  if(accessAtStart!==supervisionAccessVersion)return;
   const consultant=result.consultants?.find(c=>c.id===supervisionId);
-  if(!consultant)throw new Error('Consultor indisponível na supervisão.');
+  if(!consultant)throw deniedSupervision('Esta carteira não está disponível na supervisão.');
   renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
   el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
   el('supervision-execution').hidden=false;
@@ -2411,7 +2434,7 @@ async function loadSupervision(){
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
   else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
-  setSync('Supervisão · atualização a cada 15 segundos');
+  if(accessAtStart===supervisionAccessVersion)setSync('Supervisão · atualização a cada 15 segundos');
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
 const savingArchitectContacts=new Set();
@@ -2554,6 +2577,7 @@ async function load(){
     setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
       new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   }catch(error){
+    if(clearDeniedSupervision(error))return;
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
   }finally{

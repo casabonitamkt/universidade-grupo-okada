@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,beforeMarkRead}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,beforeMarkRead,supervision,search=''}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -48,7 +48,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     createElement:tag=>new Element(tag),
     addEventListener:(type,handler)=>{documentListeners[type]=handler}
   };
-  const window={addEventListener:(type,handler)=>{windowListeners[type]=handler}};
+  const window={location:{search},addEventListener:(type,handler)=>{windowListeners[type]=handler}};
   const navigator={onLine:true,clipboard};
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
@@ -138,7 +138,9 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const context={supabase,document,window,navigator,localStorage,sessionStorage,
     URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
-    fetch:async(path,options)=>{if(String(path).startsWith('/api/crm-media?')){
+    fetch:async(path,options)=>{
+      if(supervision&&String(path).startsWith('/api/crm-master?'))return supervision(new URLSearchParams(path.split('?')[1]));
+      if(String(path).startsWith('/api/crm-media?')){
       mediaCalls.push(String(path));return {ok:true,blob:async()=>({size:64})};
     }
       if(path==='/api/crm-send-text'&&options?.method==='POST')return send(JSON.parse(options.body));
@@ -159,6 +161,56 @@ test('abre caixa de entrada e registra atualização periódica de 15 segundos',
   assert.match(h.elements.get('status').textContent,/1 contato/);
   assert.equal(h.elements.get('leads').children.length,1);
   assert.match(h.elements.get('sync').textContent,/Última checagem/);
+});
+
+const supervisionLead={id:'supervised-lead',owner_consultant_id:'fixture-consultant',display_name:'Contato em supervisão',stage:'novo'};
+const supervisionContact={id:supervisionLead.owner_consultant_id,full_name:'Consultor fictício'};
+const supervisionHistory=[{id:'supervised-message',direction:'entrada',kind:'text',body:'Mensagem de teste para supervisão',event_at:'2026-12-08T12:00:00Z'}];
+function supervisionReply(view){
+  return {ok:true,json:async()=>view==='summary'?{consultants:[supervisionContact],leads:[supervisionLead]}:
+    view==='messages'?{messages:supervisionHistory}:{tasks:[]}};
+}
+
+test('supervisão limpa carteira e histórico quando a sessão perde o acesso',async()=>{
+  let summaryStatus=200;
+  const h=harness({search:'?supervisao='+supervisionContact.id,supervision(params){
+    const view=params.get('view');
+    return view==='summary'&&summaryStatus!==200?{ok:false,status:summaryStatus}:supervisionReply(view);
+  }});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('messages').textContent,/Mensagem de teste para supervisão/);
+  assert.equal(h.elements.get('supervision-execution').hidden,false);
+  summaryStatus=403;
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(h.elements.get('leads').children.length,0);
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem de teste para supervisão/);
+  assert.equal(h.elements.get('supervision-execution').hidden,true);
+  assert.match(h.elements.get('status').textContent,/conta Master autorizada/);
+});
+
+test('resumo atrasado da supervisão não reaparece depois de uma recusa de acesso',async()=>{
+  let delayedSummary;
+  let denyHistory=false;
+  const h=harness({search:'?supervisao='+supervisionContact.id,supervision(params){
+    const view=params.get('view');
+    if(view==='summary'&&delayedSummary)return delayedSummary;
+    if(view==='messages'&&denyHistory)return {ok:false,status:401};
+    return supervisionReply(view);
+  }});
+  await settle();
+  let finishSummary;
+  delayedSummary=new Promise(resolve=>{finishSummary=resolve});
+  h.intervals[0].cb();
+  await settle();
+  denyHistory=true;
+  await h.elements.get('leads').children[0].onclick();
+  finishSummary(supervisionReply('summary'));
+  await settle();
+  assert.equal(h.elements.get('leads').children.length,0);
+  assert.equal(h.elements.get('supervision-execution').hidden,true);
+  assert.match(h.elements.get('status').textContent,/conta Master autorizada/);
 });
 
 test('adiciona novas mensagens automaticamente mantendo o contato selecionado e as mensagens anteriores',async()=>{
