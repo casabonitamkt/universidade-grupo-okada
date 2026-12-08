@@ -1,0 +1,99 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#16352d"><title>CRM de bolso | Grupo Okada</title><link rel="manifest" href="./crm-movel.webmanifest"><link rel="icon" href="./crm-movel-icon.svg"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+<style>
+:root{color-scheme:light;--forest:#16352d;--paper:#f7f7f1;--ink:#192b24;--muted:#526459;--line:#d9e1d8;--accent:#e6f1e7;--warn:#8d302c}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 system-ui,sans-serif}header{background:var(--forest);color:white;padding:calc(20px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 24px max(20px,env(safe-area-inset-left))}.wrap{max-width:760px;margin:auto}header small{color:#cde1d0;font-size:.85rem;letter-spacing:.07em}h1{font-size:clamp(1.8rem,5vw,2.7rem);margin:4px 0}header p{margin:0;color:#e4eee4}main{padding:20px max(16px,env(safe-area-inset-right)) calc(105px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}a{color:#194f38;text-underline-offset:3px}button,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:wait;opacity:.65}a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #63996e;outline-offset:3px}.tools,.stats{display:grid;gap:10px}.tools{grid-template-columns:1fr 1fr;margin-bottom:15px}.tools label{display:grid;gap:4px;font-size:.9rem;color:var(--muted);min-width:0}select,.refresh{background:white;border:1px solid var(--line);border-radius:11px;min-width:0;padding:8px;min-height:44px}.refresh{font-weight:650}.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:15px}.bar p{margin:0;color:var(--muted);font-size:.9rem;flex:1;min-width:165px}.stats{grid-template-columns:1fr 1fr}.tile,.row,.empty{background:white;border:1px solid var(--line);border-radius:15px;padding:13px}.tile strong{display:block;font-size:1.55rem}.tile span,.row p,.foot,.empty{color:var(--muted)}.tile span{font-size:.88rem}.row{margin:8px 0;overflow-wrap:anywhere}.row h3,.row p{margin:0}.row h3{font-size:1rem}.row p{font-size:.9rem;margin-top:4px}.tag{display:inline-block;margin-top:7px;border-radius:999px;background:var(--accent);color:var(--forest);padding:4px 9px;font-size:.79rem;font-weight:650}.tag.late{background:#f8e5e2;color:var(--warn)}h2{font-size:1.4rem;margin:8px 0 12px}.foot{font-size:.88rem;margin-top:17px}.nav{position:fixed;bottom:0;inset-inline:0;background:#fff;border-top:1px solid var(--line);padding:6px max(10px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));z-index:2}.nav .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.nav button{min-width:0;border:0;background:none;padding:10px 1px;border-radius:10px;min-height:48px;font-size:clamp(.7rem,2.8vw,.94rem);font-weight:650}.nav button[aria-current=true]{background:var(--accent);color:var(--forest)}[hidden]{display:none!important}@media(max-width:350px){.tools{grid-template-columns:1fr}.stats{gap:7px}.tile{padding:9px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style></head>
+<body><header><div class="wrap"><small>GRUPO OKADA · DIRETORIA</small><h1>CRM de bolso</h1><p>Visão comercial · somente leitura</p></div></header>
+<main class="wrap"><div class="bar"><p id="status" role="status" aria-live="polite">Verificando sua sessão…</p><button class="refresh" id="refresh" type="button">Atualizar</button></div><a id="login" href="/" hidden>Entrar na Universidade</a><section id="workspace" hidden aria-label="Painel comercial"><div class="tools"><label>Loja <select id="store"></select></label><label>Consultor <select id="owner"></select></label></div><h2 id="title" tabindex="-1"></h2><div id="stats" class="stats"></div><div id="items"></div><p id="hint" class="foot"></p></section><p class="foot"><a href="/crm-master.html">Abrir CRM Master completo</a></p></main>
+<nav class="nav" aria-label="Áreas do CRM" id="tabs" hidden><div class="wrap"><button type="button" data-tab="today">Hoje</button><button type="button" data-tab="inbox">Atendimentos</button><button type="button" data-tab="prospects">Prospecção</button><button type="button" data-tab="sales">Vendas</button></div></nav>
+<script>
+/* business-model:start */
+const zone='America/Sao_Paulo';
+const stageLabels={novo:'Novo lead',em_atendimento:'Em atendimento',levantamento:'Levantamento',orcamento_a_elaborar:'Orçamento a elaborar',proposta:'Orçamento enviado',followup:'Follow-up',negociacao:'Em negociação',ganho:'Venda concluída',perdido:'Venda perdida'};
+function dayBR(value=new Date()){
+  const date=new Date(value);
+  if(!Number.isFinite(date.getTime()))return '';
+  const p=Object.fromEntries(new Intl.DateTimeFormat('pt-BR',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date).map(x=>[x.type,x.value]));
+  return p.year+'-'+p.month+'-'+p.day;
+}
+const closed=l=>l.stage==='ganho'||l.stage==='perdido';
+const dueDate=l=>/^\d{4}-\d{2}-\d{2}$/.test(l.next_contact_on||'')?l.next_contact_on:dayBR(l.next_contact_on||'');
+const storeOf=(l,people)=>l.store||people.get(l.owner_consultant_id)?.store||'';
+function snapshot(rows,today){
+  const open=rows.filter(l=>!closed(l));
+  const due=open.filter(l=>dueDate(l)&&dueDate(l)<=today).sort((a,b)=>dueDate(a).localeCompare(dueDate(b)));
+  const inbox=open.filter(l=>Boolean(l.last_message_at)||l.stage==='novo').sort((a,b)=>String(b.last_message_at||b.created_at||'').localeCompare(String(a.last_message_at||a.created_at||'')));
+  const prospects=open.filter(l=>!l.last_message_at||l.is_builder||/prospec|arquiteto|construtora/i.test(l.source||''));
+  const won=rows.filter(l=>l.stage==='ganho').length,lost=rows.filter(l=>l.stage==='perdido').length;
+  return {due,inbox,prospects,won,lost,newToday:open.filter(l=>l.created_at&&dayBR(l.created_at)===today).length,late:due.filter(l=>dueDate(l)<today).length,openProposals:open.filter(l=>l.stage==='proposta').length,conversion:rows.length?won/rows.length:null};
+}
+/* business-model:end */
+document.addEventListener('DOMContentLoaded',()=>{
+const $=id=>document.getElementById(id);
+const authStorage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){try{localStorage.removeItem(k);sessionStorage.removeItem(k)}catch{}}};
+const gl=globalThis.supabase;
+const auth=gl?gl.createClient('https://mjtphztvjnfjlhtxtwjz.supabase.co','sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx',{auth:{persistSession:true,storage:authStorage}}).auth:null;
+let leads=[], people=new Map(), partial=false, tab='today', limit=30, generation=0;
+const names={today:'Prioridades de hoje',inbox:'Atendimentos em aberto',prospects:'Prospecção em aberto',sales:'Resultados comerciais'};
+const el=(tag,value,cls)=>{const d=document.createElement(tag);if(value!=null)d.textContent=String(value);if(cls)d.className=cls;return d};
+const displayDate=s=>s?s.split('-').reverse().join('/'):'';
+const formatInstant=s=>s&&Number.isFinite(new Date(s).getTime())?new Intl.DateTimeFormat('pt-BR',{timeZone:zone,dateStyle:'short',timeStyle:'short'}).format(new Date(s)):'';
+function options(select,vals,caption){const old=select.value;select.replaceChildren(new Option(caption,''),...vals.map(([value,label])=>new Option(label,value)));select.value=vals.some(([value])=>value===old)?old:''}
+function card(number,label){const c=el('div',null,'tile');c.append(el('strong',partial?'—':number),el('span',label));return c}
+function row(lead,today){
+ const c=el('article',null,'row'), scheduled=dueDate(lead);
+ const advisor=people.get(lead.owner_consultant_id)?.full_name||'Sem responsável identificado';
+ c.append(el('h3',lead.display_name||'Contato sem nome'),el('p',[advisor,storeOf(lead,people)].filter(Boolean).join(' · ')),el('span',stageLabels[lead.stage]||'Etapa não identificada','tag'));
+ if(tab==='inbox'&&lead.last_message_at)c.append(el('p','Último contato: '+formatInstant(lead.last_message_at)));
+ if(scheduled)c.append(el('span',scheduled<today?'Vencido · '+displayDate(scheduled):'Retorno · '+displayDate(scheduled),'tag'+(scheduled<today?' late':'')));
+ if(lead.next_contact_action)c.append(el('p','Próxima ação: '+lead.next_contact_action));
+ if(tab==='prospects'&&lead.is_builder)c.append(el('p','Construtora'));
+ return c;
+}
+function render(){
+ const today=dayBR(), owner=$('owner').value, store=$('store').value;
+ const filtered=leads.filter(l=>(!owner||l.owner_consultant_id===owner)&&(!store||storeOf(l,people)===store));
+ const s=snapshot(filtered,today);
+ let rows=[], cards=[],hint='';
+ $('title').textContent=names[tab];
+ for(const b of $('tabs').querySelectorAll('button'))b.setAttribute('aria-current',String(b.dataset.tab===tab));
+ if(tab==='today'){rows=s.due;cards=[[s.late,'Retornos vencidos'],[s.due.length-s.late,'Retornos para hoje'],[s.newToday,'Novos contatos hoje']];hint='Os retornos aparecem com os mais antigos primeiro. Os horários são de Brasília.'}
+ if(tab==='inbox'){rows=s.inbox;cards=[[s.inbox.length,'Atendimentos no filtro']];hint='Contatos em aberto, com a atividade mais recente primeiro.'}
+ if(tab==='prospects'){rows=s.prospects;cards=[[s.prospects.length,'Oportunidades no filtro'],[s.prospects.filter(l=>l.is_builder).length,'Construtoras identificadas']];hint='A lista inclui contatos sem interação registrada e origens de prospecção já identificadas no CRM.'}
+ if(tab==='sales'){cards=[[s.openProposals,'Orçamentos enviados (etapa atual)'],[s.won,'Vendas concluídas'],[s.lost,'Vendas perdidas'],[s.conversion===null?'—':new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1}).format(s.conversion),'Conversão registrada no CRM']];hint='Retrato do funil atual, sem filtro por data de fechamento. O ticket médio depende dos valores de venda registrados.'}
+ $('stats').replaceChildren(...cards.map(x=>card(...x)));
+ $('items').replaceChildren(...rows.slice(0,limit).map(l=>row(l,today)));
+ if(!rows.length&&tab!=='sales')$('items').append(el('p',partial?'Nenhum resultado nos registros carregados. A consulta está parcial.':'Nenhum registro neste filtro.','empty'));
+ if(rows.length>limit){const more=el('button','Mostrar mais','refresh');more.type='button';more.onclick=()=>{limit+=30;render();$('items').querySelector('article:nth-child('+(limit-29)+') h3')?.scrollIntoView({block:'nearest'})};$('items').append(more)}
+ $('hint').textContent=(partial?'Consulta parcial: os totais ficam ocultos. ':'')+hint;
+}
+function clearData(){leads=[];people.clear();$('items').replaceChildren();$('stats').replaceChildren();$('store').replaceChildren();$('owner').replaceChildren();$('workspace').hidden=true;$('tabs').hidden=true}
+async function load(){
+ const run=++generation;$('refresh').disabled=true;$('status').textContent='Consultando o CRM…';$('login').hidden=true;
+ try{
+  if(!auth)throw Error('O login do CRM não carregou. Atualize ou abra o CRM Master.');
+  const {data,error}=await auth.getSession();
+  if(run!==generation)return;
+  const token=data?.session?.access_token;
+  if(error||!token){$('login').hidden=false;throw Error('Entre na Universidade com sua conta de diretoria e volte a esta página.')}
+  const res=await fetch('/api/crm-master?view=summary',{method:'GET',credentials:'same-origin',headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(run!==generation)return;
+  if(res.status===401){$('login').hidden=false;throw Error('Sua sessão expirou. Entre novamente na Universidade.')}
+  if(res.status===403)throw Error('Sua conta não tem acesso à visão de diretoria.');
+  if(!res.ok)throw Error('Não foi possível atualizar o CRM agora. Tente novamente.');
+  const data2=await res.json();if(run!==generation)return;
+  if(!Array.isArray(data2.leads)||!Array.isArray(data2.consultants))throw Error('A resposta do CRM não pôde ser lida.');
+  leads=data2.leads;people=new Map(data2.consultants.map(c=>[c.id,c]));partial=Boolean(data2.partial);
+  const stores=[...new Set(leads.map(l=>storeOf(l,people)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  options($('store'),stores.map(s=>[s,s]),'Todas as lojas');
+  options($('owner'),data2.consultants.map(c=>[c.id,c.full_name]),'Todos os consultores');
+  $('workspace').hidden=false;$('tabs').hidden=false;$('status').textContent='Atualizado às '+new Intl.DateTimeFormat('pt-BR',{timeZone:zone,hour:'2-digit',minute:'2-digit'}).format(new Date())+' · Brasília';render();
+ }catch(e){if(run===generation){clearData();$('status').textContent=e instanceof Error?e.message:'Não foi possível consultar o CRM.'}}
+ finally{if(run===generation)$('refresh').disabled=false}
+}
+$('refresh').onclick=load;
+for(const id of ['store','owner'])$(id).onchange=()=>{limit=30;render()};
+for(const b of $('tabs').querySelectorAll('button'))b.onclick=()=>{tab=b.dataset.tab;limit=30;render();$('title').focus()};
+auth?.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){generation++;clearData();$('refresh').disabled=false;$('login').hidden=false;$('status').textContent='Sessão encerrada. Entre novamente.'}});
+load();
+});
+</script></body></html>
