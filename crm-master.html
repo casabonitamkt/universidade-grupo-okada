@@ -86,6 +86,8 @@ video.media-preview{width:min(100%,580px)}
 .messages{height:clamp(290px,54dvh,680px);max-height:none;overflow-anchor:none}
 .messages .message{flex:none;overflow-wrap:anywhere}
 #conversation-live{margin:6px 0 0}
+#master-older-controls[hidden]{display:none}
+#master-load-older{min-height:44px}
 @media(max-width:800px){.conversation-layout{grid-template-columns:minmax(0,1fr)}.conversation-list{max-height:190px}}
 
 .day-execution-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:12px 0 22px}
@@ -159,7 +161,7 @@ video.media-preview{width:min(100%,580px)}
 <section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
 <section id="conversations" class="section" hidden><div id="conversation-team" role="group" aria-label="Conversas por consultor"></div><div class="toolbar"><select id="conversation-filter" aria-label="Consultor das conversas"><option value="">Todos os consultores</option></select><select id="conversation-stage" aria-label="Etapa da conversa"><option value="">Todas as etapas</option></select><input id="search" type="search" placeholder="Buscar cliente ou telefone" aria-label="Buscar cliente"></div>
 <div class="conversation-layout"><article class="panel"><h2>Conversas <span class="badge" id="conversation-count">0</span></h2><p class="note">Atividade sincronizada a cada 15 s · horário de Brasília</p><div class="conversation-list" id="conversation-list"></div></article>
-<article class="panel"><h2 id="conversation-title">Histórico do cliente</h2><p class="sub" id="conversation-meta">Selecione uma conversa para acompanhar o atendimento.</p><p id="conversation-next-contact" class="note" hidden></p><p class="note" id="conversation-live" role="status" hidden></p><div id="messages" class="messages" tabindex="0" aria-label="Mensagens da conversa"></div><details id="crm-checklist-panel" hidden><summary>Revisão do atendimento</summary><p id="crm-review-summary"></p><p class="note">Menções nas mensagens de texto do consultor no histórico exibido.</p><ul id="crm-checklist"></ul></details><p class="note">Acesso de supervisão somente leitura. O envio continua exclusivo do consultor responsável. Mídias compatíveis podem ser abertas neste histórico.</p></article></div></section>
+<article class="panel"><h2 id="conversation-title">Histórico do cliente</h2><p class="sub" id="conversation-meta">Selecione uma conversa para acompanhar o atendimento.</p><p id="conversation-next-contact" class="note" hidden></p><p class="note" id="conversation-live" role="status" hidden></p><div class="toolbar" id="master-older-controls" hidden><button type="button" class="refresh" id="master-load-older">Carregar mensagens anteriores</button><span class="status" id="master-older-status" role="status"></span></div><div id="messages" class="messages" tabindex="0" aria-label="Mensagens da conversa"></div><details id="crm-checklist-panel" hidden><summary>Revisão do atendimento</summary><p id="crm-review-summary"></p><p class="note">Menções nas mensagens de texto do consultor no histórico exibido.</p><ul id="crm-checklist"></ul></details><p class="note">Acesso de supervisão somente leitura. O envio continua exclusivo do consultor responsável. Mídias compatíveis podem ser abertas neste histórico.</p></article></div></section>
 <section id="team-day" class="section" hidden>
 <div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select><a class="refresh" id="day-consultant-crm" hidden>Abrir CRM do consultor</a></div>
 <h2>Execução dos retornos do dia</h2>
@@ -777,70 +779,132 @@ async function selectLead(lead){
   renderCrmReturnStatus($('conversation-next-contact'),lead);
   $('messages').replaceChildren(node('p','Carregando histórico...','empty'));
   $('crm-checklist-panel').hidden=true;
-  const conversation={lead,req:++requestCounter,pending:false,historyKey:null,nodes:new Map()};
+  const conversation={lead,req:++requestCounter,pending:false,recentKey:null,historyKey:null,history:[],nodes:new Map(),olderCursor:null,expanded:false};
   activeConversation=conversation;
+  $('master-older-status').textContent='';
+  showHistoryControls(conversation);
   $('conversation-live').hidden=false;
   $('conversation-live').textContent='Consultando mensagens…';
   await refreshConversation(conversation);
 }
+function showHistoryControls(conversation){
+  if(activeConversation!==conversation)return;
+  const button=$('master-load-older');
+  button.hidden=!conversation.olderCursor;
+  button.disabled=conversation.pending;
+  $('master-older-controls').hidden=button.hidden&&!$('master-older-status').textContent;
+}
+function renderConversationHistory(conversation,history,prepending=false){
+  const historyKey=JSON.stringify(history);
+  if(historyKey===conversation.historyKey)return;
+  const {lead,req}=conversation;
+  const messages=$('messages');
+  const previousTop=messages.scrollTop;
+  const previousHeight=messages.scrollHeight;
+  const atBottom=conversation.historyKey===null||previousHeight-previousTop-messages.clientHeight<40;
+  const nextNodes=new Map();
+  const nodes=history.map(m=>{
+    const key=JSON.stringify(m);
+    const previous=conversation.nodes.get(key);
+    if(previous){nextNodes.set(key,previous);return previous;}
+    const b=node('div',null,'message'+(m.direction==='saida'?' out':''));
+    b.append(node('small',(m.direction==='saida'?'Consultor':'Cliente')+' · '+(Number.isFinite(Date.parse(m.event_at))?conversationClock.format(Date.parse(m.event_at)):'Horário indisponível')));
+    if(m.kind==='text')b.append(node('div',m.body||'Mensagem sem texto'));
+    else{
+      b.append(node('div',(m.kind==='image'?'📷 Foto':m.kind==='audio'?'🎤 Áudio':m.kind==='video'?'🎬 Vídeo':m.kind==='sticker'?'Figurinha':'📎 '+(m.kind||'Arquivo'))+' recebido'+(m.media_name?' · '+m.media_name:''),'media'));
+      if(m.body)b.append(node('div',m.body));
+      if(['image','audio','video','document','sticker'].includes(m.kind)){
+        const open=node('button','Abrir mídia','media-open');open.type='button';
+        open.onclick=()=>openMasterMedia(m.id,m.kind,open,b,lead.id,req);b.append(open);
+      }
+    }
+    nextNodes.set(key,b);
+    return b;
+  });
+  const wanted=nodes.length?nodes:[node('p','Nenhuma mensagem registrada.','empty')];
+  const retained=new Set(wanted);
+  for(const child of [...messages.children])if(!retained.has(child))child.remove();
+  wanted.forEach((child,index)=>{
+    if(messages.children[index]!==child)messages.insertBefore(child,messages.children[index]||null);
+  });
+  if(prepending)messages.scrollTop=previousTop+messages.scrollHeight-previousHeight;
+  else if(atBottom)messages.scrollTop=messages.scrollHeight;
+  conversation.nodes=nextNodes;
+  conversation.history=history;
+  conversation.historyKey=historyKey;
+}
 async function refreshConversation(conversation){
   if(conversation.pending)return;
   conversation.pending=true;
+  showHistoryControls(conversation);
   const {lead,req}=conversation;
   try{
     const result=await api('/api/crm-master?view=messages&lead_id='+encodeURIComponent(lead.id));
     if(req!==requestCounter||selectedLead!==lead.id)return;
     const history=result.messages||[];
     $('conversation-live').textContent='Atualização automática a cada 15 s · última consulta às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'});
-    const historyKey=JSON.stringify(history);
-    if(historyKey===conversation.historyKey)return;
-    if(!hasClientName(lead)){
-      const suggestion=findConversationName(history);
-      if(suggestion!== (conversationNames.get(lead.id)||null)){
-        if(suggestion)conversationNames.set(lead.id,suggestion);
-        else conversationNames.delete(lead.id);
-        $('conversation-title').textContent=clientName(lead);
-        renderConversations();
-      }
-    }
-    const messages=$('messages');
-    const atBottom=conversation.historyKey===null||messages.scrollHeight-messages.scrollTop-messages.clientHeight<40;
-    const nextNodes=new Map();
-    renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage);
-    $('crm-checklist-panel').hidden=false;
-    const nodes=history.map(m=>{
-      const key=JSON.stringify(m);
-      const previous=conversation.nodes.get(key);
-      if(previous){nextNodes.set(key,previous);return previous;}
-      const b=node('div',null,'message'+(m.direction==='saida'?' out':''));
-      b.append(node('small',(m.direction==='saida'?'Consultor':'Cliente')+' · '+(Number.isFinite(Date.parse(m.event_at))?conversationClock.format(Date.parse(m.event_at)):'Horário indisponível')));
-      if(m.kind==='text')b.append(node('div',m.body||'Mensagem sem texto'));
-      else{
-        b.append(node('div',(m.kind==='image'?'📷 Foto':m.kind==='audio'?'🎤 Áudio':m.kind==='video'?'🎬 Vídeo':m.kind==='sticker'?'Figurinha':'📎 '+(m.kind||'Arquivo'))+' recebido'+(m.media_name?' · '+m.media_name:''),'media'));
-        if(m.body)b.append(node('div',m.body));
-        if(['image','audio','video','document','sticker'].includes(m.kind)){
-          const open=node('button','Abrir mídia','media-open');open.type='button';
-          open.onclick=()=>openMasterMedia(m.id,m.kind,open,b,lead.id,req);b.append(open);
+    const recentKey=JSON.stringify(history);
+    if(recentKey!==conversation.recentKey){
+      if(!hasClientName(lead)){
+        const suggestion=findConversationName(history);
+        if(suggestion!==(conversationNames.get(lead.id)||null)){
+          if(suggestion)conversationNames.set(lead.id,suggestion);
+          else conversationNames.delete(lead.id);
+          $('conversation-title').textContent=clientName(lead);
+          renderConversations();
         }
       }
-      nextNodes.set(key,b);
-      return b;
-    });
-    const wanted=nodes.length?nodes:[node('p','Nenhuma mensagem registrada.','empty')];
-    const retained=new Set(wanted);
-    for(const child of [...messages.children])if(!retained.has(child))child.remove();
-    wanted.forEach((child,index)=>{
-      if(messages.children[index]!==child)messages.insertBefore(child,messages.children[index]||null);
-    });
-    if(atBottom)messages.scrollTop=messages.scrollHeight;
-    conversation.nodes=nextNodes;
-    conversation.historyKey=historyKey;
+      renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage);
+      $('crm-checklist-panel').hidden=false;
+      conversation.recentKey=recentKey;
+    }
+    let displayed=history;
+    if(conversation.expanded){
+      const latestIds=new Set(history.map(message=>message.id));
+      const overlap=conversation.history.findIndex(message=>latestIds.has(message.id));
+      if(overlap>=0)displayed=conversation.history.slice(0,overlap).concat(history);
+      else{
+        conversation.expanded=false;
+        $('master-older-status').textContent='';
+      }
+    }
+    if(!conversation.expanded)conversation.olderCursor=result.olderCursor||null;
+    renderConversationHistory(conversation,displayed);
   }catch(e){
     if(req!==requestCounter)return;
     $('conversation-live').textContent='Falha na atualização. Nova tentativa em até 15 s.';
     if(conversation.historyKey===null)$('messages').replaceChildren(node('p',e.message,'empty'));
-  }finally{conversation.pending=false}
+  }finally{
+    conversation.pending=false;
+    showHistoryControls(conversation);
+  }
 }
+async function loadOlderMasterMessages(){
+  const conversation=activeConversation;
+  if(!conversation?.olderCursor||conversation.pending)return;
+  const {id,eventAt}=conversation.olderCursor;
+  const params=new URLSearchParams({view:'messages',lead_id:conversation.lead.id,before_id:id,before_at:eventAt});
+  conversation.pending=true;
+  const status=$('master-older-status');
+  status.textContent='Carregando mensagens anteriores…';
+  showHistoryControls(conversation);
+  try{
+    const result=await api('/api/crm-master?'+params);
+    if(activeConversation!==conversation)return;
+    const visibleIds=new Set(conversation.history.map(message=>message.id));
+    const older=(result.messages||[]).filter(message=>!visibleIds.has(message.id));
+    renderConversationHistory(conversation,older.concat(conversation.history),true);
+    conversation.expanded=true;
+    conversation.olderCursor=result.olderCursor||null;
+    status.textContent=conversation.olderCursor?'':'Início do histórico carregado.';
+  }catch{
+    if(activeConversation===conversation)status.textContent='Falha ao carregar mensagens anteriores. Tente novamente.';
+  }finally{
+    conversation.pending=false;
+    showHistoryControls(conversation);
+  }
+}
+$('master-load-older').addEventListener('click',loadOlderMasterMessages);
 setInterval(()=>{
   if(view!=='conversations'||document.hidden)return;
   void load();
