@@ -149,7 +149,7 @@ video.media-preview{width:min(100%,580px)}
 <div class="cards">
 <article class="card"><span>Consultores cadastrados</span><strong id="kpi-consultants">—</strong><small>Até 4 posições comerciais</small></article>
 <article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos atribuídos</small></article>
-<article class="card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
+<article class="card"><span>Conversas não lidas</span><strong id="kpi-unread">—</strong><small>Última mensagem do cliente</small></article>
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
 <article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
@@ -240,7 +240,11 @@ const mediaUrls=new Map();
 const node=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n};
 const number=x=>Number(x||0);
 const count=(arr,stage)=>arr.filter(l=>l.stage===stage).length;
-const unread=l=>Boolean(l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at)));
+const unread=l=>{
+  const received=Date.parse(l.last_message_at);
+  return l.crm_last_message_direction==='entrada'&&Number.isFinite(received)&&
+    (!l.last_read_at||received>Date.parse(l.last_read_at));
+};
 const consultantName=id=>consultants.find(c=>c.id===id)?.full_name||'Consultor não identificado';
 const activityHours=l=>l.last_message_at?Math.max(0,(Date.now()-Date.parse(l.last_message_at))/3600000):Infinity;
 function normalizeContactSearch(value){
@@ -408,7 +412,7 @@ function getTeamDayTasks(contacts,today,owner,now){
     if(priority)folders.push('prioridade');
     if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
     if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim())){folders.push('proposta');reasons.push('Proposta sem retorno definido');}
-    if(waiting&&unread(lead)){folders.push('naoLida');reasons.push('Mensagem recebida sem leitura registrada no CRM');}
+    if(unread(lead)){folders.push('naoLida');reasons.push('Mensagem recebida sem leitura registrada no CRM');}
     if(folders.some(folder=>['retorno','sugerido','orcamento','resposta','proposta','naoLida'].includes(folder)))folders.push('todos');
     if(folders.length)tasks.push({lead,reasons,folders,priority,dueDate});
   }
@@ -670,10 +674,10 @@ function renderSummary(){
   if(view==='calendar')renderCalendar();
   renderTeamReturns();
   if(view==='team-day')renderTeamDay();
-  const total=leads.length,won=count(leads,'ganho');
+  const total=leads.length,won=count(leads,'ganho'),unreadCount=leads.filter(unread).length;
   $('kpi-consultants').textContent=consultants.length+' / 4';
   $('kpi-leads').textContent=total;
-  $('kpi-unread').textContent=leads.filter(unread).length;
+  $('kpi-unread').textContent=unreadCount;
   $('kpi-proposals').textContent=count(leads,'proposta');
   $('kpi-won').textContent=won;
   const newLeads=count(leads,'novo');
@@ -702,7 +706,7 @@ function renderSummary(){
     full.append(td(c?returns.overdue.length:'—'),td(c?returns.due.length:'—'));table.push(full);
   }
   fillTable('overview-consultants',overview);fillTable('consultants-table',table);
-  $('overview-activity').textContent=leads.filter(unread).length+' contato(s) com nova atividade · '+leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=72).length+' contato(s) ativos sem movimentação há pelo menos 3 dias.';
+  $('overview-activity').textContent=unreadCount+' conversa(s) sem leitura registrada · '+leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=72).length+' contato(s) ativos sem movimentação há pelo menos 3 dias.';
   const pipeline=[];
   for(const [stage,label] of Object.entries(labels)){
     const row=node('div',null,'pipeline-row');row.append(node('span',label));

@@ -416,7 +416,7 @@
       <div class="overview-title"><div><span class="eyebrow">VISÃO GERAL</span><h2>Seu dia em um só lugar</h2></div><span class="period-chip">Dados dos contatos atribuídos à sua conta</span></div>
       <div class="crm-kpis">
         <article class="kpi-card"><span>Leads ativos</span><strong id="kpi-active">—</strong><small>Em acompanhamento</small></article>
-        <article class="kpi-card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
+        <article class="kpi-card"><span>Conversas não lidas</span><strong id="kpi-unread">—</strong><small>Última mensagem do cliente</small></article>
         <article class="kpi-card"><span>Em propostas</span><strong id="kpi-proposals">—</strong><small>Etapa registrada</small></article>
         <article class="kpi-card"><span>Fechamentos possíveis</span><strong id="kpi-negotiations">—</strong><small>Em negociação</small></article>
         <article class="kpi-card kpi-highlight"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
@@ -470,8 +470,10 @@
         <button id="back-to-contact-list" type="button" class="workspace-button">← Voltar à lista</button>
         <div class="box-head">
           <h2 id="title">Conversa</h2>
+          <button id="mark-conversation-read" type="button" class="workspace-button" hidden>Marcar como lida</button>
           <button id="open-conversation-tools" type="button" class="workspace-button" aria-controls="conversation-tools-panel" aria-expanded="false">Dados e Copiloto</button>
         </div>
+        <span id="conversation-read-status" class="small-note" role="status"></span>
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
         <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
           <div><strong>Próximo passo</strong><p id="conversation-return-summary" role="status"></p></div>
@@ -758,7 +760,11 @@ function navigateCRM(view){
   }
 }
 function inactivityHours(lead){return lead.last_message_at?Math.max(0,(Date.now()-Date.parse(lead.last_message_at))/3600000):Infinity}
-function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
+function isUnread(lead){
+  const received=Date.parse(lead.last_message_at);
+  return lead.crm_last_message_direction==='entrada'&&Number.isFinite(received)&&
+    (!lead.last_read_at||received>Date.parse(lead.last_read_at));
+}
 
 function followupAlertGroups(){
   const active=leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&l.last_message_at&&Number.isFinite(Date.parse(l.last_message_at)));
@@ -897,7 +903,7 @@ function renderTodayQueue(today){
       reasons.push(['proposta','Proposta sem retorno definido']);
     if(suggestedIds.has(lead.id))reasons.push(['sugerido',suggestionReason]);
     if(isUnread(lead))reasons.push(['nao-lida','Conversa não lida']);
-    if(!reasons.length||(!filter&&!items.has(lead.id)&&reasons.every(([category])=>category==='nao-lida')))continue;
+    if(!reasons.length)continue;
     if(items.has(lead.id))items.get(lead.id).reasons.push(...reasons);
     else items.set(lead.id,{lead,reasons});
   }
@@ -1812,6 +1818,7 @@ function clearInbox(){
   el('crm-checklist').replaceChildren();
   disposeMedia();
   leads=[];selected=null;leadSignature='';renderedMessages=[];messageRequest++;
+  resetReadAction();
   el('leads').replaceChildren();
   el('contact-tools').hidden=true;
   el('conversation-return').hidden=true;
@@ -1957,8 +1964,9 @@ function findConversationName(history){
   return names.size===1?[...names.values()][0]:null;
 }
 function renderLeads(next){
-  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at]));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at,l.crm_last_message_direction]));
   leads=next;
+  renderReadAction();
   renderBusinessPanels();updateSuggestion();
   const total=el('conversation-count');if(total)total.textContent=next.length+' conversas';
   if(signature===leadSignature){
@@ -1974,8 +1982,7 @@ function renderLeads(next){
     time.className='lead-time';top.append(name,time);
     const preview=node('span',previewCache.get(l.id)||('WhatsApp • '+l.phone));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
-    const active=l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at));
-    if(active){const badge=node('span','Nova atividade');badge.className='lead-new';stage.append(' ',badge)}
+    if(isUnread(l)){const badge=node('span','Não lida');badge.className='lead-new';stage.append(' ',badge)}
     b.append(top,preview,stage);
     b.dataset.leadId=l.id;
     b.setAttribute('aria-pressed',String(selected===l.id));
@@ -1985,6 +1992,51 @@ function renderLeads(next){
   el('leads').replaceChildren(...buttons);
   applyContactFilter();
 }
+function readCandidate(){
+  if(isSupervision||demoMode)return null;
+  const lead=leads.find(item=>item.id===selected);
+  const latest=renderedMessages.at(-1);
+  return lead&&isUnread(lead)&&latest?.direction==='entrada'&&latest.eventAt===lead.last_message_at?lead:null;
+}
+function renderReadAction(){
+  el('mark-conversation-read').hidden=!readCandidate();
+}
+function resetReadAction(){
+  el('mark-conversation-read').hidden=true;
+  el('conversation-read-status').textContent='';
+}
+async function markConversationRead(){
+  const button=el('mark-conversation-read');
+  const lead=readCandidate();
+  if(button.disabled||!lead)return;
+  const {id,last_message_at:eventAt,last_read_at:previousRead}=lead;
+  const status=el('conversation-read-status');
+  button.disabled=true;
+  status.textContent='Registrando leitura…';
+  try{
+    const update=sb.from('crm_pilot_leads').update({last_read_at:eventAt})
+      .eq('id',id).eq('last_message_at',eventAt);
+    const unchanged=previousRead?update.eq('last_read_at',previousRead):update.is('last_read_at',null);
+    const {data,error}=await unchanged.select('last_read_at').maybeSingle();
+    if(error)throw error;
+    if(!data){
+      if(selected===id)status.textContent='A conversa foi atualizada. Confira a última mensagem.';
+      void load();
+      return;
+    }
+    const current=leads.find(item=>item.id===id);
+    if(current&&(!current.last_read_at||Date.parse(current.last_read_at)<Date.parse(data.last_read_at))){
+      current.last_read_at=data.last_read_at;
+      renderLeads(leads.slice());
+    }
+    if(selected===id)status.textContent='Leitura registrada no CRM.';
+  }catch{
+    if(selected===id)status.textContent='Não foi possível registrar a leitura. Tente novamente.';
+  }finally{
+    button.disabled=false;
+  }
+}
+el('mark-conversation-read').addEventListener('click',markConversationRead);
 const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 async function refreshMessages(lead,manual=false){
   const request=++messageRequest;
@@ -2054,6 +2106,7 @@ async function refreshMessages(lead,manual=false){
       }
     }
     renderedMessages=rows;
+    renderReadAction();
     if(!isSupervision&&selected===lead.id){
       const freshContext=buildCopilotBriefing(lead);
       if(!copilotDirty)el('ai-briefing').value=freshContext;
@@ -2064,7 +2117,11 @@ async function refreshMessages(lead,manual=false){
     return true;
   }catch(error){
     if(request!==messageRequest||selected!==lead.id)return;
-    if(manual)el('messages').textContent='Falha ao carregar mensagens: '+error.message;
+    if(manual){
+      renderedMessages=[];
+      resetReadAction();
+      el('messages').textContent='Falha ao carregar mensagens: '+error.message;
+    }
     setSync('Falha ao consultar a conversa. A próxima atualização tentará novamente.');
     return false;
   }
@@ -2244,6 +2301,7 @@ async function openLead(lead){
   if(selected!==lead.id){
     disposeMedia();
     selected=lead.id;renderedMessages=[];
+    resetReadAction();
     setReturnEditor(false);
     el('return-editor-status').textContent='';
     el('crm-checklist-panel').hidden=true;
@@ -2412,6 +2470,7 @@ async function load(){
       else{
         disposeMedia();
         selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];
+        resetReadAction();
         el('crm-checklist-panel').hidden=true;
         el('crm-checklist').replaceChildren();
         el('contact-tools').hidden=true;
