@@ -19,7 +19,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const documentListeners={};
   const windowListeners={};
   class Element {
-    constructor(tag){this.isConnected=true;this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.attrs={};this.className='';this.onclick=null;this._text='';this.listeners={};this.hidden=false;this.value='';this.style={};this.classList={toggle(){},add(){},remove(){}}}
+    constructor(tag){this.isConnected=true;this.tagName=tag.toUpperCase();this.children=[];this.scrollTop=0;this.clientHeight=180;this.dataset={};this.attrs={};this.className='';this.onclick=null;this._text='';this.listeners={};this.hidden=false;this.value='';this.style={};this.classList={toggle(){},add(){},remove(){}}}
     set textContent(value){this._text=String(value);this.children=[]}
     get textContent(){return this._text+this.children.map(c=>c.textContent).join('')}
     removeAttribute(name){delete this.attrs[name]}
@@ -29,6 +29,9 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     addEventListener(type,cb){this.listeners[type]=cb}
     replaceChildren(...children){this._text='';this.children=children}
     append(...children){this.children.push(...children)}
+    prepend(...children){this.children.unshift(...children)}
+    scrollTo({top}){this.scrollTop=top}
+    get scrollHeight(){return this.children.length*20}
     querySelectorAll(tag){return this.children.filter(c=>c.tagName===tag.toUpperCase())}
   }
   const elements=new Map(['status','sync','sync-light','search','filter-stage','empty-search','contact-tools','lead-stage','lead-notes','save-notes','action-status','reply-whatsapp','send-panel','send-content','send-button','send-status','leads','title','messages'].map(id=>[id,new Element('div')]));
@@ -61,7 +64,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       return {data:builders,error:null};
     },
     from:table=>{
-      const q={filter:null,
+      const q={filter:null,orders:[],
         updated:null,
         select(){return this},
         in(column,values){this.productLeadIds=values;return this},
@@ -78,7 +81,13 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           Object.assign(lead,this.updated);
           return {data:{...lead},error:null};
         },
-        order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
+        order(column,options){this.orders.push([column,options?.ascending!==false]);return this},
+        or(expression){
+          const match=/^event_at\.lt\.(.+),and\(event_at\.eq\.(.+),id\.lt\.(.+)\)$/.exec(expression);
+          assert.ok(match && match[1]===match[2]);
+          this.olderThan={eventAt:match[1],id:match[3]};
+          return this;
+        },
         limit(max){requests.push({table,filter:this.filter});
           if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
           if(table==='crm_pilot_messages'){
@@ -88,9 +97,16 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
                 .map(message=>({...message,lead_id})));
               return Promise.resolve({data:items.slice(0,max),error:null});
             }
-            const items=(messages[this.filter.value]||[]).map(m=>({...m}));
-            items.sort((a,b)=>(this.ascending?1:-1)*(new Date(a.event_at)-new Date(b.event_at)));
-            return Promise.resolve(beforeMessageRead?.()).then(()=>({data:items.slice(0,max),error:null}));
+            const before=this.olderThan;
+            const items=(messages[this.filter.value]||[]).filter(m=>!before||m.event_at<before.eventAt||
+              (m.event_at===before.eventAt&&m.id<before.id)).map(m=>({...m}));
+            items.sort((a,b)=>{
+              for(const [field,ascending] of this.orders){
+                if(a[field]!==b[field])return (ascending?1:-1)*(a[field]<b[field]?-1:1);
+              }
+              return 0;
+            });
+            return Promise.resolve(beforeMessageRead?.({leadId:this.filter.value,olderThan:before})).then(()=>({data:items.slice(0,max),error:null}));
           }
           throw new Error('Tabela não esperada: '+table);
         }};
@@ -135,6 +151,61 @@ test('adiciona novas mensagens automaticamente mantendo o contato selecionado e 
   assert.equal(messagesEl.children[0],existing,'Mensagem anterior deve preservar seu nó sem piscar');
   assert.match(messagesEl.children[1].textContent,/Nova mensagem sem clicar/);
   assert.equal(h.elements.get('leads').children[0].attrs['aria-pressed'],'true');
+});
+
+function fixtureConversation(count){
+  const event_at='2026-10-30T12:00:00Z';
+  return Array.from({length:count},(_,i)=>{
+    const number=String(i+1).padStart(4,'0');
+    return {id:'00000000-0000-4000-8000-00000000'+number,direction:'entrada',kind:'text',body:'Histórico '+number,event_at};
+  });
+}
+
+test('carrega páginas anteriores com o mesmo horário e preserva o histórico ao atualizar',async()=>{
+  const h=harness();
+  h.messages['lead-1']=fixtureConversation(405);
+  await settle();
+  h.elements.get('leads').children[0].onclick();await settle();
+  const messages=h.elements.get('messages');
+  const controls=h.elements.get('previous-messages-controls');
+  const button=h.elements.get('load-previous-messages');
+  assert.equal(messages.children.length,200);
+  assert.equal(controls?.hidden,false,'Deve oferecer acesso ao histórico anterior');
+  const firstVisible=messages.children[0];
+  messages.scrollTop=100;
+  await button.listeners.click();
+  assert.equal(messages.children.length,400);
+  assert.equal(messages.scrollTop,4100,'A posição de leitura deve ser preservada ao carregar as anteriores');
+  assert.equal(messages.children[200],firstVisible);
+  assert.match(messages.children[0].textContent,/Histórico 0006/);
+  h.messages['lead-1'].push(fixtureConversation(406).at(-1));
+  h.intervals[0].cb();await settle();
+  assert.equal(messages.children.length,401);
+  assert.equal(messages.children[200],firstVisible);
+  await button.listeners.click();
+  assert.equal(messages.children.length,406);
+  assert.match(messages.children[0].textContent,/Histórico 0001/);
+  assert.match(messages.children.at(-1).textContent,/Histórico 0406/);
+  assert.equal(button.hidden,true);
+});
+
+test('ignora página anterior que chega depois da troca de conversa',async()=>{
+  let resolveOlder;
+  const h=harness({beforeMessageRead:({olderThan})=>olderThan&&new Promise(resolve=>{resolveOlder=resolve})});
+  h.messages['lead-1']=fixtureConversation(205);
+  h.leads.push({id:'lead-2',display_name:'Outro contato',stage:'novo'});
+  h.messages['lead-2']=[{id:'msg-other',direction:'entrada',kind:'text',body:'Conversa separada',event_at:'2026-10-30T12:00:00Z'}];
+  await settle();
+  h.elements.get('leads').children[0].onclick();await settle();
+  assert.equal(h.elements.get('previous-messages-controls')?.hidden,false);
+  const pending=h.elements.get('load-previous-messages').listeners.click();
+  assert.equal(typeof resolveOlder,'function');
+  h.elements.get('leads').children[1].onclick();await settle();
+  resolveOlder();await pending;
+  assert.equal(h.elements.get('previous-messages-controls').hidden,true);
+  assert.equal(h.elements.get('messages').children.length,1);
+  assert.match(h.elements.get('messages').textContent,/Conversa separada/);
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Histórico/);
 });
 
 test('consulta novos contatos periodicamente sem redefinir conversa existente',async()=>{
