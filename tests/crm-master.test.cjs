@@ -261,3 +261,14 @@ test('detalhe de execução mostra ação vigente apenas no retorno pendente da 
   assert.equal(select('day-execution-pending').children[1].children.length,2);
   assert.equal(select('day-execution-done').children[0].children.length,2);
 });
+
+test('Master conta somente última mensagem recebida sem leitura registrada',()=>{
+  const source=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
+  const unread=new Function(source+';return unread;')();
+  const lead={last_message_at:'2026-12-08T10:30:00Z'};
+  assert.equal(unread({...lead,crm_last_message_direction:'entrada'}),true);
+  assert.equal(unread({...lead,crm_last_message_direction:'saida'}),false);
+  assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:lead.last_message_at}),false);
+  assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:'2026-12-08T10:20:00Z'}),true);
+  assert.equal(unread({...lead,last_message_at:'invalid',crm_last_message_direction:'entrada'}),false);
+});

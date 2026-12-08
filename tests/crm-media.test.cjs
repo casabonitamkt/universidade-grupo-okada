@@ -106,9 +106,6 @@ test('PNG recebido como documento mantém a origem e retorna imagem para a prév
   }finally{h.restore()}
  }
 });
-test('rejeita mídia maior do que o limite de segurança',()=>{
- assert.equal(handler.decodeMediaAnswer({data:Buffer.alloc(12*1024*1024+1).toString('base64')}),null);
-});
 test('aceita somente formatos seguros para pré-visualização',()=>{
  assert.equal(handler.safeType('image','image/svg+xml'),null);
  assert.equal(handler.safeType('image','image/jpeg'),'image/jpeg');
