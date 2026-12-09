@@ -1179,16 +1179,23 @@ function discardOutdatedSuggestion(){
   el('ai-analysis-details').hidden=true;
   el('ai-status').textContent='O contexto mudou. Gere uma nova sugestão para considerar as informações atuais.';
 }
+const outdatedQuestionMessage='A pergunta ou o contexto mudou. Reenvie a pergunta para obter uma orientação atualizada.';
+function getCopilotQuestion(){
+  return redactCrmContext(el('ai-question').value.trim());
+}
+function matchesQuestionContext(context){
+  return context.question===getCopilotQuestion()&&context.history===getCopilotHistory()&&
+    context.briefing===getCopilotContext();
+}
 function checkCopilotContext(){
   if(copilotLastMessage&&(copilotLastContext!==getCopilotContext()||copilotLastHistory!==getCopilotHistory()))
     discardOutdatedSuggestion();
-  if(lastQuestionContext&&(lastQuestionContext.history!==getCopilotHistory()||
-    lastQuestionContext.briefing!==getCopilotContext())){
+  if(lastQuestionContext&&!matchesQuestionContext(lastQuestionContext)){
     lastQuestionContext=null;
     const answer=el('ai-answer');
     answer.hidden=true;
     answer.textContent='';
-    el('ai-question-status').textContent='O contexto mudou. Reenvie a pergunta para considerar as informações atuais.';
+    el('ai-question-status').textContent=outdatedQuestionMessage;
   }
 }
 const COPILOT_PURPOSE={
@@ -1324,10 +1331,10 @@ async function askCopilot(event){
   if(isSupervision){event?.preventDefault();return;}
   event.preventDefault();
   if(!selected||questionInFlight)return;
-  const question=redactCrmContext(el('ai-question').value.trim());
+  const question=getCopilotQuestion();
   if(!question)return;
-  const leadId=selected, generation=questionView, history=getCopilotHistory();
-  const context=getCopilotContext();
+  const leadId=selected, generation=questionView;
+  const context={question,history:getCopilotHistory(),briefing:getCopilotContext()};
   const status=el('ai-question-status'), answer=el('ai-answer');
   const instruction='Pergunta do consultor: '+question+
     '\nResponda à pergunta diretamente na análise comercial para orientar o consultor. Use o histórico abaixo.';
@@ -1335,25 +1342,27 @@ async function askCopilot(event){
   lastQuestionContext=null;
   el('ai-ask').disabled=true;
   answer.hidden=true;
+  answer.textContent='';
   status.textContent='Consultando a IA…';
   try{
     const {data,error}=await sb.functions.invoke('crm-copiloto-homologacao',{
-      body:{briefing:instruction+'\n\n'+context.slice(0,4500-instruction.length-2)}
+      body:{briefing:instruction+'\n\n'+context.briefing.slice(0,4500-instruction.length-2)}
     });
     if(selected!==leadId||generation!==questionView)return;
-    if(history!==getCopilotHistory()||context!==getCopilotContext()){
-      status.textContent='A conversa mudou. Envie a pergunta novamente para usar o contexto atualizado.';
+    if(!matchesQuestionContext(context)){
+      status.textContent=outdatedQuestionMessage;
       return;
     }
     if(error||data?.error||typeof data?.analysis!=='string'||!data.analysis.trim())
       throw new Error('Não foi possível obter a orientação. Tente novamente.');
-    lastQuestionContext={history,briefing:context};
+    lastQuestionContext=context;
     answer.textContent=data.analysis.trim();
     answer.hidden=false;
     status.textContent='Orientação para o consultor.';
   }catch{
-    if(selected===leadId&&generation===questionView)
-      status.textContent='Não foi possível obter a orientação. Tente novamente.';
+    if(selected===leadId&&generation===questionView){
+      status.textContent=matchesQuestionContext(context)?'Não foi possível obter a orientação. Tente novamente.':outdatedQuestionMessage;
+    }
   }finally{
     if(generation===questionView){
       questionInFlight=false;
@@ -1429,6 +1438,7 @@ showQuickScript();
 el('live-tip-followed').addEventListener('click',()=>saveTipFeedback('seguida'));
 el('live-tip-not-relevant').addEventListener('click',()=>saveTipFeedback('nao_aplicavel'));
 el('ai-question-form').addEventListener('submit',askCopilot);
+el('ai-question').addEventListener('input',checkCopilotContext);
 el('ai-briefing').addEventListener('input',()=>{
   copilotDirty=true;
   checkCopilotContext();

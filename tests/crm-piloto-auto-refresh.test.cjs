@@ -810,6 +810,40 @@ test('pergunta avulsa usa o contexto sem preencher o campo de envio',async()=>{
   assert.equal(h.elements.get('send-content').value,'');
 });
 
+test('orientação avulsa pertence ao texto atual da pergunta, inclusive durante a consulta',async()=>{
+  const requests=[];
+  const h=harness({generate:()=>new Promise(resolve=>requests.push(resolve))});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const field=h.elements.get('ai-question');
+  const answer=h.elements.get('ai-answer');
+  const send=()=>h.elements.get('ai-question-form').listeners.submit({preventDefault(){}});
+  const change=value=>{field.value=value;field.listeners.input?.();};
+  change('Como responder à objeção de preço?');
+  const first=send();
+  await settle();
+  change('Como confirmar a medida da sala?');
+  requests[0]({data:{analysis:'Orientação antiga de preço.'}});
+  await first;
+  assert.equal(answer.hidden,true);
+  assert.equal(answer.textContent,'');
+  assert.equal(field.value,'Como confirmar a medida da sala?');
+  assert.match(h.elements.get('ai-question-status').textContent,/Reenvie a pergunta/);
+  assert.equal(h.elements.get('ai-ask').disabled,false);
+
+  const second=send();
+  await settle();
+  assert.match(h.aiCalls[1].options.body.briefing,/Como confirmar a medida da sala/);
+  requests[1]({data:{analysis:'Peça as dimensões do ambiente.'}});
+  await second;
+  assert.equal(answer.hidden,false);
+  assert.equal(answer.textContent,'Peça as dimensões do ambiente.');
+  change('Como confirmar o acabamento?');
+  assert.equal(answer.hidden,true);
+  assert.equal(answer.textContent,'');
+  assert.equal(h.aiCalls.length,2);
+});
+
 test('dica ao vivo muda quando chega objeção no histórico sem consultar a IA',async()=>{
   const h=harness();
   await settle();
