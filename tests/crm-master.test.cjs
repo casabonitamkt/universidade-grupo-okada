@@ -214,7 +214,8 @@ test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{
 });
 
 test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma sessão encerrada',async()=>{
-  const loader=html.slice(html.indexOf('function clearMasterData(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
+  const loader=html.slice(html.indexOf('function clearMasterConversation(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
+  const disposeMedia=html.slice(html.indexOf('function disposeMasterMedia(){'),html.indexOf('function setView('));
   const auth=html.slice(html.indexOf('let lastMasterUser='),html.indexOf("$('calendar-owner').addEventListener"));
   const elements=new Map();
   const $=id=>{
@@ -232,12 +233,14 @@ test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma 
     let calendarDay='',globalContact='client',globalLabel='Cliente',view='overview',openGlobalOnEntry=null;
     const conversationNames=new Map([['lead','Cliente']]);
     const mediaUrls=new Map([['message','blob:fixture']]);
+    let mediaDownloadController=new AbortController();
     const noop=()=>{};
     const renderCrmReturnStatus=noop,calendarToday=noop,clearGlobalActivity=noop,resetListings=noop;
     const setView=noop,populateFilters=noop,renderSummary=noop,renderConversations=noop,renderTeamDay=noop,renderCalendar=noop;
+    ${disposeMedia}
     ${loader}
     ${auth}
-    return {load,get leads(){return leads},get activeConversation(){return activeConversation}};
+    return {load,get leads(){return leads},get activeConversation(){return activeConversation},get mediaSignal(){return mediaDownloadController.signal}};
   `);
   const master=getMasterState($,{auth:{onAuthStateChange(callback){onAuthChange=callback}}},
     ()=>pendingSummary,{revokeObjectURL:url=>revoked.push(url)});
@@ -245,12 +248,14 @@ test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma 
   const session=id=>({user:{id}});
   onAuthChange('INITIAL_SESSION',session('primeira'));
   const firstLoad=master.load();
+  const mediaSignal=master.mediaSignal;
   onAuthChange('TOKEN_REFRESHED',session('primeira'));
   assert.equal($('master-data').hidden,false);
   onAuthChange('SIGNED_IN',session('segunda'));
   assert.equal($('master-data').hidden,true);
   assert.equal($('messages').textContent,'');
   assert.equal(master.activeConversation,null);
+  assert.equal(mediaSignal.aborted,true);
   assert.deepEqual(revoked,['blob:fixture']);
   resolveSummary({consultants:[{}],leads:[{}]});
   await firstLoad;

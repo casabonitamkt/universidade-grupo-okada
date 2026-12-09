@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search=''}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload,beforeSessionRead}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -54,7 +54,14 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
   const supabase={createClient:()=>({
-    auth:{getUser:async()=>({data:{user:navigator.signedOut?null:{id:userId}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null}),onAuthStateChange:callback=>authListeners.push(callback)},
+    auth:{
+      getUser:async()=>({data:{user:navigator.signedOut?null:{id:navigator.accountId??userId}},error:null}),
+      getSession:async()=>{
+        await beforeSessionRead?.();
+        return {data:{session:{access_token:'unit-token'}},error:null};
+      },
+      onAuthStateChange:callback=>authListeners.push(callback)
+    },
     functions:{invoke:async(name,options)=>{
       aiCalls.push({name,options});
       if(generate)return generate();
@@ -132,7 +139,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
               }
               return row;
             });
-            return Promise.resolve(beforeLeadsRead?.()).then(()=>({data,error:null}));
+            return Promise.resolve(beforeLeadsRead?.(this.filter?.value)).then(()=>({data,error:null}));
           }
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
@@ -157,13 +164,14 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       return q;
     }
   })};
-  const context={supabase,document,window,navigator,localStorage,sessionStorage,URLSearchParams,
+  const context={supabase,document,window,navigator,localStorage,sessionStorage,URLSearchParams,AbortController,
     URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
     fetch:async(path,options)=>{
       if(supervision&&String(path).startsWith('/api/crm-master?'))return supervision(new URLSearchParams(path.split('?')[1]));
       if(String(path).startsWith('/api/crm-media?')){
-      mediaCalls.push(String(path));return {ok:true,blob:async()=>({size:64})};
+      mediaCalls.push(String(path));
+      return mediaDownload?mediaDownload(new URL(path,'https://crm.test').searchParams.get('message_id'),options.signal):{ok:true,blob:async()=>({size:64})};
     }
       if(path==='/api/crm-send-text'&&options?.method==='POST')return send(JSON.parse(options.body));
       return {json:async()=>({enabled:Boolean(send)})};
@@ -208,6 +216,74 @@ test('CRM oculta carteira e conversa ao sair e descarta a consulta anterior',asy
   assert.match(h.elements.get('leads').textContent,/Carteira após voltar/);
 });
 
+test('trocar a conta sem sair limpa carteira, histórico e rascunho enquanto a consulta anterior ainda está pendente',async()=>{
+  let hold=false,release;
+  const h=harness({send:()=>{throw Error('A troca de conta não envia mensagens');},
+    beforeLeadsRead:owner=>hold&&owner==='thiago-test'?new Promise(resolve=>{release=resolve}):undefined});
+  const session=id=>({user:{id}});
+  await settle();
+  h.authListeners[0]('INITIAL_SESSION',session('thiago-test'));
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+  h.elements.get('send-content').value='Rascunho da conta original';
+  hold=true;
+  h.intervals[0].cb();await settle();
+  assert.equal(typeof release,'function');
+  try{
+    h.authListeners[0]('TOKEN_REFRESHED',session('thiago-test'));
+    assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+    h.navigator.accountId='segunda-conta';
+    h.leads.splice(0,1,{id:'lead-novo',display_name:'Contato da segunda conta',stage:'novo'});
+    h.authListeners[0]('SIGNED_IN',session('segunda-conta'));
+    assert.equal(h.elements.get('leads').children.length,0);
+    assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem original/);
+    assert.equal(h.elements.get('send-content').value,'');
+    await settle();
+    assert.match(h.elements.get('leads').textContent,/Contato da segunda conta/);
+  }finally{release();}
+  await settle();
+  assert.match(h.elements.get('leads').textContent,/Contato da segunda conta/);
+  assert.doesNotMatch(h.elements.get('leads').textContent,/Cliente Um/);
+});
+
+test('troca de conta antes de obter a sessão cancela a intenção de envio antiga',async()=>{
+  let releaseSession;
+  const sends=[];
+  const h=harness({beforeSessionRead:()=>new Promise(resolve=>{releaseSession=resolve}),
+    send:async body=>{sends.push(body);return {ok:true,json:async()=>({status:'sent'})}}});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  h.elements.get('send-content').value='Rascunho da conta original';
+  const pending=h.elements.get('send-button').listeners.click();
+  await settle();
+  h.navigator.accountId='outra-conta';
+  h.leads.length=0;
+  h.authListeners[0]('SIGNED_IN',{user:{id:'outra-conta'}});
+  releaseSession();
+  await pending;
+  assert.deepEqual(sends,[]);
+  assert.equal(h.elements.get('send-content').value,'');
+  assert.equal(h.elements.get('send-status').textContent,'');
+});
+
+test('retirar o contato aberto da carteira limpa o Copiloto e mantém os outros contatos',async()=>{
+  const h=harness({send:()=>{throw Error('Esta atualização não envia mensagens');}});
+  h.leads.push({id:'outro',display_name:'Contato que continua na carteira',stage:'novo'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('ai-generate').listeners.click();
+  h.elements.get('send-content').value='Rascunho particular do atendimento';
+  assert.equal(h.elements.get('suggestion-copy').disabled,false);
+  h.leads.shift();
+  h.intervals[0].cb();await settle();
+  assert.match(h.elements.get('leads').textContent,/Contato que continua na carteira/);
+  assert.equal(h.elements.get('suggestion-copy').disabled,true);
+  assert.equal(h.elements.get('ai-analysis').textContent,'');
+  assert.equal(h.elements.get('send-content').value,'');
+  assert.equal(h.elements.get('thread-avatar').textContent,'CB');
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem original/);
+});
+
 const supervisionLead={id:'supervised-lead',owner_consultant_id:'fixture-consultant',display_name:'Contato em supervisão',stage:'novo'};
 const supervisionContact={id:supervisionLead.owner_consultant_id,full_name:'Consultor fictício'};
 const supervisionHistory=[{id:'supervised-message',direction:'entrada',kind:'text',body:'Mensagem de teste para supervisão',event_at:'2026-12-08T12:00:00Z'}];
@@ -215,6 +291,23 @@ function supervisionReply(view){
   return {ok:true,json:async()=>view==='summary'?{consultants:[supervisionContact],leads:[supervisionLead]}:
     view==='messages'?{messages:supervisionHistory}:{tasks:[]}};
 }
+
+test('supervisão fecha o histórico de um contato retirado e conserva o resumo autorizado',async()=>{
+  let withdrawn=false;
+  const h=harness({search:'?supervisao='+supervisionContact.id,supervision(params){
+    if(withdrawn&&params.get('view')==='summary')return {ok:true,json:async()=>({consultants:[supervisionContact],leads:[]})};
+    return supervisionReply(params.get('view'));
+  }});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('messages').textContent,/Mensagem de teste para supervisão/);
+  assert.equal(h.elements.get('crm-checklist-panel').hidden,false);
+  withdrawn=true;
+  h.intervals[0].cb();await settle();
+  assert.equal(h.elements.get('crm-checklist-panel').hidden,true);
+  assert.equal(h.elements.get('supervision-execution').hidden,false);
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem de teste para supervisão/);
+});
 
 test('supervisão limpa carteira e histórico quando a sessão perde o acesso',async()=>{
   let summaryStatus=200;
@@ -566,6 +659,36 @@ test('imagem e áudio aparecem automaticamente ao chegar, sem clicar em abrir',a
   assert.equal(imageButton.querySelector('img'),image);
 });
 
+test('trocar de conversa cancela os dois downloads que bloqueiam a mídia do próximo contato',async()=>{
+  const pending=[];
+  const success={ok:true,blob:async()=>({size:64,type:'video/mp4'})};
+  const h=harness({mediaDownload(id,signal){
+    if(id==='novo-video')return success;
+    return new Promise((resolve,reject)=>{
+      pending.push({resolve,signal});
+      signal?.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    });
+  }});
+  h.leads.push({id:'lead-2',display_name:'Cliente Dois',stage:'novo'});
+  const video={direction:'entrada',kind:'video',event_at:'2026-10-30T12:02:00Z'};
+  h.messages['lead-1']=[{...video,id:'anterior-video-a'},{...video,id:'anterior-video-b'}];
+  h.messages['lead-2']=[{...video,id:'novo-video'}];
+  await settle();
+  try{
+    await h.elements.get('leads').children[0].onclick();
+    await settle();
+    assert.equal(pending.length,2);
+    await h.elements.get('leads').children[1].onclick();
+    await settle();
+    assert.ok(pending.every(item=>item.signal?.aborted),'Os downloads anteriores devem ser cancelados.');
+    assert.match(h.mediaCalls.at(-1),/novo-video$/);
+    const message=h.elements.get('messages').children[0];
+    assert.ok(message.children.some(node=>node.querySelector('video')));
+    assert.equal(message.children.find(node=>node.className==='media-open').hidden,true);
+    assert.doesNotMatch(message.textContent,/AbortError/);
+  }finally{for(const item of pending)item.resolve(success);}
+});
+
 test('CRM ocupa largura do notebook e mantém painéis sem largura mínima excessiva',()=>{
   assert.match(html,/\.header-inner,main\{width:100%;max-width:100%;margin:0\}/);
   assert.match(html,/\.layout\{width:100%;grid-template-columns:minmax\(205px,23%\) minmax\(0,1fr\) minmax\(220px,23%\)/);
@@ -777,6 +900,40 @@ test('pergunta avulsa usa o contexto sem preencher o campo de envio',async()=>{
   assert.doesNotMatch(briefing,/teste@exemplo.com/);
   assert.equal(h.elements.get('ai-answer').hidden,false);
   assert.equal(h.elements.get('send-content').value,'');
+});
+
+test('orientação avulsa pertence ao texto atual da pergunta, inclusive durante a consulta',async()=>{
+  const requests=[];
+  const h=harness({generate:()=>new Promise(resolve=>requests.push(resolve))});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const field=h.elements.get('ai-question');
+  const answer=h.elements.get('ai-answer');
+  const send=()=>h.elements.get('ai-question-form').listeners.submit({preventDefault(){}});
+  const change=value=>{field.value=value;field.listeners.input?.();};
+  change('Como responder à objeção de preço?');
+  const first=send();
+  await settle();
+  change('Como confirmar a medida da sala?');
+  requests[0]({data:{analysis:'Orientação antiga de preço.'}});
+  await first;
+  assert.equal(answer.hidden,true);
+  assert.equal(answer.textContent,'');
+  assert.equal(field.value,'Como confirmar a medida da sala?');
+  assert.match(h.elements.get('ai-question-status').textContent,/Reenvie a pergunta/);
+  assert.equal(h.elements.get('ai-ask').disabled,false);
+
+  const second=send();
+  await settle();
+  assert.match(h.aiCalls[1].options.body.briefing,/Como confirmar a medida da sala/);
+  requests[1]({data:{analysis:'Peça as dimensões do ambiente.'}});
+  await second;
+  assert.equal(answer.hidden,false);
+  assert.equal(answer.textContent,'Peça as dimensões do ambiente.');
+  change('Como confirmar o acabamento?');
+  assert.equal(answer.hidden,true);
+  assert.equal(answer.textContent,'');
+  assert.equal(h.aiCalls.length,2);
 });
 
 test('dica ao vivo muda quando chega objeção no histórico sem consultar a IA',async()=>{
@@ -1119,6 +1276,9 @@ test('registra a leitura da mensagem exibida sem retirar a conversa da fila de r
   assert.match(h.elements.get('leads').children[0].textContent,/Não lida/);
   assert.doesNotMatch(h.elements.get('leads').children[1].textContent,/Não lida/);
   await h.elements.get('leads').children[0].onclick();
+  assert.equal(h.elements.get('title').textContent,'Cliente Um');
+  assert.equal(h.elements.get('thread-avatar').textContent,'CU');
+  assert.match(h.elements.get('thread-context').textContent,/Novo lead/);
   assert.equal(h.requests.filter(row=>row.updated).length,0);
   const button=h.elements.get('mark-conversation-read');
   assert.equal(button.hidden,false);
@@ -1126,6 +1286,7 @@ test('registra a leitura da mensagem exibida sem retirar a conversa da fila de r
   assert.equal(h.leads[0].last_read_at,incoming.event_at);
   assert.equal(h.elements.get('kpi-unread').textContent,'0');
   assert.equal(button.hidden,true);
+  assert.equal(h.elements.get('thread-avatar').textContent,'CU');
   const filter=h.elements.get('today-queue-filter');
   filter.value='resposta';
   filter.listeners.change();
@@ -1283,7 +1444,7 @@ test('lista de conversas mostra a data e hora de Umuarama perto da meia-noite UT
   h.leads[0].last_message_at='2026-12-04T01:30:00Z';
   await settle();
   const row=h.elements.get('leads').children[0];
-  const clock=row.children[0].children[1];
+  const clock=row.children[1].children[0].children[1];
   assert.equal(clock.textContent,'03/12, 22:30');
 });
 

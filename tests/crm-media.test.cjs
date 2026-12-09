@@ -218,7 +218,7 @@ for(const viewer of mediaViewers){
   const notices=[];
   const container={append:notice=>notices.push(notice)};
   const context={
-   selected:lead,mediaGeneration:1,isSupervision:false,mediaUrls:new Map(),
+   selected:lead,mediaGeneration:1,isSupervision:false,mediaUrls:new Map(),mediaDownloadController:new AbortController(),
    selectedLead:lead,requestCounter:1,sessionToken:async()=>token,
    sb:{auth:{getSession:async()=>({data:{session:{access_token:token}}})}},
    node:(_tag,message)=>({message}),
@@ -281,7 +281,7 @@ test('vídeo maior que a prévia exibe orientação no CRM do consultor e no Mas
     const children=[];
     const container={append:element=>children.push(element)};
     const render=vm.runInNewContext(html.slice(start,end)+'\n'+fn,{
-     ...variables,mediaUrls:new Map(),node:(tag,text)=>({tag,text}),
+     ...variables,mediaUrls:new Map(),mediaDownloadController:new AbortController(),node:(tag,text)=>({tag,text}),
      fetch:async(url,{headers})=>{
       assert.equal(url,'/api/crm-media?message_id='+mid);
       const x=res();

@@ -331,7 +331,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     const row = JSON.parse(options.body);
     assert.equal(row.instance_id, instance);
     assert.equal(row.lead_id, lead);
-    assert.equal(row.direction, 'saida');
+    assert.equal(row.direction, row.external_message_id.startsWith('received-') ? 'entrada' : 'saida');
     writes.push(row.external_message_id);
     saved.set(row.external_message_id, row);
     return new Response(null, { status: 201 });
@@ -384,7 +384,22 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   assert.equal((await deliver(group)).code, 204);
   assert.equal(logs.at(-1).group, true);
 
-  assert.deepEqual(writes, ['fake-device-id', 'fake-api-id', 'fake-unknown-id']);
+  const noType = {event:'message.received',payload:{instance_id:instance,message:{id:'received-no-type',from:phone,text}}};
+  const unknownType = {event:'message.received',payload:{instance_id:instance,type:'rótulo privado fictício',message:{
+    id:'received-unknown-type',from:phone,type:'unknown',direct_path:'/private-path',media_key:'private-media-key'
+  }}};
+  for (const event of [noType,unknownType]) {
+    assert.equal((await deliver(event)).body.status,'stored');
+    assert.equal(saved.get(event.payload.message.id).kind,'unknown');
+  }
+  assert.deepEqual(logs.at(-2).unknown_type,{
+    message_type:'missing',payload_type:'missing',message_has_text:true,payload_has_text:false,has_media_metadata:false
+  });
+  assert.deepEqual(logs.at(-1).unknown_type,{
+    message_type:'unknown',payload_type:'other_string',message_has_text:false,payload_has_text:false,has_media_metadata:true
+  });
+  assert.equal(logs[0].unknown_type,undefined);
+  assert.deepEqual(writes, ['fake-device-id', 'fake-api-id', 'fake-unknown-id', 'received-no-type', 'received-unknown-type']);
   assert.deepEqual(logs.map(({ name, webhook_origin, event_type, status, send_source }) =>
     [name, webhook_origin, event_type, status, send_source]), [
     ['zappy_inbound_persisted', 'cima', 'message.sent', 'stored', 'device'],
@@ -394,10 +409,13 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     ['zappy_inbound_persisted', 'cima', 'message.sent', 'stored', 'unknown'],
     ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'unknown'],
     ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'device'],
-    ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'device']
+    ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'device'],
+    ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined],
+    ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined]
   ]);
   const serialized = JSON.stringify(logs);
-  for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'fake-group-id', '12345-67890@g.us', 'valor arbitrário privado']) {
+  for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'fake-group-id', '12345-67890@g.us',
+    'valor arbitrário privado', 'rótulo privado fictício', '/private-path', 'private-media-key', 'received-no-type']) {
     assert.equal(serialized.includes(value), false);
   }
 });
