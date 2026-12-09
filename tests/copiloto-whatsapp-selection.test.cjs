@@ -49,6 +49,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let lastBriefing;
   let includePhoneCollision = false;
   let emptyPortfolio = false;
+  let withdrawnContact = null;
   let whatsappReads = 0;
   const clipboard = [];
   let activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
@@ -95,7 +96,9 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
       json: async () => {
         if(url.endsWith('/auth/v1/user'))return {id:'pilot',email:'pilot@example.test'};
         if (url.includes('_leads')) {
-          assert.equal(new URL(url).searchParams.get('owner_consultant_id'), 'eq.pilot');
+          const query=new URL(url).searchParams;
+          assert.equal(query.get('owner_consultant_id'), 'eq.pilot');
+          const contact=query.get('id')?.slice(3);
           if (emptyPortfolio) return [];
           return [
             { id: 'bruno', display_name: 'Bruno' },
@@ -103,9 +106,9 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
             { id: 'ana-2', display_name: 'ANA' },
             { id: 'lucas', display_name: 'Lucas', phone: '554499992222' },
             ...(includePhoneCollision ? [{ id: 'outro', display_name: 'Outro', phone: '5544999992222' }] : []),
-          ];
+          ].filter(row=>row.id!==withdrawnContact&&(!contact||row.id===contact));
         }
-        if (url.includes('_messages')) return [
+        if (url.includes('_messages')) return new URL(url).searchParams.get('lead_id')==='eq.'+withdrawnContact?[]:[
           ...(controlArrived&&new URL(url).searchParams.get('kind')!=='neq.protocol'?
             [{id:'control-event',direction:'entrada',kind:'protocol',body:null}]:[]),
           ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
@@ -298,6 +301,28 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('contact').value, '');
   assert.equal(element('live-advice').hidden, true);
   assert.equal(element('unlink-chat').hidden, true);
+
+  activeChat={source:'crm',leadId:'lucas'};
+  await timers[900]();await flush();
+  await element('generate').events.click();
+  assert.equal(element('result').hidden,false);
+  const beforeWithdraw=clipboard.length;
+  withdrawnContact='lucas';
+  await element('copy').events.click();
+  assert.equal(clipboard.length,beforeWithdraw,'Um contato retirado da carteira não pode ter seu rascunho copiado.');
+  assert.equal(element('contact').value,'');
+  assert.equal(element('draft').value,'');
+  assert.equal(element('live-copy').hidden,true);
+
+  withdrawnContact=null;
+  await element('refresh-contacts').events.click();
+  await timers[900]();await flush();
+  assert.equal(element('contact').value,'lucas');
+  withdrawnContact='lucas';
+  const priorBriefings=briefingCalls;
+  await element('generate').events.click();
+  assert.equal(briefingCalls,priorBriefings,'A geração deve parar ao confirmar que o contato saiu da carteira.');
+  assert.equal(element('contact').value,'');
 
   emptyPortfolio = true;
   activeChat = { reason: 'no-phone', label: 'Bruno' };

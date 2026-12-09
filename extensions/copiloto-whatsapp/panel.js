@@ -153,6 +153,21 @@ async function loadContacts({accessToken,userId}){
     if(page.length<pageSize)return [...contacts.values()];
   }
 }
+async function verifyAssignedContact(active,contactId,isCurrent){
+  const query=new URLSearchParams({select:'id',id:'eq.'+contactId,owner_consultant_id:'eq.'+active.userId,limit:'1'});
+  const rows=await request('/rest/v1/crm_pilot_leads?'+query,{accessToken:active.accessToken});
+  if(session!==active||!isCurrent())return false;
+  if(rows.some(row=>row.id===contactId))return true;
+  contacts=contacts.filter(contact=>contact.id!==contactId);
+  if(confirmedConversation?.id===contactId)confirmedConversation=null;
+  clearNameConfirmation();
+  filterContacts();
+  $('unlink-chat').hidden=true;
+  $('contact').disabled=false;
+  $('search').disabled=false;
+  $('status').textContent='Este contato saiu da sua carteira do CRM.';
+  return false;
+}
 
 let liveRun=0, lastHistory='', livePending=false;
 
@@ -186,6 +201,7 @@ async function checkLive(){
     const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
     if(!isCurrent())return;
     if(!messages.length){
+      if(!await verifyAssignedContact(active,contactId,isCurrent))return;
       clearLiveAdvice();
       $('live-status').textContent='Aguardando mensagens sincronizadas no CRM.';
       return;
@@ -641,6 +657,11 @@ $('generate').addEventListener('click',async()=>{
       select:'direction,kind,body',lead_id:'eq.'+contact.id,kind:'neq.protocol',order:'event_at.desc,id.desc',limit:'10',
     });
     const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
+    if(!isCurrent())return;
+    if(!messages.length){
+      const assigned=await verifyAssignedContact(active,contact.id,isCurrent);
+      if(!assigned)return;
+    }
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const context=buildBriefing(contact,messages,{purpose:$('purpose').value,question:$('question').value});
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing:context}});
@@ -660,15 +681,27 @@ $('generate').addEventListener('click',async()=>{
   }finally{
     generating=false;
     $('generate').disabled=!session||!$('contact').value;
-    if(run!==generation&&session&&$('result').hidden)$('status').textContent='Selecione o contato e gere uma nova orientação.';
+    if(run!==generation&&session&&$('contact').value&&$('result').hidden)$('status').textContent='Selecione o contato e gere uma nova orientação.';
   }
 });
 $('draft').addEventListener('input',()=>{$('copy').disabled=!$('draft').value.trim()});
+async function verifyCopyAccess(isCurrent){
+  const active=session,contactId=$('contact').value;
+  if(!active||!contactId||!isCurrent())return false;
+  try{
+    return await verifyAssignedContact(active,contactId,isCurrent);
+  }catch(error){
+    if(session!==active||!isCurrent())return false;
+    if(error.status===401){endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+    else $('status').textContent='Não foi possível confirmar o acesso ao contato. Tente novamente.';
+    return false;
+  }
+}
 $('copy').addEventListener('click',async()=>{
   const draft=$('draft');
   const text=draft.value,run=generation;
   const isCurrent=()=>run===generation&&draft.value===text;
-  if(!text.trim()||!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
+  if(!text.trim()||!await verifyCopyAccess(isCurrent)||!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
   try{
     await navigator.clipboard.writeText(text);
     if(isCurrent())$('status').textContent='Copiado. Cole no WhatsApp e confira antes de enviar.';
@@ -687,7 +720,7 @@ $('live-copy').addEventListener('click',async()=>{
   const button=$('live-copy');
   const draft=button.dataset.draft,run=liveRun;
   const isCurrent=()=>run===liveRun&&button.dataset.draft===draft;
-  if(!draft||!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
+  if(!draft||!await verifyCopyAccess(isCurrent)||!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
   try{
     await navigator.clipboard.writeText(draft);
     if(isCurrent())$('live-status').textContent='Resposta copiada. Revise antes de enviar.';
