@@ -117,6 +117,7 @@ video.media-preview{width:min(100%,580px)}
 .calendar-grid button[aria-current="date"]{font-weight:750}
 .calendar-grid small,.calendar-grid strong{display:block}
 .calendar-grid small{color:var(--gold)}
+.listing-card{display:grid;grid-template-columns:minmax(14rem,2fr) minmax(11rem,1.2fr) minmax(10rem,1fr);gap:10px;border-top:1px solid var(--line);padding:16px 0;align-items:center}.listing-card h3{margin:0 0 4px;font-size:1rem}.listing-card p{margin:2px 0;overflow-wrap:anywhere}.listing-card a,#global-listings a{color:var(--green,#325a43);text-underline-offset:.18em}.listing-links{display:flex;flex-wrap:wrap;gap:12px}.listing-note{font-size:.84rem;color:#526157}.listing-status{font-weight:650}.listing-filters select{max-width:100%}@media(max-width:700px){.listing-card{grid-template-columns:1fr;gap:5px}}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -131,6 +132,7 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
 <button id="global-nav" type="button" data-view="global" hidden>Global Digital Ventures</button>
+<button id="global-listings-nav" type="button" data-view="global-listings" hidden>Anúncios da Global</button>
 </nav>
 <div class="sidebar-bottom"><a href="/">↗ Voltar à Universidade</a><small>Leitura gerencial · sem envio de mensagens</small></div>
 </aside>
@@ -220,6 +222,7 @@ video.media-preview{width:min(100%,580px)}
 <section id="global" class="section" hidden>
 <article class="panel">
 <h2>Histórico comercial</h2>
+<button type="button" class="refresh" id="open-global-listings">Ver anúncios da Global</button>
 <div class="toolbar"><label for="global-group">Exibir</label>
 <select id="global-group"><option value="todos">Todas as interações</option><option value="prospeccao">Prospecções enviadas</option><option value="atendimentos">Atendimentos e retornos</option><option value="vendas">Vendas confirmadas</option></select></div>
 <div class="toolbar"><span id="global-filter"></span><button type="button" class="refresh" id="global-clear" hidden>Ver todos os contatos</button></div>
@@ -228,6 +231,15 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" class="refresh" id="global-more" hidden>Ver registros anteriores</button>
 </article>
 </section>
+<section id="global-listings" class="section" hidden>
+<article class="panel"><h2>Ofertas e publicações</h2>
+<div class="toolbar"><a href="https://gdv-field-guides.bruno-colamzi29.chatgpt.site/ofertas/" target="_blank" rel="noopener">Abrir vitrine pública</a><button type="button" class="refresh" id="reload-listings">Atualizar anúncios</button></div>
+<div class="toolbar listing-filters">
+<label>Tipo <select id="listing-kind"><option value="">Todos</option><option value="proprio">Próprios</option><option value="afiliado">Afiliados</option><option value="editorial">Guias editoriais</option></select></label>
+<label>Canal <select id="listing-channel"><option value="">Todos</option></select></label>
+<label>Situação <select id="listing-status"><option value="">Todas</option><option value="ativo">Ativos</option><option value="adicional">Adicionais no checkout</option><option value="sob_consulta">Sob consulta</option><option value="guia">Guias publicados</option><option value="pausado">Pausados</option><option value="encerrado">Encerrados</option></select></label></div>
+<p id="listings-state" class="note" role="status"></p>
+<div id="listing-rows"></div></article></section>
 </div>
 </main>
 <script src="/assets/crm-checklist.js?v=retornos"></script>
@@ -337,14 +349,17 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
   }finally{button.disabled=false}
 }
 function setView(next){
-  if(next==='global' && $('global-nav').hidden)return;
+  const globalView=next==='global'||next==='global-listings';
+  if(globalView && $('global-nav').hidden)return;
+  if(next!=='global-listings')listingRequest++;
   if(next!=='global')globalRequest++;
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais'};
+  const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
-  $('page-subtitle').textContent=next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
-  $('status').hidden=next==='global';
+  $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
+  $('status').hidden=globalView;
+  if(next==='global-listings')void loadListings();
   if(next==='global')void loadGlobalActivity();
   if(next==='conversations')renderConversations();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
@@ -352,9 +367,85 @@ function setView(next){
   if(next==='calendar')renderCalendar();
 }
 let globalRequest=0, globalCursor=null, globalContact=null, globalLabel='';
-let openGlobalOnEntry=location.hash==='#global';
+let openGlobalOnEntry=location.hash==='#global-anuncios'?'global-listings':location.hash==='#global'?'global':null;
 const globalStages={contato:'Contato',entrevista:'Entrevista',amostra:'Amostra',interesse:'Interesse de compra',compra:'Compra confirmada',encerrado:'Encerrado'};
 const globalDirections={recebido:'Recebido',enviado:'Enviado',reuniao:'Reunião'};
+let listingRequest=0;
+let listings=[];
+const listingStatus={ativo:'Ativo',adicional:'Adicional no checkout',sob_consulta:'Sob consulta',guia:'Guia publicado',pausado:'Pausado',encerrado:'Encerrado'};
+const listingKind={proprio:'Produto próprio',afiliado:'Afiliado',editorial:'Editorial'};
+function resetListings(){
+  listingRequest++;
+  listings=[];
+  $('listing-rows').replaceChildren();
+  $('listings-state').textContent='';
+  for(const id of ['listing-kind','listing-status','listing-channel'])$(id).value='';
+  $('listing-channel').options.length=1;
+  $('reload-listings').disabled=false;
+}
+function listingLink(address,label){
+  try{
+    const url=new URL(address);
+    if(url.protocol!=='https:')return null;
+    const a=node('a',label);
+    a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';
+    return a;
+  }catch{return null}
+}
+function renderListings(){
+  const kind=$('listing-kind').value,channel=$('listing-channel').value,status=$('listing-status').value;
+  const selected=listings.filter(item=>(!kind||item.kind===kind)&&(!channel||item.channel===channel)&&(!status||item.status===status));
+  const cards=document.createDocumentFragment();
+  for(const item of selected){
+    const card=node('article',null,'listing-card'),product=node('div'),details=node('div'),links=node('div',null,'listing-links');
+    product.append(node('h3',item.title),node('p',[listingKind[item.kind],item.channel,item.market].join(' · '),'listing-note'));
+    details.append(node('p',listingStatus[item.status],'listing-status'));
+    if(item.kind==='afiliado')details.append(node('p',item.commission_note||'Comissão a confirmar','listing-note'));
+    const date=new Date(item.checked_at);
+    if(Number.isFinite(date.getTime()))details.append(node('p','Conferido em '+date.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}),'listing-note'));
+    const offer=listingLink(item.destination_url,item.status==='guia'?'Abrir guia':item.status==='sob_consulta'?'Ver publicação':'Abrir oferta');
+    if(offer)links.append(offer);
+    if(item.source_url!==item.destination_url){
+      const source=listingLink(item.source_url,'Ver origem');if(source)links.append(source);
+    }
+    card.append(product,details,links);cards.append(card);
+  }
+  $('listing-rows').replaceChildren(cards);
+  const total=listings.length;
+  $('listings-state').textContent=total?selected.length+' de '+total+' registros · '+listings.filter(item=>item.status==='ativo').length+' ofertas ativas no total.':'Nenhum anúncio registrado.';
+}
+async function loadListings(){
+  const request=++listingRequest;
+  $('reload-listings').disabled=true;
+  $('listings-state').textContent='Consultando os anúncios da Global…';
+  try{
+    const received=[];
+    let after=null;
+    do{
+      const query=new URLSearchParams({view:'global-listings'});
+      if(after)query.set('after',after);
+      const page=await api('/api/crm-master?'+query);
+      if(request!==listingRequest||view!=='global-listings')return;
+      if(!Array.isArray(page.listings)||(page.next && after && page.next<=after))throw Error('Resposta inválida ao consultar os anúncios.');
+      received.push(...page.listings);
+      after=page.next;
+    }while(after);
+    const order=Object.keys(listingStatus);
+    listings=received.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)||a.title.localeCompare(b.title,'pt-BR'));
+    const filter=$('listing-channel'),previous=filter.value;
+    filter.options.length=1;
+    const channels=[...new Set(listings.map(item=>item.channel))].sort();
+    for(const channel of channels){const option=node('option',channel);option.value=channel;filter.append(option)}
+    filter.value=channels.includes(previous)?previous:'';
+    renderListings();
+  }catch(error){
+    if(request!==listingRequest)return;
+    if(error.status===401||error.status===403)resetListings();
+    if(error.status===401)$('master-login').hidden=false;
+    $('listings-state').textContent='Não foi possível atualizar os anúncios. '+error.message;
+  }finally{if(request===listingRequest)$('reload-listings').disabled=false}
+}
+
 function clearGlobalActivity(){
   globalCursor=null;
   $('global-rows').replaceChildren();
@@ -929,20 +1020,21 @@ async function load(){
     const data=await api('/api/crm-master?view=summary');
     if(!Array.isArray(data?.consultants)||!Array.isArray(data.leads))throw new Error('O CRM não recebeu o resumo da equipe. Toque em Atualizar para tentar novamente.');
     consultants=data.consultants;leads=data.leads;partial=Boolean(data.partial);
-    $('global-nav').hidden=data.canViewGlobal!==true;
-    if(view==='global'&&$('global-nav').hidden){clearGlobalActivity();setView('overview')}
+    $('global-nav').hidden=$('global-listings-nav').hidden=data.canViewGlobal!==true;
+    if((view==='global'||view==='global-listings')&&$('global-nav').hidden){clearGlobalActivity();resetListings();setView('overview')}
     populateFilters();renderSummary();renderConversations();
     $('master-data').hidden=false;$('nav').hidden=false;
     if(view==='team-day')void loadDayExecution();
     if(view==='global')void loadGlobalActivity();
-    if(openGlobalOnEntry && !$('global-nav').hidden && view!=='global')setView('global');
+    if(view==='global-listings')void loadListings();
+    if(openGlobalOnEntry && !$('global-nav').hidden && view!==openGlobalOnEntry)setView(openGlobalOnEntry);
     openGlobalOnEntry=false;
     $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){
     if(e.status===401||e.status===403){
       $('master-data').hidden=true;$('nav').hidden=true;
-      globalRequest++;$('global-nav').hidden=true;clearGlobalActivity();
-      if(view==='global')setView('overview');
+      globalRequest++;$('global-nav').hidden=$('global-listings-nav').hidden=true;clearGlobalActivity();resetListings();
+      if(view==='global'||view==='global-listings')setView('overview');
     }
     $('status').textContent=e.message;
     $('master-login').hidden=e.status!==401;
@@ -954,14 +1046,18 @@ window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
 $('global-more').addEventListener('click',()=>loadGlobalActivity(true));
 $('global-group').addEventListener('change',()=>loadGlobalActivity());
 $('global-clear').addEventListener('click',()=>{globalContact=null;globalLabel='';void loadGlobalActivity()});
+$('open-global-listings').addEventListener('click',()=>setView('global-listings'));
+$('reload-listings').addEventListener('click',loadListings);
+for(const id of ['listing-kind','listing-status','listing-channel'])$(id).addEventListener('change',renderListings);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden && view==='global-listings')void loadListings()});
 let lastGlobalUser=null;
 sb.auth.onAuthStateChange((event,session)=>{
   const user=session?.user?.id||null;
   if(event==='SIGNED_OUT'||!user||(lastGlobalUser && lastGlobalUser!==user)){
     globalRequest++;globalContact=null;globalLabel='';
     $('global-group').value='todos';
-    $('global-nav').hidden=true;clearGlobalActivity();
-    if(view==='global')setView('overview');
+    $('global-nav').hidden=$('global-listings-nav').hidden=true;clearGlobalActivity();resetListings();
+    if(view==='global'||view==='global-listings')setView('overview');
   }
   lastGlobalUser=user;
 });

@@ -58,10 +58,24 @@ module.exports=async function handler(req,res){
   try{authorized=await verifyMaster(cfg,token)}catch{return reply(res,503,{error:'authentication_unavailable'})}
   if(!authorized)return reply(res,403,{error:'forbidden'});
   const view=typeof req.query?.view==='string'?req.query.view:'summary';
-  if(!['summary','messages','builders','return-execution','global'].includes(view))return reply(res,400,{error:'invalid_view'});
+  if(!['summary','messages','builders','return-execution','global','global-listings'].includes(view))return reply(res,400,{error:'invalid_view'});
   try{
+    if((view==='global'||view==='global-listings') && authorized!==GLOBAL_DIRECTOR_ID)
+      return reply(res,403,{error:'forbidden'});
+    if(view==='global-listings'){
+      const after=req.query.after;
+      if(after!==undefined && (typeof after!=='string'||!/^[a-z0-9][a-z0-9:_-]{0,159}$/.test(after)))
+        return reply(res,400,{error:'invalid_cursor'});
+      const params={
+        select:'listing_key,title,kind,channel,market,status,destination_url,source_url,commission_note,checked_at',
+        order:'listing_key.asc', limit:'101'
+      };
+      if(after)params.listing_key='gt.'+after;
+      const rows=await rest(cfg,'gdv_listings',params);
+      const listings=rows.slice(0,100);
+      return reply(res,200,{listings,next:rows.length>100?listings[99].listing_key:null});
+    }
     if(view==='global'){
-      if(authorized!==GLOBAL_DIRECTOR_ID)return reply(res,403,{error:'forbidden'});
       const {before,contact,group='todos'}=req.query;
       const groups={
         todos:{},
