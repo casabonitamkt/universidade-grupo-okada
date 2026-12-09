@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search=''}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -157,13 +157,14 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       return q;
     }
   })};
-  const context={supabase,document,window,navigator,localStorage,sessionStorage,URLSearchParams,
+  const context={supabase,document,window,navigator,localStorage,sessionStorage,URLSearchParams,AbortController,
     URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
     fetch:async(path,options)=>{
       if(supervision&&String(path).startsWith('/api/crm-master?'))return supervision(new URLSearchParams(path.split('?')[1]));
       if(String(path).startsWith('/api/crm-media?')){
-      mediaCalls.push(String(path));return {ok:true,blob:async()=>({size:64})};
+      mediaCalls.push(String(path));
+      return mediaDownload?mediaDownload(new URL(path,'https://crm.test').searchParams.get('message_id'),options.signal):{ok:true,blob:async()=>({size:64})};
     }
       if(path==='/api/crm-send-text'&&options?.method==='POST')return send(JSON.parse(options.body));
       return {json:async()=>({enabled:Boolean(send)})};
@@ -564,6 +565,36 @@ test('imagem e áudio aparecem automaticamente ao chegar, sem clicar em abrir',a
   assert.equal(h.mediaCalls.length,2,'Atualização não deve baixar a mesma mídia novamente');
   assert.ok(h.elements.get('messages').children[1].children.includes(imageButton));
   assert.equal(imageButton.querySelector('img'),image);
+});
+
+test('trocar de conversa cancela os dois downloads que bloqueiam a mídia do próximo contato',async()=>{
+  const pending=[];
+  const success={ok:true,blob:async()=>({size:64,type:'video/mp4'})};
+  const h=harness({mediaDownload(id,signal){
+    if(id==='novo-video')return success;
+    return new Promise((resolve,reject)=>{
+      pending.push({resolve,signal});
+      signal?.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    });
+  }});
+  h.leads.push({id:'lead-2',display_name:'Cliente Dois',stage:'novo'});
+  const video={direction:'entrada',kind:'video',event_at:'2026-10-30T12:02:00Z'};
+  h.messages['lead-1']=[{...video,id:'anterior-video-a'},{...video,id:'anterior-video-b'}];
+  h.messages['lead-2']=[{...video,id:'novo-video'}];
+  await settle();
+  try{
+    await h.elements.get('leads').children[0].onclick();
+    await settle();
+    assert.equal(pending.length,2);
+    await h.elements.get('leads').children[1].onclick();
+    await settle();
+    assert.ok(pending.every(item=>item.signal?.aborted),'Os downloads anteriores devem ser cancelados.');
+    assert.match(h.mediaCalls.at(-1),/novo-video$/);
+    const message=h.elements.get('messages').children[0];
+    assert.ok(message.children.some(node=>node.querySelector('video')));
+    assert.equal(message.children.find(node=>node.className==='media-open').hidden,true);
+    assert.doesNotMatch(message.textContent,/AbortError/);
+  }finally{for(const item of pending)item.resolve(success);}
 });
 
 test('CRM ocupa largura do notebook e mantém painéis sem largura mínima excessiva',()=>{

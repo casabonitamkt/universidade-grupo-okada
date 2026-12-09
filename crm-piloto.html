@@ -1527,6 +1527,7 @@ imageDialog.addEventListener('close',()=>{
 });
 const mediaQueue=[];
 let mediaActive=0,mediaGeneration=0;
+let mediaDownloadController=new AbortController();
 const MEDIA_PARALLEL=2;
 const pendingMedia=new WeakMap();
 const mediaObserver=typeof IntersectionObserver==='function'
@@ -1544,6 +1545,8 @@ function disposeMedia(){
   mediaObserver?.disconnect();
   mediaGeneration++;
   mediaQueue.length=0;
+  mediaDownloadController.abort();
+  mediaDownloadController=new AbortController();
   const displayedUrl=enlargedImage.getAttribute('src');
   for(const {url} of mediaUrls.values()){
     if(url!==displayedUrl)URL.revokeObjectURL(url);
@@ -1571,13 +1574,15 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     button.hidden=true;
     return;
   }
+  const {signal}=mediaDownloadController;
   button.disabled=true;
   button.textContent='Carregando mídia...';
   try{
     const {data:{session},error}=await sb.auth.getSession();
+    if(signal.aborted)return;
     if(error||!session?.access_token)throw new Error('Entre na Universidade novamente.');
     const response=await fetch('/api/crm-media?message_id='+encodeURIComponent(messageId),{
-      headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'
+      headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',signal
     });
     if(!response.ok){
       const data=await response.json().catch(()=>({}));
@@ -1601,7 +1606,7 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     container.append(createMediaElement(kind,url,blob.type));
     button.hidden=true;
   }catch(error){
-    if(button.isConnected!==false && selected===leadId && generation===mediaGeneration){
+    if(!signal.aborted && button.isConnected!==false && selected===leadId && generation===mediaGeneration){
       const errorEl=node('p',error.message);errorEl.className='media-error';
       container.append(errorEl);
       button.textContent='Tentar abrir novamente';
