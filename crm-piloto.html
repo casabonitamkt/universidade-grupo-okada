@@ -333,6 +333,57 @@
 .calendar-grid button[aria-current="date"]{font-weight:750}
 .calendar-grid small,.calendar-grid strong{display:block}
 .calendar-grid small{color:var(--brand)}
+    /* Central de conversas Casa Bonita */
+    .layout:not([hidden]){gap:0;border:1px solid #d7dccf;border-radius:18px;overflow:hidden;background:white;grid-template-columns:clamp(248px,29%,340px) minmax(0,1fr)}
+    .layout>.box{border:0;border-radius:0;padding:0;background:#fff}
+    .layout>.contacts-box{border-right:1px solid #e2e6dd;overflow:hidden}
+    .inbox-head{padding:20px 18px 13px;border-bottom:1px solid #e9ebe4}
+    .inbox-head .box-head{margin:0 0 12px}
+    .inbox-head h2{font-size:1.35rem;letter-spacing:-.03em}
+    .inbox-head .small-note{font-size:.8rem;color:#566154}
+    .inbox-head #search{margin:0 0 8px;background:#f3f5ee;border-color:#dce1d5;padding:10px 12px;font-size:15px}
+    .inbox-options{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+    .inbox-options #filter-stage{width:auto;max-width:100%;margin:0;padding:5px 8px;font-size:13px}
+    .inbox-head #product-recovery{margin:0;border:0;background:transparent;padding:0;font-size:13px}
+    .inbox-head #product-recovery[open]{flex:1 0 100%;max-height:26vh;overflow:auto}
+    .inbox-head #product-recovery summary{cursor:pointer}
+    .layout #leads{display:block;padding:3px 0;gap:0}
+    .layout .lead{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:10px;width:100%;margin:0;padding:11px 13px;border:0;border-bottom:1px solid #edf0e9;border-radius:0;background:#fff}
+    .layout .lead[hidden]{display:none}
+    .layout .lead:hover{background:#f5f7f1}
+    .layout .lead[aria-pressed="true"]{background:#e8eee2;box-shadow:inset 4px 0 #597758}
+    .layout .lead:focus-visible{outline:2px solid #486247;outline-offset:-3px}
+    .inbox-avatar{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:12px;background:#dce7d9;color:#314c37;font-weight:750;font-size:13px}
+    .lead:nth-child(3n+2) .inbox-avatar{background:#f1e6d3;color:#624a30}
+    .lead:nth-child(3n+3) .inbox-avatar{background:#e5e8ee;color:#414f65}
+    .inbox-row{display:grid;gap:3px;min-width:0}
+    .layout .lead-name{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .layout .lead-time{flex-shrink:0;font-size:11px;color:#526152}
+    .layout .lead-preview{font-size:12px;color:#505c50;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .layout .lead-stage{margin:0;font-size:11px}
+    #empty-search{padding:16px}
+    .conversation-box>.box-head{background:#fff;padding:12px 17px;margin:0;min-height:62px;border-bottom:1px solid #e4e8dd;gap:10px}
+    .conversation-identity{display:flex;align-items:center;gap:10px;min-width:0}
+    .conversation-identity h2{font-size:1.08rem;margin:0}
+    .conversation-identity #thread-context{display:block;color:#526152;font-size:12px}
+    .conversation-box #messages{margin:0;border:0;border-radius:0;background:#f3f5ef;padding:clamp(14px,3vw,35px)}
+    .conversation-box .message{box-shadow:0 2px 6px #1d2e2012;border-color:#dde3d9}
+    .conversation-box .message.out,.conversation-box .message.from-consultant{background:#e0ebdf}
+    .layout #conversation-tools-panel{padding:14px;border-left:1px solid #e4e8dd}
+    .conversation-box .conversation-return{padding:8px 16px}
+    .conversation-box .composer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;margin:0;padding:10px 16px;background:white}
+    .conversation-box .composer[hidden]{display:none}
+    .conversation-box .composer label,.conversation-box #send-status,.conversation-box #return-message-template{grid-column:1/-1}
+    .conversation-box .composer textarea{min-height:47px;resize:vertical;margin:0;background:#f5f7f2}
+    .conversation-box #send-button{margin:0;min-height:44px;background:#46674c;color:white;border-radius:9px;padding:8px 13px}
+    .conversation-box #send-status{font-size:12px;margin:4px 0}
+    @media(max-width:740px){
+      .layout>.contacts-box{border-right:0}
+      .conversation-box>.box-head{padding:11px}
+      .layout #conversation-tools-panel{border-left:0;border-top:1px solid #e4e8dd}
+      .conversation-box #back-to-contact-list{margin:8px 10px 0;align-self:flex-start}
+      .conversation-box .composer{padding-inline:10px}
+    }
 </style>
 </head>
 <body>
@@ -438,10 +489,11 @@
     </section>
     <div class="layout" id="conversation-layout">
       <section class="box contacts-box" aria-label="Lista de contatos">
-        <div class="box-head"><h2>Conversas</h2><span class="small-note" id="conversation-count">0</span></div>
+        <div class="inbox-head">
+        <div class="box-head"><h2>Conversas</h2><span class="small-note" id="conversation-count" aria-live="polite">0</span></div>
         <label for="search" class="small-note" style="margin:0 0 6px">Buscar contato</label>
-        <input id="search" class="contact-search" type="search" placeholder="Nome ou telefone" autocomplete="off">
-        <label for="filter-stage" class="small-note" style="display:block;margin:0 0 6px">Filtrar etapa</label>
+        <input id="search" class="contact-search" type="search" placeholder="Nome ou número de telefone" autocomplete="off">
+        <div class="inbox-options">
         <select id="filter-stage" class="contact-search" aria-label="Filtrar contatos por etapa">
           <option value="">Todas as etapas</option>
           <option value="novo">Novo contato</option><option value="em_atendimento">Em atendimento</option>
@@ -463,13 +515,18 @@
           <p id="product-status" class="small-note" role="status"></p>
           <div id="product-results"></div>
         </details>
+        </div>
+        </div>
         <div id="leads"></div>
         <p id="empty-search" class="small-note" hidden>Nenhum contato encontrado.</p>
       </section>
       <section class="box conversation-box">
         <button id="back-to-contact-list" type="button" class="workspace-button">← Voltar à lista</button>
         <div class="box-head">
-          <h2 id="title">Conversa</h2>
+          <div class="conversation-identity">
+            <span id="thread-avatar" class="inbox-avatar" aria-hidden="true">CB</span>
+            <div><h2 id="title">Conversa</h2><span id="thread-context">Selecione um contato</span></div>
+          </div>
           <button id="open-conversation-tools" type="button" class="workspace-button" aria-controls="conversation-tools-panel" aria-expanded="false">Dados e Copiloto</button>
         </div>
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
@@ -491,7 +548,7 @@
         <section id="send-panel" class="composer" hidden aria-label="Enviar resposta pelo CRM">
           <label for="send-content" class="small-note" style="display:block;margin-bottom:6px">Responder ao contato selecionado</label>
           <textarea id="send-content" maxlength="4000" placeholder="Digite a resposta ao cliente..."></textarea>
-          <button type="button" id="send-button">Enviar mensagem ↗</button>
+          <button type="button" id="send-button">Enviar</button>
           <p id="send-status" role="status">Envio direto pelo CRM — somente para o contato selecionado.</p>
           <details id="return-message-template">
             <summary>Propor retorno ao cliente</summary>
@@ -1818,7 +1875,7 @@ function clearInbox(){
   el('send-panel').hidden=true;
   selectedLeadId=null;
   el('empty-search').hidden=true;
-  el('title').textContent='Conversa';
+  renderThreadIdentity(null);
   el('messages').textContent='Selecione um contato.';
   previewCache.clear();
   conversationNames.clear();
@@ -1956,6 +2013,17 @@ function findConversationName(history){
   }
   return names.size===1?[...names.values()][0]:null;
 }
+function contactInitials(name){
+  return name.trim().split(/\s+/).slice(0,2).map(part=>[...part][0]).join('').toLocaleUpperCase('pt-BR')||'CB';
+}
+function renderThreadIdentity(lead){
+  const name=lead?clientName(lead):'Conversa';
+  el('title').textContent=name;
+  el('thread-avatar').textContent=lead?contactInitials(name):'CB';
+  el('thread-context').textContent=lead
+    ?[lead.phone,STAGE_LABELS[lead.stage]||'Novo contato'].filter(Boolean).join(' · ')
+    :'Selecione um contato';
+}
 function renderLeads(next){
   const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at]));
   leads=next;
@@ -1976,7 +2044,10 @@ function renderLeads(next){
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
     const active=l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at));
     if(active){const badge=node('span','Nova atividade');badge.className='lead-new';stage.append(' ',badge)}
-    b.append(top,preview,stage);
+    const avatar=node('span',contactInitials(clientName(l)));avatar.className='inbox-avatar';
+    avatar.setAttribute('aria-hidden','true');
+    const row=document.createElement('span');row.className='inbox-row';row.append(top,preview,stage);
+    b.append(avatar,row);
     b.dataset.leadId=l.id;
     b.setAttribute('aria-pressed',String(selected===l.id));
     b.onclick=()=>openLead(l);
@@ -2006,7 +2077,7 @@ async function refreshMessages(lead,manual=false){
         if(suggested)conversationNames.set(lead.id,suggested);
         else conversationNames.delete(lead.id);
         renderLeads(leads.slice());
-        el('title').textContent=clientName(lead);
+        renderThreadIdentity(lead);
       }
     }
     renderCrmChecklist(el('crm-checklist'),history,el('crm-review-summary'),lead.stage);
@@ -2179,6 +2250,7 @@ async function updateLeadFields(changes){
     const current=leads.find(l=>l.id===id);
     if(current){
       Object.assign(current,data);
+      renderThreadIdentity(current);
       showBuilderLabel(current);
       renderCrmReturnStatus(el('contact-return-status'),current);
       renderConversationReturn(current);
@@ -2247,7 +2319,7 @@ async function openLead(lead){
     setReturnEditor(false);
     el('return-editor-status').textContent='';
     el('crm-checklist-panel').hidden=true;
-    el('title').textContent=clientName(lead);
+    renderThreadIdentity(lead);
     el('messages').textContent='Carregando...';
     syncSelection();
     if(!isSupervision){showLeadTools(lead);updateSuggestion();}
@@ -2286,7 +2358,7 @@ async function loadSupervision(){
     'Execução dos retornos indisponível.';
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
-  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
+  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];renderThreadIdentity(null);el('messages').textContent='Selecione um contato.';}
   setSync('Supervisão · atualização a cada 15 segundos');
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -2417,7 +2489,7 @@ async function load(){
         el('contact-tools').hidden=true;
         el('conversation-return').hidden=true;
         el('send-panel').hidden=true;
-        el('title').textContent='Conversa';
+        renderThreadIdentity(null);
         el('messages').textContent='Selecione um contato.';
       }
     }
