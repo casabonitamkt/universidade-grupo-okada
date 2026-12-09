@@ -9,13 +9,14 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,beforeMarkRead,supervision,search=''}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search=''}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
   const mediaCalls=[];
   const aiCalls=[];
   const intervals=[];
+  const authListeners=[];
   const documentListeners={};
   const windowListeners={};
   class Element {
@@ -53,7 +54,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
   const supabase={createClient:()=>({
-    auth:{getUser:async()=>({data:{user:navigator.signedOut?null:{id:userId}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null})},
+    auth:{getUser:async()=>({data:{user:navigator.signedOut?null:{id:userId}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null}),onAuthStateChange:callback=>authListeners.push(callback)},
     functions:{invoke:async(name,options)=>{
       aiCalls.push({name,options});
       if(generate)return generate();
@@ -111,7 +112,10 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
         limit(max,options){
           if(options?.referencedTable){this.embeddedLimit={max,...options};return this}
           requests.push({table,filter:this.filter,embeddedFilters:this.embeddedFilters,embeddedOrder:this.embeddedOrder,embeddedLimit:this.embeddedLimit});
-          if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+          if(table==='crm_pilot_leads'){
+            const data=leads.map(l=>({...l}));
+            return Promise.resolve(beforeLeadsRead?.()).then(()=>({data,error:null}));
+          }
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
               const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
@@ -150,7 +154,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     console,Date,setTimeout:(cb)=>{cb();return 1}};
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
   vm.runInNewContext(checklist+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,navigator};
+  return {elements,leads,messages,requests,intervals,authListeners,document,documentListeners,windowListeners,mediaCalls,aiCalls,navigator};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -161,6 +165,29 @@ test('abre caixa de entrada e registra atualização periódica de 15 segundos',
   assert.match(h.elements.get('status').textContent,/1 contato/);
   assert.equal(h.elements.get('leads').children.length,1);
   assert.match(h.elements.get('sync').textContent,/Última checagem/);
+});
+
+test('CRM oculta carteira e conversa ao sair e descarta a consulta anterior',async()=>{
+  let waitForLeads=false,resolveLeads;
+  const h=harness({beforeLeadsRead:()=>waitForLeads?new Promise(resolve=>{resolveLeads=resolve}):undefined});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+  waitForLeads=true;
+  h.intervals[0].cb();await settle();
+  assert.equal(typeof resolveLeads,'function');
+  h.navigator.signedOut=true;
+  h.authListeners.forEach(listener=>listener('SIGNED_OUT',null));
+  assert.equal(h.elements.get('leads').children.length,0);
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem original/);
+  resolveLeads();await settle();
+  assert.equal(h.elements.get('leads').children.length,0);
+  assert.match(h.elements.get('status').textContent,/Entre na Universidade/);
+  waitForLeads=false;
+  h.leads[0].display_name='Carteira após voltar';
+  h.navigator.signedOut=false;
+  h.intervals[0].cb();await settle();
+  assert.match(h.elements.get('leads').textContent,/Carteira após voltar/);
 });
 
 const supervisionLead={id:'supervised-lead',owner_consultant_id:'fixture-consultant',display_name:'Contato em supervisão',stage:'novo'};

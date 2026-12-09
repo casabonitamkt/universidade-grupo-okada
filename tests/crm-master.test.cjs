@@ -75,7 +75,7 @@ test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
   }finally{h.restore()}
 });
 function harness(userId,view='summary',leadId,{
-  globalRows=[],messageRows=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}]
+  globalRows=[],listingRows=[],messageRows=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}]
 }={}){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
@@ -93,6 +93,7 @@ function harness(userId,view='summary',leadId,{
       data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
     }
     else if(u.pathname==='/rest/v1/gdv_contact_activity')data=globalRows;
+    else if(u.pathname==='/rest/v1/gdv_listings')data=listingRows;
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
@@ -340,4 +341,27 @@ test('Master conta somente última mensagem recebida sem leitura registrada',()=
   assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:lead.last_message_at}),false);
   assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:'2026-12-08T10:20:00Z'}),true);
   assert.equal(unread({...lead,last_message_at:'invalid',crm_last_message_direction:'entrada'}),false);
+});
+
+test('anúncios da Global protegem o catálogo e paginam pela chave estável',async()=>{
+  for(const user of [FERNANDA,THIAGO,MARKETING]){
+    const h=harness(user,'global-listings');
+    try{
+      const res=mockRes();await handler(h.request,res);
+      assert.equal(res.statusCode,403);
+      assert.ok(h.calls.every(c=>!c.url.includes('gdv_listings')));
+    }finally{h.restore()}
+  }
+  const rows=Array.from({length:101},(_,i)=>({listing_key:'ml:'+String(i+10).padStart(3,'0')}));
+  const h=harness(BRUNO,'global-listings',undefined,{listingRows:rows});
+  try{
+    h.request.query.after='ml:009';
+    const res=mockRes();await handler(h.request,res);
+    assert.equal(res.statusCode,200);assert.equal(res.data.listings.length,100);assert.equal(res.data.next,'ml:109');
+    const url=new URL(h.calls.at(-1).url);
+    assert.equal(url.pathname,'/rest/v1/gdv_listings');
+    assert.equal(url.searchParams.get('listing_key'),'gt.ml:009');
+    assert.equal(url.searchParams.get('order'),'listing_key.asc');
+    h.request.query.after='inválido';await handler(h.request,res);assert.equal(res.statusCode,400);
+  }finally{h.restore()}
 });
