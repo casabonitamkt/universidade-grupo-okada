@@ -83,6 +83,22 @@ function phoneFormat(value) {
   if (value.endsWith('@g.us')) return 'group';
   return 'other';
 }
+function typeFormat(value) {
+  if (value == null || value === '') return 'missing';
+  if (value === 'unknown') return 'unknown';
+  return typeof value === 'string' ? 'other_string' : 'non_string';
+}
+function describeUnknownType(payload) {
+  const message = payload.message || {};
+  const hasText = value => typeof value === 'string' && Boolean(value.trim());
+  return {
+    message_type: typeFormat(message.type),
+    payload_type: typeFormat(payload.type),
+    message_has_text: hasText(message.text),
+    payload_has_text: hasText(payload.content),
+    has_media_metadata: hasText(message.direct_path) && hasText(message.media_key)
+  };
+}
 async function readRaw(req) {
   const parts = []; let size = 0;
   for await (const chunk of req) {
@@ -275,7 +291,8 @@ module.exports = async function handler(req, res) {
   try {
     const result = await persist(message, config);
     await persistMediaMetadata(message, config);
-    console.info('zappy_inbound_persisted', { ...logContext, status: result, direction: message.direction, kind: message.kind });
+    const kindDiagnostic = message.kind === 'unknown' ? { unknown_type: describeUnknownType(event.payload) } : {};
+    console.info('zappy_inbound_persisted', { ...logContext, ...kindDiagnostic, status: result, direction: message.direction, kind: message.kind });
     return res.status(200).json({ received: true, status: result });
   } catch (error) {
     // Sem log de mensagens, telefones ou credenciais. 503 permite retry pelo provedor.
