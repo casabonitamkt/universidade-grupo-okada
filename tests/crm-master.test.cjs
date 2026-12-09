@@ -214,7 +214,7 @@ test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{
 });
 
 test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma sessão encerrada',async()=>{
-  const loader=html.slice(html.indexOf('function clearMasterData(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
+  const loader=html.slice(html.indexOf('function clearMasterConversation(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
   const disposeMedia=html.slice(html.indexOf('function disposeMasterMedia(){'),html.indexOf('function setView('));
   const auth=html.slice(html.indexOf('let lastMasterUser='),html.indexOf("$('calendar-owner').addEventListener"));
   const elements=new Map();

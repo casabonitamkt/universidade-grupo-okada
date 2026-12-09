@@ -266,6 +266,24 @@ test('troca de conta antes de obter a sessão cancela a intenção de envio anti
   assert.equal(h.elements.get('send-status').textContent,'');
 });
 
+test('retirar o contato aberto da carteira limpa o Copiloto e mantém os outros contatos',async()=>{
+  const h=harness({send:()=>{throw Error('Esta atualização não envia mensagens');}});
+  h.leads.push({id:'outro',display_name:'Contato que continua na carteira',stage:'novo'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('ai-generate').listeners.click();
+  h.elements.get('send-content').value='Rascunho particular do atendimento';
+  assert.equal(h.elements.get('suggestion-copy').disabled,false);
+  h.leads.shift();
+  h.intervals[0].cb();await settle();
+  assert.match(h.elements.get('leads').textContent,/Contato que continua na carteira/);
+  assert.equal(h.elements.get('suggestion-copy').disabled,true);
+  assert.equal(h.elements.get('ai-analysis').textContent,'');
+  assert.equal(h.elements.get('send-content').value,'');
+  assert.equal(h.elements.get('thread-avatar').textContent,'CB');
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem original/);
+});
+
 const supervisionLead={id:'supervised-lead',owner_consultant_id:'fixture-consultant',display_name:'Contato em supervisão',stage:'novo'};
 const supervisionContact={id:supervisionLead.owner_consultant_id,full_name:'Consultor fictício'};
 const supervisionHistory=[{id:'supervised-message',direction:'entrada',kind:'text',body:'Mensagem de teste para supervisão',event_at:'2026-12-08T12:00:00Z'}];
@@ -273,6 +291,23 @@ function supervisionReply(view){
   return {ok:true,json:async()=>view==='summary'?{consultants:[supervisionContact],leads:[supervisionLead]}:
     view==='messages'?{messages:supervisionHistory}:{tasks:[]}};
 }
+
+test('supervisão fecha o histórico de um contato retirado e conserva o resumo autorizado',async()=>{
+  let withdrawn=false;
+  const h=harness({search:'?supervisao='+supervisionContact.id,supervision(params){
+    if(withdrawn&&params.get('view')==='summary')return {ok:true,json:async()=>({consultants:[supervisionContact],leads:[]})};
+    return supervisionReply(params.get('view'));
+  }});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('messages').textContent,/Mensagem de teste para supervisão/);
+  assert.equal(h.elements.get('crm-checklist-panel').hidden,false);
+  withdrawn=true;
+  h.intervals[0].cb();await settle();
+  assert.equal(h.elements.get('crm-checklist-panel').hidden,true);
+  assert.equal(h.elements.get('supervision-execution').hidden,false);
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem de teste para supervisão/);
+});
 
 test('supervisão limpa carteira e histórico quando a sessão perde o acesso',async()=>{
   let summaryStatus=200;

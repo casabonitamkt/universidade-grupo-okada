@@ -1103,28 +1103,32 @@ function populateFilters(){
     sel.value=consultants.some(c=>c.id===prev)?prev:'';
   }
 }
-function clearMasterData(){
-  masterSessionVersion++;
+function clearMasterConversation(){
   requestCounter++;
-  dayExecutionRequest++;
-  $('master-data').hidden=$('nav').hidden=true;
-  $('refresh').disabled=false;
-  consultants=[];
-  leads=[];
-  partial=false;
+  conversationNames.delete(selectedLead);
   selectedLead=null;
   activeConversation=null;
-  conversationNames.clear();
   disposeMasterMedia();
-  $('search').value=$('conversation-stage').value='';
   $('conversation-title').textContent='Histórico do cliente';
   $('conversation-meta').textContent='Selecione uma conversa para acompanhar o atendimento.';
   renderCrmReturnStatus($('conversation-next-contact'),null);
   $('conversation-live').hidden=$('master-older-controls').hidden=true;
   $('crm-checklist-panel').hidden=true;
   $('crm-checklist-panel').open=false;
-  for(const id of ['messages','crm-review-summary','crm-checklist','master-older-status','conversation-live',
-    'day-execution-done','day-execution-pending','master-builder-list','global-filter','global-state'])$(id).replaceChildren();
+  for(const id of ['messages','crm-review-summary','crm-checklist','master-older-status','conversation-live'])$(id).replaceChildren();
+}
+function clearMasterData(){
+  masterSessionVersion++;
+  dayExecutionRequest++;
+  $('master-data').hidden=$('nav').hidden=true;
+  $('refresh').disabled=false;
+  consultants=[];
+  leads=[];
+  partial=false;
+  clearMasterConversation();
+  conversationNames.clear();
+  $('search').value=$('conversation-stage').value='';
+  for(const id of ['day-execution-done','day-execution-pending','master-builder-list','global-filter','global-state'])$(id).replaceChildren();
   dayExecutionRecords=dayExecutionDay=null;
   dayFolder='todos';
   $('day-execution-detail-title').textContent='Ver registros dos retornos';
@@ -1154,6 +1158,7 @@ async function load(){
     if(sessionVersion!==masterSessionVersion)return;
     if(!Array.isArray(data?.consultants)||!Array.isArray(data.leads))throw new Error('O CRM não recebeu o resumo da equipe. Toque em Atualizar para tentar novamente.');
     consultants=data.consultants;leads=crmPortfolioActivity(data.leads);partial=Boolean(data.partial);
+    if(selectedLead&&!leads.some(lead=>lead.id===selectedLead))clearMasterConversation();
     $('global-nav').hidden=$('global-listings-nav').hidden=data.canViewGlobal!==true;
     if((view==='global'||view==='global-listings')&&$('global-nav').hidden){clearGlobalActivity();resetListings();setView('overview')}
     populateFilters();renderSummary();renderConversations();
