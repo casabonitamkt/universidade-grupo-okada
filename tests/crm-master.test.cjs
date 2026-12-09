@@ -160,6 +160,7 @@ test('mensagens da diretoria mantêm a janela atual e indicam se há outra pági
       assert.equal(result.data.messages[0].id,rows[pageSize-1].id);
       const query=new URL(h.calls.at(-1).url).searchParams;
       assert.equal(query.get('lead_id'),'eq.'+LEAD);
+      assert.equal(query.get('kind'),'neq.protocol');
       assert.equal(query.get('order'),'event_at.desc,id.desc');
       assert.equal(query.get('limit'),String(pageSize+1));
     }finally{h.restore()}
@@ -341,6 +342,11 @@ test('consulta Master limita os dados do atendimento à data do último envio po
     assert.equal(query.get('latest_outgoing.kind'),'neq.protocol');
     assert.equal(query.get('latest_outgoing.order'),'event_at.desc');
     assert.equal(query.get('latest_outgoing.limit'),'1');
+    assert.match(query.get('select'),/latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey\(event_at,direction\)/);
+    assert.equal(query.get('latest_activity.source'),'eq.zapi');
+    assert.equal(query.get('latest_activity.kind'),'neq.protocol');
+    assert.equal(query.get('latest_activity.order'),'event_at.desc,id.desc');
+    assert.equal(query.get('latest_activity.limit'),'1');
   }finally{h.restore()}
 });
 

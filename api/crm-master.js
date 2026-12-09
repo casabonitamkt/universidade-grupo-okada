@@ -34,10 +34,12 @@ async function fetchPortfolio(cfg,ids){
   const leads=new Map();
   for(let offset=0;offset<=maxLeads;offset+=pageSize){
     const rows=await rest(cfg,'crm_pilot_leads',{
-      select:'id,display_name,phone,store,source,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at)',
+      select:'id,display_name,phone,store,source,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at),latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at,direction)',
       'latest_outgoing.source':'eq.zapi','latest_outgoing.direction':'eq.saida',
       'latest_outgoing.kind':'neq.protocol',
       'latest_outgoing.order':'event_at.desc','latest_outgoing.limit':'1',
+      'latest_activity.source':'eq.zapi','latest_activity.kind':'neq.protocol',
+      'latest_activity.order':'event_at.desc,id.desc','latest_activity.limit':'1',
       owner_consultant_id:'in.('+ids.join(',')+')',order:'last_message_at.desc.nullslast,id.asc',
       offset:String(offset),limit:String(offset===maxLeads?1:pageSize)
     });
@@ -139,7 +141,7 @@ module.exports=async function handler(req,res){
       if(!found.length)return reply(res,404,{error:'not_found'});
       const pageSize=scoped?200:150;
       const page={select:'id,lead_id,direction,kind,body,media_name,event_at',
-        lead_id:'eq.'+leadId,order:'event_at.desc,id.desc',limit:String(pageSize+1)};
+        lead_id:'eq.'+leadId,kind:'neq.protocol',order:'event_at.desc,id.desc',limit:String(pageSize+1)};
       if(hasCursor)page.or='(event_at.lt.'+beforeAt+',and(event_at.eq.'+beforeAt+',id.lt.'+beforeId+'))';
       const rows=await rest(cfg,'crm_pilot_messages',page);
       const messages=rows.slice(0,pageSize);
