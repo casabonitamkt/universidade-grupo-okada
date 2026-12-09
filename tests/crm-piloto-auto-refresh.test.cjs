@@ -1241,6 +1241,9 @@ test('registra a leitura da mensagem exibida sem retirar a conversa da fila de r
   assert.match(h.elements.get('leads').children[0].textContent,/Não lida/);
   assert.doesNotMatch(h.elements.get('leads').children[1].textContent,/Não lida/);
   await h.elements.get('leads').children[0].onclick();
+  assert.equal(h.elements.get('title').textContent,'Cliente Um');
+  assert.equal(h.elements.get('thread-avatar').textContent,'CU');
+  assert.match(h.elements.get('thread-context').textContent,/Novo lead/);
   assert.equal(h.requests.filter(row=>row.updated).length,0);
   const button=h.elements.get('mark-conversation-read');
   assert.equal(button.hidden,false);
@@ -1248,6 +1251,7 @@ test('registra a leitura da mensagem exibida sem retirar a conversa da fila de r
   assert.equal(h.leads[0].last_read_at,incoming.event_at);
   assert.equal(h.elements.get('kpi-unread').textContent,'0');
   assert.equal(button.hidden,true);
+  assert.equal(h.elements.get('thread-avatar').textContent,'CU');
   const filter=h.elements.get('today-queue-filter');
   filter.value='resposta';
   filter.listeners.change();
@@ -1405,7 +1409,7 @@ test('lista de conversas mostra a data e hora de Umuarama perto da meia-noite UT
   h.leads[0].last_message_at='2026-12-04T01:30:00Z';
   await settle();
   const row=h.elements.get('leads').children[0];
-  const clock=row.children[0].children[1];
+  const clock=row.children[1].children[0].children[1];
   assert.equal(clock.textContent,'03/12, 22:30');
 });
 
