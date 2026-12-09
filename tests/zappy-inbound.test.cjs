@@ -34,6 +34,15 @@ test('mensagem recebida com telefone padrão', () => {
   assert.equal(value.messageId, '3EB0C767D12345');
 });
 
+test('eventos protocol da Zappy não são mensagens comerciais',()=>{
+  const incoming=clone();
+  incoming.payload.message.type='protocol';
+  const outgoing={event:'message.sent',payload:{instance_id:instance,message_id:'fixture-protocol',
+    source:'device',to:'5544999999999',type:'protocol'}};
+  assert.equal(normalizeEvent(incoming,instance),null);
+  assert.equal(normalizeEvent(outgoing,instance),null);
+});
+
 test('mensagem recebida com remetente @lid e sender_pn válido', () => {
   const event = clone();
   event.payload.message.from = '1234567890123@lid';
@@ -363,6 +372,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const group = { ...device, payload: { ...device.payload, message_id:'fake-group-id',
     message:{ ...device.payload.message, chat:'12345-67890@g.us' } } };
   const ignored = { ...api, payload: { ...api.payload, source: 'valor arbitrário privado', to: '1@lid' } };
+  const protocol = { ...api, payload: { ...api.payload, message_id:'fake-protocol-id',type:'protocol',source:'device' } };
 
   assert.equal((await deliver(device)).body.status, 'stored');
   assert.equal((await deliver(device)).body.status, 'duplicate');
@@ -370,6 +380,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   assert.equal((await deliver(api)).body.status, 'stored');
   assert.equal((await deliver(unknown)).body.status, 'stored');
   assert.equal((await deliver(ignored)).code, 204);
+  assert.equal((await deliver(protocol)).code, 204);
   assert.equal((await deliver(group)).code, 204);
   assert.equal(logs.at(-1).group, true);
 
@@ -382,6 +393,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     ['zappy_inbound_persisted', 'cima', 'message.sent', 'stored', 'api'],
     ['zappy_inbound_persisted', 'cima', 'message.sent', 'stored', 'unknown'],
     ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'unknown'],
+    ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'device'],
     ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'device']
   ]);
   const serialized = JSON.stringify(logs);

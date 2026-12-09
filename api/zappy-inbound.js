@@ -21,6 +21,8 @@ function normalizeEvent(event, expectedInstance) {
   if (!event || !['message.received','message.sent'].includes(event.event)) return null;
   const p = event.payload || {}, m = p.message || {};
   if (p.instance_id !== expectedInstance || isGroupMessage(p)) return null;
+  const rawKind = m.type || p.type;
+  if (rawKind === 'protocol') return null;
   const outbound = m.is_from_me === true || event.event === 'message.sent';
   const rawMessageId = event.event === 'message.sent' ? (p.message_id || m.id) : m.id;
   if (typeof rawMessageId !== 'string' || !/^[\w.-]{1,128}$/.test(rawMessageId)) return null;
@@ -37,7 +39,6 @@ function normalizeEvent(event, expectedInstance) {
     : [m.sender_pn, m.from, m.chat]
   ).map(phoneNumber).find(Boolean);
   if (!contact) return null;
-  const rawKind = m.type || p.type;
   const kind = typeof rawKind === 'string' ? rawKind.slice(0, 32) : 'unknown';
   const rawBody = kind === 'text'
     ? (typeof m.text === 'string' ? m.text : p.content)

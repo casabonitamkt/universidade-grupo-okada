@@ -2525,6 +2525,7 @@ async function loadConsultantLeads(owner){
       .eq('owner_consultant_id',owner)
       .eq('latest_outgoing.source','zapi')
       .eq('latest_outgoing.direction','saida')
+      .neq('latest_outgoing.kind','protocol')
       .order('event_at',{ascending:false,referencedTable:'latest_outgoing'})
       .limit(1,{referencedTable:'latest_outgoing'})
       .order('last_message_at',{ascending:false,nullsFirst:false})

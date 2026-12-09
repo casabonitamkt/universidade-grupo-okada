@@ -79,6 +79,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           else this.filter={column,value};
           return this;
         },
+        neq(column,value){this.embeddedExclusions={...this.embeddedExclusions,[column]:value};return this},
         is(column,value){this.matches.set(column,value);return this},
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
@@ -111,9 +112,12 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
         },
         limit(max,options){
           if(options?.referencedTable){this.embeddedLimit={max,...options};return this}
-          requests.push({table,filter:this.filter,embeddedFilters:this.embeddedFilters,embeddedOrder:this.embeddedOrder,embeddedLimit:this.embeddedLimit});
+          requests.push({table,filter:this.filter,embeddedFilters:this.embeddedFilters,embeddedExclusions:this.embeddedExclusions,embeddedOrder:this.embeddedOrder,embeddedLimit:this.embeddedLimit});
           if(table==='crm_pilot_leads'){
-            const data=leads.map(l=>({...l}));
+            const data=leads.map(l=>{
+              if(!l.latest_outgoing||this.embeddedExclusions?.['latest_outgoing.kind']!=='protocol')return {...l};
+              return {...l,latest_outgoing:l.latest_outgoing.filter(message=>message.kind!=='protocol').slice(0,1)};
+            });
             return Promise.resolve(beforeLeadsRead?.()).then(()=>({data,error:null}));
           }
           if(table==='crm_pilot_messages'){
@@ -1068,6 +1072,7 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
     {id:'closed',display_name:'Cliente venda concluída',stage:'ganho',crm_last_message_direction:'saida',last_message_at:today+'T10:00:00-03:00',latest_outgoing:[{event_at:today+'T10:00:00-03:00'}]},
     {id:'yesterday',display_name:'Cliente enviado ontem',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{event_at:beforeMidnight}]},
     {id:'only-incoming',display_name:'Cliente só enviou',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[]},
+    {id:'protocol',display_name:'Contato só com evento de controle',stage:'negociacao',crm_last_message_direction:'saida',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{kind:'protocol',event_at:today+'T12:00:00-03:00'}]},
   );
   await settle();
   const filter=h.elements.get('today-queue-filter');
@@ -1077,10 +1082,11 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
   assert.equal(queue.children.length,2);
   assert.match(queue.textContent,/Cliente que respondeu/);
   assert.match(queue.textContent,/Cliente venda concluída/);
-  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente só enviou/);
+  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente só enviou|Contato só com evento de controle/);
   const query=h.requests.find(request=>request.table==='crm_pilot_leads');
   assert.deepEqual(query.filter,{column:'owner_consultant_id',value:'thiago-test'});
   assert.deepEqual(query.embeddedFilters,{'latest_outgoing.source':'zapi','latest_outgoing.direction':'saida'});
+  assert.deepEqual(query.embeddedExclusions,{'latest_outgoing.kind':'protocol'});
   assert.equal(query.embeddedOrder.column,'event_at');
   assert.equal(query.embeddedOrder.ascending,false);
   assert.equal(query.embeddedOrder.referencedTable,'latest_outgoing');

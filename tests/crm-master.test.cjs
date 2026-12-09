@@ -291,6 +291,7 @@ test('consulta Master limita os dados do atendimento à data do último envio po
     assert.equal(query.get('owner_consultant_id'),'in.('+THIAGO+')');
     assert.equal(query.get('latest_outgoing.source'),'eq.zapi');
     assert.equal(query.get('latest_outgoing.direction'),'eq.saida');
+    assert.equal(query.get('latest_outgoing.kind'),'neq.protocol');
     assert.equal(query.get('latest_outgoing.order'),'event_at.desc');
     assert.equal(query.get('latest_outgoing.limit'),'1');
   }finally{h.restore()}
