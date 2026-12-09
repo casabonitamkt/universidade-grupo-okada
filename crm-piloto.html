@@ -416,7 +416,7 @@
       <div class="overview-title"><div><span class="eyebrow">VISÃO GERAL</span><h2>Seu dia em um só lugar</h2></div><span class="period-chip">Dados dos contatos atribuídos à sua conta</span></div>
       <div class="crm-kpis">
         <article class="kpi-card"><span>Leads ativos</span><strong id="kpi-active">—</strong><small>Em acompanhamento</small></article>
-        <article class="kpi-card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
+        <article class="kpi-card"><span>Conversas não lidas</span><strong id="kpi-unread">—</strong><small>Última mensagem do cliente</small></article>
         <article class="kpi-card"><span>Em propostas</span><strong id="kpi-proposals">—</strong><small>Etapa registrada</small></article>
         <article class="kpi-card"><span>Fechamentos possíveis</span><strong id="kpi-negotiations">—</strong><small>Em negociação</small></article>
         <article class="kpi-card kpi-highlight"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
@@ -470,12 +470,14 @@
         <button id="back-to-contact-list" type="button" class="workspace-button">← Voltar à lista</button>
         <div class="box-head">
           <h2 id="title">Conversa</h2>
+          <button id="mark-conversation-read" type="button" class="workspace-button" hidden>Marcar como lida</button>
           <button id="open-conversation-tools" type="button" class="workspace-button" aria-controls="conversation-tools-panel" aria-expanded="false">Dados e Copiloto</button>
         </div>
         <div id="previous-messages-controls" class="box-head" hidden>
           <button id="load-previous-messages" class="workspace-button" type="button">Carregar mensagens anteriores</button>
           <span id="previous-messages-status" class="small-note" role="status"></span>
         </div>
+        <span id="conversation-read-status" class="small-note" role="status"></span>
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
         <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
           <div><strong>Próximo passo</strong><p id="conversation-return-summary" role="status"></p></div>
@@ -763,7 +765,11 @@ function navigateCRM(view){
   }
 }
 function inactivityHours(lead){return lead.last_message_at?Math.max(0,(Date.now()-Date.parse(lead.last_message_at))/3600000):Infinity}
-function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
+function isUnread(lead){
+  const received=Date.parse(lead.last_message_at);
+  return lead.crm_last_message_direction==='entrada'&&Number.isFinite(received)&&
+    (!lead.last_read_at||received>Date.parse(lead.last_read_at));
+}
 
 function followupAlertGroups(){
   const active=leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&l.last_message_at&&Number.isFinite(Date.parse(l.last_message_at)));
@@ -906,9 +912,8 @@ function renderTodayQueue(today){
     if(needsProposalReturn(lead))
       reasons.push(['proposta','Proposta sem retorno definido']);
     if(suggestedIds.has(lead.id))reasons.push(['sugerido',suggestionReason]);
-    if(lead.crm_last_message_direction!=='saida'&&isUnread(lead))
-      reasons.push(['nao-lida','Conversa não lida']);
-    if(!reasons.length||(!filter&&!items.has(lead.id)&&reasons.every(([category])=>category==='nao-lida')))continue;
+    if(isUnread(lead))reasons.push(['nao-lida','Conversa não lida']);
+    if(!reasons.length)continue;
     if(items.has(lead.id))items.get(lead.id).reasons.push(...reasons);
     else items.set(lead.id,{lead,reasons});
   }
@@ -1598,6 +1603,8 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
       const data=await response.json().catch(()=>({}));
       if(['media_not_available','media_format_not_supported'].includes(data.error))
         throw Object.assign(new Error('Prévia indisponível para este arquivo. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
+      if(data.error==='provider_download_unavailable'&&data.provider_status===400)
+        throw Object.assign(new Error('A Zappy recusou a prévia. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw new Error('A Zappy não disponibilizou esta mídia.');
       if(data.error==='provider_response_unrecognized')throw new Error('Arquivo em formato inesperado.');
       if(response.status===413||data.error==='media_too_large')throw Object.assign(new Error('Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'),{previewUnavailable:true});
@@ -1623,10 +1630,10 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
   }finally{button.disabled=false}
 }
 function createMediaElement(kind,url,type){
-  if(kind==='image'||kind==='sticker'){
+  if(kind==='image'||kind==='sticker'||(kind==='document'&&type==='image/png')){
     const img=document.createElement('img');
     img.src=url;
-    img.alt=kind==='image'?'Imagem recebida':'Figurinha recebida';
+    img.alt=kind==='sticker'?'Figurinha recebida':'Imagem recebida';
     img.className='media-preview';
     img.loading='eager';
     if(kind==='sticker')return img;
@@ -1644,15 +1651,17 @@ function createMediaElement(kind,url,type){
   }
   if(kind==='audio'||kind==='video'){
     const element=document.createElement(kind);
-    element.src=url;element.controls=true;element.preload='metadata';
+    element.controls=true;element.preload='metadata';
     if(kind==='video')element.playsInline=true;
     element.className='media-preview';
     const fallback=node('a','Abrir arquivo em nova aba');
     fallback.className='media-link';fallback.href=url;fallback.target='_blank';fallback.rel='noopener noreferrer';
-    element.addEventListener('error',()=>{fallback.textContent='A reprodução falhou. Tente abrir o arquivo em nova aba.';});
-    // Mantém o player como item principal e oferece acesso direto ao arquivo.
+    const notice=node('p','Não foi possível reproduzir este arquivo. Abra a mídia na conversa do WhatsApp.');
+    notice.className='media-error';notice.hidden=true;
+    element.addEventListener('error',()=>{notice.hidden=false});
+    element.src=url;
     const media=document.createElement('div');
-    media.append(element,fallback);
+    media.append(element,notice,fallback);
     return media;
   }
   const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
@@ -1840,6 +1849,7 @@ function clearInbox(){
   disposeMedia();
   leads=[];selected=null;leadSignature='';renderedMessages=[];messageRequest++;
   resetEarlierHistory();
+  resetReadAction();
   el('leads').replaceChildren();
   el('contact-tools').hidden=true;
   el('conversation-return').hidden=true;
@@ -1985,8 +1995,9 @@ function findConversationName(history){
   return names.size===1?[...names.values()][0]:null;
 }
 function renderLeads(next){
-  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at]));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at,l.crm_last_message_direction]));
   leads=next;
+  renderReadAction();
   renderBusinessPanels();updateSuggestion();
   const total=el('conversation-count');if(total)total.textContent=next.length+' conversas';
   if(signature===leadSignature){
@@ -2002,8 +2013,7 @@ function renderLeads(next){
     time.className='lead-time';top.append(name,time);
     const preview=node('span',previewCache.get(l.id)||('WhatsApp • '+l.phone));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
-    const active=l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at));
-    if(active){const badge=node('span','Nova atividade');badge.className='lead-new';stage.append(' ',badge)}
+    if(isUnread(l)){const badge=node('span','Não lida');badge.className='lead-new';stage.append(' ',badge)}
     b.append(top,preview,stage);
     b.dataset.leadId=l.id;
     b.setAttribute('aria-pressed',String(selected===l.id));
@@ -2013,6 +2023,51 @@ function renderLeads(next){
   el('leads').replaceChildren(...buttons);
   applyContactFilter();
 }
+function readCandidate(){
+  if(isSupervision||demoMode)return null;
+  const lead=leads.find(item=>item.id===selected);
+  const latest=renderedMessages.at(-1);
+  return lead&&isUnread(lead)&&latest?.direction==='entrada'&&latest.eventAt===lead.last_message_at?lead:null;
+}
+function renderReadAction(){
+  el('mark-conversation-read').hidden=!readCandidate();
+}
+function resetReadAction(){
+  el('mark-conversation-read').hidden=true;
+  el('conversation-read-status').textContent='';
+}
+async function markConversationRead(){
+  const button=el('mark-conversation-read');
+  const lead=readCandidate();
+  if(button.disabled||!lead)return;
+  const {id,last_message_at:eventAt,last_read_at:previousRead}=lead;
+  const status=el('conversation-read-status');
+  button.disabled=true;
+  status.textContent='Registrando leitura…';
+  try{
+    const update=sb.from('crm_pilot_leads').update({last_read_at:eventAt})
+      .eq('id',id).eq('last_message_at',eventAt);
+    const unchanged=previousRead?update.eq('last_read_at',previousRead):update.is('last_read_at',null);
+    const {data,error}=await unchanged.select('last_read_at').maybeSingle();
+    if(error)throw error;
+    if(!data){
+      if(selected===id)status.textContent='A conversa foi atualizada. Confira a última mensagem.';
+      void load();
+      return;
+    }
+    const current=leads.find(item=>item.id===id);
+    if(current&&(!current.last_read_at||Date.parse(current.last_read_at)<Date.parse(data.last_read_at))){
+      current.last_read_at=data.last_read_at;
+      renderLeads(leads.slice());
+    }
+    if(selected===id)status.textContent='Leitura registrada no CRM.';
+  }catch{
+    if(selected===id)status.textContent='Não foi possível registrar a leitura. Tente novamente.';
+  }finally{
+    button.disabled=false;
+  }
+}
+el('mark-conversation-read').addEventListener('click',markConversationRead);
 const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 const MESSAGE_PAGE_SIZE=200;
 const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida',unknown:'Mensagem com formato não identificado'};
@@ -2020,6 +2075,20 @@ function messagePage(leadId){
   // O identificador desempata mensagens com o mesmo horário no cursor e na ordenação.
   return sb.from('crm_pilot_messages').select('id,direction,kind,body,media_name,event_at')
     .eq('lead_id',leadId).order('event_at',{ascending:false}).order('id',{ascending:false});
+}
+async function fetchMessagePage(leadId,cursor){
+  if(isSupervision){
+    const {messages,olderCursor}=await readSupervision('messages',leadId,cursor);
+    return {history:messages||[],olderCursor:olderCursor||null};
+  }
+  const query=messagePage(leadId);
+  const scoped=cursor?query.or('event_at.lt.'+cursor.eventAt+',and(event_at.eq.'+cursor.eventAt+',id.lt.'+cursor.id+')'):query;
+  const {data,error}=await scoped.limit(MESSAGE_PAGE_SIZE+1);
+  if(error)throw error;
+  const page=(data||[]).slice(0,MESSAGE_PAGE_SIZE);
+  const oldest=page.at(-1);
+  const olderCursor=(data||[]).length>MESSAGE_PAGE_SIZE?{id:oldest.id,eventAt:oldest.event_at}:null;
+  return {history:page.reverse(),olderCursor};
 }
 function messageRow(m){
   const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
@@ -2041,7 +2110,7 @@ function resetEarlierHistory(){
 }
 async function loadPreviousMessages(){
   const state=earlierHistory;
-  if(!state?.hasMore||state.loading||selected!==state.leadId)return;
+  if(!state?.cursor||state.loading||selected!==state.leadId)return;
   state.loading=true;
   state.expanded=true;
   const button=el('load-previous-messages');
@@ -2049,27 +2118,21 @@ async function loadPreviousMessages(){
   button.disabled=true;
   status.textContent='Carregando mensagens…';
   try{
-    const {event_at,id}=state.cursor;
-    const {data,error}=await messagePage(state.leadId).or(
-      'event_at.lt.'+event_at+',and(event_at.eq.'+event_at+',id.lt.'+id+')'
-    ).limit(MESSAGE_PAGE_SIZE+1);
+    const {history,olderCursor}=await fetchMessagePage(state.leadId,state.cursor);
     if(earlierHistory!==state||selected!==state.leadId)return;
-    if(error)throw error;
-    const page=(data||[]).slice(0,MESSAGE_PAGE_SIZE);
     const visibleIds=new Set(renderedMessages.map(row=>row.id));
-    const rows=page.filter(m=>!visibleIds.has(m.id)).reverse().map(messageRow);
+    const rows=history.filter(m=>!visibleIds.has(m.id)).map(messageRow);
     const container=el('messages');
     const beforeHeight=container.scrollHeight;
     const beforeTop=container.scrollTop;
     container.prepend(...rows.map(renderMessage));
     container.scrollTo({top:beforeTop+container.scrollHeight-beforeHeight,behavior:'instant'});
     renderedMessages=[...rows,...renderedMessages];
-    state.cursor=page.at(-1)||state.cursor;
-    state.hasMore=(data||[]).length>MESSAGE_PAGE_SIZE;
-    button.hidden=!state.hasMore;
-    status.textContent=state.hasMore?'':'Início do histórico carregado.';
-  }catch{
-    if(earlierHistory===state)status.textContent='Falha ao carregar. Tente novamente.';
+    state.cursor=olderCursor;
+    button.hidden=!olderCursor;
+    status.textContent=olderCursor?'':'Início do histórico carregado.';
+  }catch(error){
+    if(earlierHistory===state&&!clearDeniedSupervision(error))status.textContent='Falha ao carregar. Tente novamente.';
   }finally{
     state.loading=false;
     if(earlierHistory===state)button.disabled=false;
@@ -2079,12 +2142,8 @@ el('load-previous-messages').addEventListener('click',loadPreviousMessages);
 async function refreshMessages(lead,manual=false){
   const request=++messageRequest;
   try{
-    const {data,error}=isSupervision
-      ?{data:(await readSupervision('messages',lead.id)).messages?.slice().reverse()}
-      :await messagePage(lead.id).limit(MESSAGE_PAGE_SIZE+1);
+    const {history,olderCursor}=await fetchMessagePage(lead.id);
     if(request!==messageRequest || selected!==lead.id)return;
-    if(error)throw error;
-    const history=(data||[]).slice(0,isSupervision?undefined:MESSAGE_PAGE_SIZE).reverse();
     if(!hasClientName(lead)){
       const suggested=findConversationName(history);
       const previous=conversationNames.get(lead.id)||null;
@@ -2100,16 +2159,14 @@ async function refreshMessages(lead,manual=false){
     renderConversationReturn(lead);
     el('crm-checklist-panel').hidden=false;
     const rows=history.map(messageRow);
-    if(!isSupervision){
-      const recentIds=earlierHistory?.expanded?new Set(rows.map(row=>row.id)):null;
-      const overlap=recentIds?renderedMessages.findIndex(row=>recentIds.has(row.id)):-1;
-      if(overlap>=0){
-        rows.unshift(...renderedMessages.slice(0,overlap));
-      }else{
-        if(earlierHistory?.expanded)resetEarlierHistory();
-        earlierHistory={leadId:lead.id,cursor:history[0],hasMore:(data||[]).length>MESSAGE_PAGE_SIZE,loading:false,expanded:false};
-        el('previous-messages-controls').hidden=!earlierHistory.hasMore;
-      }
+    const recentIds=earlierHistory?.expanded?new Set(rows.map(row=>row.id)):null;
+    const overlap=recentIds?renderedMessages.findIndex(row=>recentIds.has(row.id)):-1;
+    if(overlap>=0){
+      rows.unshift(...renderedMessages.slice(0,overlap));
+    }else{
+      if(earlierHistory?.expanded)resetEarlierHistory();
+      earlierHistory={leadId:lead.id,cursor:olderCursor,loading:false,expanded:false};
+      el('previous-messages-controls').hidden=!olderCursor;
     }
     if(rows.length){
       const last=rows[rows.length-1];
@@ -2140,6 +2197,7 @@ async function refreshMessages(lead,manual=false){
       }
     }
     renderedMessages=rows;
+    renderReadAction();
     if(!isSupervision&&selected===lead.id){
       const freshContext=buildCopilotBriefing(lead);
       if(!copilotDirty)el('ai-briefing').value=freshContext;
@@ -2150,7 +2208,11 @@ async function refreshMessages(lead,manual=false){
     return true;
   }catch(error){
     if(request!==messageRequest||selected!==lead.id)return;
-    if(manual&&!renderedMessages.length)el('messages').textContent='Falha ao carregar mensagens: '+error.message;
+    if(clearDeniedSupervision(error))return false;
+    if(manual&&!renderedMessages.length){
+      resetReadAction();
+      el('messages').textContent='Falha ao carregar mensagens: '+error.message;
+    }
     setSync('Falha ao consultar a conversa. A próxima atualização tentará novamente.');
     return false;
   }
@@ -2331,6 +2393,7 @@ async function openLead(lead){
     disposeMedia();
     selected=lead.id;renderedMessages=[];
     resetEarlierHistory();
+    resetReadAction();
     setReturnEditor(false);
     el('return-editor-status').textContent='';
     el('crm-checklist-panel').hidden=true;
@@ -2346,22 +2409,46 @@ async function openLead(lead){
   }
   await refreshMessages(lead,true);
 }
-async function readSupervision(view,leadId){
+let supervisionAccessVersion=0;
+const supervisionLoginMessage='Entre com uma conta Master autorizada para abrir esta carteira.';
+function deniedSupervision(message=supervisionLoginMessage){
+  return Object.assign(new Error(message),{supervisionDenied:true});
+}
+function clearDeniedSupervision(error){
+  if(!error.supervisionDenied)return false;
+  supervisionAccessVersion++;
+  clearInbox();
+  el('supervision-execution').hidden=true;
+  el('supervision-execution-status').textContent='';
+  el('status').textContent=error.message;
+  setSync('Supervisão indisponível nesta sessão.');
+  return true;
+}
+async function readSupervision(view,leadId,cursor){
   const {data}=await sb.auth.getSession();
   const token=data?.session?.access_token;
-  if(!token)throw new Error('Entre com sua conta Master para abrir esta carteira.');
-  const params='view='+view+'&consultant_id='+encodeURIComponent(supervisionId)+(leadId?'&lead_id='+encodeURIComponent(leadId):'');
+  if(!token)throw deniedSupervision();
+  const params=new URLSearchParams({view,consultant_id:supervisionId});
+  if(leadId)params.set('lead_id',leadId);
+  if(cursor){params.set('before_id',cursor.id);params.set('before_at',cursor.eventAt);}
   const response=await fetch('/api/crm-master?'+params,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(response.status===401||response.status===403)throw deniedSupervision();
+  if(view==='summary'&&response.status===404)throw deniedSupervision('Esta carteira não está disponível na supervisão.');
   if(!response.ok)throw new Error('Não foi possível consultar esta carteira com a sessão Master.');
   return response.json();
 }
 async function loadSupervision(){
+  const accessAtStart=supervisionAccessVersion;
   const [result,execution]=await Promise.all([
     readSupervision('summary'),
-    readSupervision('return-execution').catch(()=>null)
+    readSupervision('return-execution').catch(error=>{
+      if(error.supervisionDenied)throw error;
+      return null;
+    })
   ]);
+  if(accessAtStart!==supervisionAccessVersion)return;
   const consultant=result.consultants?.find(c=>c.id===supervisionId);
-  if(!consultant)throw new Error('Consultor indisponível na supervisão.');
+  if(!consultant)throw deniedSupervision('Esta carteira não está disponível na supervisão.');
   renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
   el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
   el('supervision-execution').hidden=false;
@@ -2373,8 +2460,8 @@ async function loadSupervision(){
     'Execução dos retornos indisponível.';
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
-  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
-  setSync('Supervisão · atualização a cada 15 segundos');
+  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];resetEarlierHistory();el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
+  if(accessAtStart===supervisionAccessVersion)setSync('Supervisão · atualização a cada 15 segundos');
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
 const savingArchitectContacts=new Set();
@@ -2504,6 +2591,7 @@ async function load(){
         disposeMedia();
         selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];
         resetEarlierHistory();
+        resetReadAction();
         el('crm-checklist-panel').hidden=true;
         el('crm-checklist').replaceChildren();
         el('contact-tools').hidden=true;
@@ -2516,6 +2604,7 @@ async function load(){
     setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
       new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   }catch(error){
+    if(clearDeniedSupervision(error))return;
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
   }finally{

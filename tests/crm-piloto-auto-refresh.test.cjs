@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,beforeMarkRead,supervision,search=''}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -48,7 +48,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     createElement:tag=>new Element(tag),
     addEventListener:(type,handler)=>{documentListeners[type]=handler}
   };
-  const window={addEventListener:(type,handler)=>{windowListeners[type]=handler}};
+  const window={location:{search},addEventListener:(type,handler)=>{windowListeners[type]=handler}};
   const navigator={onLine:true,clipboard};
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
@@ -66,18 +66,31 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     from:table=>{
       const q={filter:null,orders:[],
         updated:null,
+        matches:new Map(),
         select(){return this},
         in(column,values){this.productLeadIds=values;return this},
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
         lt(column,value){this.toDate=value;return this},
         eq(column,value){
+          this.matches.set(column,value);
           if(column.includes('.'))this.embeddedFilters={...this.embeddedFilters,[column]:value};
           else this.filter={column,value};
           return this;
         },
+        is(column,value){this.matches.set(column,value);return this},
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
+        async maybeSingle(){
+          assert.equal(table,'crm_pilot_leads');
+          const updated=this.updated;
+          requests.push({table,updated});
+          await beforeMarkRead?.();
+          const lead=leads.find(row=>[...this.matches.entries()].every(([key,value])=>(row[key]??null)===value));
+          if(!lead)return {data:null,error:null};
+          Object.assign(lead,updated);
+          return {data:{last_read_at:lead.last_read_at},error:null};
+        },
         async single(){
           if(table!=='crm_pilot_leads'||!this.updated)throw Error('Unexpected single()');
           const lead=leads.find(l=>l.id===this.filter.value);
@@ -122,10 +135,12 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       return q;
     }
   })};
-  const context={supabase,document,window,navigator,localStorage,sessionStorage,
+  const context={supabase,document,window,navigator,localStorage,sessionStorage,URLSearchParams,
     URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
-    fetch:async(path,options)=>{if(String(path).startsWith('/api/crm-media?')){
+    fetch:async(path,options)=>{
+      if(supervision&&String(path).startsWith('/api/crm-master?'))return supervision(new URLSearchParams(path.split('?')[1]));
+      if(String(path).startsWith('/api/crm-media?')){
       mediaCalls.push(String(path));return {ok:true,blob:async()=>({size:64})};
     }
       if(path==='/api/crm-send-text'&&options?.method==='POST')return send(JSON.parse(options.body));
@@ -146,6 +161,56 @@ test('abre caixa de entrada e registra atualização periódica de 15 segundos',
   assert.match(h.elements.get('status').textContent,/1 contato/);
   assert.equal(h.elements.get('leads').children.length,1);
   assert.match(h.elements.get('sync').textContent,/Última checagem/);
+});
+
+const supervisionLead={id:'supervised-lead',owner_consultant_id:'fixture-consultant',display_name:'Contato em supervisão',stage:'novo'};
+const supervisionContact={id:supervisionLead.owner_consultant_id,full_name:'Consultor fictício'};
+const supervisionHistory=[{id:'supervised-message',direction:'entrada',kind:'text',body:'Mensagem de teste para supervisão',event_at:'2026-12-08T12:00:00Z'}];
+function supervisionReply(view){
+  return {ok:true,json:async()=>view==='summary'?{consultants:[supervisionContact],leads:[supervisionLead]}:
+    view==='messages'?{messages:supervisionHistory}:{tasks:[]}};
+}
+
+test('supervisão limpa carteira e histórico quando a sessão perde o acesso',async()=>{
+  let summaryStatus=200;
+  const h=harness({search:'?supervisao='+supervisionContact.id,supervision(params){
+    const view=params.get('view');
+    return view==='summary'&&summaryStatus!==200?{ok:false,status:summaryStatus}:supervisionReply(view);
+  }});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('messages').textContent,/Mensagem de teste para supervisão/);
+  assert.equal(h.elements.get('supervision-execution').hidden,false);
+  summaryStatus=403;
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(h.elements.get('leads').children.length,0);
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem de teste para supervisão/);
+  assert.equal(h.elements.get('supervision-execution').hidden,true);
+  assert.match(h.elements.get('status').textContent,/conta Master autorizada/);
+});
+
+test('resumo atrasado da supervisão não reaparece depois de uma recusa de acesso',async()=>{
+  let delayedSummary;
+  let denyHistory=false;
+  const h=harness({search:'?supervisao='+supervisionContact.id,supervision(params){
+    const view=params.get('view');
+    if(view==='summary'&&delayedSummary)return delayedSummary;
+    if(view==='messages'&&denyHistory)return {ok:false,status:401};
+    return supervisionReply(view);
+  }});
+  await settle();
+  let finishSummary;
+  delayedSummary=new Promise(resolve=>{finishSummary=resolve});
+  h.intervals[0].cb();
+  await settle();
+  denyHistory=true;
+  await h.elements.get('leads').children[0].onclick();
+  finishSummary(supervisionReply('summary'));
+  await settle();
+  assert.equal(h.elements.get('leads').children.length,0);
+  assert.equal(h.elements.get('supervision-execution').hidden,true);
+  assert.match(h.elements.get('status').textContent,/conta Master autorizada/);
 });
 
 test('adiciona novas mensagens automaticamente mantendo o contato selecionado e as mensagens anteriores',async()=>{
@@ -170,9 +235,71 @@ function fixtureConversation(count){
   });
 }
 
-test('carrega páginas anteriores com o mesmo horário e preserva o histórico ao atualizar',async()=>{
+test('supervisão pagina o histórico pela API Master sem perda ou duplicação em horários iguais',async()=>{
+  const history=fixtureConversation(405);
+  const cursors=[];
+  const h=harness({search:'?supervisao='+supervisionContact.id,supervision(params){
+    const view=params.get('view');
+    if(view!=='messages')return supervisionReply(view);
+    assert.equal(params.get('consultant_id'),supervisionContact.id);
+    assert.equal(params.get('lead_id'),supervisionLead.id);
+    const before=params.get('before_id');
+    if(before){
+      assert.equal(params.get('before_at'),history[0].event_at);
+      cursors.push(before);
+    }
+    const matched=before?history.filter(row=>row.id<before):history;
+    const messages=matched.slice(-200);
+    const olderCursor=matched.length>200?{id:messages[0].id,eventAt:messages[0].event_at}:null;
+    return {ok:true,json:async()=>({messages,olderCursor})};
+  }});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const messages=h.elements.get('messages');
+  const controls=h.elements.get('previous-messages-controls');
+  const button=h.elements.get('load-previous-messages');
+  assert.equal(messages.children.length,200);
+  assert.equal(controls.hidden,false);
+  const firstVisible=messages.children[0];
+  await button.listeners.click();
+  assert.equal(messages.children.length,400);
+  assert.equal(messages.children[200],firstVisible);
+  history.push(fixtureConversation(406).at(-1));
+  h.intervals[0].cb();await settle();
+  assert.equal(messages.children.length,401);
+  await button.listeners.click();
+  assert.deepEqual(cursors,[history[205].id,history[5].id]);
+  assert.deepEqual(messages.children.map(row=>row.dataset.messageId),history.map(row=>row.id));
+  assert.match(h.elements.get('previous-messages-status').textContent,/Início do histórico/);
+  assert.equal(button.hidden,true);
+  assert.equal(h.elements.get('mark-conversation-read').hidden,true);
+  assert.equal(h.requests.filter(row=>row.table==='crm_pilot_messages'||row.updated).length,0);
+});
+
+test('supervisão retira o histórico quando a sessão é recusada ao pedir a página anterior',async()=>{
+  const history=fixtureConversation(200);
+  const h=harness({search:'?supervisao='+supervisionContact.id,supervision(params){
+    if(params.has('before_id'))return {ok:false,status:403};
+    const view=params.get('view');
+    if(view!=='messages')return supervisionReply(view);
+    const olderCursor={id:history[0].id,eventAt:history[0].event_at};
+    return {ok:true,json:async()=>({messages:history,olderCursor})};
+  }});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const button=h.elements.get('load-previous-messages');
+  await button.listeners.click();
+  assert.equal(h.elements.get('leads').children.length,0);
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Histórico 0200/);
+  assert.equal(h.elements.get('previous-messages-controls').hidden,true);
+  assert.match(h.elements.get('status').textContent,/conta Master autorizada/);
+});
+
+test('carrega páginas anteriores com o mesmo horário e preserva o histórico ao registrar leitura e atualizar',async()=>{
   const h=harness();
   h.messages['lead-1']=fixtureConversation(405);
+  const lastShown=h.messages['lead-1'].at(-1);
+  Object.assign(h.leads[0],{crm_last_message_direction:'entrada',last_message_at:lastShown.event_at});
   await settle();
   h.elements.get('leads').children[0].onclick();await settle();
   const messages=h.elements.get('messages');
@@ -187,9 +314,17 @@ test('carrega páginas anteriores com o mesmo horário e preserva o histórico a
   assert.equal(messages.scrollTop,4100,'A posição de leitura deve ser preservada ao carregar as anteriores');
   assert.equal(messages.children[200],firstVisible);
   assert.match(messages.children[0].textContent,/Histórico 0006/);
-  h.messages['lead-1'].push(fixtureConversation(406).at(-1));
+  await h.elements.get('mark-conversation-read').listeners.click();
+  assert.equal(h.leads[0].last_read_at,lastShown.event_at);
+  assert.equal(h.elements.get('kpi-unread').textContent,'0');
+  assert.equal(messages.children.length,400);
+  const newMessage=fixtureConversation(406).at(-1);
+  newMessage.event_at=new Date(Date.parse(lastShown.event_at)+1000).toISOString();
+  h.messages['lead-1'].push(newMessage);
+  h.leads[0].last_message_at=newMessage.event_at;
   h.intervals[0].cb();await settle();
   assert.equal(messages.children.length,401);
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
   assert.equal(messages.children[200],firstVisible);
   await button.listeners.click();
   assert.equal(messages.children.length,406);
@@ -747,7 +882,7 @@ test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
 test('fila de hoje combina motivos sem repetir contatos ou incluir vendas encerradas',async()=>{
   const h=harness();
   h.leads.push(
-    {id:'quote',display_name:'Orçamento de teste',stage:'orcamento_a_elaborar',next_contact_on:'2020-01-01',next_contact_action:'Confirmar medidas',last_message_at:'2026-10-30T12:00:00Z'},
+    {id:'quote',display_name:'Orçamento de teste',stage:'orcamento_a_elaborar',next_contact_on:'2020-01-01',next_contact_action:'Confirmar medidas',last_message_at:'2026-10-30T12:00:00Z',crm_last_message_direction:'entrada'},
     {id:'closed',display_name:'Venda encerrada na fila',stage:'ganho',next_contact_on:'2020-01-01'},
     {id:'future',display_name:'Retorno distante',stage:'negociacao',next_contact_on:'2099-01-01'},
   );
@@ -926,6 +1061,44 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
   assert.equal(query.embeddedLimit.referencedTable,'latest_outgoing');
 });
 
+test('registra a leitura da mensagem exibida sem retirar a conversa da fila de resposta',async()=>{
+  const h=harness();
+  const incoming=h.messages['lead-1'][0];
+  Object.assign(h.leads[0],{last_message_at:incoming.event_at,crm_last_message_direction:'entrada'});
+  h.leads.push({id:'out',display_name:'Contato já respondido',stage:'novo',last_message_at:incoming.event_at,crm_last_message_direction:'saida'});
+  await settle();
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
+  assert.match(h.elements.get('leads').children[0].textContent,/Não lida/);
+  assert.doesNotMatch(h.elements.get('leads').children[1].textContent,/Não lida/);
+  await h.elements.get('leads').children[0].onclick();
+  assert.equal(h.requests.filter(row=>row.updated).length,0);
+  const button=h.elements.get('mark-conversation-read');
+  assert.equal(button.hidden,false);
+  await button.listeners.click();
+  assert.equal(h.leads[0].last_read_at,incoming.event_at);
+  assert.equal(h.elements.get('kpi-unread').textContent,'0');
+  assert.equal(button.hidden,true);
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='resposta';
+  filter.listeners.change();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente Um.*Possível resposta pendente/);
+});
+
+test('uma nova mensagem durante a confirmação não é marcada como lida',async()=>{
+  const h=harness({beforeMarkRead(){
+    h.leads[0].last_message_at='2026-10-30T12:05:00Z';
+    h.messages['lead-1'].push({id:'msg-2',direction:'entrada',kind:'text',body:'Ainda há dúvida',event_at:h.leads[0].last_message_at});
+  }});
+  Object.assign(h.leads[0],{last_message_at:h.messages['lead-1'][0].event_at,crm_last_message_direction:'entrada'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('mark-conversation-read').listeners.click();
+  await settle();
+  assert.equal(h.leads[0].last_read_at,undefined);
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
+  assert.match(h.elements.get('messages').textContent,/Ainda há dúvida/);
+});
+
 test('fila de amanhã mostra somente os retornos do próximo dia em Umuarama',async()=>{
   const h=harness();
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -1058,17 +1231,17 @@ test('abrir Construtoras durante a atualização carrega a carteira ao concluir'
   assert.match(h.elements.get('builder-progress')?.textContent||'',/1 de 5 construtoras distintas/);
 });
 
-test('cards abrem propostas e prospecção e não tratam mensagem apenas não lida como pendência',async()=>{
+test('cards abrem propostas e prospecção sem classificar envio como conversa não lida',async()=>{
   const h=harness();
   h.leads.push(
     {id:'quote-card',display_name:'Cliente da proposta',stage:'proposta'},
     {id:'builder-card',display_name:'Construtora da fila',stage:'novo',is_builder:true},
-    {id:'unread-card',display_name:'Só não lido',stage:'em_atendimento',last_message_at:'2026-10-30T12:00:00Z'}
+    {id:'outbound-card',display_name:'Mensagem enviada',stage:'em_atendimento',last_message_at:new Date().toISOString(),crm_last_message_direction:'saida'}
   );
   await settle();
   const queue=h.elements.get('today-queue');
   const cards=h.elements.get('today-priorities').children;
-  assert.doesNotMatch(queue.textContent,/Só não lido/);
+  assert.doesNotMatch(queue.textContent,/Mensagem enviada/);
   const proposal=cards.find(card=>card.dataset.folder==='proposta');
   assert.equal(proposal.children[1].textContent,'1');
   proposal.onclick();
@@ -1080,10 +1253,10 @@ test('cards abrem propostas e prospecção e não tratam mensagem apenas não li
   const filter=h.elements.get('today-queue-filter');
   filter.value='nao-lida';
   filter.listeners.change();
-  assert.match(queue.textContent,/Só não lido/);
+  assert.match(queue.textContent,/Nenhuma pendência neste filtro/);
 });
 
-test('filtro de conversas não lidas ignora envios próprios sem perder entradas ou dados antigos',async()=>{
+test('filtro e contador de não lidas exigem entrada, mantendo o histórico antigo na lista geral',async()=>{
   const h=harness();
   h.leads.push(
     {id:'unread-inbound',display_name:'Cliente escreveu',stage:'em_atendimento',last_message_at:'2026-10-30T12:00:00Z',last_read_at:'2026-10-30T11:00:00Z',crm_last_message_direction:'entrada'},
@@ -1097,10 +1270,10 @@ test('filtro de conversas não lidas ignora envios próprios sem perder entradas
   filter.listeners.change();
   const queue=h.elements.get('today-queue');
   assert.match(queue.textContent,/Cliente escreveu/);
-  assert.match(queue.textContent,/Histórico antigo/);
-  assert.doesNotMatch(queue.textContent,/Consultor enviou|Entrada já lida/);
-  assert.equal(queue.children.length,2);
-  assert.equal(h.elements.get('kpi-unread').textContent,'3');
+  assert.doesNotMatch(queue.textContent,/Consultor enviou|Entrada já lida|Histórico antigo/);
+  assert.equal(queue.children.length,1);
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
+  assert.match(h.elements.get('leads').textContent,/Histórico antigo/);
 });
 
 test('contexto revisável do Copiloto indica autor e horário local da última troca',async()=>{

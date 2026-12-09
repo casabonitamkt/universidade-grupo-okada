@@ -5,6 +5,7 @@ const handler=require('../api/crm-media.js');
 const owner='ff819b24-a03e-4e24-a37b-8369db465fd9';
 const other='8f819b24-a03e-4e24-a37b-8369db465fd9';
 const master='4215da90-7c48-4c6b-bd96-af504c9557b5';
+const testConsultant='e83b95a9-49be-4577-b56e-1a57232df7ec';
 const lead='b2a03fa1-aac1-45a1-9d9d-03f096c47efa';
 const mid='c2a03fa1-aac1-45a1-9d9d-03f096c47efa';
 const inst='7f611f42-990f-4c6c-9493-e182de3c759a';
@@ -24,7 +25,11 @@ function setup(options={}){
   const u=String(url);
   if(u.endsWith('/auth/v1/user'))return json(200,{id:options.user||owner});
   if(u.includes('/rest/v1/profiles?')){
-   if(u.includes('role=eq.consultant'))return json(200,(options.consultants||[owner]).map(id=>({id})));
+   const query=new URL(u).searchParams;
+   if(query.get('role')==='eq.consultant'){
+    const profiles=(options.consultants||[owner]).filter(id=>query.get('id')!=='neq.'+id);
+    return json(200,profiles.slice(0,Number(query.get('limit'))).map(id=>({id,role:'consultant'})));
+   }
    const id=options.user||owner;
    const role=options.profileRole||([master].includes(id)?'admin':'consultant');
    return json(200,[{id,role}]);
@@ -41,12 +46,14 @@ function setup(options={}){
    assert.equal(args.headers.Authorization,'Bearer unit-api-key');
    const request=JSON.parse(args.body);
    assert.equal(request.media_key,'private-unit-key');
-   assert.equal(options.failFirst && downloads===2 ? request.media_type : request.type,options.kind||'image');
+   const fallback=options.failFirst||options.providerStatus===400;
+   assert.equal(fallback && downloads===2 ? request.media_type : request.type,options.kind||'image');
    assert.equal(request.file_length,options.fileLength||9);
    assert.equal(request.file_sha256,'hash');
-   if(options.failFirst&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
-   if(options.failFirst){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
+   if(fallback&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
+   if(fallback){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
    else {assert.equal(request.mimetype,options.mime||'image/png');assert.equal(Object.hasOwn(request,'mime_type'),false)}
+   if(options.providerStatus)return json(options.providerStatus,{error:'fixture_provider_error'});
    const bytes=options.bytes||Buffer.from('image-binary');
    return json(200,{data:bytes.toString('base64')});
   }
@@ -73,6 +80,23 @@ test('limita o acesso Master aos quatro consultores registrados',async()=>{
  const h=setup({user:master,consultants:[other]});try{const x=res();await handler(req(),x);assert.equal(x.code,404);assert.equal(h.downloads,0)}
  finally{h.restore()}
 });
+test('Master abre mídia da quarta carteira comercial mesmo com perfil de teste na lista',async()=>{
+ const consultants=[other,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',testConsultant,owner];
+ const h=setup({user:master,consultants});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,200);
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
+test('Master rejeita mídia da carteira de homologação antes de acionar a Zappy',async()=>{
+ const h=setup({user:master,consultants:[testConsultant,owner],leadOwner:testConsultant});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,404);
+  assert.equal(h.downloads,0);
+ }finally{h.restore()}
+});
 test('não concede acesso de mídia a usuário fora da lista Master',async()=>{
  const h=setup({user:other,profileRole:'admin'});try{const x=res();await handler(req(),x);assert.equal(x.code,404);assert.equal(h.downloads,0)}
  finally{h.restore()}
@@ -92,11 +116,26 @@ test('aceita base64 exatamente no limite de 12 MiB',()=>{
  assert.deepEqual(handler.decodeMediaAnswer({data:bytes.toString('base64')}),bytes);
  assert.equal(handler.decodeMediaAnswer({data:'inválido!'}),null);
 });
+test('PNG recebido como documento mantém a origem e retorna imagem para a prévia',async()=>{
+ const png=Buffer.from([137,80,78,71,13,10,26,10]);
+ for(const user of [owner,master]){
+  const h=setup({kind:'document',mime:'image/png',bytes:png,user});
+  try{
+   const x=res();await handler(req(),x);
+   assert.equal(x.code,200);
+   assert.equal(x.headers['Content-Type'],'image/png');
+   assert.equal(x.headers['X-Content-Type-Options'],'nosniff');
+   assert.deepEqual(x.body,png);
+   assert.equal(h.downloads,1);
+  }finally{h.restore()}
+ }
+});
 test('aceita somente formatos seguros para pré-visualização',()=>{
  assert.equal(handler.safeType('image','image/svg+xml'),null);
  assert.equal(handler.safeType('image','image/jpeg'),'image/jpeg');
  assert.equal(handler.safeType('audio','audio/ogg; codecs=opus'),'audio/ogg');
  assert.equal(handler.safeType('document','text/html'),null);
+ assert.equal(handler.safeType('document','image/svg+xml'),null);
 });
 
 test('quando provedor rejeita mimetype, tenta uma vez com mime_type normalizado',async()=>{
@@ -137,10 +176,42 @@ const mediaViewers=[
 ];
 const unavailablePreviews=[
  {name:'ZIP fora dos formatos da prévia',kind:'document',mime:'application/zip',status:415},
- {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404}
+ {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404},
+ {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
+ {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true}
 ];
+
+test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()=>{
+ const renderers=[
+  {file:'crm-piloto.html',name:'createMediaElement',end:'function renderMessage',help:/Abra a mídia na conversa do WhatsApp/},
+  {file:'crm-master.html',name:'masterMediaElement',end:'async function openMasterMedia',help:/Peça ao consultor que abra a mídia na conversa do WhatsApp/}
+ ];
+ function node(tag,textContent='',className=''){
+  return {tag,textContent,className,children:[],events:{},append(...children){this.children.push(...children)},
+   setAttribute(){},addEventListener(type,callback){this.events[type]=callback}};
+ }
+ for(const {file,name,end,help} of renderers){
+  const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+  const render=vm.runInNewContext(html.slice(html.indexOf('function '+name),html.indexOf(end))+';'+name,
+   {document:{createElement:node},node});
+  for(const [kind,mime] of [['video','video/mp4'],['audio','audio/ogg']]){
+   const url='blob:midia-teste';
+   const {children}=render(kind,url,mime);
+   const player=children.find(el=>el.tag===kind),notice=children.find(el=>el.className==='media-error');
+   const link=children.find(el=>el.tag==='a');
+   assert.equal(player.controls,true,file);
+   assert.equal(link.href,url,file);
+   assert.equal(notice?.hidden,true,`${file} ${kind} deve começar com o aviso oculto`);
+   player.events.error();
+   assert.equal(notice.hidden,false,file);
+   assert.match(notice.textContent,help,file);
+   assert.equal(link.textContent,'Abrir arquivo em nova aba',file);
+  }
+ }
+});
+
 for(const viewer of mediaViewers){
- for(const scenario of unavailablePreviews)test(`${viewer.file} orienta abrir ${scenario.name} no WhatsApp`,async()=>{
+ for(const scenario of unavailablePreviews)test(`${viewer.file} apresenta a orientação para ${scenario.name}`,async()=>{
   const h=setup({user:viewer.user,...scenario});
   const token='unit-user-token-very-long';
   const button={isConnected:true,hidden:false};
@@ -164,10 +235,11 @@ for(const viewer of mediaViewers){
    const source=html.slice(html.indexOf('async function '+viewer.name),html.indexOf(viewer.end));
    const open=vm.runInNewContext(source+';'+viewer.name,context);
    await open(mid,scenario.kind,button,container,...viewer.scope);
-   assert.equal(h.downloads,0);
+   assert.equal(h.downloads,scenario.downloads??0);
    assert.equal(notices.length,1);
-   assert.match(notices[0].message,viewer.help,viewer.file);
-   assert.equal(button.hidden,true,viewer.file);
+   assert.match(notices[0].message,scenario.retry?/A Zappy não disponibilizou/:viewer.help,viewer.file);
+   assert.equal(button.hidden,!scenario.retry,viewer.file);
+   if(scenario.retry)assert.equal(button.textContent,'Tentar abrir novamente');
   }finally{h.restore()}
  });
 }
@@ -226,4 +298,3 @@ test('vídeo maior que a prévia exibe orientação no CRM do consultor e no Mas
   });
  }
 });
-
