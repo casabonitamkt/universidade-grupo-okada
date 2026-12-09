@@ -70,3 +70,15 @@ function renderCrmReturnStatus(target, lead, now = new Date()) {
   }
   if (target.textContent !== status) target.textContent = status;
 }
+
+function crmPortfolioActivity(leads) {
+  return leads.map(lead => {
+    const {latest_activity: activity, ...contact} = lead;
+    if (!Array.isArray(activity) || (!activity.length && contact.source !== 'zapi')) return contact;
+    // A confirmação de leitura ainda compara o carimbo gravado no cadastro.
+    contact.stored_last_message_at = contact.last_message_at;
+    contact.last_message_at = activity[0]?.event_at ?? null;
+    contact.crm_last_message_direction = activity[0]?.direction ?? null;
+    return contact;
+  }).sort((a, b) => (Date.parse(b.last_message_at) || 0) - (Date.parse(a.last_message_at) || 0));
+}

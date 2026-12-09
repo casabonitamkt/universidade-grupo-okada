@@ -68,7 +68,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       const q={filter:null,orders:[],
         updated:null,
         matches:new Map(),
-        select(){return this},
+        select(columns){this.columns=columns;return this},
         in(column,values){this.productLeadIds=values;return this},
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
@@ -79,6 +79,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           else this.filter={column,value};
           return this;
         },
+        neq(column,value){this.embeddedExclusions={...this.embeddedExclusions,[column]:value};return this},
         is(column,value){this.matches.set(column,value);return this},
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
@@ -100,7 +101,10 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           return {data:{...lead},error:null};
         },
         order(column,options){
-          if(options?.referencedTable){this.embeddedOrder={column,...options};return this}
+          if(options?.referencedTable){
+            if(options.referencedTable==='latest_outgoing')this.embeddedOrder={column,...options};
+            return this;
+          }
           this.orders.push([column,options?.ascending!==false]);return this;
         },
         or(expression){
@@ -110,10 +114,24 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           return this;
         },
         limit(max,options){
-          if(options?.referencedTable){this.embeddedLimit={max,...options};return this}
-          requests.push({table,filter:this.filter,embeddedFilters:this.embeddedFilters,embeddedOrder:this.embeddedOrder,embeddedLimit:this.embeddedLimit});
+          if(options?.referencedTable){
+            if(options.referencedTable==='latest_outgoing')this.embeddedLimit={max,...options};
+            return this;
+          }
+          requests.push({table,filter:this.filter,embeddedFilters:this.embeddedFilters,embeddedExclusions:this.embeddedExclusions,embeddedOrder:this.embeddedOrder,embeddedLimit:this.embeddedLimit});
           if(table==='crm_pilot_leads'){
-            const data=leads.map(l=>({...l}));
+            const data=leads.map(l=>{
+              const row={...l};
+              if(l.latest_outgoing&&this.embeddedExclusions?.['latest_outgoing.kind']==='protocol'){
+                row.latest_outgoing=l.latest_outgoing.filter(message=>message.kind!=='protocol').slice(0,1);
+              }
+              if(this.columns?.includes('latest_activity:')&&l.source==='zapi'){
+                row.latest_activity=(messages[l.id]||[])
+                  .filter(message=>message.kind!==this.embeddedExclusions?.['latest_activity.kind'])
+                  .sort((a,b)=>b.event_at.localeCompare(a.event_at)||b.id.localeCompare(a.id)).slice(0,1);
+              }
+              return row;
+            });
             return Promise.resolve(beforeLeadsRead?.()).then(()=>({data,error:null}));
           }
           if(table==='crm_pilot_messages'){
@@ -124,8 +142,8 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
               return Promise.resolve({data:items.slice(0,max),error:null});
             }
             const before=this.olderThan;
-            const items=(messages[this.filter.value]||[]).filter(m=>!before||m.event_at<before.eventAt||
-              (m.event_at===before.eventAt&&m.id<before.id)).map(m=>({...m}));
+            const items=(messages[this.filter.value]||[]).filter(m=>m.kind!==this.embeddedExclusions?.kind&&
+              (!before||m.event_at<before.eventAt||(m.event_at===before.eventAt&&m.id<before.id))).map(m=>({...m}));
             items.sort((a,b)=>{
               for(const [field,ascending] of this.orders){
                 if(a[field]!==b[field])return (ascending?1:-1)*(a[field]<b[field]?-1:1);
@@ -1068,6 +1086,7 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
     {id:'closed',display_name:'Cliente venda concluída',stage:'ganho',crm_last_message_direction:'saida',last_message_at:today+'T10:00:00-03:00',latest_outgoing:[{event_at:today+'T10:00:00-03:00'}]},
     {id:'yesterday',display_name:'Cliente enviado ontem',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{event_at:beforeMidnight}]},
     {id:'only-incoming',display_name:'Cliente só enviou',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[]},
+    {id:'protocol',display_name:'Contato só com evento de controle',stage:'negociacao',crm_last_message_direction:'saida',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{kind:'protocol',event_at:today+'T12:00:00-03:00'}]},
   );
   await settle();
   const filter=h.elements.get('today-queue-filter');
@@ -1077,10 +1096,12 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
   assert.equal(queue.children.length,2);
   assert.match(queue.textContent,/Cliente que respondeu/);
   assert.match(queue.textContent,/Cliente venda concluída/);
-  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente só enviou/);
+  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente só enviou|Contato só com evento de controle/);
   const query=h.requests.find(request=>request.table==='crm_pilot_leads');
   assert.deepEqual(query.filter,{column:'owner_consultant_id',value:'thiago-test'});
-  assert.deepEqual(query.embeddedFilters,{'latest_outgoing.source':'zapi','latest_outgoing.direction':'saida'});
+  assert.equal(query.embeddedFilters['latest_outgoing.source'],'zapi');
+  assert.equal(query.embeddedFilters['latest_outgoing.direction'],'saida');
+  assert.equal(query.embeddedExclusions['latest_outgoing.kind'],'protocol');
   assert.equal(query.embeddedOrder.column,'event_at');
   assert.equal(query.embeddedOrder.ascending,false);
   assert.equal(query.embeddedOrder.referencedTable,'latest_outgoing');
@@ -1109,6 +1130,34 @@ test('registra a leitura da mensagem exibida sem retirar a conversa da fila de r
   filter.value='resposta';
   filter.listeners.change();
   assert.match(h.elements.get('today-queue').textContent,/Cliente Um.*Possível resposta pendente/);
+});
+
+test('eventos de controle não criam nem ocultam respostas pendentes',async()=>{
+  const h=harness();
+  const incoming=h.messages['lead-1'][0];
+  const protocol={id:'msg-2',direction:'saida',kind:'protocol',body:null,event_at:'2026-10-30T12:05:00Z'};
+  Object.assign(h.leads[0],{source:'zapi',last_message_at:protocol.event_at,crm_last_message_direction:'saida'});
+  h.messages['lead-1'].push(protocol);
+  h.leads.push({id:'answered',source:'zapi',display_name:'Cliente já respondido',stage:'novo',
+    last_message_at:protocol.event_at,crm_last_message_direction:'entrada'},
+  {id:'protocol-only',source:'zapi',display_name:'Cadastro sem atendimento',stage:'novo',
+    last_message_at:protocol.event_at,crm_last_message_direction:'saida'});
+  h.messages.answered=[{...incoming,direction:'saida'},{...protocol,direction:'entrada'}];
+  h.messages['protocol-only']=[protocol];
+  await settle();
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='resposta';
+  filter.listeners.change();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente Um.*Possível resposta pendente/);
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Cliente já respondido|Cadastro sem atendimento/);
+  await h.elements.get('leads').children.find(row=>row.dataset.leadId==='lead-1').onclick();
+  assert.deepEqual(h.elements.get('messages').children.map(row=>row.dataset.messageId),['msg-1']);
+  const button=h.elements.get('mark-conversation-read');
+  assert.equal(button.hidden,false);
+  await button.listeners.click();
+  assert.equal(h.leads[0].last_read_at,incoming.event_at);
+  assert.equal(h.elements.get('kpi-unread').textContent,'0');
 });
 
 test('uma nova mensagem durante a confirmação não é marcada como lida',async()=>{
