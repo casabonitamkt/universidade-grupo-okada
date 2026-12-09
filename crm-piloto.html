@@ -2434,21 +2434,26 @@ async function refreshMessages(lead,manual=false){
     const container=el('messages');
     const wasNearBottom=container.scrollHeight-container.scrollTop-container.clientHeight<110;
     if(!rows.length){
-      if(renderedMessages.length || el('messages').textContent!=='Nenhuma mensagem registrada.'){
-        el('messages').textContent='Nenhuma mensagem registrada.';
+      if(renderedMessages.length || container.textContent!=='Nenhuma mensagem registrada.'){
+        container.textContent='Nenhuma mensagem registrada.';
       }
-    }else{
-      // Mensagens idênticas não são redesenhadas. Mensagens novas são apenas acrescentadas,
-      // preservando seleção, leitura e posição de rolagem no celular.
-      const isAppend=renderedMessages.length>0&&rows.length>=renderedMessages.length&&
-        renderedMessages.every((old,i)=>rows[i].id===old.id&&rows[i].text===old.text);
-      if(isAppend){
-        for(const row of rows.slice(renderedMessages.length)){
-          el('messages').append(renderMessage(row));
-        }
-      }else if(JSON.stringify(rows)!==JSON.stringify(renderedMessages)){
-        el('messages').replaceChildren(...rows.map(renderMessage));
+    }else if(JSON.stringify(rows)!==JSON.stringify(renderedMessages)){
+      // Preserve o player das mensagens que continuam visíveis quando a página avança.
+      const previousRows=new Map(renderedMessages.map((row,index)=>[row.id,{row,element:container.children[index]}]));
+      const wanted=rows.map(row=>{
+        const previous=previousRows.get(row.id);
+        return previous?.element&&JSON.stringify(previous.row)===JSON.stringify(row)?previous.element:renderMessage(row);
+      });
+      const retained=new Set(wanted);
+      for(const child of [...container.children]){
+        if(retained.has(child))continue;
+        mediaObserver?.unobserve(child);
+        pendingMedia.delete(child);
+        container.removeChild(child);
       }
+      wanted.forEach((child,index)=>{
+        if(container.children[index]!==child)container.insertBefore(child,container.children[index]||null);
+      });
     }
     renderedMessages=rows;
     renderReadAction();

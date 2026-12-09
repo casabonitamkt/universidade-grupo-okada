@@ -31,6 +31,16 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     replaceChildren(...children){this._text='';this.children=children}
     append(...children){this.children.push(...children)}
     prepend(...children){this.children.unshift(...children)}
+    removeChild(child){
+      this.children.splice(this.children.indexOf(child),1);
+      child.isConnected=false;
+    }
+    insertBefore(child,before){
+      if(this.children.includes(child))this.removeChild(child);
+      this._text='';
+      this.children.splice(before?this.children.indexOf(before):this.children.length,0,child);
+      child.isConnected=true;
+    }
     scrollTo({top}){this.scrollTop=top}
     get scrollHeight(){return this.children.length*20}
     querySelectorAll(tag){return this.children.filter(c=>c.tagName===tag.toUpperCase())}
@@ -372,6 +382,35 @@ function fixtureConversation(count){
     return {id:'00000000-0000-4000-8000-00000000'+number,direction:'entrada',kind:'text',body:'Histórico '+number,event_at};
   });
 }
+
+test('preserva o vídeo aberto quando a janela das 200 mensagens avança',async()=>{
+  const h=harness();
+  const history=fixtureConversation(201);
+  const latest=history[199];
+  Object.assign(latest,{kind:'video',media_name:'Demonstração.mp4'});
+  h.messages['lead-1']=history.slice(0,200);
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const messages=h.elements.get('messages');
+  const opened=messages.children[199];
+  const player=opened.children.at(-1).querySelector('video');
+  player.currentTime=3;
+  const unchangedCalls=h.mediaCalls.length;
+  assert.equal(unchangedCalls,1);
+
+  h.messages['lead-1'].push(history[200]);
+  h.intervals[0].cb();await settle();
+
+  assert.equal(messages.children.length,200);
+  assert.equal(messages.children[0].dataset.messageId,history[1].id);
+  assert.equal(messages.children.at(-1).dataset.messageId,history[200].id);
+  assert.ok(messages.children[198]===opened,'A mensagem com o vídeo deve preservar o mesmo elemento');
+  const retainedPlayer=messages.children[198].children.at(-1).querySelector('video');
+  assert.equal(retainedPlayer,player);
+  assert.equal(retainedPlayer.currentTime,3);
+  assert.equal(h.mediaCalls.length,unchangedCalls);
+});
 
 test('supervisão pagina o histórico pela API Master sem perda ou duplicação em horários iguais',async()=>{
   const history=fixtureConversation(405);
