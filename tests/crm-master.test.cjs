@@ -89,7 +89,7 @@ function harness(userId,view='summary',leadId,globalRows=[]){
       assert.equal(u.searchParams.get('limit'),'4');
       data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
     }
-    else if(u.pathname==='/rest/v1/gdv_contact_activity')data=globalRows;
+    else if(['/rest/v1/gdv_contact_activity','/rest/v1/gdv_listings'].includes(u.pathname))data=globalRows;
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
@@ -241,4 +241,27 @@ test('detalhe de execução mostra ação vigente apenas no retorno pendente da 
   assert.equal(select('day-execution-pending').children[0].children[2].text,'Confirmar tecido');
   assert.equal(select('day-execution-pending').children[1].children.length,2);
   assert.equal(select('day-execution-done').children[0].children.length,2);
+});
+
+test('anúncios da Global protegem o catálogo e paginam pela chave estável',async()=>{
+  for(const user of [FERNANDA,THIAGO,MARKETING]){
+    const h=harness(user,'global-listings');
+    try{
+      const res=mockRes();await handler(h.request,res);
+      assert.equal(res.statusCode,403);
+      assert.ok(h.calls.every(c=>!c.url.includes('gdv_listings')));
+    }finally{h.restore()}
+  }
+  const rows=Array.from({length:101},(_,i)=>({listing_key:'ml:'+String(i+10).padStart(3,'0')}));
+  const h=harness(BRUNO,'global-listings',undefined,rows);
+  try{
+    h.request.query.after='ml:009';
+    const res=mockRes();await handler(h.request,res);
+    assert.equal(res.statusCode,200);assert.equal(res.data.listings.length,100);assert.equal(res.data.next,'ml:109');
+    const url=new URL(h.calls.at(-1).url);
+    assert.equal(url.pathname,'/rest/v1/gdv_listings');
+    assert.equal(url.searchParams.get('listing_key'),'gt.ml:009');
+    assert.equal(url.searchParams.get('order'),'listing_key.asc');
+    h.request.query.after='inválido';await handler(h.request,res);assert.equal(res.statusCode,400);
+  }finally{h.restore()}
 });
