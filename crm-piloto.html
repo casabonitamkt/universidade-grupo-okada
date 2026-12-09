@@ -2030,6 +2030,8 @@ async function sendMessage(){
       if(response.status<500 || result.status==='failed')unresolvedSends.delete(leadId);
       throw Error(result.error==='provider_rate_limited'
       ?'Limite de envio da Zappy. Tente novamente depois.'
+      :result.status==='failed'?'A Zappy recusou o envio. Seu rascunho continua no campo de resposta.'
+      :result.error==='outbox_unavailable'?'O CRM ainda não conseguiu consultar este envio. Use o mesmo texto para verificar novamente.'
       :'Não foi possível confirmar o envio. Confira a conexão da Zappy.');
     }
     const accepted=['sent','already_sent','sent_unconfirmed_in_crm'].includes(result.status);

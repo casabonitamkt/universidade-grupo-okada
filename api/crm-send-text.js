@@ -36,6 +36,14 @@ function enabled(env){
     && Boolean(env.ZAPPY_API_KEY && env.ZAPPY_INSTANCE_ID && env.SUPABASE_URL
       && env.SUPABASE_SERVICE_ROLE_KEY && env.CRM_THIAGO_USER_ID);
 }
+function rejectedSend(res,rateLimited){
+  return res.status(rateLimited?429:502).json({
+    status:'failed',error:rateLimited?'provider_rate_limited':'provider_rejected'
+  });
+}
+function uncertainSend(res){
+  return res.status(202).json({status:'unknown',message:'Confira no WhatsApp antes de tentar novamente.'});
+}
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -96,12 +104,17 @@ module.exports=async function handler(req,res){
     if(error.status===409){
       try{
         const existing=await storage(cfg.db,cfg.service,'crm_pilot_outbox?'+new URLSearchParams({
-          select:'status,lead_id',owner_consultant_id:'eq.'+userId,
+          select:'status,lead_id,error_code,external_message_id',owner_consultant_id:'eq.'+userId,
           client_request_id:'eq.'+requestId,limit:'1'
         }));
-        if(existing[0]&&existing[0].lead_id===leadId)
-          return res.status(200).json({status:existing[0].status==='sent'?'already_sent':'already_processing'});
-      }catch{}
+        const previous=existing[0];
+        if(previous?.lead_id===leadId){
+          if(previous.status==='failed')return rejectedSend(res,previous.error_code==='zappy_429');
+          if(previous.status==='unknown')return uncertainSend(res);
+          if(previous.status==='sent')return res.status(200).json({status:previous.external_message_id?'already_sent':'sent_unconfirmed_in_crm'});
+          return res.status(200).json({status:'already_processing'});
+        }
+      }catch{return res.status(503).json({error:'outbox_unavailable'})}
       return res.status(409).json({error:'request_conflict'});
     }
     return res.status(503).json({error:'outbox_unavailable'});
@@ -118,17 +131,15 @@ module.exports=async function handler(req,res){
   }catch{
     try{await markOutbox(cfg,outbox.id,{status:'unknown',error_code:'network_uncertain'})}catch{}
     // Nunca reenviar automaticamente uma requisição cujo envio é incerto.
-    return res.status(202).json({status:'unknown',message:'Confira no WhatsApp antes de tentar novamente.'});
+    return uncertainSend(res);
   }
   if(response.status>=500){
     try{await markOutbox(cfg,outbox.id,{status:'unknown',error_code:'zappy_'+response.status})}catch{}
-    return res.status(202).json({status:'unknown',message:'Confira no WhatsApp antes de tentar novamente.'});
+    return uncertainSend(res);
   }
   if(!response.ok){
     try{await markOutbox(cfg,outbox.id,{status:'failed',error_code:'zappy_'+response.status})}catch{}
-    return res.status(response.status===429?429:502).json({
-      status:'failed',error:response.status===429?'provider_rate_limited':'provider_rejected'
-    });
+    return rejectedSend(res,response.status===429);
   }
   let data={};
   try{data=await response.json()}catch{}
