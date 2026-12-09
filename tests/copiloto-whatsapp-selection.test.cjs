@@ -223,20 +223,35 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await timers[900]();
   await flush();
 
-  // Start a request on one contact and switch before the AI responds.
+  // O retorno da IA pode chegar antes da próxima verificação periódica da conversa.
   holdAdvice=true;
   activeChat = { source: 'crm', leadId: 'lucas' };
   await timers[900]();
   await flush();
   assert.equal(typeof finishAdvice,'function');
   activeChat = { privateId: '123456789@lid', label: 'Bruno' };
-  await timers[900]();
-  assert.equal(element('contact').value,'bruno');
+  assert.equal(element('contact').value,'lucas');
   assert.equal(element('live-advice').hidden,true);
   finishAdvice({analysis:'Sugestão atrasada de Lucas'});
   await flush();
+  assert.equal(element('contact').value,'bruno');
   assert.doesNotMatch(element('live-advice').textContent,/Sugestão atrasada de Lucas/);
   assert.match(element('live-advice').textContent,/combinar retorno/);
+
+  holdAdvice=true;
+  const generating=element('generate').events.click();
+  await flush();
+  activeChat=null;
+  finishAdvice({analysis:'Mensagem para WhatsApp: Rascunho de uma conversa que fechou.'});
+  await generating;
+  await flush();
+  assert.equal(element('contact').value,'');
+  assert.equal(element('result').hidden,true);
+  assert.equal(element('draft').value,'');
+  assert.equal(element('live-advice').hidden,true);
+  activeChat = { privateId: '123456789@lid', label: 'Bruno' };
+  await timers[900]();
+  await flush();
 
   await element('generate').events.click();
   element('draft').value='Rascunho editado pelo consultor.';

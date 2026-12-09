@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.27 para homologação no Chrome
+Versão 0.3.28 para homologação no Chrome
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
@@ -30,11 +30,12 @@ A confirmação feita pelo nome vale enquanto o painel reconhece a mesma
 conversa aberta, inclusive ao consultar o CRM e retornar à aba do WhatsApp.
 O Copiloto consulta o histórico já sincronizado no CRM,
 verifica atualizações periódicas e disponibiliza o rascunho para revisão e cópia.
-Ao seguir a conversa aberta, o painel confere novamente o contato antes de copiar.
+Ao seguir a conversa aberta, o painel confere novamente o contato antes de
+gerar, mostrar ou copiar uma orientação.
 Quando o histórico muda, a sugestão ao vivo reaparece assim que a orientação
 atualizada estiver pronta.
 
 Se o resultado divergir, use Copiar diagnóstico da conversa e anote o aviso
 exibido no painel. Oculte dados pessoais em capturas.
 
-Para voltar, desative a 0.3.27, ative a 0.3.23 e recarregue a aba.
+Para voltar, desative a 0.3.28, ative a 0.3.23 e recarregue a aba.

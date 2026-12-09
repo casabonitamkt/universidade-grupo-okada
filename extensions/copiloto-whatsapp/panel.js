@@ -176,14 +176,15 @@ async function checkLive(){
   if(!session||!contactId||!$('live-enabled').checked||livePending)return;
   const run=liveRun;
   const active=session;
+  const isCurrent=()=>run===liveRun&&$('contact').value===contactId;
   livePending=true;
   try{
-    if(!await stillOnConfirmedConversation()||run!==liveRun)return;
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const query=new URLSearchParams({
       select:'id,direction,kind,body',lead_id:'eq.'+contactId,order:'event_at.desc,id.desc',limit:'20',
     });
     const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
-    if(run!==liveRun)return;
+    if(!isCurrent())return;
     if(!messages.length){
       clearLiveAdvice();
       $('live-status').textContent='Aguardando mensagens sincronizadas no CRM.';
@@ -194,9 +195,10 @@ async function checkLive(){
     if(history===lastHistory)return;
     clearLiveAdvice();
     $('live-status').textContent='Preparando sugestão para este contato…';
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const briefing=buildBriefing(contact,messages);
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing}});
-    if(!await stillOnConfirmedConversation()||run!==liveRun)return;
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const advice=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!advice)throw Error('Sugestão indisponível.');
     lastHistory=history;
@@ -295,15 +297,6 @@ function linkKey(userId,privateId){
   return 'okadaChatLink:'+userId+':'+privateId;
 }
 
-async function stillOnConfirmedConversation(){
-  const confirmation=activeConfirmation;
-  if(!confirmation)return true;
-  const chat=await readWhatsApp();
-  if(activeConfirmation===confirmation&&chat?.contextKey===confirmation.key)return true;
-  void followWhatsApp();
-  return false;
-}
-
 function contactNameMatch(chat,contacts){
   if(!['no-phone','private-id'].includes(chat?.reason)||!chat.label)return null;
   const normalize=value=>String(value||'').normalize('NFC').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
@@ -332,7 +325,7 @@ function matchFollowedContact(chat,portfolio,linkedId,confirmedId){
   return {phone,matches,contact:matches.length===1?matches[0]:null};
 }
 
-async function canCopyDraft(isCurrent){
+async function verifyFollowedContact(isCurrent,failureMessage){
   const active=session;
   if(!active||!isCurrent())return false;
   if(!$('follow-whatsapp').checked)return true;
@@ -345,7 +338,7 @@ async function canCopyDraft(isCurrent){
   const {contact}=matchFollowedContact(chat,portfolio,linkedId,confirmedId);
   if(contact&&contact.id===contactId)return true;
   hidePreviousConversation();
-  $('status').textContent='Confirme a conversa atual para copiar uma resposta.';
+  if(failureMessage)$('status').textContent=failureMessage;
   void followWhatsApp();
   return false;
 }
@@ -637,19 +630,20 @@ $('generate').addEventListener('click',async()=>{
   if(!session||!contact||generating)return;
   clearResult();
   const run=generation,active=session;
+  const isCurrent=()=>run===generation&&$('contact').value===contact.id;
   generating=true;
   $('generate').disabled=true;
   $('status').textContent='Lendo o histórico sincronizado…';
   try{
-    if(!await stillOnConfirmedConversation()||run!==generation)return;
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const query=new URLSearchParams({
       select:'direction,kind,body',lead_id:'eq.'+contact.id,order:'event_at.desc,id.desc',limit:'10',
     });
     const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
-    if(run!==generation)return;
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const context=buildBriefing(contact,messages,{purpose:$('purpose').value,question:$('question').value});
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing:context}});
-    if(!await stillOnConfirmedConversation()||run!==generation)return;
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const analysis=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!analysis)throw Error('Sugestão indisponível.');
     const draft=extractDraft(analysis);
@@ -673,7 +667,7 @@ $('copy').addEventListener('click',async()=>{
   const draft=$('draft');
   const text=draft.value,run=generation;
   const isCurrent=()=>run===generation&&draft.value===text;
-  if(!text.trim()||!await canCopyDraft(isCurrent)||!isCurrent())return;
+  if(!text.trim()||!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
   try{
     await navigator.clipboard.writeText(text);
     if(isCurrent())$('status').textContent='Copiado. Cole no WhatsApp e confira antes de enviar.';
@@ -692,7 +686,7 @@ $('live-copy').addEventListener('click',async()=>{
   const button=$('live-copy');
   const draft=button.dataset.draft,run=liveRun;
   const isCurrent=()=>run===liveRun&&button.dataset.draft===draft;
-  if(!draft||!await canCopyDraft(isCurrent)||!isCurrent())return;
+  if(!draft||!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
   try{
     await navigator.clipboard.writeText(draft);
     if(isCurrent())$('live-status').textContent='Resposta copiada. Revise antes de enviar.';
