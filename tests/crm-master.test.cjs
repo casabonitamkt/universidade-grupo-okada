@@ -212,6 +212,53 @@ test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{
   assert.deepEqual(filtered().map(lead=>lead.id),['1','2']);
 });
 
+test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma sessão encerrada',async()=>{
+  const loader=html.slice(html.indexOf('function clearMasterData(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
+  const auth=html.slice(html.indexOf('let lastMasterUser='),html.indexOf("$('calendar-owner').addEventListener"));
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{textContent:'',hidden:false,disabled:false,
+      replaceChildren(){this.textContent=''},removeAttribute(){}});
+    return elements.get(id);
+  };
+  let resolveSummary;
+  const pendingSummary=new Promise(resolve=>{resolveSummary=resolve});
+  let onAuthChange;
+  const revoked=[];
+  const getMasterState=new Function('$','sb','api','URL',`
+    let consultants=[{}],leads=[{}],selectedLead='lead',activeConversation={},partial=false,requestCounter=0;
+    let masterSessionVersion=0,dayExecutionRequest=0,dayExecutionRecords={},dayExecutionDay='',dayFolder='todos';
+    let calendarDay='',globalContact='client',globalLabel='Cliente',view='overview',openGlobalOnEntry=null;
+    const conversationNames=new Map([['lead','Cliente']]);
+    const mediaUrls=new Map([['message','blob:fixture']]);
+    const noop=()=>{};
+    const renderCrmReturnStatus=noop,calendarToday=noop,clearGlobalActivity=noop,resetListings=noop;
+    const setView=noop,populateFilters=noop,renderSummary=noop,renderConversations=noop,renderTeamDay=noop,renderCalendar=noop;
+    ${loader}
+    ${auth}
+    return {load,get leads(){return leads},get activeConversation(){return activeConversation}};
+  `);
+  const master=getMasterState($,{auth:{onAuthStateChange(callback){onAuthChange=callback}}},
+    ()=>pendingSummary,{revokeObjectURL:url=>revoked.push(url)});
+  $('messages').textContent='Histórico da conta anterior';
+  const session=id=>({user:{id}});
+  onAuthChange('INITIAL_SESSION',session('primeira'));
+  const firstLoad=master.load();
+  onAuthChange('TOKEN_REFRESHED',session('primeira'));
+  assert.equal($('master-data').hidden,false);
+  onAuthChange('SIGNED_IN',session('segunda'));
+  assert.equal($('master-data').hidden,true);
+  assert.equal($('messages').textContent,'');
+  assert.equal(master.activeConversation,null);
+  assert.deepEqual(revoked,['blob:fixture']);
+  resolveSummary({consultants:[{}],leads:[{}]});
+  await firstLoad;
+  assert.deepEqual(master.leads,[]);
+  assert.equal($('master-data').hidden,true);
+  onAuthChange('SIGNED_OUT',null);
+  assert.equal($('master-login').hidden,false);
+});
+
 test('agenda Master agrupa retornos e permite filtrar pela carteira',()=>{
   const source=html.slice(html.indexOf('function groupTeamReturns'),html.indexOf('function renderTeamReturns'));
   const group=new Function(source+';return groupTeamReturns;')();
