@@ -925,7 +925,7 @@ test('lista de conversas mostra a data e hora de Umuarama perto da meia-noite UT
   h.leads[0].last_message_at='2026-12-04T01:30:00Z';
   await settle();
   const row=h.elements.get('leads').children[0];
-  const clock=row.children[0].children[1];
+  const clock=row.children[1].children[0].children[1];
   assert.equal(clock.textContent,'03/12, 22:30');
 });
 
