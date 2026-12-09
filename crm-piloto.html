@@ -706,7 +706,7 @@ const STAGE_LABELS={
   perdido:'Venda perdida'
 };
 let leads=[],selected=null,leadSignature='',renderedMessages=[],loading=false,messageRequest=0,selectedLeadId=null;
-let inboxAccessVersion=0;
+let inboxAccessVersion=0,inboxAccountId=null;
 let earlierHistory=null;
 const previewCache=new Map();
 const el=id=>document.getElementById(id);
@@ -1774,6 +1774,7 @@ async function sendMessage(){
   if(isSupervision)return;
   if(sending||!sendingEnabled||!selected)return;
   const leadId=selected;
+  const accessAtStart=inboxAccessVersion;
   const field=el('send-content');
   const submittedDraft=field.value;
   const content=submittedDraft.trim();
@@ -1785,6 +1786,7 @@ async function sendMessage(){
   el('send-status').textContent='Enviando mensagem...';
   try{
     const {data:{session},error}=await sb.auth.getSession();
+    if(accessAtStart!==inboxAccessVersion)return;
     if(error||!session?.access_token)throw Error('Sessão expirada. Faça login novamente.');
     const previous=unresolvedSends.get(leadId);
     if(previous && previous.content!==content){
@@ -1807,7 +1809,7 @@ async function sendMessage(){
     }
     const accepted=['sent','already_sent','sent_unconfirmed_in_crm'].includes(result.status);
     if(accepted)unresolvedSends.delete(leadId);
-    if(selected===leadId){
+    if(accessAtStart===inboxAccessVersion&&selected===leadId){
       const pendingHistory=result.status==='sent_unconfirmed_in_crm';
       if(accepted){
         if(field.value===submittedDraft)field.value='';
@@ -1822,7 +1824,7 @@ async function sendMessage(){
       }
     }
   }catch(error){
-    if(selected===leadId)el('send-status').textContent=error.message;
+    if(accessAtStart===inboxAccessVersion&&selected===leadId)el('send-status').textContent=error.message;
   }finally{
     sending=false;
     el('send-button').disabled=false;
@@ -1830,6 +1832,8 @@ async function sendMessage(){
 }
 function clearInbox(){
   inboxAccessVersion++;
+  loading=false;
+  prospectingRefreshPending=false;
   el('architect-portfolio').hidden=true;
   el('prospecting-nav').hidden=true;
   el('architect-list').replaceChildren();
@@ -1851,6 +1855,11 @@ function clearInbox(){
   el('contact-tools').hidden=true;
   el('conversation-return').hidden=true;
   el('send-panel').hidden=true;
+  composerLeadId=null;
+  for(const id of ['send-content','lead-notes','next-contact-on','next-contact-action','search'])el(id).value='';
+  for(const id of ['send-status','action-status','return-editor-status','supervision-execution-status'])el(id).textContent='';
+  el('supervision-execution').hidden=true;
+  setReturnEditor(false);
   selectedLeadId=null;
   el('empty-search').hidden=true;
   el('title').textContent='Conversa';
@@ -2413,8 +2422,6 @@ function deniedSupervision(message=supervisionLoginMessage){
 function clearDeniedSupervision(error){
   if(!error.supervisionDenied)return false;
   clearInbox();
-  el('supervision-execution').hidden=true;
-  el('supervision-execution-status').textContent='';
   el('status').textContent=error.message;
   setSync('Supervisão indisponível nesta sessão.');
   return true;
@@ -2559,9 +2566,19 @@ async function loadConsultantLeads(owner){
 }
 let prospectingRefreshPending=false;
 function showSignedOutInbox(){
+  inboxAccountId=null;
   clearInbox();
   el('status').textContent='Entre na Universidade com sua conta e volte a esta página.';
   setSync('Atualização automática pausada: entre na sua conta.');
+}
+function switchInboxAccount(accountId){
+  const changed=Boolean(inboxAccountId&&inboxAccountId!==accountId);
+  inboxAccountId=accountId;
+  if(!changed)return false;
+  clearInbox();
+  el('status').textContent='Carregando a carteira da conta atual…';
+  setSync('Atualizando a sessão do CRM.');
+  return true;
 }
 async function load(){
   if(demoMode)return;
@@ -2569,7 +2586,7 @@ async function load(){
   if(loading||document.hidden)return;
   if(navigator.onLine===false){setSync('Sem internet. Atualizaremos quando a conexão voltar.');return}
   loading=true;
-  const accessAtStart=inboxAccessVersion;
+  let accessAtStart=inboxAccessVersion;
   try{
     if(isSupervision){await loadSupervision();return;}
     const {data:{user},error:authError}=await sb.auth.getUser();
@@ -2577,6 +2594,10 @@ async function load(){
     if(authError||!user){
       showSignedOutInbox();
       return;
+    }
+    if(switchInboxAccount(user.id)){
+      accessAtStart=inboxAccessVersion;
+      loading=true;
     }
     const portfolio=await loadConsultantLeads(user.id);
     if(accessAtStart!==inboxAccessVersion)return;
@@ -2621,10 +2642,12 @@ async function load(){
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
   }finally{
-    loading=false;
-    if(prospectingRefreshPending){
-      prospectingRefreshPending=false;
-      if(crmView==='prospeccao')void load();
+    if(accessAtStart===inboxAccessVersion){
+      loading=false;
+      if(prospectingRefreshPending){
+        prospectingRefreshPending=false;
+        if(crmView==='prospeccao')void load();
+      }
     }
   }
 }
@@ -2659,10 +2682,17 @@ window.addEventListener('online',()=>load());
 if(demoMode){
   loadConsultantDemo().catch(()=>{el('status').textContent='Não foi possível abrir a demonstração agora.';});
 }else{
-  sb.auth.onAuthStateChange?.(event=>{
-    if(event!=='SIGNED_OUT')return;
-    if(isSupervision)clearDeniedSupervision(deniedSupervision());
-    else showSignedOutInbox();
+  sb.auth.onAuthStateChange?.((event,session)=>{
+    if(event==='SIGNED_OUT'){
+      inboxAccountId=null;
+      if(isSupervision)clearDeniedSupervision(deniedSupervision());
+      else showSignedOutInbox();
+      return;
+    }
+    const accountId=session?.user?.id;
+    if(!accountId)return;
+    const previous=inboxAccountId;
+    if(switchInboxAccount(accountId)||(!previous&&event==='SIGNED_IN'))setTimeout(load,0);
   });
   load();
   checkSending();

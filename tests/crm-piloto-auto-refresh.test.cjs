@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload,beforeSessionRead}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -54,7 +54,14 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
   const supabase={createClient:()=>({
-    auth:{getUser:async()=>({data:{user:navigator.signedOut?null:{id:userId}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null}),onAuthStateChange:callback=>authListeners.push(callback)},
+    auth:{
+      getUser:async()=>({data:{user:navigator.signedOut?null:{id:navigator.accountId??userId}},error:null}),
+      getSession:async()=>{
+        await beforeSessionRead?.();
+        return {data:{session:{access_token:'unit-token'}},error:null};
+      },
+      onAuthStateChange:callback=>authListeners.push(callback)
+    },
     functions:{invoke:async(name,options)=>{
       aiCalls.push({name,options});
       if(generate)return generate();
@@ -132,7 +139,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
               }
               return row;
             });
-            return Promise.resolve(beforeLeadsRead?.()).then(()=>({data,error:null}));
+            return Promise.resolve(beforeLeadsRead?.(this.filter?.value)).then(()=>({data,error:null}));
           }
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
@@ -207,6 +214,56 @@ test('CRM oculta carteira e conversa ao sair e descarta a consulta anterior',asy
   h.navigator.signedOut=false;
   h.intervals[0].cb();await settle();
   assert.match(h.elements.get('leads').textContent,/Carteira após voltar/);
+});
+
+test('trocar a conta sem sair limpa carteira, histórico e rascunho enquanto a consulta anterior ainda está pendente',async()=>{
+  let hold=false,release;
+  const h=harness({send:()=>{throw Error('A troca de conta não envia mensagens');},
+    beforeLeadsRead:owner=>hold&&owner==='thiago-test'?new Promise(resolve=>{release=resolve}):undefined});
+  const session=id=>({user:{id}});
+  await settle();
+  h.authListeners[0]('INITIAL_SESSION',session('thiago-test'));
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+  h.elements.get('send-content').value='Rascunho da conta original';
+  hold=true;
+  h.intervals[0].cb();await settle();
+  assert.equal(typeof release,'function');
+  try{
+    h.authListeners[0]('TOKEN_REFRESHED',session('thiago-test'));
+    assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+    h.navigator.accountId='segunda-conta';
+    h.leads.splice(0,1,{id:'lead-novo',display_name:'Contato da segunda conta',stage:'novo'});
+    h.authListeners[0]('SIGNED_IN',session('segunda-conta'));
+    assert.equal(h.elements.get('leads').children.length,0);
+    assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem original/);
+    assert.equal(h.elements.get('send-content').value,'');
+    await settle();
+    assert.match(h.elements.get('leads').textContent,/Contato da segunda conta/);
+  }finally{release();}
+  await settle();
+  assert.match(h.elements.get('leads').textContent,/Contato da segunda conta/);
+  assert.doesNotMatch(h.elements.get('leads').textContent,/Cliente Um/);
+});
+
+test('troca de conta antes de obter a sessão cancela a intenção de envio antiga',async()=>{
+  let releaseSession;
+  const sends=[];
+  const h=harness({beforeSessionRead:()=>new Promise(resolve=>{releaseSession=resolve}),
+    send:async body=>{sends.push(body);return {ok:true,json:async()=>({status:'sent'})}}});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  h.elements.get('send-content').value='Rascunho da conta original';
+  const pending=h.elements.get('send-button').listeners.click();
+  await settle();
+  h.navigator.accountId='outra-conta';
+  h.leads.length=0;
+  h.authListeners[0]('SIGNED_IN',{user:{id:'outra-conta'}});
+  releaseSession();
+  await pending;
+  assert.deepEqual(sends,[]);
+  assert.equal(h.elements.get('send-content').value,'');
+  assert.equal(h.elements.get('send-status').textContent,'');
 });
 
 const supervisionLead={id:'supervised-lead',owner_consultant_id:'fixture-consultant',display_name:'Contato em supervisão',stage:'novo'};
