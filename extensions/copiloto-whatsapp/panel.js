@@ -374,6 +374,7 @@ async function followWhatsApp(){
     $('search').disabled=Boolean(contact);
     const issue={
       'no-chat':'Abra uma conversa no WhatsApp Web.',
+      'changing':'Aguardando o WhatsApp carregar a conversa selecionada…',
       'unsupported':'A seleção automática está disponível para conversas individuais.',
       'private-id':'Selecione o contato correto e clique em Vincular conversa aberta para reconhecer esta conversa nas próximas vezes.',
       'ambiguous':'O WhatsApp mostrou telefones diferentes. Selecione o contato manualmente.',

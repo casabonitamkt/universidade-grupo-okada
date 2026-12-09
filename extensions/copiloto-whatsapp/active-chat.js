@@ -1,5 +1,6 @@
 (() => {
   if (globalThis.okadaCopilotListenerInstalled) return;
+let matchedHistory;
 function* visibleContactHeadings(){
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   for(let heading=walker.nextNode();heading;heading=walker.nextNode()){
@@ -47,7 +48,8 @@ function readActiveChat(){
   if(details?.reason)return {reason:details.reason};
   const detailsPhone=details?.phone;
   if(!label)return detailsPhone?{phone:detailsPhone,label:details.label}:{reason:'no-chat'};
-  const rowMatches=row&&[...row.querySelectorAll('[title]')].some(node=>node.getAttribute('title')===label);
+  const rowTitles=row?[...row.querySelectorAll('[title]')].map(node=>node.getAttribute('title')).filter(Boolean):[];
+  const rowMatches=rowTitles.includes(label);
   const rowIds=rowMatches?[row,...row.querySelectorAll('[data-id]')].map(node=>node.getAttribute('data-id')):[];
   // A typed identifier on the selected row can be available even with an empty history.
   if(rowMatches){
@@ -56,7 +58,11 @@ function readActiveChat(){
     }
   }
   const messages=[...main.querySelectorAll('[data-id]')];
-  const remoteIds=messages.map(node=>node.getAttribute('data-id')?.match(/^(?:(?:true|false)_)?(\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter))(?:_|$)/)?.[1]);
+  const remoteIds=messages.map(node=>node.getAttribute('data-id')?.match(/^(?:(?:true|false)_)?(\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter))(?:_|$)/)?.[1]).filter(Boolean);
+  const conflictingRow=selected.length>1||(rowTitles.length>0&&!rowMatches);
+  // A new title and selection can render before the old conversation history disappears.
+  const oldHistory=matchedHistory&&matchedHistory.label!==label&&remoteIds.some(id=>matchedHistory.ids.has(id));
+  if(remoteIds.length&&(conflictingRow||(oldHistory&&!rowIds.some(id=>remoteIds.includes(id)))))return {reason:'changing'};
   const ids=[...new Set([...rowIds,...remoteIds].filter(id=>/^\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter)$/.test(id||'')))];
   if(ids.some(id=>/@(?:g\.us|broadcast|newsletter)$/.test(id)))return {reason:'unsupported'};
   const phones=new Set(ids.map(id=>id.match(/^(\d{10,15})@(?:c\.us|s\.whatsapp\.net)$/)?.[1]).filter(Boolean));
@@ -71,11 +77,15 @@ function readActiveChat(){
   }
   if(detailsPhone&&rowMatches&&details.label===label)phones.add(detailsPhone);
   const privateIds=ids.filter(id=>/^\d+@lid$/.test(id));
-  if(phones.size===0&&privateIds.length===1)return {reason:'private-id',privateId:privateIds[0],label};
+  if(phones.size===0&&privateIds.length===1){
+    if(remoteIds.length)matchedHistory={label,ids:new Set(remoteIds)};
+    return {reason:'private-id',privateId:privateIds[0],label};
+  }
   if(phones.size!==1){
     if(phones.size||privateIds.length)return {reason:'ambiguous'};
     return {reason:'no-phone',label};
   }
+  if(remoteIds.length)matchedHistory={label,ids:new Set(remoteIds)};
   return {phone:[...phones][0],...(rowMatches||selected.length===0?{label}:{})};
 }
 

@@ -473,6 +473,37 @@ test('preserva o nome do cabeçalho quando a lista não expõe uma linha selecio
   assert.equal(result.phone,undefined);
 });
 
+test('espera pelo histórico correto quando o WhatsApp atualiza o cabeçalho e a seleção primeiro',()=>{
+  let label='Contato A',rowLabel=label;
+  let historyPhone='5544999990001',rowPhone=null;
+  const title={getAttribute:()=>label};
+  const header={querySelector:()=>title,querySelectorAll:()=>[]};
+  const main={querySelector:()=>header,querySelectorAll:()=>[{getAttribute:()=> 'true_'+historyPhone+'@c.us_msg'}]};
+  const row={getAttribute:key=>key==='data-jid'&&rowPhone?rowPhone+'@c.us':null,
+    querySelectorAll:selector=>selector==='[title]'?[{getAttribute:()=>rowLabel}]:[]};
+  let handle;
+  const context=vm.createContext({
+    chrome:{runtime:{id:'test',onMessage:{addListener:fn=>handle=fn}}},
+    NodeFilter:{SHOW_TEXT:4},
+    document:{body:{},addEventListener(){},createTreeWalker:()=>({nextNode:()=>null}),
+      querySelector:selector=>selector==='#main'?main:null,querySelectorAll:()=>[row]}
+  });
+  vm.runInContext(fs.readFileSync(path.join(folder,'active-chat.js'),'utf8'),context);
+  const read=()=>{let value;handle({type:'okada-verify-chat'},{id:'test'},result=>{value=result});return value;};
+  assert.equal(read().phone,historyPhone);
+  label='Contato B';
+  assert.equal(read().reason,'changing');
+  assert.equal(read().phone,undefined);
+  rowLabel=label;
+  assert.equal(read().reason,'changing');
+  assert.equal(read().phone,undefined);
+  historyPhone='5544999990002';
+  assert.equal(read().phone,historyPhone);
+  rowPhone=historyPhone;
+  rowLabel=label='Contato B atualizado';
+  assert.equal(read().phone,historyPhone,'O identificador independente da linha confirma o mesmo contato ao mudar o nome.');
+});
+
 test('acompanha o contato confirmado pelo nome e descarta a sugestão ao trocar de conversa', verifyNameConfirmation);
 
 test('uses the contact info button and keeps only the verified active conversation', () => {
