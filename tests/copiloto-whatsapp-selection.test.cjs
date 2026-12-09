@@ -44,6 +44,8 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let holdAdvice;
   let finishAdvice;
   let priceObjection=false;
+  let controlArrived=false;
+  let briefingCalls=0;
   let lastBriefing;
   let includePhoneCollision = false;
   let emptyPortfolio = false;
@@ -104,10 +106,13 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           ];
         }
         if (url.includes('_messages')) return [
+          ...(controlArrived&&new URL(url).searchParams.get('kind')!=='neq.protocol'?
+            [{id:'control-event',direction:'entrada',kind:'protocol',body:null}]:[]),
           ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
           { id: url, kind: 'text', body: 'Teste interno' }
         ];
         const { briefing } = JSON.parse(options.body);
+        briefingCalls++;
         lastBriefing=briefing;
         assert.match(briefing, /Para projeto completo, peça o projeto/);
         assert.match(briefing, /Para um item, peça uma foto do espaço/);
@@ -278,6 +283,15 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.match(element('live-advice').textContent,/revisar o que está incluído/);
   assert.equal(element('live-advice').hidden,false);
   assert.equal(element('live-copy').hidden,true);
+
+  const briefingsBeforeControl=briefingCalls;
+  controlArrived=true;
+  await timers[30000]();
+  assert.equal(briefingCalls,briefingsBeforeControl,'Um evento de controle não deve renovar a sugestão.');
+  assert.match(element('live-advice').textContent,/revisar o que está incluído/);
+  await element('generate').events.click();
+  assert.match(lastBriefing,/Cliente: Achei caro/);
+  assert.doesNotMatch(lastBriefing,/Mídia: protocol/);
 
   await element('unlink-chat').events.click();
   assert.equal(linked['okadaChatLink:pilot:123456789@lid'], undefined);

@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.29 para homologação no Chrome
+Versão 0.3.30 para homologação no Chrome
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
@@ -35,8 +35,10 @@ gerar, mostrar ou copiar uma orientação.
 Durante a troca de conversa, o painel aguarda o histórico da conversa selecionada.
 Quando o histórico muda, a sugestão ao vivo reaparece assim que a orientação
 atualizada estiver pronta.
+Os eventos de controle da Zappy ficam fora do contexto da IA e não renovam
+a sugestão ao vivo.
 
 Se o resultado divergir, use Copiar diagnóstico da conversa e anote o aviso
 exibido no painel. Oculte dados pessoais em capturas.
 
-Para voltar, desative a 0.3.29, ative a 0.3.23 e recarregue a aba.
+Para voltar, desative a 0.3.30, ative a versão que usava antes e recarregue a aba.

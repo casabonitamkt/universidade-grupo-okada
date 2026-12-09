@@ -181,7 +181,7 @@ async function checkLive(){
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const query=new URLSearchParams({
-      select:'id,direction,kind,body',lead_id:'eq.'+contactId,order:'event_at.desc,id.desc',limit:'20',
+      select:'id,direction,kind,body',lead_id:'eq.'+contactId,kind:'neq.protocol',order:'event_at.desc,id.desc',limit:'20',
     });
     const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
     if(!isCurrent())return;
@@ -638,7 +638,7 @@ $('generate').addEventListener('click',async()=>{
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const query=new URLSearchParams({
-      select:'direction,kind,body',lead_id:'eq.'+contact.id,order:'event_at.desc,id.desc',limit:'10',
+      select:'direction,kind,body',lead_id:'eq.'+contact.id,kind:'neq.protocol',order:'event_at.desc,id.desc',limit:'10',
     });
     const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
