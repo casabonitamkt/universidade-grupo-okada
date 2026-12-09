@@ -706,6 +706,7 @@ const STAGE_LABELS={
   perdido:'Venda perdida'
 };
 let leads=[],selected=null,leadSignature='',renderedMessages=[],loading=false,messageRequest=0,selectedLeadId=null;
+let inboxAccessVersion=0;
 let earlierHistory=null;
 const previewCache=new Map();
 const el=id=>document.getElementById(id);
@@ -1813,6 +1814,7 @@ async function sendMessage(){
   }
 }
 function clearInbox(){
+  inboxAccessVersion++;
   el('architect-portfolio').hidden=true;
   el('prospecting-nav').hidden=true;
   el('architect-list').replaceChildren();
@@ -1825,6 +1827,7 @@ function clearInbox(){
   el('builder-list').replaceChildren();
   el('crm-checklist-panel').hidden=true;
   el('crm-checklist').replaceChildren();
+  if(imageDialog.open)imageDialog.close();
   disposeMedia();
   leads=[];selected=null;leadSignature='';renderedMessages=[];messageRequest++;
   resetEarlierHistory();
@@ -2388,14 +2391,12 @@ async function openLead(lead){
   }
   await refreshMessages(lead,true);
 }
-let supervisionAccessVersion=0;
 const supervisionLoginMessage='Entre com uma conta Master autorizada para abrir esta carteira.';
 function deniedSupervision(message=supervisionLoginMessage){
   return Object.assign(new Error(message),{supervisionDenied:true});
 }
 function clearDeniedSupervision(error){
   if(!error.supervisionDenied)return false;
-  supervisionAccessVersion++;
   clearInbox();
   el('supervision-execution').hidden=true;
   el('supervision-execution-status').textContent='';
@@ -2417,7 +2418,7 @@ async function readSupervision(view,leadId,cursor){
   return response.json();
 }
 async function loadSupervision(){
-  const accessAtStart=supervisionAccessVersion;
+  const accessAtStart=inboxAccessVersion;
   const [result,execution]=await Promise.all([
     readSupervision('summary'),
     readSupervision('return-execution').catch(error=>{
@@ -2425,7 +2426,7 @@ async function loadSupervision(){
       return null;
     })
   ]);
-  if(accessAtStart!==supervisionAccessVersion)return;
+  if(accessAtStart!==inboxAccessVersion)return;
   const consultant=result.consultants?.find(c=>c.id===supervisionId);
   if(!consultant)throw deniedSupervision('Esta carteira não está disponível na supervisão.');
   renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
@@ -2440,7 +2441,7 @@ async function loadSupervision(){
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
   else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];resetEarlierHistory();el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
-  if(accessAtStart===supervisionAccessVersion)setSync('Supervisão · atualização a cada 15 segundos');
+  if(accessAtStart===inboxAccessVersion)setSync('Supervisão · atualização a cada 15 segundos');
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
 const savingArchitectContacts=new Set();
@@ -2469,9 +2470,11 @@ async function refreshArchitectPortfolio(owner){
   const panel=el('architect-portfolio');
   if(panel.hidden||crmView!=='prospeccao')return;
   const status=el('architect-status'),list=el('architect-list');
+  const accessAtStart=inboxAccessVersion;
   try{
     const {data,error}=await sb.from('architect_portfolio')
       .select('id,architect_name,last_contact_at').eq('consultant_id',owner).order('architect_name');
+    if(accessAtStart!==inboxAccessVersion)return;
     if(error)throw error;
     const month=architectCalendar.format(new Date()).slice(0,7);
     const pending=(data||[]).filter(row=>row.last_contact_at?.slice(0,7)!==month);
@@ -2487,6 +2490,7 @@ async function refreshArchitectPortfolio(owner){
       return item;
     }));
   }catch{
+    if(accessAtStart!==inboxAccessVersion)return;
     list.replaceChildren();
     status.textContent='Não foi possível carregar a carteira. Tente novamente.';
   }
@@ -2533,22 +2537,29 @@ async function loadConsultantLeads(owner){
   }
 }
 let prospectingRefreshPending=false;
+function showSignedOutInbox(){
+  clearInbox();
+  el('status').textContent='Entre na Universidade com sua conta e volte a esta página.';
+  setSync('Atualização automática pausada: entre na sua conta.');
+}
 async function load(){
   if(demoMode)return;
   // Evita requisições sobrepostas e pausa consultas em segundo plano.
   if(loading||document.hidden)return;
   if(navigator.onLine===false){setSync('Sem internet. Atualizaremos quando a conexão voltar.');return}
   loading=true;
+  const accessAtStart=inboxAccessVersion;
   try{
     if(isSupervision){await loadSupervision();return;}
     const {data:{user},error:authError}=await sb.auth.getUser();
+    if(accessAtStart!==inboxAccessVersion)return;
     if(authError||!user){
-      clearInbox();
-      el('status').textContent='Entre na Universidade com sua conta e volte a esta página.';
-      setSync('Atualização automática pausada: entre na sua conta.');
+      showSignedOutInbox();
       return;
     }
-    renderLeads(await loadConsultantLeads(user.id));
+    const portfolio=await loadConsultantLeads(user.id);
+    if(accessAtStart!==inboxAccessVersion)return;
+    renderLeads(portfolio);
     const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
     el('prospecting-nav').hidden=false;
     el('prospecting-nav').textContent=builderPortfolio?'Construtoras':'Arquitetos';
@@ -2558,6 +2569,7 @@ async function load(){
       if(builderPortfolio)await refreshBuilderReport();
       else await refreshArchitectPortfolio(user.id);
     }
+    if(accessAtStart!==inboxAccessVersion)return;
     renderBusinessPanels();
     el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.'+(user.email?' Conta do CRM · '+user.email:'');
     if(selected){
@@ -2583,6 +2595,7 @@ async function load(){
     setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
       new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   }catch(error){
+    if(accessAtStart!==inboxAccessVersion)return;
     if(clearDeniedSupervision(error))return;
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
@@ -2625,6 +2638,11 @@ window.addEventListener('online',()=>load());
 if(demoMode){
   loadConsultantDemo().catch(()=>{el('status').textContent='Não foi possível abrir a demonstração agora.';});
 }else{
+  sb.auth.onAuthStateChange?.(event=>{
+    if(event!=='SIGNED_OUT')return;
+    if(isSupervision)clearDeniedSupervision(deniedSupervision());
+    else showSignedOutInbox();
+  });
   load();
   checkSending();
 }
