@@ -12,10 +12,15 @@ function verifySignature(raw, signature, secret) {
   const expected = createHmac('sha256', secret).update(raw).digest();
   return provided.length === expected.length && timingSafeEqual(provided, expected);
 }
+function isGroupMessage(payload) {
+  const message = payload.message || {};
+  const chats = [message.from, message.to, message.chat, message.remote_jid, payload.to, payload.chat, payload.remote_jid];
+  return Boolean(message.is_group) || chats.some(chat => typeof chat === 'string' && chat.trim().endsWith('@g.us'));
+}
 function normalizeEvent(event, expectedInstance) {
   if (!event || !['message.received','message.sent'].includes(event.event)) return null;
   const p = event.payload || {}, m = p.message || {};
-  if (p.instance_id !== expectedInstance || m.is_group) return null;
+  if (p.instance_id !== expectedInstance || isGroupMessage(p)) return null;
   const outbound = m.is_from_me === true || event.event === 'message.sent';
   const rawMessageId = event.event === 'message.sent' ? (p.message_id || m.id) : m.id;
   if (typeof rawMessageId !== 'string' || !/^[\w.-]{1,128}$/.test(rawMessageId)) return null;
@@ -31,7 +36,7 @@ function normalizeEvent(event, expectedInstance) {
     ? [p.to, m.recipient_pn, m.to, m.chat, m.remote_jid, p.chat]
     : [m.sender_pn, m.from, m.chat]
   ).map(phoneNumber).find(Boolean);
-  if (!contact || [m.from,m.to,p.to].some(x => typeof x === 'string' && x.endsWith('@g.us'))) return null;
+  if (!contact) return null;
   const rawKind = m.type || p.type;
   const kind = typeof rawKind === 'string' ? rawKind.slice(0, 32) : 'unknown';
   const rawBody = kind === 'text'
@@ -263,7 +268,7 @@ module.exports = async function handler(req, res) {
   }
   const message = normalizeEvent(event, config.instance);
   if (!message) {
-    console.warn('zappy_inbound_ignored_message', { ...logContext, group: Boolean(event.payload?.message?.is_group), outbound: event.payload?.message?.is_from_me === true || event.event === 'message.sent', has_sender_pn: Boolean(event.payload?.message?.sender_pn), has_recipient_pn: Boolean(event.payload?.message?.recipient_pn), from_format: phoneFormat(event.payload?.message?.from), to_format: phoneFormat(event.payload?.message?.to), chat_format: phoneFormat(event.payload?.message?.chat) });
+    console.warn('zappy_inbound_ignored_message', { ...logContext, group: isGroupMessage(event.payload), outbound: event.payload?.message?.is_from_me === true || event.event === 'message.sent', has_sender_pn: Boolean(event.payload?.message?.sender_pn), has_recipient_pn: Boolean(event.payload?.message?.recipient_pn), from_format: phoneFormat(event.payload?.message?.from), to_format: phoneFormat(event.payload?.message?.to), chat_format: phoneFormat(event.payload?.message?.chat) });
     return res.status(204).end();
   }
   try {

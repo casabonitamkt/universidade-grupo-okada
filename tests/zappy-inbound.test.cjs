@@ -76,6 +76,18 @@ test('ignora grupo, próprio envio e outra instância', () => {
   assert.equal(normalizeEvent(clone(), 'other-instance'), null);
 });
 
+test('ignora o grupo indicado pelo JID mesmo sem is_group e com telefone de um participante', () => {
+  for (const [scope, field] of [['message','chat'],['message','remote_jid'],['payload','chat'],['payload','remote_jid']]) {
+    const event=clone();
+    delete event.payload.message.is_group;
+    event.payload.message.from='1234567890123@lid';
+    event.payload.message.sender_pn='5544999999999@s.whatsapp.net';
+    const location=scope==='message'?event.payload.message:event.payload;
+    location[field]='12345-67890@g.us';
+    assert.equal(normalizeEvent(event,instance),null,scope+'.'+field);
+  }
+});
+
 
 
 test('registra saída apenas com destinatário WhatsApp confiável', () => {
@@ -348,6 +360,8 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   };
   const unknown = { ...api, payload: { ...api.payload, message_id: 'fake-unknown-id', source: undefined } };
   const echo = { ...device, event: 'message.received' };
+  const group = { ...device, payload: { ...device.payload, message_id:'fake-group-id',
+    message:{ ...device.payload.message, chat:'12345-67890@g.us' } } };
   const ignored = { ...api, payload: { ...api.payload, source: 'valor arbitrário privado', to: '1@lid' } };
 
   assert.equal((await deliver(device)).body.status, 'stored');
@@ -356,6 +370,8 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   assert.equal((await deliver(api)).body.status, 'stored');
   assert.equal((await deliver(unknown)).body.status, 'stored');
   assert.equal((await deliver(ignored)).code, 204);
+  assert.equal((await deliver(group)).code, 204);
+  assert.equal(logs.at(-1).group, true);
 
   assert.deepEqual(writes, ['fake-device-id', 'fake-api-id', 'fake-unknown-id']);
   assert.deepEqual(logs.map(({ name, webhook_origin, event_type, status, send_source }) =>
@@ -365,10 +381,11 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     ['zappy_inbound_persisted', 'cima', 'message.received', 'duplicate', undefined],
     ['zappy_inbound_persisted', 'cima', 'message.sent', 'stored', 'api'],
     ['zappy_inbound_persisted', 'cima', 'message.sent', 'stored', 'unknown'],
-    ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'unknown']
+    ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'unknown'],
+    ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'device']
   ]);
   const serialized = JSON.stringify(logs);
-  for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'valor arbitrário privado']) {
+  for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'fake-group-id', '12345-67890@g.us', 'valor arbitrário privado']) {
     assert.equal(serialized.includes(value), false);
   }
 });
