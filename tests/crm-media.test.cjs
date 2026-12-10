@@ -23,7 +23,7 @@ function setup(options={}){
  let downloads=0;
  globalThis.fetch=async(url,args={})=>{
   const u=String(url);
-  if(u.endsWith('/auth/v1/user'))return json(200,{id:options.user||owner});
+  if(u.endsWith('/auth/v1/user'))return json(options.authStatus||200,{id:options.user||owner});
   if(u.includes('/rest/v1/profiles?')){
    const query=new URL(u).searchParams;
    if(query.get('role')==='eq.consultant'){
@@ -68,6 +68,19 @@ function setup(options={}){
 function req(id=mid){return {method:'GET',query:{message_id:id},headers:{authorization:'Bearer unit-user-token-very-long'}}}
 test('exige sessão autenticada para acessar mídia',async()=>{
  const h=setup();try{const x=res();await handler({...req(),headers:{}},x);assert.equal(x.code,401);assert.equal(h.downloads,0)}finally{h.restore()}
+});
+test('separa sessão expirada de indisponibilidade temporária antes de consultar mídia',async()=>{
+ for(const [authStatus,status,error] of [
+  [429,503,'authentication_unavailable'],[503,503,'authentication_unavailable'],[401,401,'authentication_required']
+ ]){
+  const h=setup({authStatus});
+  try{
+   const result=res();await handler(req(),result);
+   assert.equal(result.code,status);
+   assert.deepEqual(result.body,{error});
+   assert.equal(h.downloads,0);
+  }finally{h.restore()}
+ }
 });
 test('impede mídia de contato de outro consultor',async()=>{
  const h=setup({leadOwner:other});try{const x=res();await handler(req(),x);assert.equal(x.code,404);assert.equal(h.downloads,0)}finally{h.restore()}
@@ -178,7 +191,8 @@ const unavailablePreviews=[
  {name:'ZIP fora dos formatos da prévia',kind:'document',mime:'application/zip',status:415},
  {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404},
  {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
- {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true}
+ {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true,hint:/A Zappy não disponibilizou/},
+ {name:'validação temporariamente indisponível',kind:'video',mime:'video/mp4',authStatus:503,status:503,retry:true,hint:/Não foi possível validar a sessão agora/}
 ];
 
 test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()=>{
@@ -237,7 +251,7 @@ for(const viewer of mediaViewers){
    await open(mid,scenario.kind,button,container,...viewer.scope);
    assert.equal(h.downloads,scenario.downloads??0);
    assert.equal(notices.length,1);
-   assert.match(notices[0].message,scenario.retry?/A Zappy não disponibilizou/:viewer.help,viewer.file);
+   assert.match(notices[0].message,scenario.hint??viewer.help,viewer.file);
    assert.equal(button.hidden,!scenario.retry,viewer.file);
    if(scenario.retry)assert.equal(button.textContent,'Tentar abrir novamente');
   }finally{h.restore()}

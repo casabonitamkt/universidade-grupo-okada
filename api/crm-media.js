@@ -23,6 +23,7 @@ async function authorizedUser(cfg,token){
     headers:{apikey:cfg.service,Authorization:'Bearer '+token},
     signal:AbortSignal.timeout(7000)
   });
+  if(r.status===429||r.status>=500)throw Error('authentication_unavailable');
   if(!r.ok)return null;
   const user=await r.json();
   return UUID.test(user?.id||'')?user.id:null;
