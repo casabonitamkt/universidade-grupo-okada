@@ -603,7 +603,10 @@ function getTeamDayTasks(contacts,today,owner,now){
     if(waiting)folders.push('resposta');
     if(priority)folders.push('prioridade');
     if(priority||(dueDate&&dueDate<today))folders.push('prioridades');
-    if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
+    if(waiting){
+      const age=crmFormatWait(now-sent);
+      reasons.push((priority?'Resposta pendente':'Possível resposta pendente')+(age?' há '+age:''));
+    }
     if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim())){folders.push('proposta');reasons.push('Proposta sem retorno definido');}
     if(unread(lead)){folders.push('naoLida');reasons.push('Mensagem recebida sem leitura registrada no CRM');}
     if(folders.some(folder=>['retorno','sugerido','orcamento','resposta','proposta','naoLida'].includes(folder)))folders.push('todos');
@@ -683,17 +686,21 @@ function renderDayExecutionDetails(owner,records){
   }
 }
 function countPendingContacts(items,contacts){
-  const counts=new Map(contacts.map(lead=>[lead.owner_consultant_id,{pending:0,replies:0,overdue:0}]));
+  const counts=new Map(contacts.map(lead=>[lead.owner_consultant_id,{pending:0,replies:0,overdue:0,oldestReplyAt:null}]));
   for(const {lead,folders} of items){
     if(!folders.includes('todos'))continue;
     const count=counts.get(lead.owner_consultant_id);
     count.pending++;
-    if(folders.includes('prioridade'))count.replies++;
+    if(folders.includes('prioridade')){
+      count.replies++;
+      const sent=Date.parse(lead.last_message_at);
+      count.oldestReplyAt=Math.min(count.oldestReplyAt??sent,sent);
+    }
     if(folders.includes('atrasado'))count.overdue++;
   }
   return counts;
 }
-function renderDayExecution(owner,records,pendingContacts){
+function renderDayExecution(owner,records,pendingContacts,now){
   renderDayExecutionDetails(owner,records);
   $('day-execution-status').textContent=records
     ?'Selecione um consultor para abrir a fila do dia e os registros de retorno.'
@@ -720,6 +727,7 @@ function renderDayExecution(owner,records,pendingContacts){
       card.append(node('small',queue.pending+(queue.pending===1?' contato com pendência na fila':' contatos com pendências na fila')+(partial?' · dados parciais':'')));
       card.append(node('small',queue.replies+(queue.replies===1?' resposta prioritária':' respostas prioritárias')+' · '+
         queue.overdue+(queue.overdue===1?' retorno vencido':' retornos vencidos')));
+      if(queue.oldestReplyAt!==null)card.append(node('small','Maior espera registrada · '+crmFormatWait(now-queue.oldestReplyAt)));
     }else card.append(node('small',partial?'Carteira parcial · totais indisponíveis':'Carteira sem contatos atribuídos'));
     card.onclick=()=>{
       const nextOwner=owner===consultant.id?'':consultant.id;
@@ -762,8 +770,9 @@ function renderTeamDay(){
   const link=$('day-consultant-crm');
   link.hidden=!owner;
   if(owner)link.href='/crm-piloto.html?supervisao='+encodeURIComponent(owner);
-  const teamItems=getTeamDayTasks(leads,today,'',Date.now());
-  renderDayExecution(owner,dayExecutionDay===today?dayExecutionRecords:null,countPendingContacts(teamItems,leads));
+  const now=Date.now();
+  const teamItems=getTeamDayTasks(leads,today,'',now);
+  renderDayExecution(owner,dayExecutionDay===today?dayExecutionRecords:null,countPendingContacts(teamItems,leads),now);
   const items=owner?teamItems.filter(({lead})=>lead.owner_consultant_id===owner):teamItems;
   renderDayWorkload(items);
   const visible=items.filter(item=>item.folders.includes(dayFolder));
@@ -778,7 +787,7 @@ function renderTeamDay(){
   }));
   $('day-title').textContent=dayFolders[dayFolder]+' · '+today.split('-').reverse().join('/')+' · '+visible.length+' contatos';
   $('day-status').textContent=(partial?'Lista parcial pelo limite da consulta. ':'')+
-    (dayFolder==='prioridades'?'Respostas pendentes há 15 min ou mais e retornos vencidos.':
+    (dayFolder==='prioridades'?'Respostas pendentes há 15 min ou mais e retornos vencidos. A espera é calculada desde a última mensagem sincronizada do cliente.':
       dayFolder==='atendidos'?'Clientes com pelo menos um envio do consultor registrado hoje.':'Um cliente pode aparecer em mais de uma pasta.');
   const buttons=visible.map(({lead,reasons})=>{
     const button=node('button',null,'follow-button');

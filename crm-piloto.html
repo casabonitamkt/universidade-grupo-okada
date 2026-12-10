@@ -1110,13 +1110,8 @@ function renderTodayQueue(today){
     if(lead.crm_last_message_direction==='entrada'){
       if(crmHasPriorityReply(lead,now))
         reasons.push(['prioridade-resposta','Prioridade · mensagem do cliente há 15 min ou mais']);
-      const minutes=Math.floor((now-Date.parse(lead.last_message_at))/60000);
-      let elapsed='';
-      if(Number.isFinite(minutes)&&minutes>=0){
-        const age=minutes<1?'menos de 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' h':Math.floor(minutes/1440)+' d';
-        elapsed=' · última mensagem há '+age;
-      }
-      reasons.push(['resposta','Possível resposta pendente'+elapsed]);
+      const age=crmFormatWait(now-Date.parse(lead.last_message_at));
+      reasons.push(['resposta','Possível resposta pendente'+(age?' · última mensagem há '+age:'')]);
     }
     if(needsProposalReturn(lead))
       reasons.push(['proposta','Proposta sem retorno definido']);

@@ -350,15 +350,18 @@ test('Master conta contatos com pendência uma vez por consultor',()=>{
   const source=html.slice(html.indexOf('function countPendingContacts'),html.indexOf('function renderDayExecution(owner'));
   const count=new Function(source+';return countPendingContacts;')();
   const leads=[THIAGO,MARKETING,'sem-pendencias'].map(owner_consultant_id=>({owner_consultant_id}));
+  const newer={...leads[0],last_message_at:'2026-12-04T14:00:00Z'};
+  const oldest={...leads[0],last_message_at:'2026-11-27T14:00:00Z'};
+  const answered={...leads[0],last_message_at:'2026-11-01T14:00:00Z'};
   const result=count([
-    {lead:leads[0],folders:['resposta','prioridade','atrasado','prioridades','todos']},
-    {lead:leads[0],folders:['aguardando']},
-    {lead:leads[1],folders:['proposta','todos']},
-    {lead:leads[0],folders:['orcamento','todos']}
+    {lead:newer,folders:['resposta','prioridade','atrasado','prioridades','todos']},
+    {lead:oldest,folders:['resposta','prioridade','prioridades','todos']},
+    {lead:answered,folders:['aguardando']},
+    {lead:leads[1],folders:['proposta','todos']}
   ],leads);
-  assert.deepEqual(result.get(THIAGO),{pending:2,replies:1,overdue:1});
-  assert.deepEqual(result.get(MARKETING),{pending:1,replies:0,overdue:0});
-  assert.deepEqual(result.get('sem-pendencias'),{pending:0,replies:0,overdue:0});
+  assert.deepEqual(result.get(THIAGO),{pending:2,replies:2,overdue:1,oldestReplyAt:Date.parse(oldest.last_message_at)});
+  assert.deepEqual(result.get(MARKETING),{pending:1,replies:0,overdue:0,oldestReplyAt:null});
+  assert.deepEqual(result.get('sem-pendencias'),{pending:0,replies:0,overdue:0,oldestReplyAt:null});
   assert.equal(result.has('sem-carteira'),false);
 });
 
@@ -375,6 +378,8 @@ test('Master reúne respostas prioritárias e retornos vencidos sem repetir cont
     {...lead,id:'outra-carteira',owner_consultant_id:MARKETING}
   ],'2026-12-04',THIAGO,now);
   assert.deepEqual(rows.filter(row=>row.folders.includes('prioridades')).map(row=>row.lead.id),['ambos','apenas-retorno']);
+  assert.ok(rows.find(row=>row.lead.id==='ambos').reasons.includes('Resposta pendente há 15 min'));
+  assert.ok(rows.find(row=>row.lead.id==='recente').reasons.includes('Possível resposta pendente há 14 min'));
 });
 
 test('Master destaca proposta sem resposta pelo mesmo critério da fila do consultor',()=>{

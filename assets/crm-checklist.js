@@ -76,6 +76,15 @@ function crmHasPriorityReply(lead, now) {
     now - Date.parse(lead.last_message_at) >= 15 * 60 * 1000;
 }
 
+function crmFormatWait(elapsedMs) {
+  const minutes = Math.floor(elapsedMs / 60000);
+  if (!Number.isFinite(minutes) || minutes < 0) return '';
+  if (minutes === 0) return 'menos de 1 min';
+  if (minutes < 60) return minutes + ' min';
+  if (minutes < 1440) return Math.floor(minutes / 60) + ' h';
+  return Math.floor(minutes / 1440) + ' d';
+}
+
 function crmPortfolioActivity(leads) {
   return leads.map(lead => {
     const {latest_activity: activity, ...contact} = lead;
