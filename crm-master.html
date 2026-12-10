@@ -275,7 +275,7 @@ const unread=l=>{
     (!l.last_read_at||received>Date.parse(l.last_read_at));
 };
 const consultantName=id=>consultants.find(c=>c.id===id)?.full_name||'Consultor não identificado';
-const activityHours=l=>l.last_message_at?Math.max(0,(Date.now()-Date.parse(l.last_message_at))/3600000):Infinity;
+const activityHours=l=>Math.max(0,(Date.now()-Date.parse(l.last_message_at))/3600000);
 function normalizeContactSearch(value){
   return String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
 }
