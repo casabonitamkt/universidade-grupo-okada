@@ -10,7 +10,7 @@ const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f
 const LEAD='11111111-1111-4111-8111-111111111111';
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
-  const h=harness(BRUNO,'global',undefined,rows);
+  const h=harness(BRUNO,'global',undefined,{globalRows:rows});
   try{
     h.request.query.contact=LEAD;h.request.query.before='100';
     const res=mockRes();await handler(h.request,res);
@@ -74,7 +74,9 @@ test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
     assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')));
   }finally{h.restore()}
 });
-function harness(userId,view='summary',leadId,globalRows=[]){
+function harness(userId,view='summary',leadId,{
+  globalRows=[],listingRows=[],messageRows=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}]
+}={}){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
   const oldFetch=global.fetch;const calls=[];
@@ -87,13 +89,15 @@ function harness(userId,view='summary',leadId,globalRows=[]){
     else if(u.pathname==='/rest/v1/profiles'){
       assert.equal(u.searchParams.get('id'),'neq.e83b95a9-49be-4577-b56e-1a57232df7ec');
       assert.equal(u.searchParams.get('limit'),'4');
+      assert.equal(u.searchParams.get('order'),'full_name.asc,id.asc');
       data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
     }
-    else if(['/rest/v1/gdv_contact_activity','/rest/v1/gdv_listings'].includes(u.pathname))data=globalRows;
+    else if(u.pathname==='/rest/v1/gdv_contact_activity')data=globalRows;
+    else if(u.pathname==='/rest/v1/gdv_listings')data=listingRows;
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
-    else if(u.pathname==='/rest/v1/crm_pilot_messages')data=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}];
+    else if(u.pathname==='/rest/v1/crm_pilot_messages')data=messageRows;
     return {ok:true,json:async()=>data};
   };
   return {calls,restore(){global.fetch=oldFetch;for(const [k,v] of Object.entries(oldEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v}},
@@ -138,6 +142,62 @@ test('Mensagens gerenciais exigem lead pertencente a consultor autorizado',async
   finally{x.restore()}
 });
 
+const cursorTime='2026-12-01T12:00:00.123456+00:00';
+function messageWithId(n){
+  return {id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),event_at:cursorTime,lead_id:LEAD,kind:'text'};
+}
+
+test('mensagens da diretoria mantêm a janela atual e indicam se há outra página',async()=>{
+  for(const [consultantId,pageSize] of [[undefined,150],[THIAGO,200]]){
+    const rows=Array.from({length:pageSize+1},(_,i)=>messageWithId(pageSize+1-i));
+    const h=harness(BRUNO,'messages',LEAD,{messageRows:rows}),result=mockRes();
+    if(consultantId)h.request.query.consultant_id=consultantId;
+    try{
+      await handler(h.request,result);
+      assert.equal(result.statusCode,200);
+      assert.equal(result.data.messages.length,pageSize);
+      assert.deepEqual(result.data.olderCursor,{id:rows[pageSize-1].id,eventAt:cursorTime});
+      assert.equal(result.data.messages[0].id,rows[pageSize-1].id);
+      const query=new URL(h.calls.at(-1).url).searchParams;
+      assert.equal(query.get('lead_id'),'eq.'+LEAD);
+      assert.equal(query.get('kind'),'neq.protocol');
+      assert.equal(query.get('order'),'event_at.desc,id.desc');
+      assert.equal(query.get('limit'),String(pageSize+1));
+    }finally{h.restore()}
+  }
+});
+
+test('histórico anterior desempata no mesmo horário e permanece limitado ao contato autorizado',async()=>{
+  const h=harness(BRUNO,'messages',LEAD,{messageRows:[messageWithId(2),messageWithId(1)]}),result=mockRes();
+  Object.assign(h.request.query,{before_id:messageWithId(3).id,before_at:cursorTime});
+  try{
+    await handler(h.request,result);
+    assert.equal(result.statusCode,200);
+    assert.equal(result.data.olderCursor,null);
+    assert.deepEqual(result.data.messages.map(row=>row.id),[messageWithId(1).id,messageWithId(2).id]);
+    const query=new URL(h.calls.at(-1).url).searchParams;
+    assert.equal(query.get('lead_id'),'eq.'+LEAD);
+    assert.equal(query.get('or'),'(event_at.lt.'+cursorTime+',and(event_at.eq.'+cursorTime+',id.lt.'+messageWithId(3).id+'))');
+  }finally{h.restore()}
+});
+
+test('histórico anterior recusa cursores inválidos e contas fora da diretoria',async()=>{
+  for(const [user,query,status] of [
+    [BRUNO,{before_id:messageWithId(3).id},400],
+    [BRUNO,{before_at:cursorTime,before_id:'invalid'},400],
+    [BRUNO,{before_at:['2026-12-01'],before_id:messageWithId(3).id},400],
+    [THIAGO,{before_at:cursorTime,before_id:messageWithId(3).id},403],
+  ]){
+    const h=harness(user,'messages',LEAD),result=mockRes();
+    Object.assign(h.request.query,query);
+    try{
+      await handler(h.request,result);
+      assert.equal(result.statusCode,status);
+      assert.ok(!h.calls.some(call=>call.url.includes('crm_pilot_messages')));
+    }finally{h.restore()}
+  }
+});
+
 test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{
   const script=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].at(-1)[1];
   const filters=script.slice(script.indexOf('function normalizeContactSearch'),script.indexOf('async function sessionToken'));
@@ -151,6 +211,58 @@ test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{
   assert.deepEqual(filtered().map(lead=>lead.id),['1']);
   controls['conversation-stage']='';
   assert.deepEqual(filtered().map(lead=>lead.id),['1','2']);
+});
+
+test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma sessão encerrada',async()=>{
+  const loader=html.slice(html.indexOf('function clearMasterConversation(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
+  const disposeMedia=html.slice(html.indexOf('function disposeMasterMedia(){'),html.indexOf('function setView('));
+  const auth=html.slice(html.indexOf('let lastMasterUser='),html.indexOf("$('calendar-owner').addEventListener"));
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{textContent:'',hidden:false,disabled:false,
+      replaceChildren(){this.textContent=''},removeAttribute(){}});
+    return elements.get(id);
+  };
+  let resolveSummary;
+  const pendingSummary=new Promise(resolve=>{resolveSummary=resolve});
+  let onAuthChange;
+  const revoked=[];
+  const getMasterState=new Function('$','sb','api','URL',`
+    let consultants=[{}],leads=[{}],selectedLead='lead',activeConversation={},partial=false,requestCounter=0;
+    let masterSessionVersion=0,dayExecutionRequest=0,dayExecutionRecords={},dayExecutionDay='',dayFolder='todos';
+    let calendarDay='',globalContact='client',globalLabel='Cliente',view='overview',openGlobalOnEntry=null;
+    const conversationNames=new Map([['lead','Cliente']]);
+    const mediaUrls=new Map([['message','blob:fixture']]);
+    let mediaDownloadController=new AbortController();
+    const noop=()=>{};
+    const renderCrmReturnStatus=noop,calendarToday=noop,clearGlobalActivity=noop,resetListings=noop;
+    const setView=noop,populateFilters=noop,renderSummary=noop,renderConversations=noop,renderTeamDay=noop,renderCalendar=noop;
+    ${disposeMedia}
+    ${loader}
+    ${auth}
+    return {load,get leads(){return leads},get activeConversation(){return activeConversation},get mediaSignal(){return mediaDownloadController.signal}};
+  `);
+  const master=getMasterState($,{auth:{onAuthStateChange(callback){onAuthChange=callback}}},
+    ()=>pendingSummary,{revokeObjectURL:url=>revoked.push(url)});
+  $('messages').textContent='Histórico da conta anterior';
+  const session=id=>({user:{id}});
+  onAuthChange('INITIAL_SESSION',session('primeira'));
+  const firstLoad=master.load();
+  const mediaSignal=master.mediaSignal;
+  onAuthChange('TOKEN_REFRESHED',session('primeira'));
+  assert.equal($('master-data').hidden,false);
+  onAuthChange('SIGNED_IN',session('segunda'));
+  assert.equal($('master-data').hidden,true);
+  assert.equal($('messages').textContent,'');
+  assert.equal(master.activeConversation,null);
+  assert.equal(mediaSignal.aborted,true);
+  assert.deepEqual(revoked,['blob:fixture']);
+  resolveSummary({consultants:[{}],leads:[{}]});
+  await firstLoad;
+  assert.deepEqual(master.leads,[]);
+  assert.equal($('master-data').hidden,true);
+  onAuthChange('SIGNED_OUT',null);
+  assert.equal($('master-login').hidden,false);
 });
 
 test('agenda Master agrupa retornos e permite filtrar pela carteira',()=>{
@@ -207,6 +319,42 @@ test('Master destaca proposta sem resposta pelo mesmo critério da fila do consu
 });
 
 
+test('Master mantém o atendimento do dia mesmo quando a última mensagem é do cliente',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const base={stage:'negociacao',owner_consultant_id:THIAGO,crm_last_message_direction:'entrada',last_message_at:'2026-12-05T15:00:00Z'};
+  const rows=tasks([
+    {...base,id:'replied',latest_outgoing:[{event_at:'2026-12-05T03:00:00Z'}]},
+    {...base,id:'older',latest_outgoing:[{event_at:'2026-12-05T02:59:59Z'}]},
+    {...base,id:'incoming',latest_outgoing:[]},
+    {...base,id:'closed',stage:'ganho',latest_outgoing:[{event_at:'2026-12-05T12:00:00Z'}]},
+    {...base,id:'other',owner_consultant_id:MARKETING,latest_outgoing:[{event_at:'2026-12-05T12:00:00Z'}]},
+  ],'2026-12-05',THIAGO,Date.parse('2026-12-05T16:00:00Z'));
+  assert.deepEqual(rows.filter(row=>row.folders.includes('atendidos')).map(row=>row.lead.id),['replied','closed']);
+  assert.ok(rows.find(row=>row.lead.id==='replied').folders.includes('resposta'));
+});
+
+test('consulta Master limita os dados do atendimento à data do último envio por lead',async()=>{
+  const h=harness(BRUNO),res=mockRes();
+  try{
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    const query=new URL(h.calls.find(call=>call.url.includes('/crm_pilot_leads?')).url).searchParams;
+    assert.match(query.get('select'),/latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey\(event_at\)/);
+    assert.equal(query.get('owner_consultant_id'),'in.('+THIAGO+')');
+    assert.equal(query.get('latest_outgoing.source'),'eq.zapi');
+    assert.equal(query.get('latest_outgoing.direction'),'eq.saida');
+    assert.equal(query.get('latest_outgoing.kind'),'neq.protocol');
+    assert.equal(query.get('latest_outgoing.order'),'event_at.desc');
+    assert.equal(query.get('latest_outgoing.limit'),'1');
+    assert.match(query.get('select'),/latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey\(event_at,direction\)/);
+    assert.equal(query.get('latest_activity.source'),'eq.zapi');
+    assert.equal(query.get('latest_activity.kind'),'neq.protocol');
+    assert.equal(query.get('latest_activity.order'),'event_at.desc,id.desc');
+    assert.equal(query.get('latest_activity.limit'),'1');
+  }finally{h.restore()}
+});
+
 test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
   const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
@@ -243,6 +391,17 @@ test('detalhe de execução mostra ação vigente apenas no retorno pendente da 
   assert.equal(select('day-execution-done').children[0].children.length,2);
 });
 
+test('Master conta somente última mensagem recebida sem leitura registrada',()=>{
+  const source=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
+  const unread=new Function(source+';return unread;')();
+  const lead={last_message_at:'2026-12-08T10:30:00Z'};
+  assert.equal(unread({...lead,crm_last_message_direction:'entrada'}),true);
+  assert.equal(unread({...lead,crm_last_message_direction:'saida'}),false);
+  assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:lead.last_message_at}),false);
+  assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:'2026-12-08T10:20:00Z'}),true);
+  assert.equal(unread({...lead,last_message_at:'invalid',crm_last_message_direction:'entrada'}),false);
+});
+
 test('anúncios da Global protegem o catálogo e paginam pela chave estável',async()=>{
   for(const user of [FERNANDA,THIAGO,MARKETING]){
     const h=harness(user,'global-listings');
@@ -253,7 +412,7 @@ test('anúncios da Global protegem o catálogo e paginam pela chave estável',as
     }finally{h.restore()}
   }
   const rows=Array.from({length:101},(_,i)=>({listing_key:'ml:'+String(i+10).padStart(3,'0')}));
-  const h=harness(BRUNO,'global-listings',undefined,rows);
+  const h=harness(BRUNO,'global-listings',undefined,{listingRows:rows});
   try{
     h.request.query.after='ml:009';
     const res=mockRes();await handler(h.request,res);

@@ -1,8 +1,10 @@
 'use strict';
+const {listMasterConsultants}=require('./crm-master.js');
 // Proxy de mídias do CRM piloto. Chaves da Zappy e de descriptografia nunca são entregues ao navegador.
 // Acesso permitido apenas ao dono da conversa, validado com sessão do Supabase no servidor.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BYTES=12*1024*1024;
+const MEDIA_TOO_LARGE=Symbol('media_too_large');
 function response(res,status,data){
   res.setHeader('Cache-Control','private, no-store, max-age=0');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -39,17 +41,17 @@ function decodeMediaAnswer(payload){
     .find(v=>typeof v==='string'&&v.length>0);
   if(!candidate)return null;
   const raw=candidate.replace(/^data:[^,]*;base64,/i,'');
-  if(raw.length>Math.ceil(MAX_BYTES*4/3)+16||raw.length%4===1
-      ||!/^[A-Za-z0-9+/]*={0,2}$/.test(raw))return null;
+  if(raw.length>Math.ceil(MAX_BYTES*4/3)+16)return MEDIA_TOO_LARGE;
+  if(raw.length%4===1||!/^[A-Za-z0-9+/]*={0,2}$/.test(raw))return null;
+  if(Buffer.byteLength(raw,'base64')>MAX_BYTES)return MEDIA_TOO_LARGE;
   const buf=Buffer.from(raw,'base64');
-  if(buf.length===0||buf.length>MAX_BYTES)return null;
-  return buf;
+  return buf.length?buf:null;
 }
 const MIME={
   image:['image/jpeg','image/png','image/gif','image/webp'],
   audio:['audio/ogg','audio/mpeg','audio/mp4','audio/wav','audio/webm','audio/aac'],
   video:['video/mp4','video/webm','video/quicktime'],
-  document:['application/pdf','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  document:['application/pdf','image/png','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   sticker:['image/webp','image/png']
 };
 function safeType(kind,provided){
@@ -87,9 +89,7 @@ module.exports=async function handler(req,res){
     if(!leads[0])return response(res,404,{error:'media_not_found'});
     if(leads[0].owner_consultant_id!==owner){
       if(!isMaster)return response(res,404,{error:'media_not_found'});
-      const consultants=await db(cfg,'profiles?'+new URLSearchParams({
-        select:'id',role:'eq.consultant',order:'full_name.asc',limit:'4'
-      }));
+      const consultants=await listMasterConsultants(cfg);
       if(!consultants.some(c=>c.id===leads[0].owner_consultant_id))return response(res,404,{error:'media_not_found'});
     }
     const mediaRows=await db(cfg,'crm_pilot_media?'+new URLSearchParams({
@@ -137,6 +137,7 @@ module.exports=async function handler(req,res){
     if(z.headers.get('content-type')?.toLowerCase().startsWith('application/json')){
       const result=await z.json();
       content=decodeMediaAnswer(result);
+      if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
     }else{
       const arr=await z.arrayBuffer();
       if(arr.byteLength>MAX_BYTES)return response(res,413,{error:'media_too_large'});
@@ -165,4 +166,3 @@ module.exports=async function handler(req,res){
 };
 module.exports.decodeMediaAnswer=decodeMediaAnswer;
 module.exports.safeType=safeType;
-

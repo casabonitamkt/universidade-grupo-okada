@@ -2,6 +2,7 @@
 // CRM Master: consulta gerencial SOMENTE leitura, para os dois diretores autorizados.
 // Não altera RLS, não cria dados e não envia mensagens.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MESSAGE_TIMESTAMP=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 // Perfil de homologação, fora da lista comercial no Master.
 const TEST_CONSULTANT_ID='e83b95a9-49be-4577-b56e-1a57232df7ec';
 const GLOBAL_DIRECTOR_ID='4215da90-7c48-4c6b-bd96-af504c9557b5';
@@ -22,12 +23,23 @@ function rest(cfg,table,params){
     apikey:cfg.service,Authorization:'Bearer '+cfg.service
   });
 }
+async function listMasterConsultants(cfg){
+  const profiles=await rest(cfg,'profiles',{
+    select:'id,full_name,store,role',role:'eq.consultant',id:'neq.'+TEST_CONSULTANT_ID,order:'full_name.asc,id.asc',limit:'4'
+  });
+  return profiles.filter(profile=>UUID.test(profile.id)&&profile.role==='consultant').slice(0,4);
+}
 async function fetchPortfolio(cfg,ids){
   const pageSize=400,maxLeads=2000;
   const leads=new Map();
   for(let offset=0;offset<=maxLeads;offset+=pageSize){
     const rows=await rest(cfg,'crm_pilot_leads',{
-      select:'id,display_name,phone,store,source,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction',
+      select:'id,display_name,phone,store,source,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at),latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at,direction)',
+      'latest_outgoing.source':'eq.zapi','latest_outgoing.direction':'eq.saida',
+      'latest_outgoing.kind':'neq.protocol',
+      'latest_outgoing.order':'event_at.desc','latest_outgoing.limit':'1',
+      'latest_activity.source':'eq.zapi','latest_activity.kind':'neq.protocol',
+      'latest_activity.order':'event_at.desc,id.desc','latest_activity.limit':'1',
       owner_consultant_id:'in.('+ids.join(',')+')',order:'last_message_at.desc.nullslast,id.asc',
       offset:String(offset),limit:String(offset===maxLeads?1:pageSize)
     });
@@ -98,9 +110,7 @@ module.exports=async function handler(req,res){
     }
     if(view==='builders')return reply(res,200,{contacts:await rest(cfg,'rpc/crm_thiago_builder_prospecting',{})});
     // Somente os 4 consultores comerciais registrados, nunca usuários administrativos.
-    const consultants=(await rest(cfg,'profiles',{
-      select:'id,full_name,store,role',role:'eq.consultant',id:'neq.'+TEST_CONSULTANT_ID,order:'full_name.asc',limit:'4'
-    })).filter(x=>UUID.test(x.id)&&x.role==='consultant').slice(0,4);
+    const consultants=await listMasterConsultants(cfg);
     const consultantId=req.query?.consultant_id;
     const scoped=consultantId!==undefined;
     if(scoped&&(typeof consultantId!=='string'||!consultants.some(c=>c.id===consultantId)))
@@ -119,16 +129,25 @@ module.exports=async function handler(req,res){
     if(view==='messages'){
       const leadId=typeof req.query?.lead_id==='string'?req.query.lead_id:'';
       if(!UUID.test(leadId)||!ids.length)return reply(res,404,{error:'not_found'});
+      const {before_at:beforeAt,before_id:beforeId}=req.query;
+      const hasCursor=beforeAt!==undefined||beforeId!==undefined;
+      if(hasCursor&&(typeof beforeId!=='string'||!UUID.test(beforeId)||typeof beforeAt!=='string'||
+        !MESSAGE_TIMESTAMP.test(beforeAt)||!Number.isFinite(Date.parse(beforeAt))))
+        return reply(res,400,{error:'invalid_message_cursor'});
       const found=await rest(cfg,'crm_pilot_leads',{
         select:'id,owner_consultant_id',id:'eq.'+leadId,
         owner_consultant_id:'in.('+ids.join(',')+')',limit:'1'
       });
       if(!found.length)return reply(res,404,{error:'not_found'});
-      const messages=await rest(cfg,'crm_pilot_messages',{
-        select:'id,lead_id,direction,kind,body,media_name,event_at',
-        lead_id:'eq.'+leadId,order:'event_at.desc',limit:scoped?'200':'150'
-      });
-      return reply(res,200,{messages:messages.reverse()});
+      const pageSize=scoped?200:150;
+      const page={select:'id,lead_id,direction,kind,body,media_name,event_at',
+        lead_id:'eq.'+leadId,kind:'neq.protocol',order:'event_at.desc,id.desc',limit:String(pageSize+1)};
+      if(hasCursor)page.or='(event_at.lt.'+beforeAt+',and(event_at.eq.'+beforeAt+',id.lt.'+beforeId+'))';
+      const rows=await rest(cfg,'crm_pilot_messages',page);
+      const messages=rows.slice(0,pageSize);
+      const oldest=messages.at(-1);
+      const olderCursor=rows.length>pageSize?{id:oldest.id,eventAt:oldest.event_at}:null;
+      return reply(res,200,{messages:messages.reverse(),olderCursor});
     }
     const canViewGlobal=authorized===GLOBAL_DIRECTOR_ID;
     if(!ids.length)return reply(res,200,{consultants:[],leads:[],slots:4,partial:false,canViewGlobal});
@@ -140,3 +159,4 @@ module.exports=async function handler(req,res){
   }
 };
 module.exports.MASTER_IDS=MASTER_IDS;
+module.exports.listMasterConsultants=listMasterConsultants;

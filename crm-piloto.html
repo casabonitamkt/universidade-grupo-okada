@@ -482,7 +482,7 @@
       <div class="overview-title"><div><span class="eyebrow">VISÃO GERAL</span><h2>Seu dia em um só lugar</h2></div><span class="period-chip">Dados dos contatos atribuídos à sua conta</span></div>
       <div class="crm-kpis">
         <article class="kpi-card"><span>Leads ativos</span><strong id="kpi-active">—</strong><small>Em acompanhamento</small></article>
-        <article class="kpi-card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
+        <article class="kpi-card"><span>Conversas não lidas</span><strong id="kpi-unread">—</strong><small>Última mensagem do cliente</small></article>
         <article class="kpi-card"><span>Em propostas</span><strong id="kpi-proposals">—</strong><small>Etapa registrada</small></article>
         <article class="kpi-card"><span>Fechamentos possíveis</span><strong id="kpi-negotiations">—</strong><small>Em negociação</small></article>
         <article class="kpi-card kpi-highlight"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
@@ -542,8 +542,14 @@
             <span id="thread-avatar" class="inbox-avatar" aria-hidden="true">CB</span>
             <div><h2 id="title">Conversa</h2><span id="thread-context">Selecione um contato</span></div>
           </div>
+          <button id="mark-conversation-read" type="button" class="workspace-button" hidden>Marcar como lida</button>
           <button id="open-conversation-tools" type="button" class="workspace-button" aria-controls="conversation-tools-panel" aria-expanded="false">Dados e Copiloto</button>
         </div>
+        <div id="previous-messages-controls" class="box-head" hidden>
+          <button id="load-previous-messages" class="workspace-button" type="button">Carregar mensagens anteriores</button>
+          <span id="previous-messages-status" class="small-note" role="status"></span>
+        </div>
+        <span id="conversation-read-status" class="small-note" role="status"></span>
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
         <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
           <div><strong>Próximo passo</strong><p id="conversation-return-summary" role="status"></p></div>
@@ -882,7 +888,7 @@
     <form method="dialog"><button type="submit" autofocus>Fechar</button></form>
     <img alt="Imagem recebida">
   </dialog>
-  <script src="/assets/crm-checklist.js?v=retornos"></script>
+  <script src="/assets/crm-checklist.js?v=atividade"></script>
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co', KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
@@ -903,6 +909,8 @@ const STAGE_LABELS={
   perdido:'Venda perdida'
 };
 let leads=[],selected=null,leadSignature='',renderedMessages=[],loading=false,messageRequest=0,selectedLeadId=null;
+let inboxAccessVersion=0,inboxAccountId=null;
+let earlierHistory=null;
 const previewCache=new Map();
 const el=id=>document.getElementById(id);
 const fullscreenToggle=el('fullscreen-toggle');
@@ -963,7 +971,11 @@ function navigateCRM(view){
   }
 }
 function inactivityHours(lead){return lead.last_message_at?Math.max(0,(Date.now()-Date.parse(lead.last_message_at))/3600000):Infinity}
-function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
+function isUnread(lead){
+  const received=Date.parse(lead.last_message_at);
+  return lead.crm_last_message_direction==='entrada'&&Number.isFinite(received)&&
+    (!lead.last_read_at||received>Date.parse(lead.last_read_at));
+}
 
 function followupAlertGroups(){
   const active=leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&l.last_message_at&&Number.isFinite(Date.parse(l.last_message_at)));
@@ -1102,7 +1114,7 @@ function renderTodayQueue(today){
       reasons.push(['proposta','Proposta sem retorno definido']);
     if(suggestedIds.has(lead.id))reasons.push(['sugerido',suggestionReason]);
     if(isUnread(lead))reasons.push(['nao-lida','Conversa não lida']);
-    if(!reasons.length||(!filter&&!items.has(lead.id)&&reasons.every(([category])=>category==='nao-lida')))continue;
+    if(!reasons.length)continue;
     if(items.has(lead.id))items.get(lead.id).reasons.push(...reasons);
     else items.set(lead.id,{lead,reasons});
   }
@@ -1110,9 +1122,9 @@ function renderTodayQueue(today){
     items.clear();
     const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
     for(const lead of leads){
-      const sent=Date.parse(lead.last_message_at);
-      if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today)
-        items.set(lead.id,{lead,reasons:[['atendidos','Última mensagem enviada hoje']]});
+      const sent=Date.parse(lead.latest_outgoing?.[0]?.event_at);
+      if(Number.isFinite(sent)&&localDate.format(sent)===today)
+        items.set(lead.id,{lead,reasons:[['atendidos','Mensagem enviada hoje']]});
     }
   }
   if(['prospeccao','construtoras','aguardando'].includes(filter)){
@@ -1156,7 +1168,7 @@ function renderTodayQueue(today){
     });
     return button;
   });
-  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='atendidos'?'Nenhum cliente com última mensagem enviada hoje.':filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
+  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='atendidos'?'Nenhum cliente com envio registrado hoje.':filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
 }
 function renderReturnAgenda(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -1372,16 +1384,23 @@ function discardOutdatedSuggestion(){
   el('ai-analysis-details').hidden=true;
   el('ai-status').textContent='O contexto mudou. Gere uma nova sugestão para considerar as informações atuais.';
 }
+const outdatedQuestionMessage='A pergunta ou o contexto mudou. Reenvie a pergunta para obter uma orientação atualizada.';
+function getCopilotQuestion(){
+  return redactCrmContext(el('ai-question').value.trim());
+}
+function matchesQuestionContext(context){
+  return context.question===getCopilotQuestion()&&context.history===getCopilotHistory()&&
+    context.briefing===getCopilotContext();
+}
 function checkCopilotContext(){
   if(copilotLastMessage&&(copilotLastContext!==getCopilotContext()||copilotLastHistory!==getCopilotHistory()))
     discardOutdatedSuggestion();
-  if(lastQuestionContext&&(lastQuestionContext.history!==getCopilotHistory()||
-    lastQuestionContext.briefing!==getCopilotContext())){
+  if(lastQuestionContext&&!matchesQuestionContext(lastQuestionContext)){
     lastQuestionContext=null;
     const answer=el('ai-answer');
     answer.hidden=true;
     answer.textContent='';
-    el('ai-question-status').textContent='O contexto mudou. Reenvie a pergunta para considerar as informações atuais.';
+    el('ai-question-status').textContent=outdatedQuestionMessage;
   }
 }
 const COPILOT_PURPOSE={
@@ -1449,7 +1468,7 @@ function updateLiveTip(lead){
   const price=/(?:achei caro|mais barato|fora do (?:meu )?orcamento|preco alto)/.test(incoming);
   const distanceConcern=/\b(?:receio|medo|insegur\w*|confi\w*)\b/.test(incoming)&&
     /\b(?:outra cidade|de longe|distancia|longe)\b/.test(incoming);
-  const customerHistory=renderedMessages.filter(row=>row.direction==='entrada'&&!row.mediaKind)
+  const customerHistory=renderedMessages.slice(-MESSAGE_PAGE_SIZE).filter(row=>row.direction==='entrada'&&!row.mediaKind)
     .map(row=>row.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()).join('\n');
   const earlyStage=['novo','em_atendimento','levantamento'].includes(lead?.stage);
   const specificPiece=/\b(?:sofa|mesa|poltrona|cadeira|estofado|aparador)\b/.test(customerHistory);
@@ -1517,10 +1536,10 @@ async function askCopilot(event){
   if(isSupervision){event?.preventDefault();return;}
   event.preventDefault();
   if(!selected||questionInFlight)return;
-  const question=redactCrmContext(el('ai-question').value.trim());
+  const question=getCopilotQuestion();
   if(!question)return;
-  const leadId=selected, generation=questionView, history=getCopilotHistory();
-  const context=getCopilotContext();
+  const leadId=selected, generation=questionView;
+  const context={question,history:getCopilotHistory(),briefing:getCopilotContext()};
   const status=el('ai-question-status'), answer=el('ai-answer');
   const instruction='Pergunta do consultor: '+question+
     '\nResponda à pergunta diretamente na análise comercial para orientar o consultor. Use o histórico abaixo.';
@@ -1528,25 +1547,27 @@ async function askCopilot(event){
   lastQuestionContext=null;
   el('ai-ask').disabled=true;
   answer.hidden=true;
+  answer.textContent='';
   status.textContent='Consultando a IA…';
   try{
     const {data,error}=await sb.functions.invoke('crm-copiloto-homologacao',{
-      body:{briefing:instruction+'\n\n'+context.slice(0,4500-instruction.length-2)}
+      body:{briefing:instruction+'\n\n'+context.briefing.slice(0,4500-instruction.length-2)}
     });
     if(selected!==leadId||generation!==questionView)return;
-    if(history!==getCopilotHistory()||context!==getCopilotContext()){
-      status.textContent='A conversa mudou. Envie a pergunta novamente para usar o contexto atualizado.';
+    if(!matchesQuestionContext(context)){
+      status.textContent=outdatedQuestionMessage;
       return;
     }
     if(error||data?.error||typeof data?.analysis!=='string'||!data.analysis.trim())
       throw new Error('Não foi possível obter a orientação. Tente novamente.');
-    lastQuestionContext={history,briefing:context};
+    lastQuestionContext=context;
     answer.textContent=data.analysis.trim();
     answer.hidden=false;
     status.textContent='Orientação para o consultor.';
   }catch{
-    if(selected===leadId&&generation===questionView)
-      status.textContent='Não foi possível obter a orientação. Tente novamente.';
+    if(selected===leadId&&generation===questionView){
+      status.textContent=matchesQuestionContext(context)?'Não foi possível obter a orientação. Tente novamente.':outdatedQuestionMessage;
+    }
   }finally{
     if(generation===questionView){
       questionInFlight=false;
@@ -1622,6 +1643,7 @@ showQuickScript();
 el('live-tip-followed').addEventListener('click',()=>saveTipFeedback('seguida'));
 el('live-tip-not-relevant').addEventListener('click',()=>saveTipFeedback('nao_aplicavel'));
 el('ai-question-form').addEventListener('submit',askCopilot);
+el('ai-question').addEventListener('input',checkCopilotContext);
 el('ai-briefing').addEventListener('input',()=>{
   copilotDirty=true;
   checkCopilotContext();
@@ -1720,6 +1742,7 @@ imageDialog.addEventListener('close',()=>{
 });
 const mediaQueue=[];
 let mediaActive=0,mediaGeneration=0;
+let mediaDownloadController=new AbortController();
 const MEDIA_PARALLEL=2;
 const pendingMedia=new WeakMap();
 const mediaObserver=typeof IntersectionObserver==='function'
@@ -1737,6 +1760,8 @@ function disposeMedia(){
   mediaObserver?.disconnect();
   mediaGeneration++;
   mediaQueue.length=0;
+  mediaDownloadController.abort();
+  mediaDownloadController=new AbortController();
   const displayedUrl=enlargedImage.getAttribute('src');
   for(const {url} of mediaUrls.values()){
     if(url!==displayedUrl)URL.revokeObjectURL(url);
@@ -1764,21 +1789,25 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     button.hidden=true;
     return;
   }
+  const {signal}=mediaDownloadController;
   button.disabled=true;
   button.textContent='Carregando mídia...';
   try{
     const {data:{session},error}=await sb.auth.getSession();
+    if(signal.aborted)return;
     if(error||!session?.access_token)throw new Error('Entre na Universidade novamente.');
     const response=await fetch('/api/crm-media?message_id='+encodeURIComponent(messageId),{
-      headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'
+      headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',signal
     });
     if(!response.ok){
       const data=await response.json().catch(()=>({}));
-      if(data.error==='media_not_available')throw new Error('Arquivo antigo sem dados para abrir.');
-      if(data.error==='media_format_not_supported')throw new Error('Formato não compatível.');
+      if(['media_not_available','media_format_not_supported'].includes(data.error))
+        throw Object.assign(new Error('Prévia indisponível para este arquivo. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
+      if(data.error==='provider_download_unavailable'&&data.provider_status===400)
+        throw Object.assign(new Error('A Zappy recusou a prévia. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw new Error('A Zappy não disponibilizou esta mídia.');
       if(data.error==='provider_response_unrecognized')throw new Error('Arquivo em formato inesperado.');
-      if(response.status===413||data.error==='media_too_large')throw Object.assign(new Error('Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'),{mediaTooLarge:true});
+      if(response.status===413||data.error==='media_too_large')throw Object.assign(new Error('Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'),{previewUnavailable:true});
       if(response.status===401)throw new Error('Sessão expirada. Entre novamente.');
       throw new Error('Não foi possível carregar a mídia (código '+response.status+').');
     }
@@ -1792,19 +1821,19 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     container.append(createMediaElement(kind,url,blob.type));
     button.hidden=true;
   }catch(error){
-    if(button.isConnected!==false && selected===leadId && generation===mediaGeneration){
+    if(!signal.aborted && button.isConnected!==false && selected===leadId && generation===mediaGeneration){
       const errorEl=node('p',error.message);errorEl.className='media-error';
       container.append(errorEl);
       button.textContent='Tentar abrir novamente';
-      button.hidden=Boolean(error.mediaTooLarge);
+      button.hidden=Boolean(error.previewUnavailable);
     }
   }finally{button.disabled=false}
 }
 function createMediaElement(kind,url,type){
-  if(kind==='image'||kind==='sticker'){
+  if(kind==='image'||kind==='sticker'||(kind==='document'&&type==='image/png')){
     const img=document.createElement('img');
     img.src=url;
-    img.alt=kind==='image'?'Imagem recebida':'Figurinha recebida';
+    img.alt=kind==='sticker'?'Figurinha recebida':'Imagem recebida';
     img.className='media-preview';
     img.loading='eager';
     if(kind==='sticker')return img;
@@ -1822,15 +1851,17 @@ function createMediaElement(kind,url,type){
   }
   if(kind==='audio'||kind==='video'){
     const element=document.createElement(kind);
-    element.src=url;element.controls=true;element.preload='metadata';
+    element.controls=true;element.preload='metadata';
     if(kind==='video')element.playsInline=true;
     element.className='media-preview';
     const fallback=node('a','Abrir arquivo em nova aba');
     fallback.className='media-link';fallback.href=url;fallback.target='_blank';fallback.rel='noopener noreferrer';
-    element.addEventListener('error',()=>{fallback.textContent='A reprodução falhou. Tente abrir o arquivo em nova aba.';});
-    // Mantém o player como item principal e oferece acesso direto ao arquivo.
+    const notice=node('p','Não foi possível reproduzir este arquivo. Abra a mídia na conversa do WhatsApp.');
+    notice.className='media-error';notice.hidden=true;
+    element.addEventListener('error',()=>{notice.hidden=false});
+    element.src=url;
     const media=document.createElement('div');
-    media.append(element,fallback);
+    media.append(element,notice,fallback);
     return media;
   }
   const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
@@ -1948,6 +1979,7 @@ async function sendMessage(){
   if(isSupervision)return;
   if(sending||!sendingEnabled||!selected)return;
   const leadId=selected;
+  const accessAtStart=inboxAccessVersion;
   const field=el('send-content');
   const submittedDraft=field.value;
   const content=submittedDraft.trim();
@@ -1959,6 +1991,7 @@ async function sendMessage(){
   el('send-status').textContent='Enviando mensagem...';
   try{
     const {data:{session},error}=await sb.auth.getSession();
+    if(accessAtStart!==inboxAccessVersion||!leads.some(lead=>lead.id===leadId))return;
     if(error||!session?.access_token)throw Error('Sessão expirada. Faça login novamente.');
     const previous=unresolvedSends.get(leadId);
     if(previous && previous.content!==content){
@@ -1981,7 +2014,7 @@ async function sendMessage(){
     }
     const accepted=['sent','already_sent','sent_unconfirmed_in_crm'].includes(result.status);
     if(accepted)unresolvedSends.delete(leadId);
-    if(selected===leadId){
+    if(accessAtStart===inboxAccessVersion&&selected===leadId){
       const pendingHistory=result.status==='sent_unconfirmed_in_crm';
       if(accepted){
         if(field.value===submittedDraft)field.value='';
@@ -1996,39 +2029,58 @@ async function sendMessage(){
       }
     }
   }catch(error){
-    if(selected===leadId)el('send-status').textContent=error.message;
+    if(accessAtStart===inboxAccessVersion&&selected===leadId)el('send-status').textContent=error.message;
   }finally{
     sending=false;
     el('send-button').disabled=false;
   }
 }
+function clearOpenConversation(){
+  previewCache.delete(selected);
+  conversationNames.delete(selected);
+  selected=null;selectedLeadId=null;renderedMessages=[];messageRequest++;
+  el('conversation-layout').dataset.mobileThread='false';
+  setConversationTools(false);
+  el('crm-checklist-panel').hidden=true;
+  el('crm-checklist').replaceChildren();
+  if(imageDialog.open)imageDialog.close();
+  disposeMedia();
+  resetEarlierHistory();
+  resetReadAction();
+  el('contact-tools').hidden=true;
+  el('conversation-return').hidden=true;
+  el('send-panel').hidden=true;
+  composerLeadId=null;
+  for(const id of ['send-content','lead-notes','next-contact-on','next-contact-action'])el(id).value='';
+  for(const id of ['send-status','action-status','return-editor-status'])el(id).textContent='';
+  setReturnEditor(false);
+  renderThreadIdentity(null);
+  el('messages').textContent='Selecione um contato.';
+  updateSuggestion();
+  const summary=el('contact-summary');if(summary)summary.textContent='Selecione um contato para ver seus dados.';
+}
 function clearInbox(){
+  inboxAccessVersion++;
+  loading=false;
+  prospectingRefreshPending=false;
+  leads=[];leadSignature='';
+  clearOpenConversation();
   el('architect-portfolio').hidden=true;
   el('prospecting-nav').hidden=true;
   el('architect-list').replaceChildren();
   el('architect-feedback').textContent='';
-  el('conversation-layout').dataset.mobileThread='false';
-  setConversationTools(false);
   clearProductSearch();
   builderReportRequest++;
   el('builder-prospecting').hidden=true;
   el('builder-list').replaceChildren();
-  el('crm-checklist-panel').hidden=true;
-  el('crm-checklist').replaceChildren();
-  disposeMedia();
-  leads=[];selected=null;leadSignature='';renderedMessages=[];messageRequest++;
   el('leads').replaceChildren();
-  el('contact-tools').hidden=true;
-  el('conversation-return').hidden=true;
-  el('send-panel').hidden=true;
-  selectedLeadId=null;
+  el('search').value='';
+  el('supervision-execution-status').textContent='';
+  el('supervision-execution').hidden=true;
   el('empty-search').hidden=true;
-  renderThreadIdentity(null);
-  el('messages').textContent='Selecione um contato.';
   previewCache.clear();
   conversationNames.clear();
-  renderBusinessPanels();updateSuggestion();
-  const summary=el('contact-summary');if(summary)summary.textContent='Selecione um contato para ver seus dados.';
+  renderBusinessPanels();
 }
 function normalizeContactSearch(value){
   return String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
@@ -2173,8 +2225,10 @@ function renderThreadIdentity(lead){
     :'Selecione um contato';
 }
 function renderLeads(next){
-  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at]));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at,l.crm_last_message_direction]));
   leads=next;
+  if(selected&&!leads.some(lead=>lead.id===selected))clearOpenConversation();
+  renderReadAction();
   renderBusinessPanels();updateSuggestion();
   const total=el('conversation-count');if(total)total.textContent=next.length+' conversas';
   if(signature===leadSignature){
@@ -2190,8 +2244,7 @@ function renderLeads(next){
     time.className='lead-time';top.append(name,time);
     const preview=node('span',previewCache.get(l.id)||('WhatsApp • '+l.phone));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
-    const active=l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at));
-    if(active){const badge=node('span','Nova atividade');badge.className='lead-new';stage.append(' ',badge)}
+    if(isUnread(l)){const badge=node('span','Não lida');badge.className='lead-new';stage.append(' ',badge)}
     const avatar=node('span',contactInitials(clientName(l)));avatar.className='inbox-avatar';
     avatar.setAttribute('aria-hidden','true');
     const row=document.createElement('span');row.className='inbox-row';row.append(top,preview,stage);
@@ -2204,20 +2257,127 @@ function renderLeads(next){
   el('leads').replaceChildren(...buttons);
   applyContactFilter();
 }
+function readCandidate(){
+  if(isSupervision||demoMode)return null;
+  const lead=leads.find(item=>item.id===selected);
+  const latest=renderedMessages.at(-1);
+  return lead&&isUnread(lead)&&latest?.direction==='entrada'&&latest.eventAt===lead.last_message_at?lead:null;
+}
+function renderReadAction(){
+  el('mark-conversation-read').hidden=!readCandidate();
+}
+function resetReadAction(){
+  el('mark-conversation-read').hidden=true;
+  el('conversation-read-status').textContent='';
+}
+async function markConversationRead(){
+  const button=el('mark-conversation-read');
+  const lead=readCandidate();
+  if(button.disabled||!lead)return;
+  const {id,last_message_at:eventAt,last_read_at:previousRead}=lead;
+  const status=el('conversation-read-status');
+  button.disabled=true;
+  status.textContent='Registrando leitura…';
+  try{
+    const update=sb.from('crm_pilot_leads').update({last_read_at:eventAt})
+      .eq('id',id).eq('last_message_at',lead.stored_last_message_at??eventAt);
+    const unchanged=previousRead?update.eq('last_read_at',previousRead):update.is('last_read_at',null);
+    const {data,error}=await unchanged.select('last_read_at').maybeSingle();
+    if(error)throw error;
+    if(!data){
+      if(selected===id)status.textContent='A conversa foi atualizada. Confira a última mensagem.';
+      void load();
+      return;
+    }
+    const current=leads.find(item=>item.id===id);
+    if(current&&(!current.last_read_at||Date.parse(current.last_read_at)<Date.parse(data.last_read_at))){
+      current.last_read_at=data.last_read_at;
+      renderLeads(leads.slice());
+    }
+    if(selected===id)status.textContent='Leitura registrada no CRM.';
+  }catch{
+    if(selected===id)status.textContent='Não foi possível registrar a leitura. Tente novamente.';
+  }finally{
+    button.disabled=false;
+  }
+}
+el('mark-conversation-read').addEventListener('click',markConversationRead);
 const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
+const MESSAGE_PAGE_SIZE=200;
+const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida',unknown:'Mensagem com formato não identificado'};
+function messagePage(leadId){
+  // O identificador desempata mensagens com o mesmo horário no cursor e na ordenação.
+  return sb.from('crm_pilot_messages').select('id,direction,kind,body,media_name,event_at')
+    .eq('lead_id',leadId).neq('kind','protocol').order('event_at',{ascending:false}).order('id',{ascending:false});
+}
+async function fetchMessagePage(leadId,cursor){
+  if(isSupervision){
+    const {messages,olderCursor}=await readSupervision('messages',leadId,cursor);
+    return {history:messages||[],olderCursor:olderCursor||null};
+  }
+  const query=messagePage(leadId);
+  const scoped=cursor?query.or('event_at.lt.'+cursor.eventAt+',and(event_at.eq.'+cursor.eventAt+',id.lt.'+cursor.id+')'):query;
+  const {data,error}=await scoped.limit(MESSAGE_PAGE_SIZE+1);
+  if(error)throw error;
+  const page=(data||[]).slice(0,MESSAGE_PAGE_SIZE);
+  const oldest=page.at(-1);
+  const olderCursor=(data||[]).length>MESSAGE_PAGE_SIZE?{id:oldest.id,eventAt:oldest.event_at}:null;
+  return {history:page.reverse(),olderCursor};
+}
+function messageRow(m){
+  const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
+    (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
+    (m.media_name?' • '+m.media_name:'')+
+    (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
+  const timestamp=Date.parse(m.event_at);
+  const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
+  return {id:m.id,direction:m.direction,eventAt:m.event_at,time,content,mediaName:m.media_name,
+    mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
+    text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
+}
+function resetEarlierHistory(){
+  earlierHistory=null;
+  el('previous-messages-controls').hidden=true;
+  el('load-previous-messages').disabled=false;
+  el('load-previous-messages').hidden=false;
+  el('previous-messages-status').textContent='';
+}
+async function loadPreviousMessages(){
+  const state=earlierHistory;
+  if(!state?.cursor||state.loading||selected!==state.leadId)return;
+  state.loading=true;
+  state.expanded=true;
+  const button=el('load-previous-messages');
+  const status=el('previous-messages-status');
+  button.disabled=true;
+  status.textContent='Carregando mensagens…';
+  try{
+    const {history,olderCursor}=await fetchMessagePage(state.leadId,state.cursor);
+    if(earlierHistory!==state||selected!==state.leadId)return;
+    const visibleIds=new Set(renderedMessages.map(row=>row.id));
+    const rows=history.filter(m=>!visibleIds.has(m.id)).map(messageRow);
+    const container=el('messages');
+    const beforeHeight=container.scrollHeight;
+    const beforeTop=container.scrollTop;
+    container.prepend(...rows.map(renderMessage));
+    container.scrollTo({top:beforeTop+container.scrollHeight-beforeHeight,behavior:'instant'});
+    renderedMessages=[...rows,...renderedMessages];
+    state.cursor=olderCursor;
+    button.hidden=!olderCursor;
+    status.textContent=olderCursor?'':'Início do histórico carregado.';
+  }catch(error){
+    if(earlierHistory===state&&!clearDeniedSupervision(error))status.textContent='Falha ao carregar. Tente novamente.';
+  }finally{
+    state.loading=false;
+    if(earlierHistory===state)button.disabled=false;
+  }
+}
+el('load-previous-messages').addEventListener('click',loadPreviousMessages);
 async function refreshMessages(lead,manual=false){
   const request=++messageRequest;
   try{
-    const {data,error}=isSupervision
-      ?{data:(await readSupervision('messages',lead.id)).messages?.slice().reverse()}
-      :await sb.from('crm_pilot_messages')
-      .select('id,direction,kind,body,media_name,event_at').eq('lead_id',lead.id)
-      .order('event_at',{ascending:false}).limit(200);
+    const {history,olderCursor}=await fetchMessagePage(lead.id);
     if(request!==messageRequest || selected!==lead.id)return;
-    if(error)throw error;
-    // Consulta as 200 mensagens mais recentes e exibe em ordem cronológica.
-    const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida',unknown:'Mensagem com formato não identificado'};
-    const history=(data||[]).slice().reverse();
     if(!hasClientName(lead)){
       const suggested=findConversationName(history);
       const previous=conversationNames.get(lead.id)||null;
@@ -2230,20 +2390,18 @@ async function refreshMessages(lead,manual=false){
     }
     renderCrmChecklist(el('crm-checklist'),history,el('crm-review-summary'),lead.stage);
     renderCrmReturnStatus(el('contact-return-status'),lead);
-  renderConversationReturn(lead);
+    renderConversationReturn(lead);
     el('crm-checklist-panel').hidden=false;
-    const rows=history.map(m=>{
-      const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
-        (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
-        (m.media_name?' • '+m.media_name:'')+
-        (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
-      const timestamp=Date.parse(m.event_at);
-      const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
-      return {id:m.id,direction:m.direction,eventAt:m.event_at,
-        time,
-        content,mediaName:m.media_name,mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
-        text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
-    });
+    const rows=history.map(messageRow);
+    const recentIds=earlierHistory?.expanded?new Set(rows.map(row=>row.id)):null;
+    const overlap=recentIds?renderedMessages.findIndex(row=>recentIds.has(row.id)):-1;
+    if(overlap>=0){
+      rows.unshift(...renderedMessages.slice(0,overlap));
+    }else{
+      if(earlierHistory?.expanded)resetEarlierHistory();
+      earlierHistory={leadId:lead.id,cursor:olderCursor,loading:false,expanded:false};
+      el('previous-messages-controls').hidden=!olderCursor;
+    }
     if(rows.length){
       const last=rows[rows.length-1];
       const summary=(last.direction==='saida'?'Você: ':'')+last.content.replace(/\s+/g,' ').slice(0,90);
@@ -2273,6 +2431,7 @@ async function refreshMessages(lead,manual=false){
       }
     }
     renderedMessages=rows;
+    renderReadAction();
     if(!isSupervision&&selected===lead.id){
       const freshContext=buildCopilotBriefing(lead);
       if(!copilotDirty)el('ai-briefing').value=freshContext;
@@ -2283,7 +2442,11 @@ async function refreshMessages(lead,manual=false){
     return true;
   }catch(error){
     if(request!==messageRequest||selected!==lead.id)return;
-    if(manual)el('messages').textContent='Falha ao carregar mensagens: '+error.message;
+    if(clearDeniedSupervision(error))return false;
+    if(manual&&!renderedMessages.length){
+      resetReadAction();
+      el('messages').textContent='Falha ao carregar mensagens: '+error.message;
+    }
     setSync('Falha ao consultar a conversa. A próxima atualização tentará novamente.');
     return false;
   }
@@ -2464,6 +2627,8 @@ async function openLead(lead){
   if(selected!==lead.id){
     disposeMedia();
     selected=lead.id;renderedMessages=[];
+    resetEarlierHistory();
+    resetReadAction();
     setReturnEditor(false);
     el('return-editor-status').textContent='';
     el('crm-checklist-panel').hidden=true;
@@ -2479,23 +2644,43 @@ async function openLead(lead){
   }
   await refreshMessages(lead,true);
 }
-async function readSupervision(view,leadId){
+const supervisionLoginMessage='Entre com uma conta Master autorizada para abrir esta carteira.';
+function deniedSupervision(message=supervisionLoginMessage){
+  return Object.assign(new Error(message),{supervisionDenied:true});
+}
+function clearDeniedSupervision(error){
+  if(!error.supervisionDenied)return false;
+  clearInbox();
+  el('status').textContent=error.message;
+  setSync('Supervisão indisponível nesta sessão.');
+  return true;
+}
+async function readSupervision(view,leadId,cursor){
   const {data}=await sb.auth.getSession();
   const token=data?.session?.access_token;
-  if(!token)throw new Error('Entre com sua conta Master para abrir esta carteira.');
-  const params='view='+view+'&consultant_id='+encodeURIComponent(supervisionId)+(leadId?'&lead_id='+encodeURIComponent(leadId):'');
+  if(!token)throw deniedSupervision();
+  const params=new URLSearchParams({view,consultant_id:supervisionId});
+  if(leadId)params.set('lead_id',leadId);
+  if(cursor){params.set('before_id',cursor.id);params.set('before_at',cursor.eventAt);}
   const response=await fetch('/api/crm-master?'+params,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(response.status===401||response.status===403)throw deniedSupervision();
+  if(view==='summary'&&response.status===404)throw deniedSupervision('Esta carteira não está disponível na supervisão.');
   if(!response.ok)throw new Error('Não foi possível consultar esta carteira com a sessão Master.');
   return response.json();
 }
 async function loadSupervision(){
+  const accessAtStart=inboxAccessVersion;
   const [result,execution]=await Promise.all([
     readSupervision('summary'),
-    readSupervision('return-execution').catch(()=>null)
+    readSupervision('return-execution').catch(error=>{
+      if(error.supervisionDenied)throw error;
+      return null;
+    })
   ]);
+  if(accessAtStart!==inboxAccessVersion)return;
   const consultant=result.consultants?.find(c=>c.id===supervisionId);
-  if(!consultant)throw new Error('Consultor indisponível na supervisão.');
-  renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
+  if(!consultant)throw deniedSupervision('Esta carteira não está disponível na supervisão.');
+  renderLeads(crmPortfolioActivity((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId)));
   el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
   el('supervision-execution').hidden=false;
   const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks:null;
@@ -2506,8 +2691,7 @@ async function loadSupervision(){
     'Execução dos retornos indisponível.';
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
-  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];renderThreadIdentity(null);el('messages').textContent='Selecione um contato.';}
-  setSync('Supervisão · atualização a cada 15 segundos');
+  if(accessAtStart===inboxAccessVersion)setSync('Supervisão · atualização a cada 15 segundos');
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
 const savingArchitectContacts=new Set();
@@ -2536,9 +2720,11 @@ async function refreshArchitectPortfolio(owner){
   const panel=el('architect-portfolio');
   if(panel.hidden||crmView!=='prospeccao')return;
   const status=el('architect-status'),list=el('architect-list');
+  const accessAtStart=inboxAccessVersion;
   try{
     const {data,error}=await sb.from('architect_portfolio')
       .select('id,architect_name,last_contact_at').eq('consultant_id',owner).order('architect_name');
+    if(accessAtStart!==inboxAccessVersion)return;
     if(error)throw error;
     const month=architectCalendar.format(new Date()).slice(0,7);
     const pending=(data||[]).filter(row=>row.last_contact_at?.slice(0,7)!==month);
@@ -2554,6 +2740,7 @@ async function refreshArchitectPortfolio(owner){
       return item;
     }));
   }catch{
+    if(accessAtStart!==inboxAccessVersion)return;
     list.replaceChildren();
     status.textContent='Não foi possível carregar a carteira. Tente novamente.';
   }
@@ -2572,7 +2759,7 @@ async function loadConsultantDemo(){
   }
   const now=new Date().toISOString();
   renderLeads([
-    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',stage:'proposta',last_message_at:now,crm_last_message_direction:'saida'},
+    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',stage:'proposta',last_message_at:now,crm_last_message_direction:'saida',latest_outgoing:[{event_at:now}]},
     {id:'demo-orcamento',display_name:'Cliente exemplo · Sala de jantar',stage:'orcamento_a_elaborar',last_message_at:now,crm_last_message_direction:'entrada'},
     {id:'demo-prospeccao',display_name:'Cliente exemplo · Prospecção',stage:'novo'}
   ]);
@@ -2584,34 +2771,65 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction')
+      .select('id,display_name,phone,source,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at),latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at,direction)')
       .eq('owner_consultant_id',owner)
+      .eq('latest_outgoing.source','zapi')
+      .eq('latest_outgoing.direction','saida')
+      .neq('latest_outgoing.kind','protocol')
+      .order('event_at',{ascending:false,referencedTable:'latest_outgoing'})
+      .limit(1,{referencedTable:'latest_outgoing'})
+      .eq('latest_activity.source','zapi')
+      .neq('latest_activity.kind','protocol')
+      .order('event_at',{ascending:false,referencedTable:'latest_activity'})
+      .order('id',{ascending:false,referencedTable:'latest_activity'})
+      .limit(1,{referencedTable:'latest_activity'})
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
     const {data,error}=await (offset?query.range(offset,offset+pageSize-1):query.limit(pageSize));
     if(error)throw error;
     const rows=data||[];
     for(const row of rows)contacts.set(row.id,row);
-    if(rows.length<pageSize)return [...contacts.values()];
+    if(rows.length<pageSize)return crmPortfolioActivity([...contacts.values()]);
   }
 }
 let prospectingRefreshPending=false;
+function showSignedOutInbox(){
+  inboxAccountId=null;
+  clearInbox();
+  el('status').textContent='Entre na Universidade com sua conta e volte a esta página.';
+  setSync('Atualização automática pausada: entre na sua conta.');
+}
+function switchInboxAccount(accountId){
+  const changed=Boolean(inboxAccountId&&inboxAccountId!==accountId);
+  inboxAccountId=accountId;
+  if(!changed)return false;
+  clearInbox();
+  el('status').textContent='Carregando a carteira da conta atual…';
+  setSync('Atualizando a sessão do CRM.');
+  return true;
+}
 async function load(){
   if(demoMode)return;
   // Evita requisições sobrepostas e pausa consultas em segundo plano.
   if(loading||document.hidden)return;
   if(navigator.onLine===false){setSync('Sem internet. Atualizaremos quando a conexão voltar.');return}
   loading=true;
+  let accessAtStart=inboxAccessVersion;
   try{
     if(isSupervision){await loadSupervision();return;}
     const {data:{user},error:authError}=await sb.auth.getUser();
+    if(accessAtStart!==inboxAccessVersion)return;
     if(authError||!user){
-      clearInbox();
-      el('status').textContent='Entre na Universidade com sua conta e volte a esta página.';
-      setSync('Atualização automática pausada: entre na sua conta.');
+      showSignedOutInbox();
       return;
     }
-    renderLeads(await loadConsultantLeads(user.id));
+    if(switchInboxAccount(user.id)){
+      accessAtStart=inboxAccessVersion;
+      loading=true;
+    }
+    const portfolio=await loadConsultantLeads(user.id);
+    if(accessAtStart!==inboxAccessVersion)return;
+    renderLeads(portfolio);
     const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
     el('prospecting-nav').hidden=false;
     el('prospecting-nav').textContent=builderPortfolio?'Construtoras':'Arquitetos';
@@ -2621,36 +2839,28 @@ async function load(){
       if(builderPortfolio)await refreshBuilderReport();
       else await refreshArchitectPortfolio(user.id);
     }
+    if(accessAtStart!==inboxAccessVersion)return;
     renderBusinessPanels();
     el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.'+(user.email?' Conta do CRM · '+user.email:'');
-    if(selected){
-      const current=leads.find(l=>l.id===selected);
-      if(current){
-        const success=await refreshMessages(current);
-        if(!success)return;
-      }
-      else{
-        disposeMedia();
-        selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];
-        el('crm-checklist-panel').hidden=true;
-        el('crm-checklist').replaceChildren();
-        el('contact-tools').hidden=true;
-        el('conversation-return').hidden=true;
-        el('send-panel').hidden=true;
-        renderThreadIdentity(null);
-        el('messages').textContent='Selecione um contato.';
-      }
+    const current=leads.find(lead=>lead.id===selected);
+    if(current){
+      const refreshed=await refreshMessages(current);
+      if(!refreshed)return;
     }
     setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
       new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   }catch(error){
+    if(accessAtStart!==inboxAccessVersion)return;
+    if(clearDeniedSupervision(error))return;
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
   }finally{
-    loading=false;
-    if(prospectingRefreshPending){
-      prospectingRefreshPending=false;
-      if(crmView==='prospeccao')void load();
+    if(accessAtStart===inboxAccessVersion){
+      loading=false;
+      if(prospectingRefreshPending){
+        prospectingRefreshPending=false;
+        if(crmView==='prospeccao')void load();
+      }
     }
   }
 }
@@ -2686,6 +2896,18 @@ if(window.location?.hash==='#videos')navigateCRM('videos');
 if(demoMode){
   loadConsultantDemo().catch(()=>{el('status').textContent='Não foi possível abrir a demonstração agora.';});
 }else{
+  sb.auth.onAuthStateChange?.((event,session)=>{
+    if(event==='SIGNED_OUT'){
+      inboxAccountId=null;
+      if(isSupervision)clearDeniedSupervision(deniedSupervision());
+      else showSignedOutInbox();
+      return;
+    }
+    const accountId=session?.user?.id;
+    if(!accountId)return;
+    const previous=inboxAccountId;
+    if(switchInboxAccount(accountId)||(!previous&&event==='SIGNED_IN'))setTimeout(load,0);
+  });
   load();
   checkSending();
 }

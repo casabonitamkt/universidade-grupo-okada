@@ -12,10 +12,17 @@ function verifySignature(raw, signature, secret) {
   const expected = createHmac('sha256', secret).update(raw).digest();
   return provided.length === expected.length && timingSafeEqual(provided, expected);
 }
+function isGroupMessage(payload) {
+  const message = payload.message || {};
+  const chats = [message.from, message.to, message.chat, message.remote_jid, payload.to, payload.chat, payload.remote_jid];
+  return Boolean(message.is_group) || chats.some(chat => typeof chat === 'string' && chat.trim().endsWith('@g.us'));
+}
 function normalizeEvent(event, expectedInstance) {
   if (!event || !['message.received','message.sent'].includes(event.event)) return null;
   const p = event.payload || {}, m = p.message || {};
-  if (p.instance_id !== expectedInstance || m.is_group) return null;
+  if (p.instance_id !== expectedInstance || isGroupMessage(p)) return null;
+  const rawKind = m.type || p.type;
+  if (rawKind === 'protocol') return null;
   const outbound = m.is_from_me === true || event.event === 'message.sent';
   const rawMessageId = event.event === 'message.sent' ? (p.message_id || m.id) : m.id;
   if (typeof rawMessageId !== 'string' || !/^[\w.-]{1,128}$/.test(rawMessageId)) return null;
@@ -31,8 +38,7 @@ function normalizeEvent(event, expectedInstance) {
     ? [p.to, m.recipient_pn, m.to, m.chat, m.remote_jid, p.chat]
     : [m.sender_pn, m.from, m.chat]
   ).map(phoneNumber).find(Boolean);
-  if (!contact || [m.from,m.to,p.to].some(x => typeof x === 'string' && x.endsWith('@g.us'))) return null;
-  const rawKind = m.type || p.type;
+  if (!contact) return null;
   const kind = typeof rawKind === 'string' ? rawKind.slice(0, 32) : 'unknown';
   const rawBody = kind === 'text'
     ? (typeof m.text === 'string' ? m.text : p.content)
@@ -76,6 +82,22 @@ function phoneFormat(value) {
   if (/^\d+@lid$/.test(value)) return 'lid';
   if (value.endsWith('@g.us')) return 'group';
   return 'other';
+}
+function typeFormat(value) {
+  if (value == null || value === '') return 'missing';
+  if (value === 'unknown') return 'unknown';
+  return typeof value === 'string' ? 'other_string' : 'non_string';
+}
+function describeUnknownType(payload) {
+  const message = payload.message || {};
+  const hasText = value => typeof value === 'string' && Boolean(value.trim());
+  return {
+    message_type: typeFormat(message.type),
+    payload_type: typeFormat(payload.type),
+    message_has_text: hasText(message.text),
+    payload_has_text: hasText(payload.content),
+    has_media_metadata: hasText(message.direct_path) && hasText(message.media_key)
+  };
 }
 async function readRaw(req) {
   const parts = []; let size = 0;
@@ -263,13 +285,14 @@ module.exports = async function handler(req, res) {
   }
   const message = normalizeEvent(event, config.instance);
   if (!message) {
-    console.warn('zappy_inbound_ignored_message', { ...logContext, group: Boolean(event.payload?.message?.is_group), outbound: event.payload?.message?.is_from_me === true || event.event === 'message.sent', has_sender_pn: Boolean(event.payload?.message?.sender_pn), has_recipient_pn: Boolean(event.payload?.message?.recipient_pn), from_format: phoneFormat(event.payload?.message?.from), to_format: phoneFormat(event.payload?.message?.to), chat_format: phoneFormat(event.payload?.message?.chat) });
+    console.warn('zappy_inbound_ignored_message', { ...logContext, group: isGroupMessage(event.payload), outbound: event.payload?.message?.is_from_me === true || event.event === 'message.sent', has_sender_pn: Boolean(event.payload?.message?.sender_pn), has_recipient_pn: Boolean(event.payload?.message?.recipient_pn), from_format: phoneFormat(event.payload?.message?.from), to_format: phoneFormat(event.payload?.message?.to), chat_format: phoneFormat(event.payload?.message?.chat) });
     return res.status(204).end();
   }
   try {
     const result = await persist(message, config);
     await persistMediaMetadata(message, config);
-    console.info('zappy_inbound_persisted', { ...logContext, status: result, direction: message.direction, kind: message.kind });
+    const kindDiagnostic = message.kind === 'unknown' ? { unknown_type: describeUnknownType(event.payload) } : {};
+    console.info('zappy_inbound_persisted', { ...logContext, ...kindDiagnostic, status: result, direction: message.direction, kind: message.kind });
     return res.status(200).json({ received: true, status: result });
   } catch (error) {
     // Sem log de mensagens, telefones ou credenciais. 503 permite retry pelo provedor.
