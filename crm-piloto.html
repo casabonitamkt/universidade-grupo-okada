@@ -2427,7 +2427,8 @@ async function refreshMessages(lead,manual=false){
     renderConversationReturn(lead);
     el('crm-checklist-panel').hidden=false;
     const rows=history.map(messageRow);
-    const recentIds=earlierHistory?.expanded?new Set(rows.map(row=>row.id)):null;
+    // Ao reabrir, descarte o cursor antigo para incluir mensagens recebidas com atraso.
+    const recentIds=!manual&&earlierHistory?.expanded?new Set(rows.map(row=>row.id)):null;
     const overlap=recentIds?renderedMessages.findIndex(row=>recentIds.has(row.id)):-1;
     if(overlap>=0){
       rows.unshift(...renderedMessages.slice(0,overlap));

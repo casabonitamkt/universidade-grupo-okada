@@ -514,6 +514,40 @@ test('carrega páginas anteriores com o mesmo horário e preserva o histórico a
   assert.equal(button.hidden,true);
 });
 
+test('reabrir a conversa permite recarregar mensagens antigas recebidas com atraso',async()=>{
+  const h=harness();
+  const history=fixtureConversation(405);
+  h.messages['lead-1']=history;
+  await settle();
+  const open=()=>h.elements.get('leads').children[0].onclick();
+  open();await settle();
+  const messages=h.elements.get('messages');
+  const older=h.elements.get('load-previous-messages');
+  const latestElement=messages.children.at(-1);
+  await older.listeners.click();
+  await older.listeners.click();
+  assert.equal(messages.children.length,405);
+  assert.equal(older.hidden,true);
+
+  const delayed={...history[108],id:'00000000-0000-4000-8000-00000000010a',body:'Histórico recebido com atraso'};
+  history.push(delayed);
+  h.intervals[0].cb();await settle();
+  assert.equal(messages.children.length,405,'A atualização automática preserva as mensagens que já estão em leitura');
+  assert.equal(messages.children.at(-1),latestElement);
+
+  open();await settle();
+  assert.equal(messages.children.length,200);
+  assert.equal(older.hidden,false);
+  assert.equal(messages.children.at(-1),latestElement);
+  await older.listeners.click();
+  await older.listeners.click();
+  const ids=messages.children.map(row=>row.dataset.messageId);
+  assert.equal(new Set(ids).size,406);
+  assert.equal(ids.indexOf(delayed.id),109);
+  assert.match(messages.children[109].textContent,/Histórico recebido com atraso/);
+  assert.equal(older.hidden,true);
+});
+
 test('ignora página anterior que chega depois da troca de conversa',async()=>{
   let resolveOlder;
   const h=harness({beforeMessageRead:({olderThan})=>olderThan&&new Promise(resolve=>{resolveOlder=resolve})});
