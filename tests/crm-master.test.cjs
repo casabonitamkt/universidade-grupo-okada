@@ -218,6 +218,7 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   const disposeMedia=html.slice(html.indexOf('function disposeMasterMedia(){'),html.indexOf('function setView('));
   const auth=html.slice(html.indexOf('let lastMasterUser='),html.indexOf("$('calendar-owner').addEventListener"));
   const history=html.slice(html.indexOf('function showHistoryControls('),html.indexOf("$('master-load-older').addEventListener"));
+  const execution=html.slice(html.indexOf('let dayExecutionRecords='),html.indexOf('function renderDayExecutionDetails('));
   const elements=new Map();
   const $=id=>{
     if(!elements.has(id))elements.set(id,{textContent:'',hidden:false,disabled:false,
@@ -231,7 +232,7 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   const getMasterState=new Function('$','sb','api','URL',`
     let consultants=[{}],leads=[{}],selectedLead='lead',partial=false,requestCounter=0;
     let activeConversation={lead:{id:'lead'},req:0,historyKey:'loaded',history:[],olderCursor:{id:'older',eventAt:'2026-12-01T12:00:00Z'}};
-    let masterSessionVersion=0,dayExecutionRequest=0,dayExecutionRecords={},dayExecutionDay='',dayFolder='todos';
+    let masterSessionVersion=0,dayFolder='todos';
     let calendarDay='',globalContact='client',globalLabel='Cliente',view='overview',openGlobalOnEntry=null;
     const conversationNames=new Map([['lead','Cliente']]);
     const mediaUrls=new Map([['message','blob:fixture']]);
@@ -242,8 +243,9 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
     ${disposeMedia}
     ${loader}
     ${history}
+    ${execution}
     ${auth}
-    return {load,refreshConversation,loadOlderMasterMessages,get leads(){return leads},get activeConversation(){return activeConversation},get mediaSignal(){return mediaDownloadController.signal}};
+    return {load,refreshConversation,loadOlderMasterMessages,loadDayExecution,get leads(){return leads},get activeConversation(){return activeConversation},get mediaSignal(){return mediaDownloadController.signal}};
   `);
   const master=getMasterState($,{auth:{onAuthStateChange(callback){onAuthChange=callback}}},
     ()=>pendingSummary,{revokeObjectURL:url=>revoked.push(url)});
@@ -266,6 +268,34 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   assert.equal($('master-data').hidden,true);
   onAuthChange('SIGNED_OUT',null);
   assert.equal($('master-login').hidden,false);
+
+  await t.test('recusa nos retornos do dia limpa a carteira e uma falha temporária permite nova tentativa',async()=>{
+    for(const code of [401,403,503]){
+      elements.clear();
+      revoked.length=0;
+      const instance=getMasterState($,{auth:{onAuthStateChange(){}}},async path=>{
+        assert.equal(path,'/api/crm-master?view=return-execution');
+        throw Object.assign(Error('Retornos indisponíveis para o teste'),{status:code});
+      },{revokeObjectURL:url=>revoked.push(url)});
+      $('messages').textContent='Histórico carregado';
+      $('day-execution-done').textContent='Retorno da conta anterior';
+      await instance.loadDayExecution();
+      if(code===503){
+        assert.equal($('master-data').hidden,false);
+        assert.equal($('messages').textContent,'Histórico carregado');
+        assert.equal(instance.leads.length,1);
+        assert.deepEqual(revoked,[]);
+      }else{
+        assert.equal($('master-data').hidden,true);
+        assert.equal($('nav').hidden,true);
+        assert.equal($('messages').textContent,'');
+        assert.equal($('day-execution-done').textContent,'');
+        assert.equal($('master-login').hidden,code!==401);
+        assert.deepEqual(instance.leads,[]);
+        assert.deepEqual(revoked,['blob:fixture']);
+      }
+    }
+  });
 
   await t.test('recusas do histórico atual e da página anterior retiram o acesso imediatamente',async()=>{
     for(const [operation,code] of [['refreshConversation',401],['loadOlderMasterMessages',403]]){

@@ -640,8 +640,8 @@ async function loadDayExecution(){
     if(!result.partial&&Array.isArray(result.tasks)){
       dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
     }
-  }catch{
-    if(request!==dayExecutionRequest)return;
+  }catch(error){
+    if(request!==dayExecutionRequest||clearDeniedMaster(error))return;
     dayExecutionRecords=null;
     dayExecutionNotice='Falha ao consultar os retornos. Clique em Atualizar para tentar novamente.';
   }
