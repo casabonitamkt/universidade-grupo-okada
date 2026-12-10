@@ -43,6 +43,8 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   const timers = {};
   let holdAdvice;
   let finishAdvice;
+  let holdHistory=false;
+  let heldHistorySignal;
   let priceObjection=false;
   let controlArrived=false;
   let reactionArrived=false;
@@ -89,6 +91,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
     Option: function () {},
     URLSearchParams,
     AbortSignal,
+    AbortController,
     supabaseUrl: 'https://example.test',
     publicKey: 'fake',
     setInterval: (handler, interval) => { timers[interval] = handler; },
@@ -114,12 +117,20 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           if(query.get('lead_id')==='eq.'+withdrawnContact)return [];
           const kind=query.get('kind');
           const excluded=kind?.startsWith('not.in.(')?kind.slice(8,-1).split(','):kind?.startsWith('neq.')?[kind.slice(4)]:[];
-          return [
+          const history=[
             ...(controlArrived?[{id:'control-event',direction:'entrada',kind:'protocol',body:null}]:[]),
             ...(reactionArrived?[{id:'reaction-event',direction:'entrada',kind:'reaction',body:null}]:[]),
             ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
             {id:url,kind:'text',body:'Teste interno'}
           ].filter(row=>!excluded.includes(row.kind));
+          if(holdHistory&&query.get('limit')==='20'){
+            holdHistory=false;
+            heldHistorySignal=options.signal;
+            return new Promise((_,reject)=>{
+              heldHistorySignal.addEventListener('abort',()=>reject(heldHistorySignal.reason),{once:true});
+            });
+          }
+          return history;
         }
         const { briefing } = JSON.parse(options.body);
         briefingCalls++;
@@ -251,6 +262,18 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await flush();
   assert.equal(element('contact').value,'bruno');
   assert.doesNotMatch(element('live-advice').textContent,/Sugestão atrasada de Lucas/);
+  assert.match(element('live-advice').textContent,/combinar retorno/);
+
+  holdHistory=true;
+  activeChat={source:'crm',leadId:'lucas'};
+  await timers[900]();
+  await flush();
+  assert.equal(heldHistorySignal?.aborted,false);
+  activeChat={privateId:'123456789@lid',label:'Bruno'};
+  await timers[900]();
+  await flush();
+  assert.equal(heldHistorySignal.aborted,true,'A leitura da conversa anterior deve ser cancelada.');
+  assert.equal(element('contact').value,'bruno');
   assert.match(element('live-advice').textContent,/combinar retorno/);
 
   holdAdvice=true;

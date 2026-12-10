@@ -102,6 +102,7 @@ async function run() {
     Option: function () {},
     URLSearchParams,
     AbortSignal,
+    AbortController,
     supabaseUrl: 'https://example.test',
     publicKey: 'fixture',
     setInterval: (fn, ms) => intervals.set(ms, fn),

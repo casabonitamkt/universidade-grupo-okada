@@ -26,7 +26,7 @@ const sessionKey='okadaCopilotSession';
 const rememberedSessionKey='okadaCopilotRememberedSession';
 const commercialHistoryFilter='not.in.(protocol,reaction)';
 
-async function request(path,{body,accessToken}={}){
+async function request(path,{body,accessToken,signal}={}){
   const active=session;
   if(accessToken&&active?.accessToken===accessToken&&active.expiresAt&&active.expiresAt<=Date.now()+30000){
     const renewed=await getStoredSession(active.userId);
@@ -35,6 +35,7 @@ async function request(path,{body,accessToken}={}){
     accessToken=active.accessToken;
   }
   const headers={apikey:publicKey};
+  const timeout=AbortSignal.timeout(30000);
   if(accessToken)headers.Authorization='Bearer '+accessToken;
   if(body!==undefined)headers['Content-Type']='application/json';
   const response=await fetch(supabaseUrl+path,{
@@ -42,7 +43,7 @@ async function request(path,{body,accessToken}={}){
     headers,
     body:body===undefined?undefined:JSON.stringify(body),
     cache:'no-store',
-    signal:AbortSignal.timeout(30000),
+    signal:signal?AbortSignal.any([signal,timeout]):timeout,
   });
   if(!response.ok)throw Object.assign(new Error('Falha ao consultar o CRM.'),{status:response.status});
   return response.json();
@@ -154,9 +155,9 @@ async function loadContacts({accessToken,userId}){
     if(page.length<pageSize)return [...contacts.values()];
   }
 }
-async function verifyAssignedContact(active,contactId,isCurrent){
+async function verifyAssignedContact(active,contactId,isCurrent,signal){
   const query=new URLSearchParams({select:'id',id:'eq.'+contactId,owner_consultant_id:'eq.'+active.userId,limit:'1'});
-  const rows=await request('/rest/v1/crm_pilot_leads?'+query,{accessToken:active.accessToken});
+  const rows=await request('/rest/v1/crm_pilot_leads?'+query,{accessToken:active.accessToken,signal});
   if(session!==active||!isCurrent())return false;
   if(rows.some(row=>row.id===contactId))return true;
   contacts=contacts.filter(contact=>contact.id!==contactId);
@@ -170,7 +171,7 @@ async function verifyAssignedContact(active,contactId,isCurrent){
   return false;
 }
 
-let liveRun=0, lastHistory='', livePending=false;
+let liveRun=0, lastHistory='', liveRead=null;
 
 function clearLiveAdvice(){
   lastHistory='';
@@ -182,6 +183,7 @@ function clearLiveAdvice(){
 
 function resetLive(){
   liveRun++;
+  liveRead?.abort();
   clearLiveAdvice();
   $('live-status').textContent=$('live-enabled').checked?'Selecione um contato do CRM.':'Acompanhamento pausado.';
   void checkLive();
@@ -189,20 +191,21 @@ function resetLive(){
 
 async function checkLive(){
   const contactId=$('contact').value;
-  if(!session||!contactId||!$('live-enabled').checked||livePending)return;
+  if(!session||!contactId||!$('live-enabled').checked||liveRead)return;
   const run=liveRun;
   const active=session;
   const isCurrent=()=>run===liveRun&&$('contact').value===contactId;
-  livePending=true;
+  liveRead=new AbortController();
+  const {signal}=liveRead;
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const query=new URLSearchParams({
       select:'id,direction,kind,body',lead_id:'eq.'+contactId,kind:commercialHistoryFilter,order:'event_at.desc,id.desc',limit:'20',
     });
-    const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
+    const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken,signal});
     if(!isCurrent())return;
     if(!messages.length){
-      if(!await verifyAssignedContact(active,contactId,isCurrent))return;
+      if(!await verifyAssignedContact(active,contactId,isCurrent,signal))return;
       clearLiveAdvice();
       $('live-status').textContent='Aguardando mensagens sincronizadas no CRM.';
       return;
@@ -232,7 +235,7 @@ async function checkLive(){
       $('status').textContent='A sessão expirou. Entre de novo.';
     }else $('live-status').textContent='Não foi possível atualizar a sugestão. O painel tentará novamente.';
   }finally{
-    livePending=false;
+    liveRead=null;
     if(run!==liveRun)void checkLive();
   }
 }
