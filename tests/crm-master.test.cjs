@@ -423,16 +423,7 @@ test('Master conta somente última mensagem recebida sem leitura registrada',()=
   assert.equal(unread({...lead,last_message_at:'invalid',crm_last_message_direction:'entrada'}),false);
 });
 
-test('o indicador de inatividade concorda com as listas e exige uma data de movimentação',()=>{
-  const atTime=days=>new Date(Date.now()-days*86400000).toISOString();
-  const leads=[
-    {stage:'novo',last_message_at:null},
-    {stage:'novo',last_message_at:'inválido'},
-    {stage:'novo',last_message_at:atTime(0.5)},
-    {stage:'novo',last_message_at:atTime(4)},
-    {stage:'novo',last_message_at:atTime(8)},
-    {stage:'ganho',last_message_at:atTime(9)}
-  ];
+function renderMasterSummary(leads){
   const outputs=new Map();
   const $=id=>{
     if(!outputs.has(id))outputs.set(id,{replaceChildren(){}});
@@ -453,9 +444,31 @@ test('o indicador de inatividade concorda com as listas e exige uma data de movi
     ${summary}
     renderSummary();
   `)($,leads);
+  return $;
+}
+
+test('o indicador de inatividade concorda com as listas e exige uma data de movimentação',()=>{
+  const atTime=days=>new Date(Date.now()-days*86400000).toISOString();
+  const $=renderMasterSummary([
+    {stage:'novo',last_message_at:null},
+    {stage:'novo',last_message_at:'inválido'},
+    {stage:'novo',last_message_at:atTime(0.5)},
+    {stage:'novo',last_message_at:atTime(4)},
+    {stage:'novo',last_message_at:atTime(8)},
+    {stage:'ganho',last_message_at:atTime(9)}
+  ]);
   assert.match($('overview-activity').textContent,/2 contato\(s\) ativos sem movimentação/);
   assert.equal($('fu72-count').textContent,1);
   assert.equal($('fu168-count').textContent,1);
+});
+
+test('o cartão Propostas e negociação soma as duas etapas da carteira',()=>{
+  const $=renderMasterSummary([
+    {stage:'proposta'},{stage:'negociacao'},{stage:'negociacao'},
+    {stage:'orcamento_a_elaborar'},{stage:'ganho'},{stage:'perdido'},{stage:'novo'}
+  ]);
+  assert.equal($('kpi-proposals').textContent,3);
+  assert.equal($('kpi-won').textContent,1);
 });
 
 test('anúncios da Global protegem o catálogo e paginam pela chave estável',async()=>{

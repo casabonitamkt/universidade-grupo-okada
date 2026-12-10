@@ -864,7 +864,7 @@ function renderSummary(){
   $('kpi-consultants').textContent=consultants.length+' / 4';
   $('kpi-leads').textContent=total;
   $('kpi-unread').textContent=unreadCount;
-  $('kpi-proposals').textContent=count(leads,'proposta');
+  $('kpi-proposals').textContent=count(leads,'proposta')+count(leads,'negociacao');
   $('kpi-won').textContent=won;
   const newLeads=count(leads,'novo');
   $('result-coverage').textContent=(partial?'Carteira parcial. ':'')+newLeads+' de '+total+
