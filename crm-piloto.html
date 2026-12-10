@@ -2282,7 +2282,7 @@ function renderLeads(next){
 function readCandidate(){
   if(isSupervision||demoMode)return null;
   const lead=leads.find(item=>item.id===selected);
-  const latest=renderedMessages.at(-1);
+  const latest=renderedMessages.findLast(row=>row.kind!=='reaction');
   return lead&&isUnread(lead)&&latest?.direction==='entrada'&&latest.eventAt===lead.last_message_at?lead:null;
 }
 function renderReadAction(){
@@ -2348,12 +2348,13 @@ async function fetchMessagePage(leadId,cursor){
 }
 function messageRow(m){
   const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
+    m.kind==='reaction'?(m.body||'Reação no WhatsApp'):
     (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
     (m.media_name?' • '+m.media_name:'')+
     (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
   const timestamp=Date.parse(m.event_at);
   const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
-  return {id:m.id,direction:m.direction,eventAt:m.event_at,time,content,mediaName:m.media_name,
+  return {id:m.id,direction:m.direction,kind:m.kind,eventAt:m.event_at,time,content,mediaName:m.media_name,
     mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
     text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
 }
@@ -2802,11 +2803,11 @@ async function loadConsultantLeads(owner){
       .eq('owner_consultant_id',owner)
       .eq('latest_outgoing.source','zapi')
       .eq('latest_outgoing.direction','saida')
-      .neq('latest_outgoing.kind','protocol')
+      .not('latest_outgoing.kind','in','(protocol,reaction)')
       .order('event_at',{ascending:false,referencedTable:'latest_outgoing'})
       .limit(1,{referencedTable:'latest_outgoing'})
       .eq('latest_activity.source','zapi')
-      .neq('latest_activity.kind','protocol')
+      .not('latest_activity.kind','in','(protocol,reaction)')
       .order('event_at',{ascending:false,referencedTable:'latest_activity'})
       .order('id',{ascending:false,referencedTable:'latest_activity'})
       .limit(1,{referencedTable:'latest_activity'})

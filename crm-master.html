@@ -996,6 +996,7 @@ function renderConversationHistory(conversation,history,prepending=false){
     const b=node('div',null,'message'+(m.direction==='saida'?' out':''));
     b.append(node('small',(m.direction==='saida'?'Consultor':'Cliente')+' · '+(Number.isFinite(Date.parse(m.event_at))?conversationClock.format(Date.parse(m.event_at)):'Horário indisponível')));
     if(m.kind==='text')b.append(node('div',m.body||'Mensagem sem texto'));
+    else if(m.kind==='reaction')b.append(node('div',m.body||'Reação no WhatsApp'));
     else{
       b.append(node('div',(m.kind==='image'?'📷 Foto':m.kind==='audio'?'🎤 Áudio':m.kind==='video'?'🎬 Vídeo':m.kind==='sticker'?'Figurinha':'📎 '+(m.kind||'Arquivo'))+' recebido'+(m.media_name?' · '+m.media_name:''),'media'));
       if(m.body)b.append(node('div',m.body));

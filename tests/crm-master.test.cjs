@@ -344,12 +344,12 @@ test('consulta Master limita os dados do atendimento à data do último envio po
     assert.equal(query.get('owner_consultant_id'),'in.('+THIAGO+')');
     assert.equal(query.get('latest_outgoing.source'),'eq.zapi');
     assert.equal(query.get('latest_outgoing.direction'),'eq.saida');
-    assert.equal(query.get('latest_outgoing.kind'),'neq.protocol');
+    assert.equal(query.get('latest_outgoing.kind'),'not.in.(protocol,reaction)');
     assert.equal(query.get('latest_outgoing.order'),'event_at.desc');
     assert.equal(query.get('latest_outgoing.limit'),'1');
     assert.match(query.get('select'),/latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey\(event_at,direction\)/);
     assert.equal(query.get('latest_activity.source'),'eq.zapi');
-    assert.equal(query.get('latest_activity.kind'),'neq.protocol');
+    assert.equal(query.get('latest_activity.kind'),'not.in.(protocol,reaction)');
     assert.equal(query.get('latest_activity.order'),'event_at.desc,id.desc');
     assert.equal(query.get('latest_activity.limit'),'1');
   }finally{h.restore()}

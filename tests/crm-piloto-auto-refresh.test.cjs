@@ -97,6 +97,10 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           return this;
         },
         neq(column,value){this.embeddedExclusions={...this.embeddedExclusions,[column]:value};return this},
+        not(column,operator,value){
+          assert.equal(operator,'in');
+          return this.neq(column,value.slice(1,-1).split(','));
+        },
         is(column,value){this.matches.set(column,value);return this},
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
@@ -139,12 +143,12 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           if(table==='crm_pilot_leads'){
             const data=leads.map(l=>{
               const row={...l};
-              if(l.latest_outgoing&&this.embeddedExclusions?.['latest_outgoing.kind']==='protocol'){
-                row.latest_outgoing=l.latest_outgoing.filter(message=>message.kind!=='protocol').slice(0,1);
+              if(l.latest_outgoing&&this.embeddedExclusions?.['latest_outgoing.kind']){
+                row.latest_outgoing=l.latest_outgoing.filter(message=>![this.embeddedExclusions['latest_outgoing.kind']].flat().includes(message.kind)).slice(0,1);
               }
               if(this.columns?.includes('latest_activity:')&&l.source==='zapi'){
                 row.latest_activity=(messages[l.id]||[])
-                  .filter(message=>message.kind!==this.embeddedExclusions?.['latest_activity.kind'])
+                  .filter(message=>![this.embeddedExclusions?.['latest_activity.kind']].flat().includes(message.kind))
                   .sort((a,b)=>b.event_at.localeCompare(a.event_at)||b.id.localeCompare(a.id)).slice(0,1);
               }
               return row;
@@ -1283,6 +1287,7 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
     {id:'yesterday',display_name:'Cliente enviado ontem',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{event_at:beforeMidnight}]},
     {id:'only-incoming',display_name:'Cliente só enviou',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[]},
     {id:'protocol',display_name:'Contato só com evento de controle',stage:'negociacao',crm_last_message_direction:'saida',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{kind:'protocol',event_at:today+'T12:00:00-03:00'}]},
+    {id:'reaction',display_name:'Contato só com reação',stage:'negociacao',latest_outgoing:[{kind:'reaction',event_at:today+'T12:00:00-03:00'}]},
   );
   await settle();
   const filter=h.elements.get('today-queue-filter');
@@ -1292,12 +1297,12 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
   assert.equal(queue.children.length,2);
   assert.match(queue.textContent,/Cliente que respondeu/);
   assert.match(queue.textContent,/Cliente venda concluída/);
-  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente só enviou|Contato só com evento de controle/);
+  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente só enviou|Contato só com evento de controle|Contato só com reação/);
   const query=h.requests.find(request=>request.table==='crm_pilot_leads');
   assert.deepEqual(query.filter,{column:'owner_consultant_id',value:'thiago-test'});
   assert.equal(query.embeddedFilters['latest_outgoing.source'],'zapi');
   assert.equal(query.embeddedFilters['latest_outgoing.direction'],'saida');
-  assert.equal(query.embeddedExclusions['latest_outgoing.kind'],'protocol');
+  assert.deepEqual(query.embeddedExclusions['latest_outgoing.kind'],['protocol','reaction']);
   assert.equal(query.embeddedOrder.column,'event_at');
   assert.equal(query.embeddedOrder.ascending,false);
   assert.equal(query.embeddedOrder.referencedTable,'latest_outgoing');
@@ -1353,6 +1358,32 @@ test('eventos de controle não criam nem ocultam respostas pendentes',async()=>{
   assert.doesNotMatch(h.elements.get('today-queue').textContent,/Cliente já respondido|Cadastro sem atendimento/);
   await h.elements.get('leads').children.find(row=>row.dataset.leadId==='lead-1').onclick();
   assert.deepEqual(h.elements.get('messages').children.map(row=>row.dataset.messageId),['msg-1']);
+  const button=h.elements.get('mark-conversation-read');
+  assert.equal(button.hidden,false);
+  await button.listeners.click();
+  assert.equal(h.leads[0].last_read_at,incoming.event_at);
+  assert.equal(h.elements.get('kpi-unread').textContent,'0');
+});
+
+test('reações ficam no histórico sem criar ou ocultar uma resposta pendente',async()=>{
+  const h=harness();
+  const incoming=h.messages['lead-1'][0];
+  const reaction={id:'msg-2',direction:'saida',kind:'reaction',body:null,event_at:'2026-10-30T12:05:00Z'};
+  Object.assign(h.leads[0],{source:'zapi',last_message_at:reaction.event_at,crm_last_message_direction:'saida'});
+  h.messages['lead-1'].push(reaction);
+  h.leads.push({id:'answered',source:'zapi',display_name:'Cliente já respondido',stage:'novo',
+    last_message_at:reaction.event_at,crm_last_message_direction:'entrada'});
+  h.messages.answered=[{...incoming,direction:'saida'},{...reaction,direction:'entrada'}];
+  await settle();
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='resposta';
+  filter.listeners.change();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente Um.*Possível resposta pendente/);
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Cliente já respondido/);
+  await h.elements.get('leads').children.find(row=>row.dataset.leadId==='lead-1').onclick();
+  assert.deepEqual(h.elements.get('messages').children.map(row=>row.dataset.messageId),['msg-1','msg-2']);
+  assert.match(h.elements.get('messages').children[1].textContent,/Reação no WhatsApp/);
   const button=h.elements.get('mark-conversation-read');
   assert.equal(button.hidden,false);
   await button.listeners.click();
