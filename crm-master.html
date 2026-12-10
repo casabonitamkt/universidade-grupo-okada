@@ -1059,6 +1059,7 @@ async function refreshConversation(conversation){
     renderConversationHistory(conversation,displayed);
   }catch(e){
     if(req!==requestCounter)return;
+    if(clearDeniedMaster(e))return;
     $('conversation-live').textContent='Falha na atualização. Nova tentativa em até 15 s.';
     if(conversation.historyKey===null)$('messages').replaceChildren(node('p',e.message,'empty'));
   }finally{
@@ -1084,8 +1085,10 @@ async function loadOlderMasterMessages(){
     conversation.expanded=true;
     conversation.olderCursor=result.olderCursor||null;
     status.textContent=conversation.olderCursor?'':'Início do histórico carregado.';
-  }catch{
-    if(activeConversation===conversation)status.textContent='Falha ao carregar mensagens anteriores. Tente novamente.';
+  }catch(error){
+    if(activeConversation===conversation&&!clearDeniedMaster(error)){
+      status.textContent='Falha ao carregar mensagens anteriores. Tente novamente.';
+    }
   }finally{
     conversation.pending=false;
     showHistoryControls(conversation);
@@ -1151,6 +1154,13 @@ function clearMasterData(){
   renderTeamDay();
   renderCalendar();
 }
+function clearDeniedMaster(error){
+  if(error.status!==401&&error.status!==403)return false;
+  clearMasterData();
+  $('status').textContent=error.message;
+  $('master-login').hidden=error.status!==401;
+  return true;
+}
 async function load(){
   if($('refresh').disabled)return;
   const sessionVersion=masterSessionVersion;
@@ -1173,10 +1183,8 @@ async function load(){
     openGlobalOnEntry=false;
     $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){
-    if(sessionVersion!==masterSessionVersion)return;
-    if(e.status===401||e.status===403)clearMasterData();
+    if(sessionVersion!==masterSessionVersion||clearDeniedMaster(e))return;
     $('status').textContent=e.message;
-    $('master-login').hidden=e.status!==401;
   }finally{if(sessionVersion===masterSessionVersion)$('refresh').disabled=false}
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));

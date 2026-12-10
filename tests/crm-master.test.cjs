@@ -213,10 +213,11 @@ test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{
   assert.deepEqual(filtered().map(lead=>lead.id),['1','2']);
 });
 
-test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma sessão encerrada',async()=>{
+test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   const loader=html.slice(html.indexOf('function clearMasterConversation(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
   const disposeMedia=html.slice(html.indexOf('function disposeMasterMedia(){'),html.indexOf('function setView('));
   const auth=html.slice(html.indexOf('let lastMasterUser='),html.indexOf("$('calendar-owner').addEventListener"));
+  const history=html.slice(html.indexOf('function showHistoryControls('),html.indexOf("$('master-load-older').addEventListener"));
   const elements=new Map();
   const $=id=>{
     if(!elements.has(id))elements.set(id,{textContent:'',hidden:false,disabled:false,
@@ -228,7 +229,8 @@ test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma 
   let onAuthChange;
   const revoked=[];
   const getMasterState=new Function('$','sb','api','URL',`
-    let consultants=[{}],leads=[{}],selectedLead='lead',activeConversation={},partial=false,requestCounter=0;
+    let consultants=[{}],leads=[{}],selectedLead='lead',partial=false,requestCounter=0;
+    let activeConversation={lead:{id:'lead'},req:0,historyKey:'loaded',history:[],olderCursor:{id:'older',eventAt:'2026-12-01T12:00:00Z'}};
     let masterSessionVersion=0,dayExecutionRequest=0,dayExecutionRecords={},dayExecutionDay='',dayFolder='todos';
     let calendarDay='',globalContact='client',globalLabel='Cliente',view='overview',openGlobalOnEntry=null;
     const conversationNames=new Map([['lead','Cliente']]);
@@ -239,8 +241,9 @@ test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma 
     const setView=noop,populateFilters=noop,renderSummary=noop,renderConversations=noop,renderTeamDay=noop,renderCalendar=noop;
     ${disposeMedia}
     ${loader}
+    ${history}
     ${auth}
-    return {load,get leads(){return leads},get activeConversation(){return activeConversation},get mediaSignal(){return mediaDownloadController.signal}};
+    return {load,refreshConversation,loadOlderMasterMessages,get leads(){return leads},get activeConversation(){return activeConversation},get mediaSignal(){return mediaDownloadController.signal}};
   `);
   const master=getMasterState($,{auth:{onAuthStateChange(callback){onAuthChange=callback}}},
     ()=>pendingSummary,{revokeObjectURL:url=>revoked.push(url)});
@@ -263,6 +266,24 @@ test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma 
   assert.equal($('master-data').hidden,true);
   onAuthChange('SIGNED_OUT',null);
   assert.equal($('master-login').hidden,false);
+
+  await t.test('recusas do histórico atual e da página anterior retiram o acesso imediatamente',async()=>{
+    for(const [operation,code] of [['refreshConversation',401],['loadOlderMasterMessages',403]]){
+      elements.clear();
+      revoked.length=0;
+      const denied=getMasterState($,{auth:{onAuthStateChange(){}}},async()=>{
+        throw Object.assign(Error('Acesso recusado para o teste'),{status:code});
+      },{revokeObjectURL:url=>revoked.push(url)});
+      $('messages').textContent='Histórico carregado';
+      const signal=denied.mediaSignal;
+      await denied[operation](denied.activeConversation);
+      assert.equal($('messages').textContent,'');
+      assert.equal($('master-data').hidden,true);
+      assert.equal($('master-login').hidden,code!==401);
+      assert.equal(signal.aborted,true);
+      assert.deepEqual(revoked,['blob:fixture']);
+    }
+  });
 });
 
 test('agenda Master agrupa retornos e permite filtrar pela carteira',()=>{
