@@ -558,7 +558,7 @@ function groupTeamReturns(contacts,today,owner){
   upcoming.sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
   return {overdue,due,upcoming,undated};
 }
-const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Clientes para prospectar',construtoras:'Construtoras para prospectar',aguardando:'Aguardando resposta do cliente',retorno:'Retornos de hoje e vencidos',retornoHoje:'Retornos de hoje',atrasado:'Retornos vencidos',sugerido:'Follow-up sugerido',propostaSemResposta:'Propostas sem resposta há 48 h',amanha:'Retornos de amanhã',proposta:'Propostas sem retorno definido',orcamento:'Orçamentos a elaborar',resposta:'Respostas pendentes',prioridade:'Respostas prioritárias',naoLida:'Mensagens sem leitura no CRM'};
+const dayFolders={todos:'Pendências',prioridades:'Prioridades para agir',atendidos:'Atendidos hoje',prospeccao:'Clientes para prospectar',construtoras:'Construtoras para prospectar',aguardando:'Aguardando resposta do cliente',retorno:'Retornos de hoje e vencidos',retornoHoje:'Retornos de hoje',atrasado:'Retornos vencidos',sugerido:'Follow-up sugerido',propostaSemResposta:'Propostas sem resposta há 48 h',amanha:'Retornos de amanhã',proposta:'Propostas sem retorno definido',orcamento:'Orçamentos a elaborar',resposta:'Respostas pendentes',prioridade:'Respostas prioritárias',naoLida:'Mensagens sem leitura no CRM'};
 let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
@@ -599,9 +599,10 @@ function getTeamDayTasks(contacts,today,owner,now){
       }
     }
     const waiting=lead.crm_last_message_direction==='entrada';
-    const priority=waiting&&now-Date.parse(lead.last_message_at)>=15*60*1000;
+    const priority=crmHasPriorityReply(lead,now);
     if(waiting)folders.push('resposta');
     if(priority)folders.push('prioridade');
+    if(priority||(dueDate&&dueDate<today))folders.push('prioridades');
     if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
     if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim())){folders.push('proposta');reasons.push('Proposta sem retorno definido');}
     if(unread(lead)){folders.push('naoLida');reasons.push('Mensagem recebida sem leitura registrada no CRM');}
@@ -681,11 +682,14 @@ function renderDayExecutionDetails(owner,records){
     $(container).replaceChildren(...(rows.length?rows:[node('p',completed?'Nenhum retorno concluído.':'Nenhum retorno pendente.','empty')]));
   }
 }
-function countPendingContacts(items){
-  const counts=new Map();
+function countPendingContacts(items,contacts){
+  const counts=new Map(contacts.map(lead=>[lead.owner_consultant_id,{pending:0,replies:0,overdue:0}]));
   for(const {lead,folders} of items){
     if(!folders.includes('todos'))continue;
-    counts.set(lead.owner_consultant_id,(counts.get(lead.owner_consultant_id)||0)+1);
+    const count=counts.get(lead.owner_consultant_id);
+    count.pending++;
+    if(folders.includes('prioridade'))count.replies++;
+    if(folders.includes('atrasado'))count.overdue++;
   }
   return counts;
 }
@@ -711,11 +715,16 @@ function renderDayExecution(owner,records,pendingContacts){
       }
       card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
     }else card.append(node('small','Totais de retornos indisponíveis'));
-    const pending=pendingContacts.get(consultant.id)||0;
-    card.append(node('small',pending+(pending===1?' contato com pendência na fila':' contatos com pendências na fila')+(partial?' · dados parciais':'')));
+    const queue=pendingContacts.get(consultant.id);
+    if(queue){
+      card.append(node('small',queue.pending+(queue.pending===1?' contato com pendência na fila':' contatos com pendências na fila')+(partial?' · dados parciais':'')));
+      card.append(node('small',queue.replies+(queue.replies===1?' resposta prioritária':' respostas prioritárias')+' · '+
+        queue.overdue+(queue.overdue===1?' retorno vencido':' retornos vencidos')));
+    }else card.append(node('small',partial?'Carteira parcial · totais indisponíveis':'Carteira sem contatos atribuídos'));
     card.onclick=()=>{
-      $('day-owner').value=owner===consultant.id?'':consultant.id;
-      dayFolder='todos';
+      const nextOwner=owner===consultant.id?'':consultant.id;
+      $('day-owner').value=nextOwner;
+      dayFolder=nextOwner&&(queue?.replies||queue?.overdue)?'prioridades':'todos';
       renderTeamDay();
       if(!$('day-execution-detail').hidden)$('day-execution-detail').open=true;
       const cards=$('day-execution').querySelectorAll('button');
@@ -754,7 +763,7 @@ function renderTeamDay(){
   link.hidden=!owner;
   if(owner)link.href='/crm-piloto.html?supervisao='+encodeURIComponent(owner);
   const teamItems=getTeamDayTasks(leads,today,'',Date.now());
-  renderDayExecution(owner,dayExecutionDay===today?dayExecutionRecords:null,countPendingContacts(teamItems));
+  renderDayExecution(owner,dayExecutionDay===today?dayExecutionRecords:null,countPendingContacts(teamItems,leads));
   const items=owner?teamItems.filter(({lead})=>lead.owner_consultant_id===owner):teamItems;
   renderDayWorkload(items);
   const visible=items.filter(item=>item.folders.includes(dayFolder));
@@ -769,7 +778,8 @@ function renderTeamDay(){
   }));
   $('day-title').textContent=dayFolders[dayFolder]+' · '+today.split('-').reverse().join('/')+' · '+visible.length+' contatos';
   $('day-status').textContent=(partial?'Lista parcial pelo limite da consulta. ':'')+
-    (dayFolder==='atendidos'?'Clientes com pelo menos um envio do consultor registrado hoje.':'Um cliente pode aparecer em mais de uma pasta.');
+    (dayFolder==='prioridades'?'Respostas pendentes há 15 min ou mais e retornos vencidos.':
+      dayFolder==='atendidos'?'Clientes com pelo menos um envio do consultor registrado hoje.':'Um cliente pode aparecer em mais de uma pasta.');
   const buttons=visible.map(({lead,reasons})=>{
     const button=node('button',null,'follow-button');
     button.type='button';
@@ -1119,9 +1129,9 @@ async function loadOlderMasterMessages(){
 }
 $('master-load-older').addEventListener('click',loadOlderMasterMessages);
 setInterval(()=>{
-  if(view!=='conversations'||document.hidden)return;
+  if(document.hidden||!['conversations','team-day'].includes(view))return;
   void load();
-  if(activeConversation)void refreshConversation(activeConversation);
+  if(view==='conversations'&&activeConversation)void refreshConversation(activeConversation);
 },15000);
 function populateFilters(){
   for(const id of ['consultant-filter','conversation-filter','team-return-filter','day-owner','calendar-owner']){

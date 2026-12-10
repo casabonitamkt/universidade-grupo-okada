@@ -453,6 +453,7 @@
           <label class="today-queue-filter" for="today-queue-filter">Filtrar pendências
             <select id="today-queue-filter">
               <option value="">Pendências</option>
+              <option value="prioridades">Prioridades para agir</option>
               <option value="atendidos">Atendidos hoje</option>
               <option value="prospeccao">Clientes para prospectar</option>
               <option value="construtoras">Construtoras para prospectar</option>
@@ -1032,7 +1033,6 @@ function openFollowupLead(lead){
   el('ai-purpose').value=purpose;
   checkCopilotContext();
 }
-const RESPONSE_PRIORITY_MS=15*60*1000;
 let todayQueueSignature;
 el('today-queue-filter').addEventListener('change',renderReturnAgenda);
 function renderTodayQueue(today){
@@ -1050,9 +1050,11 @@ function renderTodayQueue(today){
   const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
   const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
   const needsProspecting=lead=>lead.stage==='novo'&&!lead.last_message_at;
+  const priorityContacts=new Set(active.filter(lead=>crmHasPriorityReply(lead,now)||
+    (lead.next_contact_on&&lead.next_contact_on<today)).map(lead=>lead.id));
   const priorities=el('today-priorities');
   if(!priorities.children.length){
-    for(const [key,label] of [['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
+    for(const [key,label] of [['prioridades','Prioridades para agir'],['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
       const button=node('button','');
       button.type='button';
       button.className='today-priority';
@@ -1063,6 +1065,7 @@ function renderTodayQueue(today){
     }
   }
   const priorityCounts={
+    prioridades:priorityContacts.size,
     resposta:active.filter(lead=>lead.crm_last_message_direction==='entrada').length,
     'retorno-hoje':active.filter(lead=>lead.next_contact_on===today).length,
     amanha:active.filter(lead=>lead.next_contact_on===tomorrow).length,
@@ -1105,7 +1108,7 @@ function renderTodayQueue(today){
     const reasons=[];
     if(lead.stage==='orcamento_a_elaborar')reasons.push(['orcamento','Orçamento a elaborar']);
     if(lead.crm_last_message_direction==='entrada'){
-      if(now-Date.parse(lead.last_message_at)>=RESPONSE_PRIORITY_MS)
+      if(crmHasPriorityReply(lead,now))
         reasons.push(['prioridade-resposta','Prioridade · mensagem do cliente há 15 min ou mais']);
       const minutes=Math.floor((now-Date.parse(lead.last_message_at))/60000);
       let elapsed='';
@@ -1150,7 +1153,8 @@ function renderTodayQueue(today){
   }
   const isPriority=({reasons})=>reasons.some(([category])=>category==='prioridade-resposta');
   const oldestFirst=['resposta','sugerido','proposta-sem-resposta'].includes(filter);
-  const visible=[...items.values()].filter(({reasons})=>!filter||reasons.some(([category])=>category===filter))
+  const visible=[...items.values()].filter(({lead,reasons})=>!filter||
+    (filter==='prioridades'?priorityContacts.has(lead.id):reasons.some(([category])=>category===filter)))
     .sort((a,b)=>Number(isPriority(b))-Number(isPriority(a))||
       (isPriority(a)||oldestFirst?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
   const signature=JSON.stringify([filter,items.size,visible.map(({lead,reasons})=>

@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const handler=require('../api/crm-master.js');
 const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
+const checklist=fs.readFileSync(path.join(__dirname,'..','assets','crm-checklist.js'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
@@ -348,19 +349,37 @@ test('somente o Master consulta a prospecção semanal pela API gerencial',async
 test('Master conta contatos com pendência uma vez por consultor',()=>{
   const source=html.slice(html.indexOf('function countPendingContacts'),html.indexOf('function renderDayExecution(owner'));
   const count=new Function(source+';return countPendingContacts;')();
+  const leads=[THIAGO,MARKETING,'sem-pendencias'].map(owner_consultant_id=>({owner_consultant_id}));
   const result=count([
-    {lead:{owner_consultant_id:THIAGO},folders:['resposta','retorno','todos']},
-    {lead:{owner_consultant_id:THIAGO},folders:['aguardando']},
-    {lead:{owner_consultant_id:MARKETING},folders:['proposta','todos']},
-    {lead:{owner_consultant_id:THIAGO},folders:['orcamento','todos']}
-  ]);
-  assert.equal(result.get(THIAGO),2);
-  assert.equal(result.get(MARKETING),1);
+    {lead:leads[0],folders:['resposta','prioridade','atrasado','prioridades','todos']},
+    {lead:leads[0],folders:['aguardando']},
+    {lead:leads[1],folders:['proposta','todos']},
+    {lead:leads[0],folders:['orcamento','todos']}
+  ],leads);
+  assert.deepEqual(result.get(THIAGO),{pending:2,replies:1,overdue:1});
+  assert.deepEqual(result.get(MARKETING),{pending:1,replies:0,overdue:0});
+  assert.deepEqual(result.get('sem-pendencias'),{pending:0,replies:0,overdue:0});
+  assert.equal(result.has('sem-carteira'),false);
+});
+
+test('Master reúne respostas prioritárias e retornos vencidos sem repetir contatos',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',checklist+'\n'+source+';return getTeamDayTasks;')(()=>false);
+  const now=Date.parse('2026-12-04T15:00:00Z');
+  const lead={owner_consultant_id:THIAGO,stage:'proposta',crm_last_message_direction:'entrada',last_message_at:'2026-12-04T14:45:00Z'};
+  const rows=tasks([
+    {...lead,id:'ambos',next_contact_on:'2026-12-03'},
+    {...lead,id:'apenas-retorno',crm_last_message_direction:'saida',next_contact_on:'2026-12-03'},
+    {...lead,id:'recente',last_message_at:'2026-12-04T14:45:01Z',next_contact_on:'2026-12-04'},
+    {...lead,id:'encerrado',stage:'ganho',next_contact_on:'2026-12-03'},
+    {...lead,id:'outra-carteira',owner_consultant_id:MARKETING}
+  ],'2026-12-04',THIAGO,now);
+  assert.deepEqual(rows.filter(row=>row.folders.includes('prioridades')).map(row=>row.lead.id),['ambos','apenas-retorno']);
 });
 
 test('Master destaca proposta sem resposta pelo mesmo critério da fila do consultor',()=>{
   const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const tasks=new Function('unread',checklist+'\n'+source+';return getTeamDayTasks;')(()=>false);
   const now=Date.parse('2026-12-04T15:00:00Z');
   const proposal={stage:'proposta',owner_consultant_id:THIAGO,crm_last_message_direction:'saida',last_message_at:'2026-12-02T15:00:00Z'};
   const rows=tasks([proposal,{...proposal,last_message_at:'2026-12-02T15:01:00Z'},
@@ -372,7 +391,7 @@ test('Master destaca proposta sem resposta pelo mesmo critério da fila do consu
 
 test('Master mantém o atendimento do dia mesmo quando a última mensagem é do cliente',()=>{
   const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const tasks=new Function('unread',checklist+'\n'+source+';return getTeamDayTasks;')(()=>false);
   const base={stage:'negociacao',owner_consultant_id:THIAGO,crm_last_message_direction:'entrada',last_message_at:'2026-12-05T15:00:00Z'};
   const rows=tasks([
     {...base,id:'replied',latest_outgoing:[{event_at:'2026-12-05T03:00:00Z'}]},
@@ -408,7 +427,7 @@ test('consulta Master limita os dados do atendimento à data do último envio po
 
 test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const tasks=new Function('unread',checklist+'\n'+source+';return getTeamDayTasks;')(()=>false);
   const base={stage:'negociacao',owner_consultant_id:THIAGO};
   const rows=tasks([
     {...base,id:'atrasado',next_contact_on:'2026-12-04'},

@@ -1527,6 +1527,32 @@ test('alerta prioriza a última mensagem do cliente após 15 minutos e sai após
   assert.match(queue.textContent,/Nenhuma pendência neste filtro/);
 });
 
+test('fila de prioridades da consultora reúne resposta atrasada e retorno vencido uma vez por contato',async()=>{
+  const h=harness();
+  const yesterday=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(Date.now()-86400000));
+  const late=new Date(Date.now()-16*60000).toISOString();
+  const overdue={id:'priority',display_name:'Resposta e retorno',stage:'em_atendimento',crm_last_message_direction:'entrada',last_message_at:late,next_contact_on:yesterday};
+  h.leads.push(overdue,
+    {id:'overdue',display_name:'Só retorno vencido',stage:'proposta',next_contact_on:yesterday},
+    {id:'fresh',display_name:'Mensagem recente',stage:'novo',crm_last_message_direction:'entrada',last_message_at:new Date(Date.now()-60000).toISOString()},
+    {id:'closed',display_name:'Venda encerrada',stage:'ganho',crm_last_message_direction:'entrada',last_message_at:late,next_contact_on:yesterday});
+  await settle();
+  const shortcut=h.elements.get('today-priorities').children.find(button=>button.dataset.folder==='prioridades');
+  assert.equal(shortcut.children[1].textContent,'2');
+  shortcut.onclick();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,2);
+  assert.match(queue.children[0].textContent,/Resposta e retorno.*Retorno atrasado.*15 min/);
+  assert.match(queue.children[1].textContent,/Só retorno vencido/);
+  assert.doesNotMatch(queue.textContent,/Mensagem recente|Venda encerrada/);
+  overdue.crm_last_message_direction='saida';
+  overdue.next_contact_on=null;
+  h.intervals[0].cb();await settle();
+  assert.equal(shortcut.children[1].textContent,'1');
+  assert.equal(queue.children.length,1);
+  assert.doesNotMatch(queue.textContent,/Resposta e retorno/);
+});
+
 test('busca digitada por produto respeita período e exclui venda concluída',async()=>{
   let copied='';
   const h=harness({clipboard:{writeText:async text=>{copied=text;}}});
