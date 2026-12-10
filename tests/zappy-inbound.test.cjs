@@ -312,8 +312,8 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const saved = new Map();
   const logs = [];
   const writes = [];
-  t.mock.method(console, 'info', (name, details) => logs.push({ name, ...details }));
-  t.mock.method(console, 'warn', (name, details) => logs.push({ name, ...details }));
+  t.mock.method(console, 'info', (name, details) => logs.push({ level: 'info', name, ...details }));
+  t.mock.method(console, 'warn', (name, details) => logs.push({ level: 'warn', name, ...details }));
   t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
     assert.equal(url.origin, 'https://unit-test.invalid');
@@ -380,8 +380,17 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   assert.equal((await deliver(api)).body.status, 'stored');
   assert.equal((await deliver(unknown)).body.status, 'stored');
   assert.equal((await deliver(ignored)).code, 204);
+  assert.equal(logs.at(-1).level, 'warn');
   assert.equal((await deliver(protocol)).code, 204);
   assert.equal((await deliver(group)).code, 204);
+  assert.equal(logs.at(-1).group, true);
+  assert.equal(logs.at(-1).level, 'info');
+
+  const incomingGroup = {event:'message.received',payload:{instance_id:instance,message:{
+    id:'received-group-fixture',is_group:true,from:'998877@lid',chat:'group-fixture',sender_pn:phone,type:'text',text
+  }}};
+  assert.equal((await deliver(incomingGroup)).code, 204);
+  assert.equal(logs.at(-1).level, 'info');
   assert.equal(logs.at(-1).group, true);
 
   const noType = {event:'message.received',payload:{instance_id:instance,message:{id:'received-no-type',from:phone,text}}};
@@ -410,12 +419,14 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'unknown'],
     ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'device'],
     ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'device'],
+    ['zappy_inbound_ignored_message', 'cima', 'message.received', undefined, undefined],
     ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined],
     ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined]
   ]);
   const serialized = JSON.stringify(logs);
   for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'fake-group-id', '12345-67890@g.us',
-    'valor arbitrário privado', 'rótulo privado fictício', '/private-path', 'private-media-key', 'received-no-type']) {
+    'valor arbitrário privado', 'rótulo privado fictício', '/private-path', 'private-media-key', 'received-no-type',
+    'received-group-fixture', '998877@lid']) {
     assert.equal(serialized.includes(value), false);
   }
 });
