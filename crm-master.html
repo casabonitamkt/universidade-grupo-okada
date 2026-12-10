@@ -688,7 +688,7 @@ function renderDayExecution(owner,records,pendingContacts){
   renderDayExecutionDetails(owner,records);
   $('day-execution-status').textContent=records
     ?'Selecione um consultor para abrir a fila do dia e os registros de retorno.'
-    :'Execução indisponível para a data atual.';
+    :dayExecutionNotice;
   $('day-execution').replaceChildren(...consultants.map(consultant=>{
     const card=node('button',null,'day-execution-card');
     card.type='button';
@@ -705,7 +705,7 @@ function renderDayExecution(owner,records,pendingContacts){
         card.append(progress);
       }
       card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
-    }else card.append(node('small','Execução sem registro'));
+    }else card.append(node('small','Totais de retornos indisponíveis'));
     const pending=pendingContacts.get(consultant.id)||0;
     card.append(node('small',pending+(pending===1?' contato com pendência na fila':' contatos com pendências na fila')+(partial?' · dados parciais':'')));
     card.onclick=()=>{

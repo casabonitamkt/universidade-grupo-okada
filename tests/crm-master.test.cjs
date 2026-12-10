@@ -424,6 +424,49 @@ test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   assert.ok(tomorrow[0].reasons.includes('Retorno amanhã · 06/12/2026'));
 });
 
+test('relatório do dia diferencia consulta em andamento, dados parciais, falha e zero retornos',async()=>{
+  const loading=html.slice(html.indexOf('function summarizeDayExecution('),html.indexOf('function renderDayExecutionDetails('));
+  const cards=html.slice(html.indexOf('function renderDayExecution(owner'),html.indexOf('function renderDayWorkload('));
+  const node=(tag,text)=>({tag,text,children:[],setAttribute(){},append(...children){this.children.push(...children)},
+    replaceChildren(...children){this.children=children}});
+  const elements=new Map();
+  const select=id=>{if(!elements.has(id))elements.set(id,node('div'));return elements.get(id)};
+  let finish;
+  const load=new Function('$','node','api',`
+    const consultants=[{id:'consultant',full_name:'Consultor fictício'}];
+    const view='team-day',partial=false;
+    const renderDayExecutionDetails=()=>{},clearDeniedMaster=()=>false;
+    ${loading}
+    ${cards}
+    function renderTeamDay(){renderDayExecution('',dayExecutionRecords,new Map());}
+    return loadDayExecution;
+  `)(select,node,()=>new Promise((resolve,reject)=>{finish={resolve,reject}}));
+  const notice=()=>select('day-execution-status').textContent;
+  const card=()=>select('day-execution').children[0].children.map(child=>child.text).join(' ');
+
+  let pending=load();
+  assert.match(notice(),/Consultando os retornos do dia/);
+  finish.resolve({day:'2026-12-05',tasks:[{owner_consultant_id:'consultant'}],partial:true});
+  await pending;
+  assert.match(notice(),/dados parciais/);
+  assert.match(card(),/Totais de retornos indisponíveis/);
+  assert.doesNotMatch(card(),/retornos previstos/);
+
+  pending=load();
+  finish.reject(new Error('Falha temporária'));
+  await pending;
+  assert.match(notice(),/Clique em Atualizar/);
+  assert.match(card(),/Totais de retornos indisponíveis/);
+  assert.doesNotMatch(card(),/retornos previstos/);
+
+  pending=load();
+  finish.resolve({day:'2026-12-05',tasks:[],partial:false});
+  await pending;
+  assert.match(notice(),/Selecione um consultor/);
+  assert.match(card(),/0 retornos previstos/);
+  assert.match(card(),/Nenhum retorno agendado para hoje/);
+});
+
 test('detalhe de execução mostra ação vigente apenas no retorno pendente da mesma data',()=>{
   const source=html.slice(html.indexOf('function renderDayExecutionDetails'),html.indexOf('function countPendingContacts'));
   const today='2026-12-05';
