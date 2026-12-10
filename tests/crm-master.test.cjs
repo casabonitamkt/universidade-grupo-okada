@@ -467,6 +467,38 @@ test('relatório do dia diferencia consulta em andamento, dados parciais, falha 
   assert.match(card(),/Nenhum retorno agendado para hoje/);
 });
 
+test('agenda da equipe usa as conclusões do relatório completo do dia',()=>{
+  const grouping=html.slice(html.indexOf('function groupTeamReturns('),html.indexOf('const dayFolders='));
+  const summary=html.slice(html.indexOf('function summarizeDayExecution('),html.indexOf('let dayExecutionRecords='));
+  const agenda=html.slice(html.indexOf('function renderTeamReturns('),html.indexOf('function renderSummary('));
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const leads=[{id:'due',owner_consultant_id:THIAGO,stage:'proposta',next_contact_on:today}];
+  const maps=new Map();
+  const node=(tag,text)=>({tag,text,children:[],append(...children){this.children.push(...children)},
+    replaceChildren(...children){this.children=children}});
+  const $=id=>{if(!maps.has(id))maps.set(id,node('div'));return maps.get(id)};
+  const render=new Function('$','leads','consultant','node','dayExecutionDay','dayExecutionRecords','dayExecutionNotice',`
+    const consultants=[{id:consultant,full_name:'Consultor fictício'}],partial=false;
+    const td=text=>node('td',text),fillTable=(id,rows)=>$(id).replaceChildren(...rows);
+    const clientName=lead=>lead.id,consultantName=()=>consultants[0].full_name;
+    ${grouping}
+    ${summary}
+    ${agenda}
+    renderTeamReturns();
+  `);
+  const columns=()=>$('team-day-table').children[0].children.map(cell=>cell.text);
+  const records={[THIAGO]:[{completed_at:'horário registrado'},{completed_at:null}]};
+  render($,leads,THIAGO,node,today,records,'');
+  assert.deepEqual(columns(),['Consultor fictício',1,0,1,1,'50%']);
+  render($,leads,THIAGO,node,today,{[THIAGO]:[]},'');
+  assert.deepEqual(columns().slice(-2),[0,'—']);
+  render($,leads,THIAGO,node,today,null,'O relatório recebeu dados parciais.');
+  assert.deepEqual(columns().slice(-2),['—','—']);
+  assert.match($('team-day-note').textContent,/dados parciais/);
+  render($,leads,THIAGO,node,'2026-01-01',records,'Execução indisponível para a data atual.');
+  assert.deepEqual(columns().slice(-2),['—','—']);
+});
+
 test('detalhe de execução mostra ação vigente apenas no retorno pendente da mesma data',()=>{
   const source=html.slice(html.indexOf('function renderDayExecutionDetails'),html.indexOf('function countPendingContacts'));
   const today='2026-12-05';

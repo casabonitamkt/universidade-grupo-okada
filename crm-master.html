@@ -397,7 +397,7 @@ function setView(next){
   if(next==='global-listings')void loadListings();
   if(next==='global')void loadGlobalActivity();
   if(next==='conversations')renderConversations();
-  if(next==='team-day'){renderTeamDay();void loadDayExecution();}
+  if(next==='team-day'||next==='followup')void loadDayExecution();
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
 }
@@ -626,10 +626,14 @@ let dayExecutionRecords=null;
 let dayExecutionDay=null;
 let dayExecutionRequest=0;
 let dayExecutionNotice='Consultando os retornos do dia…';
+function renderActiveDayExecution(){
+  if(view==='team-day')renderTeamDay();
+  else if(view==='followup')renderTeamReturns();
+}
 async function loadDayExecution(){
   const request=++dayExecutionRequest;
   dayExecutionNotice='Consultando os retornos do dia…';
-  if(view==='team-day')renderTeamDay();
+  renderActiveDayExecution();
   try{
     const result=await api('/api/crm-master?view=return-execution');
     if(request!==dayExecutionRequest)return;
@@ -646,7 +650,7 @@ async function loadDayExecution(){
     dayExecutionRecords=null;
     dayExecutionNotice='Falha ao consultar os retornos. Clique em Atualizar para tentar novamente.';
   }
-  if(view==='team-day')renderTeamDay();
+  renderActiveDayExecution();
 }
 function renderDayExecutionDetails(owner,records){
   const detail=$('day-execution-detail');
@@ -837,15 +841,19 @@ function renderTeamReturns(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const owner=$('team-return-filter').value;
   const {overdue,due,upcoming,undated}=groupTeamReturns(leads,today,owner);
+  const records=dayExecutionDay===today?dayExecutionRecords:null;
   $('team-day-heading').textContent='Retornos do dia · '+today.split('-').reverse().join('/');
-  $('team-day-note').textContent=(partial?'Dados parciais pelo limite da consulta. ':'')+
-    'A fila usa a data do próximo retorno de cada contato. O gráfico de execução usa os retornos agendados para hoje e as conclusões registradas.';
+  $('team-day-note').textContent=(partial?'Carteira parcial pelo limite da consulta. ':'')+
+    'A agenda usa a data do próximo retorno de cada contato. A execução compara as conclusões com os retornos agendados para hoje.'+
+    (records?'':' '+dayExecutionNotice);
   const rows=consultants.filter(consultant=>!owner||consultant.id===owner).map(consultant=>{
     const scheduled=groupTeamReturns(leads,today,consultant.id);
+    const execution=summarizeDayExecution(records?.[consultant.id]);
     const row=node('tr');
     const name=node('th',consultant.full_name);name.scope='row';
     row.append(name,td(scheduled.due.length),td(scheduled.overdue.length),
-      td(scheduled.due.length+scheduled.overdue.length),td('Sem registro'),td('—'));
+      td(scheduled.due.length+scheduled.overdue.length),td(execution?.done??'—'),
+      td(execution?.percent==null?'—':execution.percent+'%'));
     return row;
   });
   fillTable('team-day-table',rows);
@@ -1186,7 +1194,7 @@ async function load(){
     if((view==='global'||view==='global-listings')&&$('global-nav').hidden){clearGlobalActivity();resetListings();setView('overview')}
     populateFilters();renderSummary();renderConversations();
     $('master-data').hidden=false;$('nav').hidden=false;
-    if(view==='team-day')void loadDayExecution();
+    if(view==='team-day'||view==='followup')void loadDayExecution();
     if(view==='global')void loadGlobalActivity();
     if(view==='global-listings')void loadListings();
     if(openGlobalOnEntry && !$('global-nav').hidden && view!==openGlobalOnEntry)setView(openGlobalOnEntry);
