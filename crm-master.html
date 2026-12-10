@@ -352,6 +352,8 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
     if(!r.ok){
       const data=await r.json().catch(()=>({}));
       if(data.error==='authentication_unavailable')throw Error('Não foi possível validar a sessão agora. Tente abrir a mídia novamente.');
+      if(data.error==='media_not_configured')
+        throw Object.assign(new Error('A integração de mídia está indisponível neste ambiente. Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(['media_not_available','media_format_not_supported'].includes(data.error))
         throw Object.assign(new Error('Prévia indisponível para este arquivo. Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable'&&data.provider_status===400)

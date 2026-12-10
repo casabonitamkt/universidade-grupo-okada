@@ -19,6 +19,7 @@ function setup(options={}){
  ZAPPY_INSTANCE_ID:inst,ZAPPY_API_KEY:'unit-api-key'};
  const previous={};
  for(const [k,v] of Object.entries(vars)){previous[k]=process.env[k];process.env[k]=v}
+ if(options.mediaConfigured===false)delete process.env.ZAPPY_API_KEY;
  const oldFetch=globalThis.fetch;
  let downloads=0;
  globalThis.fetch=async(url,args={})=>{
@@ -188,6 +189,7 @@ const mediaViewers=[
  {file:'crm-master.html',name:'openMasterMedia',end:'function setView',user:master,scope:[lead,1],help:/consultor.*abra o arquivo na conversa do WhatsApp/}
 ];
 const unavailablePreviews=[
+ {name:'ambiente sem acesso à integração de mídia',kind:'video',mediaConfigured:false,status:503,hint:/A integração de mídia está indisponível neste ambiente/},
  {name:'ZIP fora dos formatos da prévia',kind:'document',mime:'application/zip',status:415},
  {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404},
  {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
