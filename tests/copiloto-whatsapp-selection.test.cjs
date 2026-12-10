@@ -45,6 +45,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let finishAdvice;
   let priceObjection=false;
   let controlArrived=false;
+  let reactionArrived=false;
   let briefingCalls=0;
   let lastBriefing;
   let includePhoneCollision = false;
@@ -108,12 +109,18 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
             ...(includePhoneCollision ? [{ id: 'outro', display_name: 'Outro', phone: '5544999992222' }] : []),
           ].filter(row=>row.id!==withdrawnContact&&(!contact||row.id===contact));
         }
-        if (url.includes('_messages')) return new URL(url).searchParams.get('lead_id')==='eq.'+withdrawnContact?[]:[
-          ...(controlArrived&&new URL(url).searchParams.get('kind')!=='neq.protocol'?
-            [{id:'control-event',direction:'entrada',kind:'protocol',body:null}]:[]),
-          ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
-          { id: url, kind: 'text', body: 'Teste interno' }
-        ];
+        if (url.includes('_messages')) {
+          const query=new URL(url).searchParams;
+          if(query.get('lead_id')==='eq.'+withdrawnContact)return [];
+          const kind=query.get('kind');
+          const excluded=kind?.startsWith('not.in.(')?kind.slice(8,-1).split(','):kind?.startsWith('neq.')?[kind.slice(4)]:[];
+          return [
+            ...(controlArrived?[{id:'control-event',direction:'entrada',kind:'protocol',body:null}]:[]),
+            ...(reactionArrived?[{id:'reaction-event',direction:'entrada',kind:'reaction',body:null}]:[]),
+            ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
+            {id:url,kind:'text',body:'Teste interno'}
+          ].filter(row=>!excluded.includes(row.kind));
+        }
         const { briefing } = JSON.parse(options.body);
         briefingCalls++;
         lastBriefing=briefing;
@@ -291,10 +298,13 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   controlArrived=true;
   await timers[30000]();
   assert.equal(briefingCalls,briefingsBeforeControl,'Um evento de controle não deve renovar a sugestão.');
+  reactionArrived=true;
+  await timers[30000]();
+  assert.equal(briefingCalls,briefingsBeforeControl,'Uma reação não deve renovar a sugestão.');
   assert.match(element('live-advice').textContent,/revisar o que está incluído/);
   await element('generate').events.click();
   assert.match(lastBriefing,/Cliente: Achei caro/);
-  assert.doesNotMatch(lastBriefing,/Mídia: protocol/);
+  assert.doesNotMatch(lastBriefing,/Mídia: (protocol|reaction)/);
 
   await element('unlink-chat').events.click();
   assert.equal(linked['okadaChatLink:pilot:123456789@lid'], undefined);
