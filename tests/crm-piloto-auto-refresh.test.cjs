@@ -924,6 +924,34 @@ test('descarta resposta da IA quando chega mensagem durante a geração',async()
   assert.doesNotMatch(h.elements.get('suggestion-text').textContent,/medida anterior/);
 });
 
+test('reação aparece no histórico sem substituir a objeção nem invalidar resposta do Copiloto',async()=>{
+  let finish;
+  const h=harness({generate:()=>new Promise(resolve=>{finish=resolve})});
+  h.messages['lead-1'][0].body='Encontrei mais barato.';
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const briefing=h.elements.get('ai-briefing').value;
+  const generation=h.elements.get('ai-generate').listeners.click();
+  await settle();
+
+  h.messages['lead-1'].push({id:'new-reaction',direction:'entrada',kind:'reaction',body:'👍',event_at:'2026-10-30T12:02:00Z'});
+  h.intervals[0].cb();await settle();
+  assert.match(h.elements.get('messages').textContent,/👍/);
+  assert.equal(h.elements.get('ai-briefing').value,briefing);
+  assert.match(h.elements.get('ai-live-tip').textContent,/objeção de preço/);
+  assert.equal(h.elements.get('ai-view-evidence').hidden,false);
+  finish({data:{analysis:'Mensagem para WhatsApp: Posso conferir as diferenças entre as opções.'}});
+  await generation;
+  assert.match(h.elements.get('suggestion-text').textContent,/conferir as diferenças/);
+  assert.equal(h.elements.get('suggestion-copy').disabled,false);
+
+  h.messages['lead-1'].push({id:'new-text',direction:'entrada',kind:'text',body:'Prefiro outro acabamento.',event_at:'2026-10-30T12:03:00Z'});
+  h.intervals[0].cb();await settle();
+  assert.equal(h.elements.get('suggestion-copy').disabled,true);
+  assert.match(h.elements.get('ai-briefing').value,/outro acabamento/);
+  assert.equal(h.aiCalls.length,1);
+});
+
 test('fila de follow-up sugere ação por etapa e abre o objetivo correspondente no Copiloto',async()=>{
   const h=harness();
   h.leads[0].stage='proposta';

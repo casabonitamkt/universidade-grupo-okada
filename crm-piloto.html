@@ -1344,9 +1344,12 @@ function followUpGuidance(now,lastEventAt){
   return 'Para follow-up ou retomada depois de um intervalo, comece com “'+greeting+
     '” (horário da loja), mencione brevemente o produto ou a proposta e faça uma pergunta leve e objetiva. Evite cobranças, presumir objeções ou sugerir que estava monitorando a decisão. Em conversa ativa, evite repetir a saudação.'+timing;
 }
+function recentCopilotMessages(limit=12){
+  return renderedMessages.filter(row=>row.kind!=='reaction'&&row.kind!=='protocol').slice(-limit);
+}
 function buildCopilotBriefing(lead){
   if(!lead)return '';
-  const recent=renderedMessages.slice(-12);
+  const recent=recentCopilotMessages();
   const lastCustomerText=recent.findLast(row=>row.direction==='entrada'&&!row.mediaKind);
   const hasCustomerImage=recent.some(row=>row.direction==='entrada'&&row.mediaKind==='image');
   const lines=['Atendimento consultivo de móveis de alto padrão para clientes finais, arquitetos e designers.',
@@ -1377,7 +1380,7 @@ function buildCopilotBriefing(lead){
       : content.slice(0,row===lastCustomerText?360:240);
     messages.push({row,text:(row.direction==='saida'?'Consultor':'Cliente')+sentAt+': '+excerpt});
   }
-  if(!renderedMessages.length)lines.push('Histórico ainda não carregado; não suponha conversas anteriores.');
+  if(!recent.length)lines.push('Histórico de atendimento indisponível; confirme o contexto com o consultor.');
   lines.unshift('Forneça uma próxima ação e uma única mensagem curta para revisão humana. Nunca envie automaticamente.');
   const briefing=()=>lines.concat(messages.map(message=>message.text)).join('\n');
   while(messages.length>1&&briefing().length>4000)
@@ -1389,7 +1392,7 @@ function canUseSuggestion(){
     copilotLastContext===getCopilotContext() && copilotLastHistory===getCopilotHistory();
 }
 function getCopilotHistory(){
-  return JSON.stringify(renderedMessages.slice(-12).map(row=>[row.id,row.direction,row.content,row.eventAt]));
+  return JSON.stringify(recentCopilotMessages().map(row=>[row.id,row.direction,row.content,row.eventAt]));
 }
 function discardOutdatedSuggestion(){
   copilotLastMessage='';copilotLastContext='';copilotLastHistory=null;
@@ -1477,14 +1480,14 @@ function showCopilotEvidence(leadId,messageId){
 }
 function updateLiveTip(lead){
   const tip=el('ai-live-tip');
-  const latest=renderedMessages.at(-1);
+  const recentHistory=recentCopilotMessages(MESSAGE_PAGE_SIZE);
+  const latest=recentHistory.at(-1);
   const incoming=latest?.direction==='entrada'&&!latest.mediaKind
     ? latest.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
     : '';
   const price=/(?:achei caro|mais barato|fora do (?:meu )?orcamento|preco alto)/.test(incoming);
   const distanceConcern=/\b(?:receio|medo|insegur\w*|confi\w*)\b/.test(incoming)&&
     /\b(?:outra cidade|de longe|distancia|longe)\b/.test(incoming);
-  const recentHistory=renderedMessages.slice(-MESSAGE_PAGE_SIZE);
   const customerHistory=recentHistory.filter(row=>row.direction==='entrada'&&!row.mediaKind)
     .map(row=>row.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()).join('\n');
   const earlyStage=['novo','em_atendimento','levantamento'].includes(lead?.stage);
@@ -1522,7 +1525,7 @@ function updateLiveTip(lead){
     reminder.textContent='Próximo passo na agenda: '+lead.next_contact_action.trim()+' · '+lead.next_contact_on.split('-').reverse().join('/');
     return;
   }
-  const outgoing=renderedMessages.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
+  const outgoing=recentHistory.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
   const date=/\b(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])(?:[/.-]\d{2,4})?\b|\b(?:amanha|segunda-feira|terca-feira|quarta-feira|quinta-feira|sexta-feira|sabado|domingo)\b/;
   const weekday=/\b(?:segunda|terca|quarta|quinta|sexta)\b(?=\s*(?:[.!?,;](?:\s|$)|$)|\s+(?:a tarde|a noite|de manha|as \d))/;
   const hasReturnDate=body=>date.test(body)||weekday.test(body);
@@ -1674,7 +1677,7 @@ el('ai-generate').addEventListener('click',async()=>{
   if(!selected||copilotBusy)return;
   const leadId=selected,request=++copilotGeneration;
   const briefing=getCopilotContext();
-  const lastMessage=renderedMessages.at(-1);
+  const [lastMessage]=recentCopilotMessages(1);
   const history=getCopilotHistory();
   if(el('ai-briefing').value.trim().length<35){el('ai-status').textContent='Informe um contexto comercial com pelo menos 35 caracteres.';return}
   copilotBusy=true;el('ai-generate').disabled=true;
