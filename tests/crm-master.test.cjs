@@ -517,6 +517,39 @@ test('detalhe de execução mostra ação vigente apenas no retorno pendente da 
   assert.equal(select('day-execution-done').children[0].children.length,2);
 });
 
+test('lista do Master diferencia conversa não lida de espera pelo cliente',()=>{
+  const unread=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
+  const list=html.slice(html.indexOf('const conversationClock='),html.indexOf('let activeConversation='));
+  const at=new Date(Date.now()-60000).toISOString();
+  const old=new Date(Date.now()-86400000).toISOString();
+  const leads=[
+    {id:'unread',stage:'novo',last_message_at:at,crm_last_message_direction:'entrada'},
+    {id:'read',stage:'novo',last_message_at:at,last_read_at:at,crm_last_message_direction:'entrada'},
+    {id:'waiting',stage:'proposta',last_message_at:old,crm_last_message_direction:'saida'},
+    {id:'recent',stage:'novo',last_message_at:at,crm_last_message_direction:'saida'},
+    {id:'closed',stage:'ganho',last_message_at:old,crm_last_message_direction:'saida'},
+    {id:'empty',stage:'novo',last_message_at:null}
+  ];
+  const elements=new Map();
+  const node=(tag,text)=>({tag,text,children:[],setAttribute(){},append(...children){this.children.push(...children)},
+    replaceChildren(...children){this.children=children}});
+  const $=id=>{if(!elements.has(id))elements.set(id,node('div'));return elements.get(id)};
+  new Function('$','leads','node',`
+    const renderConversationTeam=()=>{},filtered=()=>leads,labels={},selectedLead=null;
+    const hasClientName=()=>true,clientName=lead=>lead.id,consultantName=()=> 'Consultor fictício';
+    ${unread}
+    ${list}
+    renderConversations();
+  `)($,leads,node);
+  const rows=$('conversation-list').children;
+  assert.match(rows[0].children.at(-1).text,/^Não lida/);
+  assert.match(rows[1].children.at(-1).text,/^Última mensagem/);
+  assert.match(rows[2].children.at(-1).text,/^Aguardando cliente/);
+  assert.match(rows[3].children.at(-1).text,/^Aguardando cliente · envio recente/);
+  assert.doesNotMatch(rows[4].children.at(-1).text,/Aguardando cliente/);
+  assert.equal(rows[5].children.length,2);
+});
+
 test('Master conta somente última mensagem recebida sem leitura registrada',()=>{
   const source=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
   const unread=new Function(source+';return unread;')();

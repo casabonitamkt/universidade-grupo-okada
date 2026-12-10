@@ -969,7 +969,12 @@ function renderConversations(){
     if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
     const recent=hasRecentReply(l,now);
     const timestamp=Date.parse(l.last_message_at);
-    if(Number.isFinite(timestamp))b.append(node('small',(recent?'Respondido há pouco':'Última mensagem')+' · '+conversationClock.format(timestamp),recent?'recent-reply':undefined));
+    if(Number.isFinite(timestamp)){
+      const waiting=l.crm_last_message_direction==='saida'&&!['ganho','perdido'].includes(l.stage);
+      const status=unread(l)?'Não lida':waiting?'Aguardando cliente':'Última mensagem';
+      const label=status+(recent?' · envio recente':'');
+      b.append(node('small',label+' · '+conversationClock.format(timestamp),recent?'recent-reply':undefined));
+    }
     b.onclick=()=>selectLead(l);return b;
   });
   $('conversation-list').replaceChildren(...(nodes.length?nodes:[node('p','Nenhum contato encontrado.','empty')]));
