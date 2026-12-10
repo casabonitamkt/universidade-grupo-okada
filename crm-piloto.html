@@ -1854,22 +1854,29 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
 function createMediaElement(kind,url,type){
   if(kind==='image'||kind==='sticker'||(kind==='document'&&type==='image/png')){
     const img=document.createElement('img');
-    img.src=url;
     img.alt=kind==='sticker'?'Figurinha recebida':'Imagem recebida';
     img.className='media-preview';
     img.loading='eager';
-    if(kind==='sticker')return img;
-
-    const button=document.createElement('button');
-    button.type='button';
-    button.className='media-image-button';
-    button.setAttribute('aria-label','Ampliar foto');
-    button.append(img);
-    button.addEventListener('click',()=>{
-      enlargedImage.src=url;
-      imageDialog.showModal();
-    });
-    return button;
+    let thumbnail=img;
+    if(kind!=='sticker'){
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='media-image-button';
+      button.setAttribute('aria-label','Ampliar foto');
+      button.append(img);
+      button.addEventListener('click',()=>{
+        enlargedImage.src=url;
+        imageDialog.showModal();
+      });
+      thumbnail=button;
+    }
+    const notice=node('p','Não foi possível exibir esta imagem. Abra a mídia na conversa do WhatsApp.');
+    notice.className='media-error';notice.hidden=true;
+    img.addEventListener('error',()=>{thumbnail.hidden=true;notice.hidden=false});
+    img.src=url;
+    const media=document.createElement('div');
+    media.append(thumbnail,notice);
+    return media;
   }
   if(kind==='audio'||kind==='video'){
     const element=document.createElement(kind);

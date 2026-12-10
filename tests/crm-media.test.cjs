@@ -195,19 +195,23 @@ const unavailablePreviews=[
  {name:'validação temporariamente indisponível',kind:'video',mime:'video/mp4',authStatus:503,status:503,retry:true,hint:/Não foi possível validar a sessão agora/}
 ];
 
-test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()=>{
- const renderers=[
+const previewRenderers=[
   {file:'crm-piloto.html',name:'createMediaElement',end:'function renderMessage',help:/Abra a mídia na conversa do WhatsApp/},
   {file:'crm-master.html',name:'masterMediaElement',end:'async function openMasterMedia',help:/Peça ao consultor que abra a mídia na conversa do WhatsApp/}
- ];
+];
+function previewRenderer({file,name,end}){
  function node(tag,textContent='',className=''){
   return {tag,textContent,className,children:[],events:{},append(...children){this.children.push(...children)},
    setAttribute(){},addEventListener(type,callback){this.events[type]=callback}};
  }
- for(const {file,name,end,help} of renderers){
-  const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
-  const render=vm.runInNewContext(html.slice(html.indexOf('function '+name),html.indexOf(end))+';'+name,
+ const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+ return vm.runInNewContext(html.slice(html.indexOf('function '+name),html.indexOf(end))+';'+name,
    {document:{createElement:node},node});
+}
+test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()=>{
+ for(const renderer of previewRenderers){
+  const {file,help}=renderer;
+  const render=previewRenderer(renderer);
   for(const [kind,mime] of [['video','video/mp4'],['audio','audio/ogg']]){
    const url='blob:midia-teste';
    const {children}=render(kind,url,mime);
@@ -220,6 +224,27 @@ test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()
    assert.equal(notice.hidden,false,file);
    assert.match(notice.textContent,help,file);
    assert.equal(link.textContent,'Abrir arquivo em nova aba',file);
+  }
+ }
+});
+
+test('se o navegador rejeitar a imagem, o CRM informa como abrir o arquivo e oculta o controle de ampliação',()=>{
+ for(const renderer of previewRenderers){
+  const {file,help}=renderer;
+  const render=previewRenderer(renderer);
+  for(const [kind,type] of [['image','image/jpeg'],['document','image/png'],['sticker','image/webp']]){
+   const media=render(kind,'blob:foto-ficticia',type);
+   const thumb=media.children.find(el=>el.tag==='button'||el.tag==='img');
+   const img=thumb?.tag==='button'?thumb.children[0]:thumb;
+   const link=media.children.find(el=>el.tag==='a');
+   const notice=media.children.find(el=>el.className==='media-error');
+   assert.equal(notice?.hidden,true,file+' '+kind);
+   assert.equal(Boolean(thumb.hidden),false);
+   img.events.error();
+   assert.equal(thumb.hidden,true);
+   assert.equal(notice.hidden,false);
+   assert.match(notice.textContent,help);
+   if(link)assert.equal(link.hidden,true);
   }
  }
 });

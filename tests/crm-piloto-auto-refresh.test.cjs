@@ -689,7 +689,8 @@ test('imagem e áudio aparecem automaticamente ao chegar, sem clicar em abrir',a
   for(let i=0;i<5;i++)await settle();
   const items=h.elements.get('messages').children;
   assert.equal(items.length,3);
-  const imageButton=items[1].children.find(n=>n.attrs['aria-label']==='Ampliar foto');
+  const preview=items[1].children.find(n=>n.querySelector('button')?.attrs['aria-label']==='Ampliar foto');
+  const imageButton=preview?.querySelector('button');
   const image=imageButton?.querySelector('img');
   assert.ok(image,'Foto deve ficar visível na conversa e permitir ampliação');
   const audio=items[2].children.map(n=>n.querySelector('audio')).find(Boolean);
@@ -698,7 +699,7 @@ test('imagem e áudio aparecem automaticamente ao chegar, sem clicar em abrir',a
   assert.equal(h.mediaCalls.length,2,'Cada mídia deve ser baixada uma vez');
   h.intervals[0].cb();await settle();
   assert.equal(h.mediaCalls.length,2,'Atualização não deve baixar a mesma mídia novamente');
-  assert.ok(h.elements.get('messages').children[1].children.includes(imageButton));
+  assert.ok(h.elements.get('messages').children[1].children.includes(preview));
   assert.equal(imageButton.querySelector('img'),image);
 });
 
