@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#11131b">
   <title>CRM | Casa Bonita — Caixa de entrada</title>
+  <link rel="icon" type="image/jpeg" sizes="220x220" href="/assets/casa-bonita-logo.jpg">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root{color-scheme:light;--background:#F7F5EF;--surface:#FFFFFF;--surface-2:#F0F2EB;--line:#CED5C8;--text:#202A22;--muted:#535E53;--brand:#486247;--brand-dark:#E6EEDC;--positive:#34714A}
@@ -157,7 +158,7 @@
     body{background:#F7F5EF;color:#273328}
     .crm-sidebar{position:fixed;z-index:10;left:0;top:0;bottom:0;width:228px;background:#F7F5EF;border-right:1px solid #CED5C8;display:flex;flex-direction:column;padding:22px 13px 17px}
     .sidebar-brand{display:flex;align-items:center;gap:11px;padding:7px 10px 27px;border-bottom:1px solid #CED5C8}
-    .sidebar-monogram{display:grid;place-items:center;width:43px;height:43px;flex-shrink:0;border:1px solid #839780;border-radius:12px;color:#273328;font:700 18px Georgia,serif}
+    .sidebar-logo{display:block;flex:none;object-fit:cover;border-radius:9px;background:#000}
     .sidebar-brand strong{display:block;letter-spacing:.12em;font-size:13px;color:#273328}
     .sidebar-brand small{display:block;font-size:9px;letter-spacing:.14em;color:#4C594D;margin-top:3px}
     .sidebar-caption{padding:23px 12px 11px;color:#4C594D;font-size:10px;letter-spacing:.14em;font-weight:750}
@@ -402,7 +403,7 @@
 <body>
 
   <aside class="crm-sidebar" aria-label="Navegação do CRM">
-    <div class="sidebar-brand"><span class="sidebar-monogram">CB</span><span><strong>CASA BONITA</strong><small>SIERRA · CRM DE VENDAS</small></span></div>
+    <div class="sidebar-brand"><img class="sidebar-logo" src="/assets/casa-bonita-logo.jpg" width="52" height="43" alt=""><span><strong>CASA BONITA</strong><small>SIERRA · CRM DE VENDAS</small></span></div>
     <div class="sidebar-caption">ESPAÇO DO CONSULTOR</div>
     <nav class="crm-nav" id="crm-nav" aria-label="Seções do CRM">
       <button type="button" class="crm-nav-link active" data-crm-view="inicio" aria-current="page"><span>◫</span> Início</button>
