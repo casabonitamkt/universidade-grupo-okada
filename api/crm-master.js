@@ -3,6 +3,7 @@
 // Não altera RLS, não cria dados e não envia mensagens.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MESSAGE_TIMESTAMP=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+const RECENT_ACTIVITY_LIMIT=50;
 // Perfil de homologação, fora da lista comercial no Master.
 const TEST_CONSULTANT_ID='e83b95a9-49be-4577-b56e-1a57232df7ec';
 const GLOBAL_DIRECTOR_ID='4215da90-7c48-4c6b-bd96-af504c9557b5';
@@ -39,7 +40,7 @@ async function fetchPortfolio(cfg,ids){
       'latest_outgoing.kind':'not.in.(protocol,reaction,unknown)',
       'latest_outgoing.order':'event_at.desc','latest_outgoing.limit':'1',
       'latest_activity.source':'eq.zapi','latest_activity.kind':'not.in.(protocol,reaction,unknown)',
-      'latest_activity.order':'event_at.desc,id.desc','latest_activity.limit':'1',
+      'latest_activity.order':'event_at.desc,id.desc','latest_activity.limit':String(RECENT_ACTIVITY_LIMIT),
       owner_consultant_id:'in.('+ids.join(',')+')',order:'last_message_at.desc.nullslast,id.asc',
       offset:String(offset),limit:String(offset===maxLeads?1:pageSize)
     });

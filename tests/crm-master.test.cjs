@@ -405,10 +405,10 @@ test('somente o Master consulta a prospecção semanal pela API gerencial',async
 
 test('Master conta contatos com pendência uma vez por consultor',()=>{
   const source=html.slice(html.indexOf('function countPendingContacts'),html.indexOf('function renderDayExecution(owner'));
-  const count=new Function(source+';return countPendingContacts;')();
+  const count=new Function(checklist+'\n'+source+';return countPendingContacts;')();
   const leads=[THIAGO,MARKETING,'sem-pendencias'].map(owner_consultant_id=>({owner_consultant_id}));
   const newer={...leads[0],last_message_at:'2026-12-04T14:00:00Z'};
-  const oldest={...leads[0],last_message_at:'2026-11-27T14:00:00Z'};
+  const oldest={...leads[0],last_message_at:'2026-12-05T14:00:00Z',reply_pending_since:'2026-11-27T14:00:00Z',reply_wait_partial:true};
   const answered={...leads[0],last_message_at:'2026-11-01T14:00:00Z'};
   const result=count([
     {lead:newer,folders:['resposta','prioridade','atrasado','prioridades','todos']},
@@ -416,10 +416,29 @@ test('Master conta contatos com pendência uma vez por consultor',()=>{
     {lead:answered,folders:['aguardando']},
     {lead:leads[1],folders:['proposta','todos']}
   ],leads);
-  assert.deepEqual(result.get(THIAGO),{pending:2,replies:2,overdue:1,oldestReplyAt:Date.parse(oldest.last_message_at)});
-  assert.deepEqual(result.get(MARKETING),{pending:1,replies:0,overdue:0,oldestReplyAt:null});
-  assert.deepEqual(result.get('sem-pendencias'),{pending:0,replies:0,overdue:0,oldestReplyAt:null});
+  assert.deepEqual(result.get(THIAGO),{pending:2,replies:2,overdue:1,oldestReplyAt:Date.parse(oldest.reply_pending_since),replyWaitPartial:true});
+  assert.deepEqual(result.get(MARKETING),{pending:1,replies:0,overdue:0,oldestReplyAt:null,replyWaitPartial:false});
+  assert.deepEqual(result.get('sem-pendencias'),{pending:0,replies:0,overdue:0,oldestReplyAt:null,replyWaitPartial:false});
   assert.equal(result.has('sem-carteira'),false);
+});
+
+test('Master mantém a espera anterior à última entrada e sinaliza o limite do histórico consultado',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const {portfolio,tasks}=new Function('unread',`${checklist}\n${source};return {portfolio:crmPortfolioActivity,tasks:getTeamDayTasks};`)(()=>false);
+  const now=Date.parse('2026-12-04T15:00:00Z');
+  const event=(minutes,direction='entrada')=>({direction,event_at:new Date(now-minutes*60000).toISOString()});
+  const lead={source:'zapi',owner_consultant_id:THIAGO,stage:'novo'};
+  const data=portfolio([
+    {...lead,id:'long',latest_activity:[event(2),event(65),event(80,'saida'),event(120)]},
+    {...lead,id:'medium',latest_activity:[event(45)]},
+    {...lead,id:'limited',latest_activity:Array.from({length:50},(_,i)=>event(6+i))}
+  ]);
+  assert.equal(data.find(contact=>contact.id==='long').last_message_at,event(2).event_at);
+  const rows=tasks(data,'2026-12-04',THIAGO,now);
+  assert.deepEqual(rows.map(row=>row.lead.id),['long','limited','medium']);
+  assert.ok(rows[0].reasons.includes('Resposta pendente há 1 h'));
+  assert.ok(rows[1].reasons.includes('Resposta pendente há pelo menos 55 min'));
+  assert.ok(rows.every(row=>row.folders.includes('prioridade')));
 });
 
 test('Master reúne respostas prioritárias e retornos vencidos sem repetir contatos',()=>{
@@ -483,7 +502,7 @@ test('consulta Master limita os dados do atendimento à data do último envio po
     assert.equal(query.get('latest_activity.source'),'eq.zapi');
     assert.equal(query.get('latest_activity.kind'),'not.in.(protocol,reaction,unknown)');
     assert.equal(query.get('latest_activity.order'),'event_at.desc,id.desc');
-    assert.equal(query.get('latest_activity.limit'),'1');
+    assert.equal(query.get('latest_activity.limit'),'50');
   }finally{h.restore()}
 });
 

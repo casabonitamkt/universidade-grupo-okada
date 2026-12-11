@@ -1,5 +1,7 @@
 'use strict';
 
+const CRM_RECENT_ACTIVITY_LIMIT = 50;
+
 const CRM_CHECKLIST = [
   ['Apresentação do consultor', /\b(?:meu nome e|eu sou|aqui e o|aqui e a)\b/],
   ['Projeto novo ou renovação', /\b(?:projeto novo|novo projeto|reforma|renovacao|renovar)\b/],
@@ -71,9 +73,13 @@ function renderCrmReturnStatus(target, lead, now = new Date()) {
   if (target.textContent !== status) target.textContent = status;
 }
 
+function crmReplyWaitAt(lead) {
+  return Date.parse(lead.reply_pending_since ?? lead.last_message_at);
+}
+
 function crmHasPriorityReply(lead, now) {
   return lead.crm_last_message_direction === 'entrada' &&
-    now - Date.parse(lead.last_message_at) >= 15 * 60 * 1000;
+    now - crmReplyWaitAt(lead) >= 15 * 60 * 1000;
 }
 
 function crmFormatWait(elapsedMs) {
@@ -85,6 +91,11 @@ function crmFormatWait(elapsedMs) {
   return Math.floor(minutes / 1440) + ' d';
 }
 
+function crmReplyWaitLabel(lead, now) {
+  const age = crmFormatWait(now - crmReplyWaitAt(lead));
+  return age && (lead.reply_wait_partial ? 'pelo menos ' + age : age);
+}
+
 function crmPortfolioActivity(leads) {
   return leads.map(lead => {
     const {latest_activity: activity, ...contact} = lead;
@@ -94,6 +105,12 @@ function crmPortfolioActivity(leads) {
     contact.last_zappy_at = activity[0]?.event_at ?? null;
     contact.last_message_at = contact.last_zappy_at;
     contact.crm_last_message_direction = activity[0]?.direction ?? null;
+    if (contact.crm_last_message_direction === 'entrada') {
+      const previousReply = activity.findIndex(message => message.direction !== 'entrada');
+      const pending = previousReply === -1 ? activity.at(-1) : activity[previousReply - 1];
+      contact.reply_pending_since = pending.event_at;
+      contact.reply_wait_partial = previousReply === -1 && activity.length >= CRM_RECENT_ACTIVITY_LIMIT;
+    }
     return contact;
   }).sort((a, b) => (Date.parse(b.last_message_at) || 0) - (Date.parse(a.last_message_at) || 0));
 }

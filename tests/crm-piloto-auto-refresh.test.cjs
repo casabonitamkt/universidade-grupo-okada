@@ -139,6 +139,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
         limit(max,options){
           if(options?.referencedTable){
             if(options.referencedTable==='latest_outgoing')this.embeddedLimit={max,...options};
+            if(options.referencedTable==='latest_activity')this.activityLimit=max;
             return this;
           }
           requests.push({table,filter:this.filter,embeddedFilters:this.embeddedFilters,embeddedExclusions:this.embeddedExclusions,embeddedOrder:this.embeddedOrder,embeddedLimit:this.embeddedLimit});
@@ -151,7 +152,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
               if(this.columns?.includes('latest_activity:')&&l.source==='zapi'){
                 row.latest_activity=(messages[l.id]||[])
                   .filter(message=>![this.embeddedExclusions?.['latest_activity.kind']].flat().includes(message.kind))
-                  .sort((a,b)=>b.event_at.localeCompare(a.event_at)||b.id.localeCompare(a.id)).slice(0,1);
+                  .sort((a,b)=>b.event_at.localeCompare(a.event_at)||b.id.localeCompare(a.id)).slice(0,this.activityLimit);
               }
               return row;
             });
@@ -1622,6 +1623,37 @@ test('alerta prioriza a última mensagem do cliente após 15 minutos e sai após
   h.intervals[0].cb();
   await settle();
   assert.match(queue.textContent,/Nenhuma pendência neste filtro/);
+});
+
+test('nova mensagem do cliente mantém a posição da primeira pendência e preserva a leitura mais recente',async()=>{
+  const h=harness();
+  const at=minutes=>new Date(Date.now()-minutes*60000).toISOString();
+  const message=(id,direction,minutes)=>({id,direction,kind:'text',body:'Mensagem de teste',event_at:at(minutes)});
+  const recent=message('recent','entrada',2);
+  Object.assign(h.leads[0],{source:'zapi',last_message_at:recent.event_at,last_read_at:at(5),crm_last_message_direction:'entrada'});
+  h.messages['lead-1']=[message('old','entrada',180),message('reply','saida',100),message('first','entrada',65),recent];
+  h.leads.push({id:'other',source:'zapi',display_name:'Cliente dois',stage:'novo'});
+  h.messages.other=[message('other','entrada',45)];
+  await settle();
+
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='prioridade-resposta';
+  filter.listeners.change();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,2);
+  assert.match(queue.children[0].textContent,/Cliente Um.*há 1 h/);
+  assert.match(queue.children[1].textContent,/Cliente dois.*há 45 min/);
+  assert.match(h.elements.get('sync').textContent,/Mensagem comercial mais recente da Zappy/);
+  await h.elements.get('leads').children.find(button=>button.dataset.leadId==='lead-1').onclick();
+  const markRead=h.elements.get('mark-conversation-read');
+  assert.equal(markRead.hidden,false);
+  await markRead.listeners.click();
+  assert.equal(h.leads[0].last_read_at,recent.event_at);
+
+  h.messages['lead-1'].push(message('answered','saida',0));
+  h.intervals[0].cb();await settle();
+  assert.equal(queue.children.length,1);
+  assert.match(queue.children[0].textContent,/Cliente dois/);
 });
 
 test('fila de prioridades da consultora reúne resposta atrasada e retorno vencido uma vez por contato',async()=>{
