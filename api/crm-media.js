@@ -3,6 +3,7 @@
 // Acesso permitido apenas ao dono da conversa, validado com sessão do Supabase no servidor.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BYTES=12*1024*1024;
+const MEDIA_TOO_LARGE=Symbol('media_too_large');
 function response(res,status,data){
   res.setHeader('Cache-Control','private, no-store, max-age=0');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -39,11 +40,11 @@ function decodeMediaAnswer(payload){
     .find(v=>typeof v==='string'&&v.length>0);
   if(!candidate)return null;
   const raw=candidate.replace(/^data:[^,]*;base64,/i,'');
-  if(raw.length>Math.ceil(MAX_BYTES*4/3)+16||raw.length%4===1
-      ||!/^[A-Za-z0-9+/]*={0,2}$/.test(raw))return null;
+  if(raw.length>Math.ceil(MAX_BYTES*4/3)+16)return MEDIA_TOO_LARGE;
+  if(raw.length%4===1||!/^[A-Za-z0-9+/]*={0,2}$/.test(raw))return null;
+  if(Buffer.byteLength(raw,'base64')>MAX_BYTES)return MEDIA_TOO_LARGE;
   const buf=Buffer.from(raw,'base64');
-  if(buf.length===0||buf.length>MAX_BYTES)return null;
-  return buf;
+  return buf.length?buf:null;
 }
 const MIME={
   image:['image/jpeg','image/png','image/gif','image/webp'],
@@ -137,6 +138,7 @@ module.exports=async function handler(req,res){
     if(z.headers.get('content-type')?.toLowerCase().startsWith('application/json')){
       const result=await z.json();
       content=decodeMediaAnswer(result);
+      if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
     }else{
       const arr=await z.arrayBuffer();
       if(arr.byteLength>MAX_BYTES)return response(res,413,{error:'media_too_large'});
@@ -165,4 +167,5 @@ module.exports=async function handler(req,res){
 };
 module.exports.decodeMediaAnswer=decodeMediaAnswer;
 module.exports.safeType=safeType;
+
 
