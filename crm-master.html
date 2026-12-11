@@ -46,6 +46,7 @@ select,input{background:#FFFFFF;color:var(--text);border:1px solid #CED5C8;borde
 .message small{display:block;font-size:9px;color:#4C594D;margin-bottom:5px}
 .message .media{color:#486247;font-style:italic}
 .media-open{display:block;margin:8px 0 3px;border:1px solid #839780;background:#FFFFFF;color:#273328;border-radius:8px;padding:7px 10px;font:inherit;font-size:12px}
+.media-open[hidden]{display:none}
 .media-open:disabled{opacity:.55;cursor:wait}
 .media-preview{display:block;max-width:100%;max-height:360px;margin:8px 0;border-radius:8px;object-fit:contain}
 audio.media-preview{width:min(100%,380px);height:48px}
@@ -332,8 +333,8 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
       if(data.error==='media_not_available')throw Error('Este arquivo não tem dados de download disponíveis.');
       if(data.error==='provider_download_unavailable')throw Error('A Zappy não disponibilizou este arquivo.');
       if(data.error==='provider_response_unrecognized')throw Error('A Zappy retornou um formato inesperado.');
-      if(data.error==='media_format_not_supported')throw Error('Este formato não é compatível com a prévia.');
-      if(r.status===413||data.error==='media_too_large')throw Object.assign(Error('Este arquivo é grande demais para a prévia do CRM. O consultor pode abrir a mídia no WhatsApp.'),{mediaTooLarge:true});
+      if(data.error==='media_format_not_supported')throw Object.assign(new Error('Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
+      if(r.status===413||data.error==='media_too_large')throw Object.assign(Error('Este arquivo é grande demais para a prévia do CRM. O consultor pode abrir a mídia no WhatsApp.'),{previewUnavailable:true});
       if(r.status===401)throw Error('Sessão expirada. Entre novamente na Universidade.');
       throw Error('Não foi possível abrir esta mídia (código '+r.status+').');
     }
@@ -345,7 +346,7 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
   }catch(error){
     if(button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
       card.append(node('p',error.message,'media-error'));button.textContent='Tentar abrir novamente';
-      button.hidden=Boolean(error.mediaTooLarge);
+      button.hidden=Boolean(error.previewUnavailable);
     }
   }finally{button.disabled=false}
 }

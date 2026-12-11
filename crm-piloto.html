@@ -1775,10 +1775,10 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     if(!response.ok){
       const data=await response.json().catch(()=>({}));
       if(data.error==='media_not_available')throw new Error('Arquivo antigo sem dados para abrir.');
-      if(data.error==='media_format_not_supported')throw new Error('Formato não compatível.');
+      if(data.error==='media_format_not_supported')throw Object.assign(new Error('Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw new Error('A Zappy não disponibilizou esta mídia.');
       if(data.error==='provider_response_unrecognized')throw new Error('Arquivo em formato inesperado.');
-      if(response.status===413||data.error==='media_too_large')throw Object.assign(new Error('Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'),{mediaTooLarge:true});
+      if(response.status===413||data.error==='media_too_large')throw Object.assign(new Error('Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'),{previewUnavailable:true});
       if(response.status===401)throw new Error('Sessão expirada. Entre novamente.');
       throw new Error('Não foi possível carregar a mídia (código '+response.status+').');
     }
@@ -1796,7 +1796,7 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
       const errorEl=node('p',error.message);errorEl.className='media-error';
       container.append(errorEl);
       button.textContent='Tentar abrir novamente';
-      button.hidden=Boolean(error.mediaTooLarge);
+      button.hidden=Boolean(error.previewUnavailable);
     }
   }finally{button.disabled=false}
 }
