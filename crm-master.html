@@ -306,11 +306,18 @@ async function api(path){
   if(!r.ok)throw Error('Não foi possível consultar os dados agora. Código '+r.status+'.');
   return r.json();
 }
-function masterMediaElement(kind,url,type){
+function masterMediaElement(kind,url,type,filename){
   const isPhoto=kind==='image'||(kind==='document'&&type==='image/png');
   const link=node('a',isPhoto?'Ampliar foto em nova aba':'Abrir arquivo em nova aba','media-link');
-  link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+  link.href=url;
   const wrapper=node('div');
+  if(kind==='document'&&type==='application/zip'){
+    link.download=filename?.trim()||'documento.zip';
+    link.textContent='Baixar arquivo ZIP';
+    wrapper.append(link);
+    return wrapper;
+  }
+  link.target='_blank';link.rel='noopener noreferrer';
   if(isPhoto||kind==='sticker'){
     const img=node('img');img.alt='Mídia recebida';img.className='media-preview';img.loading='lazy';
     const notice=node('p','Não foi possível exibir esta imagem. Peça ao consultor que abra a mídia na conversa do WhatsApp.','media-error');
@@ -339,7 +346,7 @@ function masterMediaElement(kind,url,type){
   wrapper.append(link);
   return wrapper;
 }
-async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
+async function openMasterMedia(messageId,kind,button,card,leadId,requestId,filename){
   if(!messageId||!['image','audio','video','document','sticker'].includes(kind)||selectedLead!==leadId||requestCounter!==requestId)return;
   const {signal}=mediaDownloadController;
   if(button.nextElementSibling?.classList.contains('media-error'))button.nextElementSibling.remove();
@@ -369,7 +376,7 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
     if(selectedLead!==leadId||requestCounter!==requestId)return;
     const previous=mediaUrls.get(messageId);if(previous)URL.revokeObjectURL(previous);
     const url=URL.createObjectURL(blob);mediaUrls.set(messageId,url);
-    card.append(masterMediaElement(kind,url,blob.type));button.hidden=true;
+    card.append(masterMediaElement(kind,url,blob.type,filename));button.hidden=true;
   }catch(error){
     if(!signal.aborted&&button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
       card.append(node('p',error.message,'media-error'));button.textContent='Tentar abrir novamente';
@@ -1044,7 +1051,7 @@ function renderConversationHistory(conversation,history,prepending=false){
       if(m.body)b.append(node('div',m.body));
       if(['image','audio','video','document','sticker'].includes(m.kind)){
         const open=node('button','Abrir mídia','media-open');open.type='button';
-        open.onclick=()=>openMasterMedia(m.id,m.kind,open,b,lead.id,req);b.append(open);
+        open.onclick=()=>openMasterMedia(m.id,m.kind,open,b,lead.id,req,m.media_name);b.append(open);
       }
     }
     nextNodes.set(key,b);

@@ -52,7 +52,7 @@ const MIME={
   image:['image/jpeg','image/png','image/gif','image/webp'],
   audio:['audio/ogg','audio/mpeg','audio/mp4','audio/wav','audio/webm','audio/aac'],
   video:['video/mp4','video/webm','video/quicktime'],
-  document:['application/pdf','image/png','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  document:['application/pdf','application/zip','image/png','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   sticker:['image/webp','image/png']
 };
 function safeType(kind,provided){
@@ -149,7 +149,7 @@ module.exports=async function handler(req,res){
       return response(res,502,{error:'provider_response_unrecognized'});
     }
     res.setHeader('Content-Type',mime);
-    res.setHeader('Content-Disposition','inline');
+    res.setHeader('Content-Disposition',mime==='application/zip'?'attachment; filename="documento.zip"':'inline');
     // A Vercel limita respostas convencionais a 4,5 MB. Vídeos maiores
     // precisam sair em chunks (stream), sem expor a mídia a URLs públicas.
     if(content.length>4*1024*1024){

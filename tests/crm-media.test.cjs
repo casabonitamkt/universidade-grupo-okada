@@ -144,7 +144,25 @@ test('PNG recebido como documento mantém a origem e retorna imagem para a prév
   }finally{h.restore()}
  }
 });
-test('aceita somente formatos seguros para pré-visualização',()=>{
+test('devolve ZIP como anexo apenas para quem tem acesso à conversa',async()=>{
+ const zip=Buffer.alloc(22);
+ zip.writeUInt32LE(0x06054b50);
+ for(const [user,status] of [[owner,200],[master,200],[other,404]]){
+  const h=setup({kind:'document',mime:'application/zip',bytes:zip,user});
+  try{
+   const x=res();await handler(req(),x);
+   assert.equal(x.code,status);
+   assert.equal(h.downloads,status===200?1:0);
+   if(status===200){
+    assert.equal(x.headers['Content-Type'],'application/zip');
+    assert.match(x.headers['Content-Disposition'],/^attachment\b/);
+    assert.equal(x.headers['X-Content-Type-Options'],'nosniff');
+    assert.deepEqual(x.body,zip);
+   }
+  }finally{h.restore()}
+ }
+});
+test('aceita somente os formatos de mídia previstos',()=>{
  assert.equal(handler.safeType('image','image/svg+xml'),null);
  assert.equal(handler.safeType('image','image/jpeg'),'image/jpeg');
  assert.equal(handler.safeType('audio','audio/ogg; codecs=opus'),'audio/ogg');
@@ -190,7 +208,7 @@ const mediaViewers=[
 ];
 const unavailablePreviews=[
  {name:'ambiente sem acesso à integração de mídia',kind:'video',mediaConfigured:false,status:503,hint:/A integração de mídia está indisponível neste ambiente/},
- {name:'ZIP fora dos formatos da prévia',kind:'document',mime:'application/zip',status:415},
+ {name:'documento de formato genérico',kind:'document',mime:'application/octet-stream',status:415},
  {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404},
  {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
  {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true,hint:/A Zappy não disponibilizou/},
@@ -210,6 +228,19 @@ function previewRenderer({file,name,end}){
  return vm.runInNewContext(html.slice(html.indexOf('function '+name),html.indexOf(end))+';'+name,
    {document:{createElement:node},node});
 }
+test('CRM e Master mostram o ZIP apenas como link de download',()=>{
+ for(const renderer of previewRenderers){
+  const render=previewRenderer(renderer);
+  const url='blob:zip-ficticio';
+  const media=render('document',url,'application/zip','Referências.zip');
+  const link=media.tag==='a'?media:media.children[0];
+  assert.equal(link.tag,'a',renderer.file);
+  assert.equal(link.href,url,renderer.file);
+  assert.equal(link.download,'Referências.zip',renderer.file);
+  assert.equal(link.textContent,'Baixar arquivo ZIP',renderer.file);
+  if(media!==link)assert.equal(media.children.length,1,renderer.file);
+ }
+});
 test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()=>{
  for(const renderer of previewRenderers){
   const {file,help}=renderer;
