@@ -111,7 +111,15 @@ module.exports=async function handler(req,res){
         if(previous?.lead_id===leadId){
           if(previous.status==='failed')return rejectedSend(res,previous.error_code==='zappy_429');
           if(previous.status==='unknown')return uncertainSend(res);
-          if(previous.status==='sent')return res.status(200).json({status:previous.external_message_id?'already_sent':'sent_unconfirmed_in_crm'});
+          if(previous.status==='sent'){
+            if(!previous.external_message_id)return res.status(200).json({status:'sent_unconfirmed_in_crm'});
+            // O provedor pode ter aceitado a mensagem antes de o CRM gravar o histórico.
+            const recorded=await storage(cfg.db,cfg.service,'crm_pilot_messages?'+new URLSearchParams({
+              select:'id',lead_id:'eq.'+leadId,source:'eq.zapi',direction:'eq.saida',
+              instance_id:'eq.'+cfg.instance,external_message_id:'eq.'+previous.external_message_id,limit:'1'
+            }));
+            return res.status(200).json({status:recorded.length?'already_sent':'sent_unconfirmed_in_crm'});
+          }
           return res.status(200).json({status:'already_processing'});
         }
       }catch{return res.status(503).json({error:'outbox_unavailable'})}

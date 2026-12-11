@@ -112,20 +112,62 @@ test('envio autenticado gera outbox, envia texto e grava mensagem de saída',asy
     assert.equal(s.counts.patched.at(-1).status,'sent');
   }finally{s.restore()}
 });
-test('pedido repetido não pode gerar segunda mensagem na Zappy',async()=>{
+test('consultar o mesmo envio aguarda o histórico e nunca repete o envio à Zappy',async t=>{
   const s=setup();try{
+    let saved,history='missing',apiPosts=0,historyPosts=0;
+    const messageId='3EB0TESTE1234567';
+    t.mock.method(console,'error',()=>{});
     s.setFetch(async(url,options)=>{
       const path=String(url);
       if(path.endsWith('/auth/v1/user'))return response(200,{id:owner});
       if(path.includes('crm_pilot_leads?'))
         return response(200,[{id:leadId,phone:'5544999999999',source:'zapi',owner_consultant_id:owner}]);
-      if(path.endsWith('crm_pilot_outbox')&&options.method==='POST')return response(409,{});
+      if(path.endsWith('crm_pilot_outbox')&&options.method==='POST'){
+        if(saved)return response(409,{});
+        saved={id:'outbox-ficticia',lead_id:leadId,status:'sending'};
+        return response(201,[saved]);
+      }
+      if(path.includes('crm_pilot_outbox?')&&options.method==='PATCH'){
+        Object.assign(saved,JSON.parse(options.body));
+        return response(204,[]);
+      }
       if(path.includes('crm_pilot_outbox?')&&(!options.method||options.method==='GET'))
-        return response(200,[{status:'sent',lead_id:leadId,external_message_id:'3EB0TESTE1234567'}]);
-      throw Error('Zappy nao pode ser chamado com idempotencia duplicada');
+        return response(200,[saved]);
+      if(path.includes('crm_pilot_messages?')){
+        if(options.method==='POST'){
+          historyPosts++;
+          return response(503,{});
+        }
+        const filters=new URL(path).searchParams;
+        assert.equal(filters.get('lead_id'),'eq.'+leadId);
+        assert.equal(filters.get('instance_id'),'eq.'+instance);
+        assert.equal(filters.get('external_message_id'),'eq.'+messageId);
+        assert.equal(filters.get('source'),'eq.zapi');
+        assert.equal(filters.get('direction'),'eq.saida');
+        if(history==='unavailable')return response(503,{});
+        return response(200,history==='visible'?[{id:'historico-ficticio'}]:[]);
+      }
+      if(path.startsWith('https://zappy.api.br/')){
+        apiPosts++;
+        return response(200,{message_id:messageId});
+      }
+      throw Error('Destino inesperado: '+path);
     });
-    const x=res();await handler(s.makeReq(),x);
-    assert.equal(x.code,200);assert.equal(x.body.status,'already_sent');
+    const first=res();await handler(s.makeReq(),first);
+    assert.equal(first.code,202);
+    assert.deepEqual(first.body,{status:'sent_unconfirmed_in_crm'});
+    for(const [current,code,body] of [
+      ['missing',200,{status:'sent_unconfirmed_in_crm'}],
+      ['unavailable',503,{error:'outbox_unavailable'}],
+      ['visible',200,{status:'already_sent'}]
+    ]){
+      history=current;
+      const replay=res();await handler(s.makeReq(),replay);
+      assert.equal(replay.code,code);
+      assert.deepEqual(replay.body,body);
+    }
+    assert.equal(apiPosts,1);
+    assert.equal(historyPosts,1);
   }finally{s.restore()}
 });
 test('consulta o resultado gravado sem reenviar a mensagem à Zappy',async()=>{
