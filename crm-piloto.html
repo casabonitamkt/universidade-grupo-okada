@@ -1337,8 +1337,9 @@ function followUpGuidance(now,lastEventAt){
   return 'Para follow-up ou retomada depois de um intervalo, comece com “'+greeting+
     '” (horário da loja), mencione brevemente o produto ou a proposta e faça uma pergunta leve e objetiva. Evite cobranças, presumir objeções ou sugerir que estava monitorando a decisão. Em conversa ativa, evite repetir a saudação.'+timing;
 }
+function isCommercialMessage(row){return row.kind!=='reaction'&&row.kind!=='protocol';}
 function recentCopilotMessages(limit=12){
-  return renderedMessages.filter(row=>row.kind!=='reaction'&&row.kind!=='protocol').slice(-limit);
+  return renderedMessages.filter(isCommercialMessage).slice(-limit);
 }
 function buildCopilotBriefing(lead){
   if(!lead)return '';
@@ -2278,6 +2279,15 @@ function renderThreadIdentity(lead){
     ?[lead.phone,STAGE_LABELS[lead.stage]||'Novo contato'].filter(Boolean).join(' · ')
     :'Selecione um contato';
 }
+function updateContactPreview(leadId,rows){
+  const last=rows.findLast(isCommercialMessage);
+  const summary=last?(last.direction==='saida'?'Você: ':'')+last.content.replace(/\s+/g,' ').slice(0,90):undefined;
+  if(previewCache.get(leadId)===summary)return;
+  if(summary)previewCache.set(leadId,summary);
+  else previewCache.delete(leadId);
+  leadSignature='';
+  renderLeads(leads.slice());
+}
 function renderLeads(next){
   const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at,l.crm_last_message_direction]));
   leads=next;
@@ -2314,7 +2324,7 @@ function renderLeads(next){
 function readCandidate(){
   if(isSupervision||demoMode)return null;
   const lead=leads.find(item=>item.id===selected);
-  const latest=renderedMessages.findLast(row=>row.kind!=='reaction');
+  const latest=renderedMessages.findLast(isCommercialMessage);
   return lead&&isUnread(lead)&&latest?.direction==='entrada'&&latest.eventAt===lead.last_message_at?lead:null;
 }
 function renderReadAction(){
@@ -2417,6 +2427,7 @@ async function loadPreviousMessages(){
     container.prepend(...rows.map(renderMessage));
     container.scrollTo({top:beforeTop+container.scrollHeight-beforeHeight,behavior:'instant'});
     renderedMessages=[...rows,...renderedMessages];
+    updateContactPreview(state.leadId,renderedMessages);
     if(!isSupervision)updateSuggestion();
     state.cursor=olderCursor;
     button.hidden=!olderCursor;
@@ -2459,15 +2470,7 @@ async function refreshMessages(lead,manual=false){
       earlierHistory={leadId:lead.id,cursor:olderCursor,loading:false,expanded:false};
       el('previous-messages-controls').hidden=!olderCursor;
     }
-    if(rows.length){
-      const last=rows[rows.length-1];
-      const summary=(last.direction==='saida'?'Você: ':'')+last.content.replace(/\s+/g,' ').slice(0,90);
-      if(previewCache.get(lead.id)!==summary){
-        previewCache.set(lead.id,summary);
-        leadSignature='';
-        renderLeads(leads.slice());
-      }
-    }
+    updateContactPreview(lead.id,rows);
     const container=el('messages');
     const wasNearBottom=container.scrollHeight-container.scrollTop-container.clientHeight<110;
     if(!rows.length){

@@ -998,6 +998,9 @@ test('reação aparece no histórico sem substituir a objeção nem invalidar re
   h.messages['lead-1'].push({id:'new-reaction',direction:'entrada',kind:'reaction',body:'👍',event_at:'2026-10-30T12:02:00Z'});
   h.intervals[0].cb();await settle();
   assert.match(h.elements.get('messages').textContent,/👍/);
+  const contactRow=()=>h.elements.get('leads').children.find(row=>row.dataset.leadId==='lead-1');
+  assert.match(contactRow().textContent,/Encontrei mais barato/);
+  assert.doesNotMatch(contactRow().textContent,/👍/);
   assert.equal(h.elements.get('ai-briefing').value,briefing);
   assert.match(h.elements.get('ai-live-tip').textContent,/objeção de preço/);
   assert.equal(h.elements.get('ai-view-evidence').hidden,false);
@@ -1010,6 +1013,7 @@ test('reação aparece no histórico sem substituir a objeção nem invalidar re
   h.intervals[0].cb();await settle();
   assert.equal(h.elements.get('suggestion-copy').disabled,true);
   assert.match(h.elements.get('ai-briefing').value,/outro acabamento/);
+  assert.match(contactRow().textContent,/Prefiro outro acabamento/);
   assert.equal(h.aiCalls.length,1);
 });
 
@@ -1510,11 +1514,14 @@ test('reações ficam no histórico sem criar ou ocultar uma resposta pendente',
   await h.elements.get('leads').children.find(row=>row.dataset.leadId==='lead-1').onclick();
   assert.deepEqual(h.elements.get('messages').children.map(row=>row.dataset.messageId),['msg-1','msg-2']);
   assert.match(h.elements.get('messages').children[1].textContent,/Reação no WhatsApp/);
+  assert.match(h.elements.get('leads').children.find(row=>row.dataset.leadId==='lead-1').textContent,/Mensagem original/);
   const button=h.elements.get('mark-conversation-read');
   assert.equal(button.hidden,false);
   await button.listeners.click();
   assert.equal(h.leads[0].last_read_at,incoming.event_at);
   assert.equal(h.elements.get('kpi-unread').textContent,'0');
+  await h.elements.get('leads').children.find(row=>row.dataset.leadId==='answered').onclick();
+  assert.match(h.elements.get('leads').children.find(row=>row.dataset.leadId==='answered').textContent,/Você: Mensagem original/);
 });
 
 test('uma nova mensagem durante a confirmação não é marcada como lida',async()=>{
