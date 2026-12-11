@@ -829,6 +829,45 @@ test('seleção de contato prepara contexto para IA sem enviar nem copiar mensag
   assert.equal(h.elements.get('ai-generate').disabled,false);
   assert.equal(h.elements.get('suggestion-copy').disabled,true);
 });
+test('objetivo automático acompanha o atendimento, preserva a escolha manual e só consulta IA por clique',async()=>{
+  const h=harness();
+  const lead=h.leads[0];
+  Object.assign(lead,{stage:'proposta',next_contact_on:'2099-12-01',next_contact_action:'Confirmar tecido'});
+  h.leads.push({id:'other',display_name:'Outro cliente',stage:'novo'});
+  h.messages['lead-1'][0].direction='saida';
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const choice=h.elements.get('ai-purpose');
+  const automatic=h.elements.get('ai-purpose-automatic');
+  assert.equal(choice.value,'automatico');
+  assert.match(automatic.textContent,/Preparar retorno/);
+  await h.elements.get('ai-generate').listeners.click();
+  assert.match(h.aiCalls.at(-1).options.body.briefing,/Retome com um detalhe real.*Confirmar tecido/s);
+  h.messages['lead-1'].push({id:'customer-reply',direction:'entrada',kind:'text',body:'Tem esse tecido em bege?',event_at:'2026-10-30T12:03:00Z'});
+  h.intervals[0].cb();await settle();
+  assert.match(automatic.textContent,/Responder à conversa/);
+  assert.equal(h.elements.get('suggestion-copy').disabled,true);
+  assert.equal(h.aiCalls.length,1);
+
+  choice.value='objecao';choice.listeners.change();
+  h.messages['lead-1'].push({id:'consultant-reply',direction:'saida',kind:'text',body:'Vou confirmar o acabamento.',event_at:'2026-10-30T12:04:00Z'});
+  h.messages['lead-1'].push({id:'customer-reaction',direction:'entrada',kind:'reaction',body:'👍',event_at:'2026-10-30T12:05:00Z'});
+  h.intervals[0].cb();await settle();
+  assert.equal(choice.value,'objecao');
+  assert.match(automatic.textContent,/Preparar retorno/);
+  assert.equal(h.aiCalls.length,1);
+  await h.elements.get('ai-generate').listeners.click();
+  assert.match(h.aiCalls.at(-1).options.body.briefing,/Identifique a objeção real/);
+  choice.value='automatico';choice.listeners.change();
+  await h.elements.get('ai-generate').listeners.click();
+  assert.match(h.aiCalls.at(-1).options.body.briefing,/Retome com um detalhe real/);
+  choice.value='objecao';choice.listeners.change();
+  await h.elements.get('leads').children[1].onclick();
+  assert.equal(choice.value,'automatico');
+  assert.match(automatic.textContent,/Preparar abertura/);
+  assert.equal(h.aiCalls.length,3);
+  assert.equal(h.elements.get('send-content').value,'');
+});
 test('clique explícito chama IA uma vez e separa mensagem do diagnóstico para revisão',async()=>{
   const h=harness();await settle();
   h.elements.get('leads').children[0].onclick();await settle();
@@ -956,12 +995,13 @@ test('fila de follow-up sugere ação por etapa e abre o objetivo correspondente
   const h=harness();
   h.leads[0].stage='proposta';
   h.leads[0].last_message_at=new Date(Date.now()-30*3600000).toISOString();
+  h.messages['lead-1'][0].direction='saida';
   await settle();
   const item=h.elements.get('fu-24').children[0];
   assert.match(item.textContent,/avaliar o orçamento/);
   item.listeners.click();
   await settle();
-  assert.equal(h.elements.get('ai-purpose').value,'followup');
+  assert.match(h.elements.get('ai-purpose-automatic').textContent,/Preparar retorno/);
   assert.equal(h.aiCalls.length,0);
 });
 
@@ -1149,10 +1189,11 @@ test('início alerta sobre atrasos, hoje e oportunidades sem data e exclui venda
 test('agenda abre o follow-up e usa a data e ação salvas na consulta à IA',async()=>{
   const h=harness();
   Object.assign(h.leads[0],{stage:'em_atendimento',next_contact_on:'2099-12-01',next_contact_action:'Confirmar tecido escolhido'});
+  h.messages['lead-1'][0].direction='saida';
   await settle();
   h.elements.get('returns-upcoming').children[0].listeners.click();
   await settle();
-  assert.equal(h.elements.get('ai-purpose').value,'followup');
+  assert.match(h.elements.get('ai-purpose-automatic').textContent,/Preparar retorno/);
   await h.elements.get('ai-generate').listeners.click();
   assert.match(h.aiCalls[0].options.body.briefing,/2099-12-01.*Confirmar tecido escolhido/);
 });
@@ -1773,7 +1814,7 @@ test('abrir proposta com resposta pendente prepara o Copiloto para responder',as
   await settle();
   h.elements.get('today-queue').children[0].listeners.click();
   await settle();
-  assert.equal(h.elements.get('ai-purpose').value,'resposta');
+  assert.match(h.elements.get('ai-purpose-automatic').textContent,/Responder à conversa/);
   assert.equal(h.aiCalls.length,0);
   await h.elements.get('ai-generate').listeners.click();
   assert.match(h.aiCalls[0].options.body.briefing,/Responda primeiro à última pergunta ou solicitação pendente/);
@@ -1782,18 +1823,19 @@ test('abrir proposta com resposta pendente prepara o Copiloto para responder',as
 test('a fila abre o objetivo compatível com o compromisso ou a etapa do atendimento',async()=>{
   const h=harness();
   Object.assign(h.leads[0],{display_name:'Retorno combinado',stage:'em_atendimento',crm_last_message_direction:'saida',next_contact_on:'2020-01-01',next_contact_action:'Confirmar o tecido escolhido'});
+  h.messages['lead-1'][0].direction='saida';
   h.leads.push(
     {id:'first',display_name:'Primeiro atendimento',stage:'novo'},
     {id:'quote',display_name:'Preparar orçamento',stage:'orcamento_a_elaborar',crm_last_message_direction:'saida'}
   );
   await settle();
   const filter=h.elements.get('today-queue-filter');
-  for(const [folder,purpose] of [['atrasado','followup'],['prospeccao','pre_atendimento'],['orcamento','rascunho_proposta']]){
+  for(const [folder,purpose] of [['atrasado','Preparar retorno'],['prospeccao','Preparar abertura'],['orcamento','Preparar rascunho de proposta']]){
     filter.value=folder;
     filter.listeners.change();
     h.elements.get('today-queue').children[0].listeners.click();
     await settle();
-    assert.equal(h.elements.get('ai-purpose').value,purpose,folder);
+    assert.equal(h.elements.get('ai-purpose-automatic').textContent,'Automático · '+purpose,folder);
   }
   assert.equal(h.aiCalls.length,0);
 });

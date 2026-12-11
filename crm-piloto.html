@@ -647,6 +647,7 @@
             <div class="field">
               <label for="ai-purpose">Objetivo do Copiloto</label>
               <select id="ai-purpose">
+                <option id="ai-purpose-automatic" value="automatico">Automático</option>
                 <option value="resposta">Responder à conversa</option>
                 <option value="pre_atendimento">Preparar pré-atendimento</option>
                 <option value="objecao">Trabalhar objeção</option>
@@ -804,7 +805,7 @@
               <summary>Ler o roteiro</summary>
               <ol>
                 <li><strong>Abra Dados e Copiloto</strong> Com a conversa certa aberta, clique em Dados e Copiloto. Veja o próximo passo sugerido e a mensagem que explica a dica, quando disponível.</li>
-                <li><strong>Defina o objetivo</strong> Escolha o objetivo, como Responder à conversa ou Follow-up de proposta. Revise o contexto, retire informações pessoais desnecessárias e clique em Gerar com IA.</li>
+                <li><strong>Confira o objetivo</strong> O modo Automático acompanha a conversa. Você pode escolher outro objetivo para este atendimento. Revise o contexto, retire informações pessoais desnecessárias e clique em Gerar com IA.</li>
                 <li><strong>Revise antes de enviar</strong> Confira medidas, preços, estoque e prazo. Usar resposta da IA coloca o rascunho no campo de mensagem. Só clique em Enviar depois de conferir o texto.</li>
               </ol>
             </details>
@@ -1024,14 +1025,6 @@ const FOLLOWUP_ACTIONS={
 function openFollowupLead(lead){
   navigateCRM('conversas');
   openLead(lead);
-  let purpose='retomada';
-  if(lead.crm_last_message_direction==='entrada')purpose='resposta';
-  else if(lead.next_contact_on&&lead.next_contact_action?.trim())purpose='followup';
-  else if(lead.stage==='novo'&&!lead.last_message_at)purpose='pre_atendimento';
-  else if(lead.stage==='orcamento_a_elaborar')purpose='rascunho_proposta';
-  else if(['proposta','negociacao'].includes(lead.stage))purpose='followup';
-  el('ai-purpose').value=purpose;
-  checkCopilotContext();
 }
 let todayQueueSignature;
 el('today-queue-filter').addEventListener('change',renderReturnAgenda);
@@ -1432,8 +1425,29 @@ const COPILOT_PURPOSE={
   prospeccao:'Prepare um primeiro contato individual para um contato autorizado. Apresente a Casa Bonita, use somente um motivo real de contato quando houver e faça uma pergunta curta sobre peça, projeto novo ou renovação. Não invente indicação, visita ou relação prévia.',
   arquiteto:'Prepare um contato de relacionamento com arquiteto. Pergunte se há projeto novo ou ambiente em andamento e ofereça apoio em especificação, acabamentos ou proposta. Use os dados reais do projeto quando existirem e respeite a condução do profissional.',
 };
+const automaticCopilotLabels={
+  resposta:'Responder à conversa',
+  pre_atendimento:'Preparar abertura',
+  rascunho_proposta:'Preparar rascunho de proposta',
+  followup:'Preparar retorno',
+  retomada:'Retomar atendimento',
+};
+function suggestCopilotPurpose(lead){
+  if(!lead||['ganho','perdido'].includes(lead.stage))return 'resposta';
+  const [latest]=recentCopilotMessages(1);
+  const direction=latest?.direction||lead.crm_last_message_direction;
+  const lastMessageAt=latest?.eventAt||lead.last_message_at;
+  if(direction==='entrada')return 'resposta';
+  if(lead.next_contact_on&&lead.next_contact_action?.trim())return 'followup';
+  if(lead.stage==='novo'&&!latest&&!lastMessageAt)return 'pre_atendimento';
+  if(lead.stage==='orcamento_a_elaborar')return 'rascunho_proposta';
+  if(['proposta','followup','negociacao'].includes(lead.stage))return 'followup';
+  if(direction==='saida'&&Date.now()-Date.parse(lastMessageAt)>=48*3600000)return 'retomada';
+  return 'resposta';
+}
 function getCopilotContext(){
-  const purpose=COPILOT_PURPOSE[el('ai-purpose').value];
+  const choice=el('ai-purpose').value;
+  const purpose=COPILOT_PURPOSE[choice==='automatico'?suggestCopilotPurpose(leads.find(lead=>lead.id===selected)):choice];
   const context=redactCrmContext(el('ai-briefing').value.trim());
   return (purpose?purpose+'\n\n'+context:context).slice(0,4500);
 }
@@ -1604,7 +1618,7 @@ function updateSuggestion(){
     copilotForLead=selected;copilotGeneration++;copilotDirty=false;
     copilotBusy=false;questionInFlight=false;
     el('ai-generate').textContent='✧ Gerar com IA';
-    el('ai-purpose').value='resposta';
+    el('ai-purpose').value='automatico';
     questionView++;
     lastQuestionContext=null;
     el('ai-question').value='';
@@ -1617,7 +1631,11 @@ function updateSuggestion(){
     el('ai-analysis').textContent='';el('ai-analysis-details').hidden=true;
     el('ai-status').textContent=lead?'Aguardando sua confirmação para consultar a IA.':'Selecione uma conversa para começar.';
   }
+  const automaticOption=el('ai-purpose-automatic');
+  const automaticLabel=lead?'Automático · '+automaticCopilotLabels[suggestCopilotPurpose(lead)]:'Automático';
+  if(automaticOption.textContent!==automaticLabel)automaticOption.textContent=automaticLabel;
   if(!copilotDirty)el('ai-briefing').value=buildCopilotBriefing(lead);
+  checkCopilotContext();
   el('ai-briefing').disabled=!lead;
   el('ai-purpose').disabled=!lead;
   el('ai-question').disabled=!lead;
@@ -2399,6 +2417,7 @@ async function loadPreviousMessages(){
     container.prepend(...rows.map(renderMessage));
     container.scrollTo({top:beforeTop+container.scrollHeight-beforeHeight,behavior:'instant'});
     renderedMessages=[...rows,...renderedMessages];
+    if(!isSupervision)updateSuggestion();
     state.cursor=olderCursor;
     button.hidden=!olderCursor;
     status.textContent=olderCursor?'':'Início do histórico carregado.';
@@ -2475,12 +2494,7 @@ async function refreshMessages(lead,manual=false){
     }
     renderedMessages=rows;
     renderReadAction();
-    if(!isSupervision&&selected===lead.id){
-      const freshContext=buildCopilotBriefing(lead);
-      if(!copilotDirty)el('ai-briefing').value=freshContext;
-      checkCopilotContext();
-      updateLiveTip(lead);
-    }
+    if(!isSupervision)updateSuggestion();
     if(manual||wasNearBottom)container.scrollTop=container.scrollHeight;
     return true;
   }catch(error){
