@@ -226,7 +226,8 @@ function previewRenderer({file,name,end}){
    setAttribute(){},addEventListener(type,callback){this.events[type]=callback}};
  }
  const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
- return vm.runInNewContext(html.slice(html.indexOf('function '+name),html.indexOf(end))+';'+name,
+ const start=name==='createMediaElement'?'function whatsAppConversationLink':'function '+name;
+ return vm.runInNewContext(html.slice(html.indexOf(start),html.indexOf(end))+';'+name,
    {document:{createElement:node},node});
 }
 test('CRM e Master mostram o ZIP apenas como link de download',()=>{
@@ -248,7 +249,7 @@ test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()
   const render=previewRenderer(renderer);
   for(const [kind,mime] of [['video','video/mp4'],['audio','audio/ogg']]){
    const url='blob:midia-teste';
-   const {children}=render(kind,url,mime);
+   const {children}=render(kind,url,mime,undefined,'5500000000000');
    const player=children.find(el=>el.tag===kind),notice=children.find(el=>el.className==='media-error');
    const link=children.find(el=>el.tag==='a');
    assert.equal(player.controls,true,file);
@@ -258,6 +259,8 @@ test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()
    assert.equal(notice.hidden,false,file);
    assert.match(notice.textContent,help,file);
    assert.equal(link.textContent,'Abrir arquivo em nova aba',file);
+   const recovery=notice.children.find(child=>child?.tag==='a');
+   assert.equal(recovery?.href,file==='crm-piloto.html'?'https://wa.me/5500000000000':undefined,file);
   }
  }
 });
@@ -267,7 +270,7 @@ test('se o navegador rejeitar a imagem, o CRM informa como abrir o arquivo e ocu
   const {file,help}=renderer;
   const render=previewRenderer(renderer);
   for(const [kind,type] of [['image','image/jpeg'],['document','image/png'],['sticker','image/webp']]){
-   const media=render(kind,'blob:foto-ficticia',type);
+   const media=render(kind,'blob:foto-ficticia',type,undefined,'5500000000000');
    const thumb=media.children.find(el=>el.tag==='button'||el.tag==='img');
    const img=thumb?.tag==='button'?thumb.children[0]:thumb;
    const link=media.children.find(el=>el.tag==='a');
@@ -278,6 +281,8 @@ test('se o navegador rejeitar a imagem, o CRM informa como abrir o arquivo e ocu
    assert.equal(thumb.hidden,true);
    assert.equal(notice.hidden,false);
    assert.match(notice.textContent,help);
+   const recovery=notice.children.find(child=>child?.tag==='a');
+   assert.equal(recovery?.href,file==='crm-piloto.html'?'https://wa.me/5500000000000':undefined,file);
    if(link)assert.equal(link.hidden,true);
   }
  }
