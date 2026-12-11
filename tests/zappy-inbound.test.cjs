@@ -423,7 +423,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined],
     ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined]
   ]);
-  const beforeAcks = storage.mock.callCount();
+  const beforeIgnoredEvents = storage.mock.callCount();
   const ack = {event:'message.ack',payload:{instance_id:instance,message_ids:['ack-private-id'],chat:phone}};
   for (const {fields,group,isFromMe} of [
     {fields:{is_from_me:true,is_group:false},group:false,isFromMe:true},
@@ -436,11 +436,20 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       is_from_me:isFromMe,group
     });
   }
-  assert.equal(storage.mock.callCount(),beforeAcks);
+  for (const [state,expected] of [['connected','connected'],['connecting','connecting'],['disconnected','disconnected'],
+    ['logged_out','logged_out'],['banned','banned'],['estado privado fictício','unknown'],[undefined,'unknown']]) {
+    const event={event:'connection.update',payload:{instance_id:instance,status:state,reason:'motivo privado fictício'}};
+    assert.equal((await deliver(event)).code,204);
+    assert.deepEqual(logs.at(-1),{
+      level:'info',name:'zappy_inbound_ignored_event',webhook_origin:'cima',event_type:'connection.update',
+      connection_status:expected
+    });
+  }
+  assert.equal(storage.mock.callCount(),beforeIgnoredEvents);
   const serialized = JSON.stringify(logs);
   for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'fake-group-id', '12345-67890@g.us',
     'valor arbitrário privado', 'rótulo privado fictício', '/private-path', 'private-media-key', 'received-no-type',
-    'received-group-fixture', '998877@lid', 'ack-private-id']) {
+    'received-group-fixture', '998877@lid', 'ack-private-id', 'motivo privado fictício', 'estado privado fictício']) {
     assert.equal(serialized.includes(value), false);
   }
 });

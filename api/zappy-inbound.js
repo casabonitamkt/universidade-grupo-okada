@@ -282,6 +282,14 @@ module.exports = async function handler(req, res) {
     });
     return res.status(204).end();
   }
+  if (event.event === 'connection.update') {
+    const {status} = event.payload;
+    const recognized = ['connected','connecting','disconnected','logged_out','banned'].includes(status);
+    console.info('zappy_inbound_ignored_event', {
+      webhook_origin, event_type: event.event, connection_status: recognized ? status : 'unknown'
+    });
+    return res.status(204).end();
+  }
   // Outros eventos autenticados são ignorados; não há resposta automática nem download de mídia.
   if (!['message.received','message.sent'].includes(event.event)) {
     console.info('zappy_inbound_ignored_event', { webhook_origin, event_type: typeof event.event === 'string' && /^[a-z.]{1,40}$/.test(event.event) ? event.event : 'other', is_from_me: event.payload?.message?.is_from_me === true });
