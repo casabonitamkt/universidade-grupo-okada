@@ -2440,6 +2440,7 @@ async function showPendingReturnTasks(lead){
             button.textContent='Retorno concluído';
             el('return-task-status').textContent='Conclusão registrada no CRM.';
           }
+          await load();
         }catch{
           button.disabled=false;
           if(selected===lead.id&&request===returnTasksRequest)

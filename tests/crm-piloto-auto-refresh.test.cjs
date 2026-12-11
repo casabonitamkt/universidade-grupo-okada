@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,returnTasks=[],completeReturn}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -56,7 +56,8 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       if(generate)return generate();
       return {data:{analysis:'Situação:\nCliente pediu uma referência.\nObjetivo comercial:\nIdentificar modelo.\nMensagem para WhatsApp:\nVocê consegue enviar a referência do sofá?\nCuidado:\nNão presumir modelo.'},error:null};
     }},
-    rpc:async name=>{
+    rpc:async (name,params)=>{
+      if(name==='crm_complete_return_task')return completeReturn(params);
       assert.equal(name,'crm_thiago_builder_prospecting');
       return {data:builders,error:null};
     },
@@ -81,6 +82,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
         order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
         limit(max){requests.push({table,filter:this.filter});
           if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+          if(table==='crm_return_tasks')return Promise.resolve({data:returnTasks.filter(task=>task.lead_id===this.filter.value),error:null});
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
               const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
@@ -686,6 +688,29 @@ test('fila de hoje combina motivos sem repetir contatos ou incluir vendas encerr
   filter.listeners.change();
   assert.match(queue.textContent,/Orçamento de teste/);
 
+});
+
+test('concluir retorno atualiza a fila com a agenda devolvida pelo servidor',async()=>{
+  const task={id:'task-1',lead_id:'lead-1',scheduled_on:'2020-01-01',action:'Confirmar medidas'};
+  const h=harness({returnTasks:[task],completeReturn:async({task_id})=>{
+    assert.equal(task_id,task.id);
+    task.completed_at=new Date().toISOString();
+    Object.assign(h.leads[0],{next_contact_on:null,next_contact_action:null});
+    return {data:true,error:null};
+  }});
+  Object.assign(h.leads[0],{stage:'em_atendimento',next_contact_on:task.scheduled_on,next_contact_action:task.action});
+  await settle();
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='atrasado';
+  filter.listeners.change();
+  assert.match(h.elements.get('today-queue').textContent,/Confirmar medidas/);
+  await h.elements.get('leads').children[0].onclick();
+  const complete=h.elements.get('return-task-buttons').children[0];
+  assert.match(complete.textContent,/Concluir retorno/);
+  await complete.onclick();
+  assert.match(h.elements.get('return-task-status').textContent,/Conclusão registrada/);
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Confirmar medidas/);
+  assert.match(h.elements.get('today-queue').textContent,/Nenhuma pendência/);
 });
 
 test('a conversa mostra o retorno salvo e abre o campo de data pelo atalho',async()=>{
