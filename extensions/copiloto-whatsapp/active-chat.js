@@ -50,13 +50,7 @@ function readActiveChat(){
   if(!label)return detailsPhone?{phone:detailsPhone,label:details.label}:{reason:'no-chat'};
   const rowTitles=row?[...row.querySelectorAll('[title]')].map(node=>node.getAttribute('title')).filter(Boolean):[];
   const rowMatches=rowTitles.includes(label);
-  const rowIds=rowMatches?[row,...row.querySelectorAll('[data-id]')].map(node=>node.getAttribute('data-id')):[];
-  // A typed identifier on the selected row can be available even with an empty history.
-  if(rowMatches){
-    for(const element of [row,...row.querySelectorAll('[data-jid]')]){
-      rowIds.push(element.getAttribute('data-jid'));
-    }
-  }
+  const rowIds=rowMatches?conversationRowIds(row):[];
   const messages=[...main.querySelectorAll('[data-id]')];
   const remoteIds=messages.map(node=>node.getAttribute('data-id')?.match(/^(?:(?:true|false)_)?(\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter))(?:_|$)/)?.[1]).filter(Boolean);
   const conflictingRow=selected.length>1||(rowTitles.length>0&&!rowMatches);
@@ -101,6 +95,11 @@ function selectedChatRow(){
 function rowHasTitle(row,label){
   return [...row.querySelectorAll('[title]')].some(node=>node.getAttribute('title')===label);
 }
+function conversationRowIds(row){
+  // A typed identifier on the selected row can be available even with an empty history.
+  return [...[row,...row.querySelectorAll('[data-id]')].map(node=>node.getAttribute('data-id')),
+    ...[row,...row.querySelectorAll('[data-jid]')].map(node=>node.getAttribute('data-jid'))];
+}
 
 function contactInfoControl(header,title,label){
   const controls=header?.querySelectorAll('button[aria-label], [role="button"][aria-label]')||[];
@@ -112,13 +111,14 @@ function contactInfoControl(header,title,label){
   return title;
 }
 
-function newProbe(row,label,main){
+function newProbe(row,label,main,privateId){
   const anchor=main?.querySelector('[data-id]');
-  return {row,label,anchor,anchorId:anchor?.getAttribute?.('data-id'),phone:null};
+  return {row,label,privateId,anchor,anchorId:anchor?.getAttribute?.('data-id'),phone:null};
 }
 
 function sameSelection(probe,row,label,main){
   if(!row||probe.row!==row||!rowHasTitle(row,probe.label)||(label&&label!==probe.label))return false;
+  if(probe.privateId&&!conversationRowIds(row).includes(probe.privateId))return false;
   // A narrow details drawer may temporarily replace #main.
   return !main||!probe.anchorId||
     (main.contains(probe.anchor)&&probe.anchor.getAttribute('data-id')===probe.anchorId);
@@ -150,7 +150,7 @@ function followActiveChat(allowProbe=true){
     }
     return chat;
   }
-  if(chat.reason!=='no-phone'||!row||!label){
+  if(!['no-phone','private-id'].includes(chat.reason)||!row||!label){
     if(!main&&chat.reason==='no-chat'&&contactProbe&&probeStatus==='opening')return chat;
     contactProbe=null;
     return chat;
@@ -170,7 +170,12 @@ function followActiveChat(allowProbe=true){
     probeStatus='details_already_open';
     return chat;
   }
-  const probe=newProbe(row,label,main);
+  const privateId=chat.reason==='private-id'?chat.privateId:undefined;
+  if(privateId&&!conversationRowIds(row).includes(privateId)){
+    probeStatus='private_id_not_in_selected_row';
+    return chat;
+  }
+  const probe=newProbe(row,label,main,privateId);
   contactProbe=probe;
   probeStatus='opening';
   contactInfoControl(main?.querySelector('header'),title,label).click();

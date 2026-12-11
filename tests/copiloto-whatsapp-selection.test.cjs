@@ -584,12 +584,13 @@ test('uses the contact info button and keeps only the verified active conversati
   let drawerOpen = false;
   let clicks = 0;
   let messageId = 'opaque-history-a';
+  let rowId;
   const timers = [];
   const events = {};
   const title = { getAttribute: () => name, click() { assert.fail('The header name is plain text'); } };
   const leaf = textContent => ({textContent,childElementCount:0,getClientRects:()=>[{}]});
   const anchor = {getAttribute: () => messageId};
-  const row = {querySelectorAll: s => s === '[title]' ? [title] : [], getAttribute: () => null};
+  const row = {querySelectorAll: s => s === '[title]' ? [title] : [], getAttribute: key => key==='data-jid'?rowId:null};
   const button = {
     getAttribute: attribute => ['aria-label','title'].includes(attribute) ? 'Informações de contato' : null,
     click() { clicks++; drawerOpen = true; }
@@ -656,6 +657,40 @@ test('uses the contact info button and keeps only the verified active conversati
   timers.shift()();
   assert.equal(drawerOpen,true);
   assert.equal(follow().phone,'5511999990044');
+
+  drawerOpen=false;
+  name='Pessoa com ID interno';
+  messageId='true_123456789@lid_fixture';
+  phone='+55 11 99999 0055';
+  events.pointerdown({target:{closest:()=>row}});
+  const beforePrivate=clicks;
+  let verified;
+  listener({type:'okada-verify-chat'},{id:'fixture'},value=>{verified=value;});
+  assert.equal(verified.privateId,'123456789@lid');
+  assert.equal(clicks,beforePrivate,'A verificação passiva não abre a ficha.');
+
+  assert.equal(follow().privateId,'123456789@lid');
+  assert.equal(clicks,beforePrivate,'O ID no histórico sozinho não confirma a linha selecionada.');
+  rowId='123456789@lid';
+  assert.equal(follow().privateId,'123456789@lid');
+  assert.equal(clicks,beforePrivate+1,'A ficha pode confirmar o telefone de uma conversa com ID interno.');
+  timers.shift()();
+  assert.equal(follow().phone,'5511999990055');
+  assert.equal(drawerOpen,false);
+
+  messageId='true_223456789@lid_fixture';
+  rowId='223456789@lid';
+  assert.equal(follow().privateId,'223456789@lid');
+  rowId='323456789@lid';
+  timers.shift()();
+  assert.equal(drawerOpen,true,'Uma linha reaproveitada não autoriza fechar a ficha da seleção anterior.');
+
+  drawerOpen=false;
+  events.pointerdown({target:{closest:()=>row}});
+  rowId='99999-123@g.us';
+  messageId='true_99999-123@g.us_fixture';
+  assert.equal(follow().reason,'unsupported');
+  assert.equal(clicks,beforePrivate+2,'Conversa de grupo fica fora da consulta à ficha.');
 });
 
 
