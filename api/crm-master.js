@@ -1,11 +1,12 @@
 'use strict';
-// CRM Master: consulta gerencial SOMENTE leitura, para os dois diretores autorizados.
-// Não altera RLS, não cria dados e não envia mensagens.
+// Consulta gerencial da Casa Bonita e lançamentos financeiros restritos à diretoria da Global.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // Perfil de homologação, fora da lista comercial no Master.
 const TEST_CONSULTANT_ID='e83b95a9-49be-4577-b56e-1a57232df7ec';
 const GLOBAL_DIRECTOR_ID='4215da90-7c48-4c6b-bd96-af504c9557b5';
 const MASTER_IDS=new Set([GLOBAL_DIRECTOR_ID,'2846416e-03af-432d-b2d2-26431d5d069f']);
+const LISTING_KEY=/^[a-z0-9][a-z0-9:_-]{0,159}$/;
+const FINANCE_CURRENCIES=new Set(['BRL','USD','EUR','GBP','MXN']);
 function reply(res,status,payload){
   res.setHeader('Cache-Control','private, no-store, max-age=0');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -46,8 +47,58 @@ async function verifyMaster(cfg,token){
   const profile=await rest(cfg,'profiles',{select:'id,role',id:'eq.'+user.id,limit:'1'});
   return profile[0]?.id===user.id && profile[0]?.role==='admin' ? user.id : false;
 }
+function financeEntry(body){
+  let input;
+  try{input=typeof body==='string'?JSON.parse(body):body}catch{return null}
+  if(!input||typeof input!=='object'||Array.isArray(input))return null;
+  const {listing_key,kind,amount_cents,currency,occurred_on}=input;
+  const reference=typeof input.reference==='string'?input.reference.trim():'';
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  if(typeof listing_key!=='string'||!LISTING_KEY.test(listing_key)||!['sale','commission'].includes(kind)||
+    !Number.isInteger(amount_cents)||amount_cents<1||amount_cents>2147483647||!FINANCE_CURRENCIES.has(currency)||
+    !reference||reference.length>120||/[\u0000-\u001f\u007f]/.test(reference)||
+    typeof occurred_on!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(occurred_on)||occurred_on<'1000-01-01'||occurred_on>today)return null;
+  const timestamp=Date.parse(occurred_on+'T00:00:00Z');
+  if(!Number.isFinite(timestamp)||new Date(timestamp).toISOString().slice(0,10)!==occurred_on)return null;
+  return {listing_key,kind,amount_cents,currency,occurred_on,reference};
+}
+async function globalFinance(req,res,cfg){
+  if(req.method==='POST'){
+    const entry=financeEntry(req.body);
+    if(!entry)return reply(res,400,{error:'invalid_finance_entry'});
+    const listings=await rest(cfg,'gdv_listings',{
+      select:'listing_key',listing_key:'eq.'+entry.listing_key,kind:'in.(proprio,afiliado)',limit:'1'
+    });
+    if(!listings.length)return reply(res,400,{error:'unknown_listing'});
+    const response=await fetch(cfg.url+'/rest/v1/gdv_finance_entries',{
+      method:'POST',signal:AbortSignal.timeout(9000),
+      headers:{apikey:cfg.service,Authorization:'Bearer '+cfg.service,'Content-Type':'application/json',Prefer:'return=minimal'},
+      body:JSON.stringify(entry)
+    });
+    if(response.ok)return reply(res,201,{recorded:true});
+    if(response.status===409){
+      const failure=await response.json().catch(()=>({}));
+      if(failure.code==='23505')return reply(res,409,{error:'duplicate_finance_entry'});
+      if(failure.code==='23503')return reply(res,400,{error:'unknown_listing'});
+    }
+    return reply(res,503,{error:'finance_unavailable'});
+  }
+  const {month,after}=req.query;
+  if(typeof month!=='string'||!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)||month>'9998-12'||
+    (after!==undefined&&(typeof after!=='string'||!/^\d{1,15}$/.test(after)||Number(after)<1)))
+    return reply(res,400,{error:'invalid_finance_period'});
+  const [year,monthNumber]=month.split('-').map(Number);
+  const nextMonth=new Date(Date.UTC(year,monthNumber,1)).toISOString().slice(0,10);
+  const filters={select:'id,listing_key,kind,amount_cents,currency,occurred_on,reference,source,status,gdv_listings(title)',
+    and:'(occurred_on.gte.'+month+'-01,occurred_on.lt.'+nextMonth+')',order:'id.desc',limit:'101'};
+  if(after)filters.id='lt.'+after;
+  const rows=await rest(cfg,'gdv_finance_entries',filters);
+  const entries=rows.slice(0,100);
+  return reply(res,200,{entries,next:rows.length>100?String(entries[99].id):null});
+}
 module.exports=async function handler(req,res){
-  if(req.method!=='GET')return reply(res,405,{error:'method_not_allowed'});
+  const view=typeof req.query?.view==='string'?req.query.view:'summary';
+  if(req.method!=='GET'&&!(req.method==='POST'&&view==='global-finance'))return reply(res,405,{error:'method_not_allowed'});
   const env=process.env;
   if(!env.SUPABASE_URL||!env.SUPABASE_SERVICE_ROLE_KEY)
     return reply(res,503,{error:'service_unavailable'});
@@ -57,14 +108,14 @@ module.exports=async function handler(req,res){
   let authorized=false;
   try{authorized=await verifyMaster(cfg,token)}catch{return reply(res,503,{error:'authentication_unavailable'})}
   if(!authorized)return reply(res,403,{error:'forbidden'});
-  const view=typeof req.query?.view==='string'?req.query.view:'summary';
-  if(!['summary','messages','builders','return-execution','global','global-listings'].includes(view))return reply(res,400,{error:'invalid_view'});
+  if(!['summary','messages','builders','return-execution','global','global-listings','global-finance'].includes(view))return reply(res,400,{error:'invalid_view'});
   try{
-    if((view==='global'||view==='global-listings') && authorized!==GLOBAL_DIRECTOR_ID)
+    if(['global','global-listings','global-finance'].includes(view) && authorized!==GLOBAL_DIRECTOR_ID)
       return reply(res,403,{error:'forbidden'});
+    if(view==='global-finance')return await globalFinance(req,res,cfg);
     if(view==='global-listings'){
       const after=req.query.after;
-      if(after!==undefined && (typeof after!=='string'||!/^[a-z0-9][a-z0-9:_-]{0,159}$/.test(after)))
+      if(after!==undefined && (typeof after!=='string'||!LISTING_KEY.test(after)))
         return reply(res,400,{error:'invalid_cursor'});
       const params={
         select:'listing_key,title,kind,channel,market,status,destination_url,source_url,commission_note,checked_at',
