@@ -151,7 +151,7 @@ video.media-preview{width:min(100%,580px)}
   </div>
 </div>
 <p class="status" id="status" role="status">Validando seu acesso gerencial...</p>
-<a href="/" class="refresh login-link" id="master-login" hidden>Entrar na Universidade</a>
+<a href="/?voltar=crm-master" class="refresh login-link" id="master-login" hidden>Entrar na Universidade</a>
 <div id="master-data" hidden>
 <section id="overview" class="section">
 <div class="cards">
@@ -295,7 +295,7 @@ function filtered(){
 }
 async function sessionToken(){
   const {data:{session},error}=await sb.auth.getSession();
-  if(error||!session?.access_token)throw Object.assign(new Error('Faça login na Universidade e volte a esta página.'),{status:401});
+  if(error||!session?.access_token)throw Object.assign(new Error('Faça login na Universidade para abrir o CRM Master.'),{status:401});
   return session.access_token;
 }
 async function api(path){
@@ -410,6 +410,7 @@ function setView(next){
 }
 let globalRequest=0, globalCursor=null, globalContact=null, globalLabel='';
 let openGlobalOnEntry=location.hash==='#global-anuncios'?'global-listings':location.hash==='#global'?'global':null;
+if(openGlobalOnEntry)$('master-login').href='/?voltar='+location.hash.slice(1);
 const globalStages={contato:'Contato',entrevista:'Entrevista',amostra:'Amostra',interesse:'Interesse de compra',compra:'Compra confirmada',encerrado:'Encerrado'};
 const globalDirections={recebido:'Recebido',enviado:'Enviado',reuniao:'Reunião'};
 let listingRequest=0;
@@ -1254,7 +1255,7 @@ sb.auth.onAuthStateChange((event,session)=>{
   if(event==='SIGNED_OUT'||!user||(lastMasterUser && lastMasterUser!==user)){
     clearMasterData();
     $('master-login').hidden=Boolean(user);
-    $('status').textContent=user?'Atualize para carregar a carteira da conta atual.':'Faça login na Universidade e volte a esta página.';
+    $('status').textContent=user?'Atualize para carregar a carteira da conta atual.':'Faça login na Universidade para abrir o CRM Master.';
   }
   lastMasterUser=user;
 });

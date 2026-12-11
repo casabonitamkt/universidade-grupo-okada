@@ -115,6 +115,36 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/Aguardando integração de PDFs/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
+test('o login pelo atalho retorna ao CRM Master só com sessão e perfil autorizados',async()=>{
+  const university=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+  const navigation=university.slice(university.indexOf('function isCrmMaster('),university.indexOf('async function loadBrunoOpeningVideo('));
+  const boot=university.slice(university.indexOf('function resumeMasterLogin('),university.indexOf('async function loadConsult('));
+  const login=new Function('sb','window','location','$','loadBrunoOpeningVideo','loadAdmin','loadConsult',
+    `let user,profile;${navigation}\n${boot}\nreturn boot;`);
+  const element={classList:{add(){},remove(){}}};
+  for(const [search,sessionUser,role,expected,dashboard] of [
+    ['?voltar=crm-master',BRUNO,'admin','/crm-master.html',false],
+    ['?voltar=global-anuncios',BRUNO,'admin','/crm-master.html#global-anuncios',false],
+    ['?voltar=global',BRUNO,'admin','/crm-master.html#global',false],
+    ['?voltar=crm-master',FERNANDA,'admin','/crm-master.html',false],
+    ['?voltar=crm-master',MARKETING,'admin',null,true],
+    ['?voltar=crm-master',BRUNO,'consultant',null,true],
+    ['?voltar=https://example.test',BRUNO,'admin',null,true],
+    ['',BRUNO,'admin',null,true],
+    ['?voltar=crm-master',null,'admin',null,false]
+  ]){
+    const redirects=[];
+    let openedDashboard=false;
+    const sb={auth:{getSession:async()=>({data:{session:sessionUser?{user:{id:sessionUser}}:null}})},
+      from:()=>({select(){return this},eq(){return this},single:async()=>({data:{role}})})};
+    const loadDashboard=()=>{openedDashboard=true;};
+    const location={search,replace:route=>redirects.push(route)};
+    await login(sb,{location},location,()=>element,()=>{},loadDashboard,loadDashboard)();
+    assert.deepEqual(redirects,expected?[expected]:[],search+' '+role);
+    assert.equal(openedDashboard,dashboard,search+' '+role);
+  }
+  assert.match(html,/href="\/\?voltar=crm-master"[^>]+id="master-login"/);
+});
 test('Master diferencia a consulta gerencial da última mensagem da Zappy, inclusive em carteira parcial',async()=>{
   const source=html.slice(html.indexOf('async function load(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
   const elements=new Map();
