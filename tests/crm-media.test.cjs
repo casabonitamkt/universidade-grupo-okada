@@ -210,6 +210,7 @@ const unavailablePreviews=[
  {name:'ambiente sem acesso à integração de mídia',kind:'video',mediaConfigured:false,status:503,hint:/A integração de mídia está indisponível neste ambiente/},
  {name:'documento de formato genérico',kind:'document',mime:'application/octet-stream',status:415},
  {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404},
+ {name:'imagem sem metadados e telefone inválido',kind:'image',mime:'image/png',missingMetadata:true,status:404,phone:'123?text=fixture'},
  {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
  {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true,hint:/A Zappy não disponibilizou/},
  {name:'validação temporariamente indisponível',kind:'video',mime:'video/mp4',authStatus:503,status:503,retry:true,hint:/Não foi possível validar a sessão agora/}
@@ -289,11 +290,13 @@ for(const viewer of mediaViewers){
   const button={isConnected:true,hidden:false};
   const notices=[];
   const container={append:notice=>notices.push(notice)};
+  const phone=scenario.phone??'5500000000000';
   const context={
    selected:lead,mediaGeneration:1,isSupervision:false,mediaUrls:new Map(),mediaDownloadController:new AbortController(),
+   leads:[{id:lead,phone}],
    selectedLead:lead,requestCounter:1,sessionToken:async()=>token,
    sb:{auth:{getSession:async()=>({data:{session:{access_token:token}}})}},
-   node:(_tag,message)=>({message}),
+   node:(tag,message)=>({tag,message,children:[],append(...items){this.children.push(...items)}}),
    fetch:async(url,options)=>{
     assert.equal(url,'/api/crm-media?message_id='+mid);
     assert.equal(options.headers.Authorization,'Bearer '+token);
@@ -304,13 +307,22 @@ for(const viewer of mediaViewers){
   };
   try{
    const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
-   const source=html.slice(html.indexOf('async function '+viewer.name),html.indexOf(viewer.end));
+   const viewerStart=html.indexOf('async function '+viewer.name);
+   const helperStart=html.indexOf('function whatsAppConversationLink');
+   const start=viewer.name==='viewMedia'&&helperStart!==-1?helperStart:viewerStart;
+   const source=html.slice(start,html.indexOf(viewer.end));
    const open=vm.runInNewContext(source+';'+viewer.name,context);
    await open(mid,scenario.kind,button,container,...viewer.scope);
    assert.equal(h.downloads,scenario.downloads??0);
    assert.equal(notices.length,1);
    assert.match(notices[0].message,scenario.hint??viewer.help,viewer.file);
    assert.equal(button.hidden,!scenario.retry,viewer.file);
+   const links=notices[0].children.filter(child=>child?.tag==='a');
+   if(viewer.name==='viewMedia'&&!scenario.retry&&!scenario.phone){
+    assert.equal(links.length,1);
+    assert.equal(links[0].href,'https://wa.me/'+phone);
+    assert.equal(links[0].target,'_blank');
+   }else assert.equal(links.length,0);
    if(scenario.retry)assert.equal(button.textContent,'Tentar abrir novamente');
   }finally{h.restore()}
  });
@@ -352,8 +364,10 @@ test('vídeo maior que a prévia exibe orientação no CRM do consultor e no Mas
     const button={isConnected:true,hidden:false};
     const children=[];
     const container={append:element=>children.push(element)};
-    const render=vm.runInNewContext(html.slice(start,end)+'\n'+fn,{
-     ...variables,mediaUrls:new Map(),mediaDownloadController:new AbortController(),node:(tag,text)=>({tag,text}),
+    const helper=fn==='viewMedia'?html.indexOf('function whatsAppConversationLink'):start;
+    const render=vm.runInNewContext(html.slice(helper<0?start:helper,end)+'\n'+fn,{
+     ...variables,leads:[{id:lead,phone:'5500000000000'}],mediaUrls:new Map(),mediaDownloadController:new AbortController(),
+     node:(tag,text)=>({tag,text,children:[],append(...items){this.children.push(...items)}}),
      fetch:async(url,{headers})=>{
       assert.equal(url,'/api/crm-media?message_id='+mid);
       const x=res();
@@ -363,6 +377,8 @@ test('vídeo maior que a prévia exibe orientação no CRM do consultor e no Mas
     },{filename:file});
     await render(mid,'video',button,container,...args);
     assert.deepEqual(children.map(item=>item.text),[message]);
+    const links=children[0].children.filter(child=>child?.tag==='a');
+    assert.deepEqual(links.map(link=>link.href),fn==='viewMedia'?['https://wa.me/5500000000000']:[]);
     assert.equal(button.hidden,true);
     assert.equal(button.disabled,false);
     assert.equal(h.downloads,1);

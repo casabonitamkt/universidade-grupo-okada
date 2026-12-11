@@ -1822,6 +1822,13 @@ function pumpMedia(){
     Promise.resolve().then(job).catch(()=>{}).finally(()=>{mediaActive--;pumpMedia()});
   }
 }
+function whatsAppConversationLink(phone){
+  if(typeof phone!=='string'||!/^\d{10,15}$/.test(phone))return null;
+  const link=node('a','Abrir conversa no WhatsApp');
+  link.className='media-link';link.href='https://wa.me/'+phone;
+  link.target='_blank';link.rel='noopener noreferrer';
+  return link;
+}
 async function viewMedia(messageId,kind,button,container,generation=mediaGeneration,leadId=selected,filename){
   if(isSupervision)return;
   if(!button.isConnected || !leadId || !messageId || selected!==leadId || generation!==mediaGeneration)return;
@@ -1869,6 +1876,11 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
   }catch(error){
     if(!signal.aborted && button.isConnected!==false && selected===leadId && generation===mediaGeneration){
       const errorEl=node('p',error.message);errorEl.className='media-error';
+      if(error.previewUnavailable){
+        const phone=leads.find(lead=>lead.id===leadId)?.phone;
+        const whatsapp=whatsAppConversationLink(phone);
+        if(whatsapp)errorEl.append(' ',whatsapp);
+      }
       container.append(errorEl);
       button.textContent='Tentar abrir novamente';
       button.hidden=Boolean(error.previewUnavailable);
@@ -2593,12 +2605,8 @@ function showLeadTools(lead){
     summary.replaceChildren();
     summary.append(node('strong',clientName(lead)),node('span','WhatsApp: '+lead.phone),
       node('span','Etapa: '+(STAGE_LABELS[lead.stage]||'Novo contato')));
-    if(/^[0-9]{10,15}$/.test(lead.phone||'')){
-      const whatsapp=node('a','Abrir conversa no WhatsApp');
-      whatsapp.className='media-link';whatsapp.href='https://wa.me/'+lead.phone;
-      whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
-      summary.append(whatsapp);
-    }
+    const whatsapp=whatsAppConversationLink(lead.phone);
+    if(whatsapp)summary.append(whatsapp);
   }
   showBuilderLabel(lead);
   prepareComposer(lead);
