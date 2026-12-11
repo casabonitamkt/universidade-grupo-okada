@@ -119,6 +119,9 @@ video.media-preview{width:min(100%,580px)}
 .calendar-grid small,.calendar-grid strong{display:block}
 .calendar-grid small{color:var(--gold)}
 .listing-card{display:grid;grid-template-columns:minmax(14rem,2fr) minmax(11rem,1.2fr) minmax(10rem,1fr);gap:10px;border-top:1px solid var(--line);padding:16px 0;align-items:center}.listing-card h3{margin:0 0 4px;font-size:1rem}.listing-card p{margin:2px 0;overflow-wrap:anywhere}.listing-card a,#global-listings a{color:var(--green,#325a43);text-underline-offset:.18em}.listing-links{display:flex;flex-wrap:wrap;gap:12px}.listing-note{font-size:.84rem;color:#526157}.listing-status{font-weight:650}.listing-filters select{max-width:100%}@media(max-width:700px){.listing-card{grid-template-columns:1fr;gap:5px}}
+#global-listings>.panel+.panel,#finance-history{margin-top:16px}
+.finance-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:12px;margin:12px 0;align-items:end}
+.finance-form label{display:grid;gap:4px;min-width:0}.finance-form :is(input,select){width:100%;min-width:0;font-size:16px}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -233,6 +236,34 @@ video.media-preview{width:min(100%,580px)}
 </article>
 </section>
 <section id="global-listings" class="section" hidden>
+<article class="panel" aria-labelledby="finance-title">
+<h2 id="finance-title">Vendas e comissões recebidas</h2>
+<form class="toolbar" id="finance-period">
+  <label for="finance-month">Mês</label><input id="finance-month" type="month" min="1000-01" placeholder="AAAA-MM" pattern="[0-9]{4}-[0-9]{2}" required>
+  <button class="refresh" type="submit">Consultar mês</button>
+</form>
+<p class="note" id="finance-status" role="status"></p>
+<div class="grid" id="finance-totals" hidden>
+<div><h3>Vendas confirmadas</h3><div id="finance-sales"></div></div>
+<div><h3>Comissões recebidas</h3><div id="finance-commissions"></div></div>
+</div>
+<details id="finance-entry" hidden>
+<summary>Registrar venda ou comissão</summary>
+<form id="finance-form" class="finance-form">
+  <label>Anúncio<select id="finance-listing" required><option value="">Selecione um anúncio</option></select></label>
+  <label>Tipo<select id="finance-kind"><option value="sale">Venda confirmada</option><option value="commission">Comissão recebida</option></select></label>
+  <label>Data da venda ou do recebimento<input id="finance-date" type="date" min="1000-01-01" required></label>
+  <label>Moeda<select id="finance-currency"><option>BRL</option><option>USD</option><option>EUR</option><option>GBP</option><option>MXN</option></select></label>
+  <label>Valor<input id="finance-amount" inputmode="decimal" maxlength="11" placeholder="0,00" required></label>
+  <label>Referência do pedido ou repasse<input id="finance-reference" maxlength="120" required></label>
+  <button class="refresh" id="finance-save" type="submit">Registrar lançamento</button>
+</form>
+<p class="note" id="finance-entry-status" role="status"></p>
+</details>
+<div class="table-wrap" id="finance-history" hidden>
+<table><thead><tr><th>Data</th><th>Anúncio</th><th>Tipo</th><th>Valor</th><th>Referência</th></tr></thead><tbody id="finance-rows"></tbody></table>
+</div>
+</article>
 <article class="panel"><h2>Ofertas e publicações</h2>
 <div class="toolbar"><a href="https://gdv-field-guides.bruno-colamzi29.chatgpt.site/ofertas/" target="_blank" rel="noopener">Abrir vitrine pública</a><button type="button" class="refresh" id="reload-listings">Atualizar anúncios</button></div>
 <div class="toolbar listing-filters">
@@ -288,12 +319,12 @@ async function sessionToken(){
   if(error||!session?.access_token)throw Object.assign(new Error('Faça login na Universidade e volte a esta página.'),{status:401});
   return session.access_token;
 }
-async function api(path){
+async function api(path,options={}){
   const token=await sessionToken();
-  const r=await fetch(path,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  const r=await fetch(path,{...options,headers:{...options.headers,Authorization:'Bearer '+token},cache:'no-store'});
   if(r.status===403)throw Object.assign(new Error('Acesso Master restrito à diretoria autorizada.'),{status:403});
   if(r.status===401)throw Object.assign(new Error('Sua sessão expirou. Entre novamente na Universidade.'),{status:r.status});
-  if(!r.ok)throw Error('Não foi possível consultar os dados agora. Código '+r.status+'.');
+  if(!r.ok)throw Object.assign(Error('Não foi possível consultar os dados agora. Código '+r.status+'.'),{status:r.status});
   return r.json();
 }
 function masterMediaElement(kind,url,type){
@@ -352,7 +383,7 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
 function setView(next){
   const globalView=next==='global'||next==='global-listings';
   if(globalView && $('global-nav').hidden)return;
-  if(next!=='global-listings')listingRequest++;
+  if(next!=='global-listings'){listingRequest++;financeRequest++;}
   if(next!=='global')globalRequest++;
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
@@ -360,7 +391,7 @@ function setView(next){
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
-  if(next==='global-listings')void loadListings();
+  if(next==='global-listings'){void loadListings();void loadGlobalFinance();}
   if(next==='global')void loadGlobalActivity();
   if(next==='conversations')renderConversations();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
@@ -373,6 +404,9 @@ const globalStages={contato:'Contato',entrevista:'Entrevista',amostra:'Amostra',
 const globalDirections={recebido:'Recebido',enviado:'Enviado',reuniao:'Reunião'};
 let listingRequest=0;
 let listings=[];
+let financeRequest=0,financeSession=0,financeAvailable=false,financeSaving=false;
+const financePath='/api/crm-master?view=global-finance';
+const financeKinds={sale:'Venda confirmada',commission:'Comissão recebida'};
 const listingStatus={ativo:'Ativo',adicional:'Adicional no checkout',sob_consulta:'Sob consulta',guia:'Guia publicado',pausado:'Pausado',encerrado:'Encerrado'};
 const listingKind={proprio:'Produto próprio',afiliado:'Afiliado',editorial:'Editorial'};
 function resetListings(){
@@ -383,6 +417,112 @@ function resetListings(){
   for(const id of ['listing-kind','listing-status','listing-channel'])$(id).value='';
   $('listing-channel').options.length=1;
   $('reload-listings').disabled=false;
+  financeRequest++;financeSession++;financeAvailable=false;financeSaving=false;
+  $('finance-form').reset();
+  $('finance-month').value='';
+  $('finance-listing').options.length=1;
+  $('finance-entry').open=false;
+  $('finance-entry').hidden=true;
+  $('finance-save').disabled=false;
+  $('finance-status').textContent=$('finance-entry-status').textContent='';
+  renderFinance(null);
+}
+function updateFinanceListings(){
+  const select=$('finance-listing'),previous=select.value;
+  const sellable=listings.filter(item=>item.kind==='proprio'||item.kind==='afiliado');
+  select.options.length=1;
+  for(const item of sellable){
+    const option=node('option',item.title+' · '+item.channel);
+    option.value=item.listing_key;
+    select.append(option);
+  }
+  if(sellable.some(item=>item.listing_key===previous))select.value=previous;
+  $('finance-entry').hidden=!financeAvailable||sellable.length===0;
+}
+function financeAmount(cents,currency){
+  return new Intl.NumberFormat('pt-BR',{style:'currency',currency}).format(cents/100);
+}
+function renderFinance(entries){
+  const amounts={sale:new Map(),commission:new Map()};
+  const rows=[];
+  for(const entry of entries||[]){
+    const {kind,currency,amount_cents}=entry;
+    const totals=amounts[kind];
+    totals.set(currency,(totals.get(currency)||0)+amount_cents);
+    const row=node('tr');
+    row.append(node('td',entry.occurred_on.split('-').reverse().join('/')),
+      node('td',entry.gdv_listings?.title||entry.listing_key),node('td',financeKinds[kind]),
+      node('td',financeAmount(amount_cents,currency)),node('td',entry.reference));
+    rows.push(row);
+  }
+  for(const [kind,id] of [['sale','finance-sales'],['commission','finance-commissions']]){
+    const totals=[...amounts[kind]].sort(([a],[b])=>a.localeCompare(b));
+    $(id).replaceChildren(...(totals.length?totals.map(([currency,cents])=>node('p',currency+' · '+financeAmount(cents,currency))):[node('p','Nenhum lançamento neste mês.','note')]));
+  }
+  $('finance-rows').replaceChildren(...rows);
+  $('finance-totals').hidden=entries===null;
+  $('finance-history').hidden=!rows.length;
+}
+async function loadGlobalFinance(){
+  const request=++financeRequest;
+  const monthInput=$('finance-month');
+  const today=calendarToday();
+  monthInput.max=today.slice(0,7);
+  if(!monthInput.value)monthInput.value=today.slice(0,7);
+  $('finance-date').max=today;
+  if(!$('finance-date').value)$('finance-date').value=today;
+  $('finance-status').textContent='Consultando os lançamentos…';
+  renderFinance(null);
+  try{
+    const entries=[];
+    let after;
+    do{
+      const params=new URLSearchParams({month:monthInput.value});
+      if(after)params.set('after',after);
+      const page=await api(financePath+'&'+params);
+      if(request!==financeRequest||view!=='global-listings')return;
+      if(!Array.isArray(page.entries)||(page.next&&after&&Number(page.next)>=Number(after)))throw Error();
+      entries.push(...page.entries);
+      after=page.next;
+    }while(after);
+    entries.sort((a,b)=>b.occurred_on.localeCompare(a.occurred_on)||b.id-a.id);
+    renderFinance(entries);
+    $('finance-status').textContent=entries.length===1?'1 lançamento no mês.':entries.length+' lançamentos no mês.';
+    financeAvailable=true;
+  }catch(error){
+    if(request!==financeRequest)return;
+    if(error.status===401||error.status===403){resetListings();$('master-login').hidden=error.status!==401;}
+    financeAvailable=false;
+    $('finance-status').textContent='Não foi possível consultar o financeiro da Global.';
+  }
+  updateFinanceListings();
+}
+async function recordGlobalFinance(event){
+  event.preventDefault();
+  if(financeSaving||!financeAvailable||view!=='global-listings'||$('global-nav').hidden)return;
+  const amount=/^(\d{1,8})(?:[,.](\d{1,2}))?$/.exec($('finance-amount').value.trim());
+  const status=$('finance-entry-status');
+  const cents=amount?Number(amount[1])*100+Number((amount[2]||'').padEnd(2,'0')):0;
+  if(cents<1||cents>2147483647){status.textContent='Informe um valor positivo com até duas casas decimais.';return;}
+  const body={listing_key:$('finance-listing').value,kind:$('finance-kind').value,
+    occurred_on:$('finance-date').value,currency:$('finance-currency').value,
+    amount_cents:cents,reference:$('finance-reference').value.trim()};
+  const session=financeSession;
+  financeSaving=$('finance-save').disabled=true;
+  status.textContent='Registrando…';
+  try{
+    await api(financePath,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(session!==financeSession)return;
+    $('finance-amount').value=$('finance-reference').value='';
+    status.textContent='Lançamento registrado.';
+    $('finance-month').value=body.occurred_on.slice(0,7);
+    if(view==='global-listings')void loadGlobalFinance();
+  }catch(error){
+    if(session!==financeSession)return;
+    if(error.status===401||error.status===403){resetListings();$('master-login').hidden=error.status!==401;return;}
+    status.textContent=error.status===409?'Já existe um lançamento deste tipo com esta referência para o anúncio.':
+      error.status===400?'Confira anúncio, data, valor e referência.':'O lançamento não foi confirmado. Confira o histórico antes de tentar novamente.';
+  }finally{if(session===financeSession)financeSaving=$('finance-save').disabled=false;}
 }
 function listingLink(address,label){
   try{
@@ -439,6 +579,7 @@ async function loadListings(){
     for(const channel of channels){const option=node('option',channel);option.value=channel;filter.append(option)}
     filter.value=channels.includes(previous)?previous:'';
     renderListings();
+    updateFinanceListings();
   }catch(error){
     if(request!==listingRequest)return;
     if(error.status===401||error.status===403)resetListings();
@@ -1027,7 +1168,7 @@ async function load(){
     $('master-data').hidden=false;$('nav').hidden=false;
     if(view==='team-day')void loadDayExecution();
     if(view==='global')void loadGlobalActivity();
-    if(view==='global-listings')void loadListings();
+    if(view==='global-listings'){void loadListings();void loadGlobalFinance();}
     if(openGlobalOnEntry && !$('global-nav').hidden && view!==openGlobalOnEntry)setView(openGlobalOnEntry);
     openGlobalOnEntry=false;
     $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
@@ -1049,6 +1190,8 @@ $('global-group').addEventListener('change',()=>loadGlobalActivity());
 $('global-clear').addEventListener('click',()=>{globalContact=null;globalLabel='';void loadGlobalActivity()});
 $('open-global-listings').addEventListener('click',()=>setView('global-listings'));
 $('reload-listings').addEventListener('click',loadListings);
+$('finance-period').addEventListener('submit',event=>{event.preventDefault();void loadGlobalFinance();});
+$('finance-form').addEventListener('submit',recordGlobalFinance);
 for(const id of ['listing-kind','listing-status','listing-channel'])$(id).addEventListener('change',renderListings);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && view==='global-listings')void loadListings()});
 let lastGlobalUser=null;

@@ -74,12 +74,12 @@ test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
     assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')));
   }finally{h.restore()}
 });
-function harness(userId,view='summary',leadId,globalRows=[]){
+function harness(userId,view='summary',leadId,globalRows=[],finance={}){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
   const oldFetch=global.fetch;const calls=[];
   global.fetch=async(url,opts)=>{
-    calls.push({url:String(url),method:opts?.method||'GET'});
+    calls.push({url:String(url),method:opts?.method||'GET',body:opts?.body});
     const u=new URL(url);
     let data=[];
     if(u.pathname==='/auth/v1/user')data={id:userId};
@@ -90,6 +90,11 @@ function harness(userId,view='summary',leadId,globalRows=[]){
       data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
     }
     else if(['/rest/v1/gdv_contact_activity','/rest/v1/gdv_listings'].includes(u.pathname))data=globalRows;
+    else if(u.pathname==='/rest/v1/gdv_finance_entries'){
+      if(opts?.method==='POST')return finance.writeFailure?
+        {ok:false,status:409,json:async()=>({code:finance.writeFailure})}:{ok:true,status:201};
+      data=finance.entries||[];
+    }
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
@@ -114,6 +119,63 @@ test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
   await handler({method:'POST',headers:{},query:{}},res);
   assert.equal(res.statusCode,405);
+});
+
+const financeFixture={listing_key:'anuncio:1',kind:'commission',currency:'USD',amount_cents:1250,
+ occurred_on:'2026-11-15',reference:'Repasse-1'};
+
+test('financeiro da Global exige a conta autorizada para consultar e lançar',async()=>{
+  for(const userId of [FERNANDA,THIAGO,MARKETING]){
+    const h=harness(userId,'global-finance');
+    try{
+      h.request.query.month='2026-11';
+      const read=mockRes(),write=mockRes();
+      await handler(h.request,read);
+      await handler({...h.request,method:'POST',body:financeFixture},write);
+      assert.equal(read.statusCode,403);assert.equal(write.statusCode,403);
+      assert.ok(h.calls.every(call=>!call.url.includes('gdv_')));
+    }finally{h.restore()}
+  }
+});
+
+test('financeiro lista registros confirmados do mês e pagina sem repetir entradas',async()=>{
+  const entries=Array.from({length:101},(_,i)=>({...financeFixture,id:150-i}));
+  const h=harness(BRUNO,'global-finance',undefined,[],{entries});
+  try{
+    Object.assign(h.request.query,{month:'2026-11',after:'151'});
+    const result=mockRes();await handler(h.request,result);
+    assert.equal(result.statusCode,200);
+    assert.equal(result.headers['Cache-Control'],'private, no-store, max-age=0');
+    assert.deepEqual(result.data,{entries:entries.slice(0,100),next:'51'});
+    const query=new URL(h.calls.at(-1).url).searchParams;
+    assert.equal(query.get('and'),'(occurred_on.gte.2026-11-01,occurred_on.lt.2026-12-01)');
+    assert.equal(query.get('id'),'lt.151');
+    assert.equal(query.get('order'),'id.desc');
+  }finally{h.restore()}
+});
+
+test('lançamento valida valor, moeda, data e anúncio e protege contra referência duplicada',async()=>{
+  for(const [listings,failure,expected] of [
+    [[{listing_key:'anuncio:1'}],null,201],[[{listing_key:'anuncio:1'}],'23505',409],[[],null,400]
+  ]){
+    const h=harness(BRUNO,'global-finance',undefined,listings,{writeFailure:failure});
+    try{
+      const request={...h.request,method:'POST'};
+      for(const changes of [{amount_cents:12.5},{currency:'ABC'},{occurred_on:'2026-11-31'},{reference:'  '},{kind:'projecao'}]){
+        const result=mockRes();await handler({...request,body:{...financeFixture,...changes}},result);
+        assert.equal(result.statusCode,400);
+      }
+      assert.ok(h.calls.every(call=>!call.url.includes('gdv_')));
+      const result=mockRes();
+      await handler({...request,body:{...financeFixture,reference:' Repasse-1 '}},result);
+      assert.equal(result.statusCode,expected);
+      if(listings.length){
+        assert.equal(h.calls.filter(call=>call.method==='POST').length,1);
+        assert.deepEqual(JSON.parse(h.calls.at(-1).body),financeFixture);
+      }else assert.ok(h.calls.every(call=>call.method==='GET'));
+      if(failure)assert.equal(result.data.error,'duplicate_finance_entry');
+    }finally{h.restore()}
+  }
 });
 test('Master rejeita usuários que não são Bruno ou Fernanda, inclusive administrador do marketing',async()=>{
   for(const id of [THIAGO,MARKETING]){
