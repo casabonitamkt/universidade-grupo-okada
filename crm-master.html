@@ -526,13 +526,15 @@ const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Cli
 let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
+  const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
   const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   for(const lead of contacts){
     if(owner&&lead.owner_consultant_id!==owner)continue;
     const reasons=[];
     const folders=[];
     const sent=Date.parse(lead.last_message_at);
-    if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(sent)===today)folders.push('atendidos');
+    const latestOutgoing=Date.parse(lead.latest_outgoing?.[0]?.event_at);
+    if(Number.isFinite(latestOutgoing)&&localDate.format(latestOutgoing)===today)folders.push('atendidos');
     if(['ganho','perdido'].includes(lead.stage)){
       if(folders.length)tasks.push({lead,reasons,folders,priority:false,dueDate:''});
       continue;
@@ -725,12 +727,12 @@ function renderTeamDay(){
   }));
   $('day-title').textContent=dayFolders[dayFolder]+' · '+today.split('-').reverse().join('/')+' · '+visible.length+' contatos';
   $('day-status').textContent=(partial?'Lista parcial pelo limite da consulta. ':'')+
-    (dayFolder==='atendidos'?'Clientes cuja última mensagem registrada foi enviada pelo consultor hoje.':'Um cliente pode aparecer em mais de uma pasta.');
+    (dayFolder==='atendidos'?'Clientes com pelo menos um envio do consultor registrado hoje.':'Um cliente pode aparecer em mais de uma pasta.');
   const buttons=visible.map(({lead,reasons})=>{
     const button=node('button',null,'follow-button');
     button.type='button';
     button.append(node('strong',clientName(lead)),
-      node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Última mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
+      node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
     if(lead.next_contact_action&&(lead.next_contact_on<=today||dayFolder==='amanha'))
       button.append(node('span',lead.next_contact_action));
     else if(dayFolder==='aguardando'||dayFolder==='sugerido')button.append(node('span','Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'));
