@@ -974,6 +974,26 @@ test('cards abrem propostas e prospecção e não tratam mensagem apenas não li
   assert.match(queue.textContent,/Só não lido/);
 });
 
+test('filtro de conversas não lidas ignora envios próprios sem perder entradas ou dados antigos',async()=>{
+  const h=harness();
+  h.leads.push(
+    {id:'unread-inbound',display_name:'Cliente escreveu',stage:'em_atendimento',last_message_at:'2026-10-30T12:00:00Z',last_read_at:'2026-10-30T11:00:00Z',crm_last_message_direction:'entrada'},
+    {id:'unread-outbound',display_name:'Consultor enviou',stage:'em_atendimento',last_message_at:'2026-10-30T12:00:00Z',last_read_at:'2026-10-30T11:00:00Z',crm_last_message_direction:'saida'},
+    {id:'unread-legacy',display_name:'Histórico antigo',stage:'em_atendimento',last_message_at:'2026-10-30T12:00:00Z'},
+    {id:'already-read',display_name:'Entrada já lida',stage:'em_atendimento',last_message_at:'2026-10-30T12:00:00Z',last_read_at:'2026-10-30T13:00:00Z',crm_last_message_direction:'entrada'}
+  );
+  await settle();
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='nao-lida';
+  filter.listeners.change();
+  const queue=h.elements.get('today-queue');
+  assert.match(queue.textContent,/Cliente escreveu/);
+  assert.match(queue.textContent,/Histórico antigo/);
+  assert.doesNotMatch(queue.textContent,/Consultor enviou|Entrada já lida/);
+  assert.equal(queue.children.length,2);
+  assert.equal(h.elements.get('kpi-unread').textContent,'3');
+});
+
 test('contexto revisável do Copiloto indica autor e horário local da última troca',async()=>{
   const h=harness();
   h.messages['lead-1']=[
