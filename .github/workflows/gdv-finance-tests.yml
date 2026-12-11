@@ -4,7 +4,10 @@ on:
     paths:
       - 'migrations/2026-12-09-gdv-anuncios.sql'
       - 'migrations/2026-12-11-gdv-financeiro.sql'
+      - 'migrations/2026-12-11-gdv-hotmart.sql'
+      - 'api/gdv-hotmart-webhook.js'
       - 'tests/gdv-finance.sql'
+      - 'tests/gdv-hotmart-webhook.test.cjs'
       - '.github/workflows/gdv-finance-tests.yml'
 permissions:
   contents: read
@@ -25,4 +28,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/gdv-hotmart-webhook.test.cjs
       - run: psql "postgresql://postgres:fixture@127.0.0.1:5432/postgres" -f tests/gdv-finance.sql

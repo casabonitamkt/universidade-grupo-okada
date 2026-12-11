@@ -89,7 +89,7 @@ async function globalFinance(req,res,cfg){
     return reply(res,400,{error:'invalid_finance_period'});
   const [year,monthNumber]=month.split('-').map(Number);
   const nextMonth=new Date(Date.UTC(year,monthNumber,1)).toISOString().slice(0,10);
-  const filters={select:'id,listing_key,kind,amount_cents,currency,occurred_on,reference,gdv_listings(title)',
+  const filters={select:'id,listing_key,kind,amount_cents,currency,occurred_on,reference,source,status,gdv_listings(title)',
     and:'(occurred_on.gte.'+month+'-01,occurred_on.lt.'+nextMonth+')',order:'id.desc',limit:'101'};
   if(after)filters.id='lt.'+after;
   const rows=await rest(cfg,'gdv_finance_entries',filters);

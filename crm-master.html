@@ -261,7 +261,7 @@ video.media-preview{width:min(100%,580px)}
 <p class="note" id="finance-entry-status" role="status"></p>
 </details>
 <div class="table-wrap" id="finance-history" hidden>
-<table><thead><tr><th>Data</th><th>Anúncio</th><th>Tipo</th><th>Valor</th><th>Referência</th></tr></thead><tbody id="finance-rows"></tbody></table>
+<table><thead><tr><th>Data</th><th>Anúncio</th><th>Lançamento</th><th>Valor</th><th>Referência</th></tr></thead><tbody id="finance-rows"></tbody></table>
 </div>
 </article>
 <article class="panel"><h2>Ofertas e publicações</h2>
@@ -446,13 +446,15 @@ function renderFinance(entries){
   const amounts={sale:new Map(),commission:new Map()};
   const rows=[];
   for(const entry of entries||[]){
-    const {kind,currency,amount_cents}=entry;
+    const {kind,currency,amount_cents,source,status}=entry;
     const totals=amounts[kind];
-    totals.set(currency,(totals.get(currency)||0)+amount_cents);
+    if(status==='confirmed')totals.set(currency,(totals.get(currency)||0)+amount_cents);
+    const state=status==='reversed'?'Estorno ou cancelamento':status==='review'?'Reembolso parcial em revisão':financeKinds[kind];
     const row=node('tr');
     row.append(node('td',entry.occurred_on.split('-').reverse().join('/')),
-      node('td',entry.gdv_listings?.title||entry.listing_key),node('td',financeKinds[kind]),
-      node('td',financeAmount(amount_cents,currency)),node('td',entry.reference));
+      node('td',entry.gdv_listings?.title||entry.listing_key),
+      node('td',state+(source==='hotmart'?' · Hotmart':' · Manual')),
+      node('td',currency?financeAmount(amount_cents,currency):'—'),node('td',entry.reference));
     rows.push(row);
   }
   for(const [kind,id] of [['sale','finance-sales'],['commission','finance-commissions']]){
