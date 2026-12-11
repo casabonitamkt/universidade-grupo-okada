@@ -21,6 +21,7 @@ function setup(options={}){
  for(const [k,v] of Object.entries(vars)){previous[k]=process.env[k];process.env[k]=v}
  if(options.mediaConfigured===false)delete process.env.ZAPPY_API_KEY;
  const oldFetch=globalThis.fetch;
+ const fileLength=options.missingFileLength?null:options.fileLength||9;
  let downloads=0;
  globalThis.fetch=async(url,args={})=>{
   const u=String(url);
@@ -38,7 +39,7 @@ function setup(options={}){
   if(u.includes('crm_pilot_messages?'))return json(200,[{id:mid,lead_id:lead,kind:options.kind||'image',instance_id:inst}]);
   if(u.includes('crm_pilot_leads?'))return json(200,[{id:lead,owner_consultant_id:options.leadOwner||owner}]);
   if(u.includes('crm_pilot_media?'))return json(200,options.missingMetadata?[]:[{
-   media_type:options.kind||'image',mime_type:options.mime||'image/png',file_length:options.fileLength||9,
+   media_type:options.kind||'image',mime_type:options.mime||'image/png',file_length:fileLength,
    download_metadata:{direct_path:'/v/abc',media_key:'private-unit-key',file_sha256:'hash',file_enc_sha256:'hash2'}
   }]);
   if(u.includes('/media/download')){
@@ -49,14 +50,15 @@ function setup(options={}){
    assert.equal(request.media_key,'private-unit-key');
    const fallback=options.failFirst||options.providerStatus===400;
    assert.equal(fallback && downloads===2 ? request.media_type : request.type,options.kind||'image');
-   assert.equal(request.file_length,options.fileLength||9);
+   assert.equal(request.file_length,fileLength??undefined);
    assert.equal(request.file_sha256,'hash');
    if(fallback&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
    if(fallback){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
    else {assert.equal(request.mimetype,options.mime||'image/png');assert.equal(Object.hasOwn(request,'mime_type'),false)}
    if(options.providerStatus)return json(options.providerStatus,{error:'fixture_provider_error'});
+   if(options.providerResponse)return options.providerResponse;
    const bytes=options.bytes||Buffer.from('image-binary');
-   return json(200,{data:bytes.toString('base64')});
+   return Response.json({data:bytes.toString('base64')});
   }
   throw Error('unexpected endpoint '+u);
  };
@@ -339,6 +341,44 @@ test('vídeo JSON acima do limite com tamanho subestimado recebe erro de tamanho
   assert.equal(x.code,413);
   assert.deepEqual(x.body,{error:'media_too_large'});
   assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
+
+test('cancela a resposta da Zappy que ultrapassa o limite sem declarar o tamanho',async t=>{
+ for(const [contentType,limit] of [['application/pdf',12*1024*1024],['application/json',16*1024*1024+2048]]){
+  await t.test(contentType,async()=>{
+   let reads=0,cancelled=false;
+   const body=new ReadableStream({
+    pull(controller){
+     reads++;
+     if(reads>2){controller.error(new Error('Leitura continuou após o limite'));return;}
+     controller.enqueue(new Uint8Array(reads===1?limit:1));
+    },
+    cancel(){cancelled=true}
+   },{highWaterMark:0});
+   const h=setup({kind:'document',mime:'application/pdf',missingFileLength:true,
+    providerResponse:new Response(body,{headers:{'content-type':contentType}})});
+   try{
+    const result=res();await handler(req(),result);
+    assert.equal(result.code,413);
+    assert.deepEqual(result.body,{error:'media_too_large'});
+    assert.equal(reads,2);
+    assert.equal(cancelled,true);
+   }finally{h.restore()}
+  });
+ }
+});
+
+test('mantém a resposta binária em partes para um vídeo dentro do limite',async()=>{
+ const bytes=Buffer.alloc(5*1024*1024,42);
+ const h=setup({kind:'video',mime:'video/mp4',missingFileLength:true,
+  providerResponse:new Response(bytes,{headers:{'content-type':'video/mp4'}})});
+ try{
+  const result=res();await handler(req(),result);
+  assert.equal(result.code,200);
+  assert.equal(result.headers['Content-Type'],'video/mp4');
+  assert.ok(result.chunks.length>1);
+  assert.deepEqual(result.body,bytes);
  }finally{h.restore()}
 });
 

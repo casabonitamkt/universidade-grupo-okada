@@ -4,6 +4,7 @@ const {listMasterConsultants}=require('./crm-master.js');
 // Acesso permitido apenas ao dono da conversa, validado com sessão do Supabase no servidor.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BYTES=12*1024*1024;
+const MAX_JSON_BYTES=Math.ceil(MAX_BYTES*4/3)+2048;
 const MEDIA_TOO_LARGE=Symbol('media_too_large');
 function response(res,status,data){
   res.setHeader('Cache-Control','private, no-store, max-age=0');
@@ -35,6 +36,29 @@ async function authorizedMaster(cfg,userId){
     select:'id,role',id:'eq.'+userId,limit:'1'
   }));
   return profiles[0]?.id===userId&&profiles[0]?.role==='admin';
+}
+async function readMediaBody(response,limit){
+  if(!response.body)return Buffer.alloc(0);
+  if(Number(response.headers.get('content-length'))>limit){
+    void response.body.cancel().catch(()=>{});
+    return MEDIA_TOO_LARGE;
+  }
+  const reader=response.body.getReader();
+  const chunks=[];
+  let bytes=0;
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)return Buffer.concat(chunks,bytes);
+      bytes+=value.byteLength;
+      // Aplica o limite aos bytes recebidos, inclusive sem Content-Length.
+      if(bytes>limit){
+        void reader.cancel().catch(()=>{});
+        return MEDIA_TOO_LARGE;
+      }
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock()}
 }
 function decodeMediaAnswer(payload){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))return null;
@@ -132,18 +156,11 @@ module.exports=async function handler(req,res){
       console.error('crm_media_provider_failure',{status:z.status,kind:msg.kind,contract:'legacy_then_documented'});
       return response(res,502,{error:'provider_download_unavailable',provider_status:z.status});
     }
-    const len=Number(z.headers.get('content-length')||'0');
-    if(len>Math.ceil(MAX_BYTES*4/3)+2048)return response(res,413,{error:'media_too_large'});
-    let content;
-    if(z.headers.get('content-type')?.toLowerCase().startsWith('application/json')){
-      const result=await z.json();
-      content=decodeMediaAnswer(result);
-      if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
-    }else{
-      const arr=await z.arrayBuffer();
-      if(arr.byteLength>MAX_BYTES)return response(res,413,{error:'media_too_large'});
-      content=Buffer.from(arr);
-    }
+    const isJson=z.headers.get('content-type')?.toLowerCase().startsWith('application/json');
+    const bytes=await readMediaBody(z,isJson?MAX_JSON_BYTES:MAX_BYTES);
+    if(bytes===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
+    const content=isJson?decodeMediaAnswer(JSON.parse(new TextDecoder().decode(bytes))):bytes;
+    if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
     if(!content){
       console.error('crm_media_response_unrecognized',{kind:msg.kind,contentType:z.headers.get('content-type')?.split(';',1)[0]||'unknown'});
       return response(res,502,{error:'provider_response_unrecognized'});
