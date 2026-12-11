@@ -314,7 +314,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const writes = [];
   t.mock.method(console, 'info', (name, details) => logs.push({ level: 'info', name, ...details }));
   t.mock.method(console, 'warn', (name, details) => logs.push({ level: 'warn', name, ...details }));
-  t.mock.method(globalThis, 'fetch', async (input, options) => {
+  const storage = t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
     assert.equal(url.origin, 'https://unit-test.invalid');
     if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'GET') {
@@ -423,10 +423,24 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined],
     ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined]
   ]);
+  const beforeAcks = storage.mock.callCount();
+  const ack = {event:'message.ack',payload:{instance_id:instance,message_ids:['ack-private-id'],chat:phone}};
+  for (const {fields,group,isFromMe} of [
+    {fields:{is_from_me:true,is_group:false},group:false,isFromMe:true},
+    {fields:{is_from_me:false,chat:'12345-67890@g.us'},group:true,isFromMe:false},
+    {fields:{},group:null,isFromMe:null}
+  ]) {
+    assert.equal((await deliver({...ack,payload:{...ack.payload,...fields}})).code,204);
+    assert.deepEqual(logs.at(-1),{
+      level:'info',name:'zappy_inbound_ignored_event',webhook_origin:'cima',event_type:'message.ack',
+      is_from_me:isFromMe,group
+    });
+  }
+  assert.equal(storage.mock.callCount(),beforeAcks);
   const serialized = JSON.stringify(logs);
   for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'fake-group-id', '12345-67890@g.us',
     'valor arbitrário privado', 'rótulo privado fictício', '/private-path', 'private-media-key', 'received-no-type',
-    'received-group-fixture', '998877@lid']) {
+    'received-group-fixture', '998877@lid', 'ack-private-id']) {
     assert.equal(serialized.includes(value), false);
   }
 });
