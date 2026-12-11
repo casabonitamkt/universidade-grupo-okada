@@ -207,6 +207,28 @@ test('abre caixa de entrada e registra atualização periódica de 15 segundos',
   assert.match(h.elements.get('sync').textContent,/Última checagem/);
 });
 
+test('CRM separa a última checagem da carteira da última mensagem comercial da Zappy',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{source:'zapi',last_message_at:'2026-12-10T20:00:00Z'});
+  h.messages['lead-1']=[
+    {id:'commercial',direction:'entrada',kind:'text',event_at:'2026-12-09T16:40:00Z'},
+    {id:'reaction',direction:'entrada',kind:'reaction',event_at:'2026-12-10T20:00:00Z'},
+    {id:'protocol',direction:'saida',kind:'protocol',event_at:'2026-12-10T21:00:00Z'}
+  ];
+  await settle();
+  const sync=h.elements.get('sync');
+  assert.match(sync.textContent,/Última checagem.*Mensagem comercial mais recente da Zappy na carteira.*09\/12\/2026.*13:40/);
+  h.messages['lead-1'].push({id:'reply',direction:'saida',kind:'text',event_at:'2026-12-10T21:02:00Z'});
+  h.intervals[0].cb();await settle();
+  assert.match(sync.textContent,/10\/12\/2026.*18:02/);
+  h.messages['lead-1']=h.messages['lead-1'].filter(message=>message.kind!=='text');
+  h.intervals[0].cb();await settle();
+  assert.match(sync.textContent,/Nenhuma mensagem comercial da Zappy registrada na carteira/);
+  h.navigator.signedOut=true;
+  h.authListeners.forEach(listener=>listener('SIGNED_OUT',null));
+  assert.doesNotMatch(sync.textContent,/Zappy/);
+});
+
 test('CRM oculta carteira e conversa ao sair e descarta a consulta anterior',async()=>{
   let waitForLeads=false,resolveLeads;
   const h=harness({beforeLeadsRead:()=>waitForLeads?new Promise(resolve=>{resolveLeads=resolve}):undefined});

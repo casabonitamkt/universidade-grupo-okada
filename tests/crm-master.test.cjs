@@ -115,6 +115,33 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/Aguardando integração de PDFs/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
+test('Master diferencia a consulta gerencial da última mensagem da Zappy, inclusive em carteira parcial',async()=>{
+  const source=html.slice(html.indexOf('async function load(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
+  const elements=new Map();
+  const select=id=>{
+    if(!elements.has(id))elements.set(id,{textContent:'',hidden:true,disabled:false});
+    return elements.get(id);
+  };
+  const portfolio={consultants:[{}],leads:[
+    {source:'zapi',latest_activity:[{event_at:'2026-12-09T16:40:00Z',direction:'saida'}]},
+    {source:'zapi',latest_activity:[{event_at:'2026-12-09T13:54:00Z',direction:'entrada'}]},
+    {source:'manual',last_message_at:'2026-12-10T16:40:00Z',latest_activity:[]}
+  ]};
+  const load=new Function('$','api',`${checklist}
+    let masterSessionVersion=0,view='overview',openGlobalOnEntry=false,selectedLead=null,consultants,leads,partial;
+    const populateFilters=()=>{},renderSummary=()=>{},renderConversations=()=>{},clearDeniedMaster=()=>false;
+    ${source}
+    return load;
+  `)(select,async()=>portfolio);
+  await load();
+  assert.match(select('status').textContent,/consulta às .*Mensagem comercial mais recente da Zappy na carteira.*09\/12\/2026.*13:40/);
+  portfolio.partial=true;
+  await load();
+  assert.match(select('status').textContent,/Mensagem comercial mais recente da Zappy no recorte consultado/);
+  portfolio.leads=[];
+  await load();
+  assert.match(select('status').textContent,/Horário da última mensagem comercial da Zappy indisponível para a carteira parcial/);
+});
 test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
   await handler({method:'POST',headers:{},query:{}},res);

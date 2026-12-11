@@ -91,8 +91,20 @@ function crmPortfolioActivity(leads) {
     if (!Array.isArray(activity) || (!activity.length && contact.source !== 'zapi')) return contact;
     // A confirmação de leitura ainda compara o carimbo gravado no cadastro.
     contact.stored_last_message_at = contact.last_message_at;
-    contact.last_message_at = activity[0]?.event_at ?? null;
+    contact.last_zappy_at = activity[0]?.event_at ?? null;
+    contact.last_message_at = contact.last_zappy_at;
     contact.crm_last_message_direction = activity[0]?.direction ?? null;
     return contact;
   }).sort((a, b) => (Date.parse(b.last_message_at) || 0) - (Date.parse(a.last_message_at) || 0));
+}
+
+function crmZappyActivityStatus(leads, partial = false) {
+  const latest = leads.reduce((max, lead) => Math.max(max, Date.parse(lead.last_zappy_at) || 0), 0);
+  if (!latest) return partial
+    ? 'Horário da última mensagem comercial da Zappy indisponível para a carteira parcial.'
+    : 'Nenhuma mensagem comercial da Zappy registrada na carteira.';
+  const date = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short'
+  }).format(latest);
+  return 'Mensagem comercial mais recente da Zappy ' + (partial ? 'no recorte consultado' : 'na carteira') + ' · ' + date + '.';
 }
