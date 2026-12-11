@@ -1804,11 +1804,17 @@ function disposeMedia(){
   mediaQueue.length=0;
   mediaDownloadController.abort();
   mediaDownloadController=new AbortController();
+  releaseUnlistedMedia([]);
+}
+function releaseUnlistedMedia(rows){
+  if(!mediaUrls.size)return;
+  const visibleMediaIds=new Set(rows.filter(row=>row.mediaKind).map(row=>row.id));
   const displayedUrl=enlargedImage.getAttribute('src');
-  for(const {url} of mediaUrls.values()){
+  for(const [messageId,{url}] of mediaUrls){
+    if(visibleMediaIds.has(messageId))continue;
+    mediaUrls.delete(messageId);
     if(url!==displayedUrl)URL.revokeObjectURL(url);
   }
-  mediaUrls.clear();
 }
 function queueMedia(job){
   // Priorizar as mensagens recém-chegadas na lista de downloads.
@@ -1873,11 +1879,10 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     }
     const blob=await response.blob();
     if(!blob.size)throw new Error('Arquivo vazio.');
-    if(selected!==leadId || generation!==mediaGeneration)return;
+    // Uma atualização pode remover o cartão antes de a mídia ficar disponível.
+    if(!button.isConnected || selected!==leadId || generation!==mediaGeneration)return;
     const url=URL.createObjectURL(blob);
     mediaUrls.set(messageId,{url,type:blob.type});
-    // Se a atualização das conversas substituiu um elemento antigo, não o reintroduz.
-    if(button.isConnected===false)return;
     container.append(createMediaElement(kind,url,blob.type,filename,phone));
     button.hidden=true;
   }catch(error){
@@ -2514,6 +2519,7 @@ async function refreshMessages(lead,manual=false){
         if(container.children[index]!==child)container.insertBefore(child,container.children[index]||null);
       });
     }
+    releaseUnlistedMedia(rows);
     renderedMessages=rows;
     renderReadAction();
     if(!isSupervision)updateSuggestion();

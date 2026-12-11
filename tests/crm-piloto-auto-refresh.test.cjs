@@ -14,6 +14,8 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
   const mediaCalls=[];
+  const revokedMediaUrls=[];
+  let mediaUrlCount=0;
   const aiCalls=[];
   const intervals=[];
   const authListeners=[];
@@ -179,7 +181,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     }
   })};
   const context={supabase,document,window,navigator,localStorage,sessionStorage,URLSearchParams,AbortController,
-    URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
+    URL:{createObjectURL:()=> 'blob:media-test-'+ ++mediaUrlCount,revokeObjectURL:url=>revokedMediaUrls.push(url)},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
     fetch:async(path,options)=>{
       if(supervision&&String(path).startsWith('/api/crm-master?'))return supervision(new URLSearchParams(path.split('?')[1]));
@@ -194,7 +196,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     console,Date,setTimeout:(cb)=>{cb();return 1}};
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
   vm.runInNewContext(checklist+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,authListeners,document,documentListeners,windowListeners,mediaCalls,aiCalls,navigator};
+  return {elements,leads,messages,requests,intervals,authListeners,document,documentListeners,windowListeners,mediaCalls,revokedMediaUrls,aiCalls,navigator};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -409,9 +411,10 @@ function fixtureConversation(count){
   });
 }
 
-test('preserva o vídeo aberto quando a janela das 200 mensagens avança',async()=>{
+test('libera a mídia que sai da janela das 200 mensagens e preserva o vídeo aberto',async()=>{
   const h=harness();
   const history=fixtureConversation(201);
+  Object.assign(history[0],{kind:'image',media_name:'Foto do histórico.png'});
   const latest=history[199];
   Object.assign(latest,{kind:'video',media_name:'Demonstração.mp4'});
   h.messages['lead-1']=history.slice(0,200);
@@ -419,11 +422,12 @@ test('preserva o vídeo aberto quando a janela das 200 mensagens avança',async(
   await h.elements.get('leads').children[0].onclick();
   await settle();
   const messages=h.elements.get('messages');
+  const oldImage=messages.children[0].children.at(-1).querySelector('button').querySelector('img');
   const opened=messages.children[199];
   const player=opened.children.at(-1).querySelector('video');
   player.currentTime=3;
   const unchangedCalls=h.mediaCalls.length;
-  assert.equal(unchangedCalls,1);
+  assert.equal(unchangedCalls,2);
 
   h.messages['lead-1'].push(history[200]);
   h.intervals[0].cb();await settle();
@@ -436,6 +440,13 @@ test('preserva o vídeo aberto quando a janela das 200 mensagens avança',async(
   assert.equal(retainedPlayer,player);
   assert.equal(retainedPlayer.currentTime,3);
   assert.equal(h.mediaCalls.length,unchangedCalls);
+  assert.deepEqual(h.revokedMediaUrls,[oldImage.src]);
+
+  await h.elements.get('load-previous-messages').listeners.click();
+  await settle();
+  const restoredImage=messages.children[0].children.at(-1).querySelector('button').querySelector('img');
+  assert.notEqual(restoredImage.src,oldImage.src);
+  assert.equal(h.mediaCalls.length,unchangedCalls+1);
 });
 
 test('supervisão pagina o histórico pela API Master sem perda ou duplicação em horários iguais',async()=>{
