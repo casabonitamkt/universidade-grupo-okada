@@ -231,6 +231,21 @@ test('CRM separa a última checagem da carteira da última mensagem comercial da
   assert.doesNotMatch(sync.textContent,/Zappy/);
 });
 
+test('evento sem tipo identificado permanece no histórico sem marcar resposta ou leitura pendente',async()=>{
+  const h=harness();
+  const outgoing={id:'confirmed',direction:'saida',kind:'text',body:'Enviei as opções.',event_at:'2026-12-09T16:40:00Z'};
+  const unknown={id:'unknown',direction:'entrada',kind:'unknown',body:'',event_at:'2026-12-10T18:00:00Z'};
+  Object.assign(h.leads[0],{source:'zapi',last_message_at:unknown.event_at,crm_last_message_direction:'entrada'});
+  h.messages['lead-1']=[outgoing,unknown];
+  await settle();
+  assert.equal(h.elements.get('kpi-unread').textContent,'0');
+  assert.match(h.elements.get('sync').textContent,/09\/12\/2026.*13:40/);
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('messages').textContent,/Evento do WhatsApp sem tipo identificado/);
+  assert.equal(h.elements.get('mark-conversation-read').hidden,true);
+  assert.match(h.elements.get('leads').children[0].textContent,/Enviei as opções/);
+});
+
 test('CRM oculta carteira e conversa ao sair e descarta a consulta anterior',async()=>{
   let waitForLeads=false,resolveLeads;
   const h=harness({beforeLeadsRead:()=>waitForLeads?new Promise(resolve=>{resolveLeads=resolve}):undefined});
@@ -1429,6 +1444,7 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
     {id:'only-incoming',display_name:'Cliente só enviou',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[]},
     {id:'protocol',display_name:'Contato só com evento de controle',stage:'negociacao',crm_last_message_direction:'saida',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{kind:'protocol',event_at:today+'T12:00:00-03:00'}]},
     {id:'reaction',display_name:'Contato só com reação',stage:'negociacao',latest_outgoing:[{kind:'reaction',event_at:today+'T12:00:00-03:00'}]},
+    {id:'unknown',display_name:'Contato só com evento sem tipo',stage:'negociacao',latest_outgoing:[{kind:'unknown',event_at:today+'T12:00:00-03:00'}]},
   );
   await settle();
   const filter=h.elements.get('today-queue-filter');
@@ -1438,12 +1454,12 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
   assert.equal(queue.children.length,2);
   assert.match(queue.textContent,/Cliente que respondeu/);
   assert.match(queue.textContent,/Cliente venda concluída/);
-  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente só enviou|Contato só com evento de controle|Contato só com reação/);
+  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente só enviou|Contato só com evento de controle|Contato só com reação|Contato só com evento sem tipo/);
   const query=h.requests.find(request=>request.table==='crm_pilot_leads');
   assert.deepEqual(query.filter,{column:'owner_consultant_id',value:'thiago-test'});
   assert.equal(query.embeddedFilters['latest_outgoing.source'],'zapi');
   assert.equal(query.embeddedFilters['latest_outgoing.direction'],'saida');
-  assert.deepEqual(query.embeddedExclusions['latest_outgoing.kind'],['protocol','reaction']);
+  assert.deepEqual(query.embeddedExclusions['latest_outgoing.kind'],['protocol','reaction','unknown']);
   assert.equal(query.embeddedOrder.column,'event_at');
   assert.equal(query.embeddedOrder.ascending,false);
   assert.equal(query.embeddedOrder.referencedTable,'latest_outgoing');

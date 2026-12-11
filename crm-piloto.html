@@ -1337,7 +1337,7 @@ function followUpGuidance(now,lastEventAt){
   return 'Para follow-up ou retomada depois de um intervalo, comece com “'+greeting+
     '” (horário da loja), mencione brevemente o produto ou a proposta e faça uma pergunta leve e objetiva. Evite cobranças, presumir objeções ou sugerir que estava monitorando a decisão. Em conversa ativa, evite repetir a saudação.'+timing;
 }
-function isCommercialMessage(row){return row.kind!=='reaction'&&row.kind!=='protocol';}
+function isCommercialMessage(row){return !['reaction','protocol','unknown'].includes(row.kind);}
 function recentCopilotMessages(limit=12){
   return renderedMessages.filter(isCommercialMessage).slice(-limit);
 }
@@ -2392,7 +2392,7 @@ async function markConversationRead(){
 el('mark-conversation-read').addEventListener('click',markConversationRead);
 const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 const MESSAGE_PAGE_SIZE=200;
-const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida',unknown:'Mensagem com formato não identificado'};
+const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida'};
 function messagePage(leadId){
   // O identificador desempata mensagens com o mesmo horário no cursor e na ordenação.
   return sb.from('crm_pilot_messages').select('id,direction,kind,body,media_name,event_at')
@@ -2415,6 +2415,7 @@ async function fetchMessagePage(leadId,cursor){
 function messageRow(m){
   const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
     m.kind==='reaction'?(m.body||'Reação no WhatsApp'):
+    m.kind==='unknown'?('Evento do WhatsApp sem tipo identificado'+(m.body?'\n'+m.body:'')):
     (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
     (m.media_name?' • '+m.media_name:'')+
     (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
@@ -2856,11 +2857,11 @@ async function loadConsultantLeads(owner){
       .eq('owner_consultant_id',owner)
       .eq('latest_outgoing.source','zapi')
       .eq('latest_outgoing.direction','saida')
-      .not('latest_outgoing.kind','in','(protocol,reaction)')
+      .not('latest_outgoing.kind','in','(protocol,reaction,unknown)')
       .order('event_at',{ascending:false,referencedTable:'latest_outgoing'})
       .limit(1,{referencedTable:'latest_outgoing'})
       .eq('latest_activity.source','zapi')
-      .not('latest_activity.kind','in','(protocol,reaction)')
+      .not('latest_activity.kind','in','(protocol,reaction,unknown)')
       .order('event_at',{ascending:false,referencedTable:'latest_activity'})
       .order('id',{ascending:false,referencedTable:'latest_activity'})
       .limit(1,{referencedTable:'latest_activity'})

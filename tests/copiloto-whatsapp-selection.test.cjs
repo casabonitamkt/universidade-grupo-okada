@@ -48,6 +48,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let priceObjection=false;
   let controlArrived=false;
   let reactionArrived=false;
+  let unknownArrived=false;
   let briefingCalls=0;
   let lastBriefing;
   let includePhoneCollision = false;
@@ -120,6 +121,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           const history=[
             ...(controlArrived?[{id:'control-event',direction:'entrada',kind:'protocol',body:null}]:[]),
             ...(reactionArrived?[{id:'reaction-event',direction:'entrada',kind:'reaction',body:null}]:[]),
+            ...(unknownArrived?[{id:'unknown-event',direction:'entrada',kind:'unknown',body:null}]:[]),
             ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
             {id:url,kind:'text',body:'Teste interno'}
           ].filter(row=>!excluded.includes(row.kind));
@@ -324,10 +326,13 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   reactionArrived=true;
   await timers[30000]();
   assert.equal(briefingCalls,briefingsBeforeControl,'Uma reação não deve renovar a sugestão.');
+  unknownArrived=true;
+  await timers[30000]();
+  assert.equal(briefingCalls,briefingsBeforeControl,'Um evento sem tipo identificado não deve renovar a sugestão.');
   assert.match(element('live-advice').textContent,/revisar o que está incluído/);
   await element('generate').events.click();
   assert.match(lastBriefing,/Cliente: Achei caro/);
-  assert.doesNotMatch(lastBriefing,/Mídia: (protocol|reaction)/);
+  assert.doesNotMatch(lastBriefing,/Mídia: (protocol|reaction|unknown)/);
 
   await element('unlink-chat').events.click();
   assert.equal(linked['okadaChatLink:pilot:123456789@lid'], undefined);

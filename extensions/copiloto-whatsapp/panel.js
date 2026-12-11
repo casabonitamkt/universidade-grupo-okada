@@ -24,7 +24,7 @@ const salesPlaybook=[
 let session=null, contacts=[], generation=0, generating=false;
 const sessionKey='okadaCopilotSession';
 const rememberedSessionKey='okadaCopilotRememberedSession';
-const commercialHistoryFilter='not.in.(protocol,reaction)';
+const commercialHistoryFilter='not.in.(protocol,reaction,unknown)';
 
 async function request(path,{body,accessToken,signal}={}){
   const active=session;
