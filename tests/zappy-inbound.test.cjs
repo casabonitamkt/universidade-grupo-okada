@@ -337,9 +337,9 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     return new Response(null, { status: 201 });
   });
 
-  async function deliver(event) {
+  async function deliver(event, signingSecret = secret) {
     const raw = Buffer.from(JSON.stringify(event));
-    const signature = 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex');
+    const signature = 'sha256=' + createHmac('sha256', signingSecret).update(raw).digest('hex');
     const req = {
       method: 'POST',
       url: '/api/zappy-inbound?origem=cima',
@@ -445,6 +445,11 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       connection_status:expected
     });
   }
+  const trustedStates = logs.filter(log => Object.hasOwn(log, 'connection_status')).length;
+  const disconnected = { event: 'connection.update', payload: { instance_id: instance, status: 'disconnected' } };
+  assert.equal((await deliver(disconnected, 'another-fixture-secret')).code, 401);
+  assert.equal((await deliver({ ...disconnected, payload: { ...disconnected.payload, instance_id: 'other-instance' } })).code, 403);
+  assert.equal(logs.filter(log => Object.hasOwn(log, 'connection_status')).length, trustedStates);
   assert.equal(storage.mock.callCount(),beforeIgnoredEvents);
   const serialized = JSON.stringify(logs);
   for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'fake-group-id', '12345-67890@g.us',
