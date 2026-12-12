@@ -1,0 +1,192 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const mobile=fs.readFileSync(path.join(__dirname,'../assets/crm-mobile.js'),'utf8');
+const access=fs.readFileSync(path.join(__dirname,'../assets/crm-access.js'),'utf8');
+const worker=fs.readFileSync(path.join(__dirname,'../crm-sw.js'),'utf8');
+const fixtureUser={id:'11111111-1111-4111-8111-111111111111',email:'consultora.ficticia@example.invalid'};
+const fixtureSession={user:fixtureUser,access_token:'fictitious-human-session'};
+const fixtureKey=Buffer.concat([Buffer.from([4]),Buffer.alloc(64,1)]).toString('base64url');
+const endpoint='https://fcm.googleapis.com/fcm/send/fictitious-subscription';
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+class Element{
+  constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this._text='';this.hidden=false;this.disabled=false;this.value='';this.checked=false;this.listeners={};this.attributes={};this.classList={add:()=>{},toggle:()=>{}};}
+  set textContent(value){this._text=String(value);this.children=[];}
+  get textContent(){return this._text+this.children.map(x=>typeof x==='string'?x:x.textContent).join('');}
+  set innerHTML(_){throw new Error('Never render Auth or push data as HTML');}
+  append(...children){this.children.push(...children);}
+  replaceChildren(...children){this._text='';this.children=children;}
+  setAttribute(key,value){this.attributes[key]=value;}
+  addEventListener(type,fn){this.listeners[type]=fn;}
+}
+function all(element,predicate){return element.children.flatMap(x=>typeof x==='string'?[]:[...(predicate(x)?[x]:[]),...all(x,predicate)]);}
+function mobileHarness(options={}){
+  const calls=[],steps=[],events={},container=new Element('section');
+  let localSubscription=options.existing?subscription():null,permission=options.permission||'default',unsubscribed=0;
+  function subscription(){return {endpoint,toJSON(){return {endpoint,keys:{p256dh:'fictitious-public-key',auth:'fictitious-auth'}}},async unsubscribe(){steps.push('unsubscribe-device');unsubscribed++;localSubscription=null;return true;}};}
+  const registration={active:{},pushManager:{async getSubscription(){return localSubscription;},async subscribe(settings){steps.push('subscribe-device');assert.equal(settings.userVisibleOnly,true);localSubscription=subscription();return localSubscription;}}};
+  const window={isSecureContext:true,atob:v=>Buffer.from(v,'base64').toString('binary'),addEventListener:(type,fn)=>{events[type]=fn;},matchMedia:()=>({matches:options.standalone??false}),PushManager:function(){},navigator:{userAgent:options.ios?'iPhone':'Android',maxTouchPoints:options.ios?1:0,serviceWorker:{register:async(url,settings)=>{steps.push('register');assert.equal(url,'/crm-sw.js');assert.equal(settings.scope,'/');return registration;},getRegistration:async()=>registration,ready:Promise.resolve(registration)}}};
+  window.Notification={get permission(){return permission;},requestPermission(){steps.push('request-permission');permission=options.denied?'denied':'granted';return Promise.resolve(permission);}};
+  const context={window,document:{createElement:tag=>new Element(tag)},Uint8Array,AbortSignal,
+    fetch:async(url,request)=>{steps.push('api-'+request.method);calls.push({url,request});const body=request.body?JSON.parse(request.body):null;return options.handler?options.handler(body,request):{ok:true,status:200,json:async()=>body?{ok:true}:{public_key:fixtureKey,subscribed:false,subscription_count:0,user_id:fixtureUser.id}};}
+  };
+  vm.runInNewContext(mobile,context);
+  const getToken=async()=>{steps.push('token');return options.token===null?null:'fictitious-human-session';};
+  const panel=options.noMount?null:window.CrmMobile.mount({container,getToken});
+  return {window,panel,container,calls,steps,events,getToken,unsubscribed:()=>unsubscribed,button:text=>all(container,e=>e.tagName==='BUTTON'&&e.textContent===text)[0]};
+}
+test('PWA initialization never requests permission or registers an account subscription automatically',async()=>{
+  const h=mobileHarness({noMount:true});h.window.CrmMobile.init();await settle();
+  assert.equal(h.steps.includes('request-permission'),false);assert.equal(h.calls.length,0);
+  assert.equal(h.steps.includes('subscribe-device'),false);
+});
+test('mobile configuration uses a human session and disables notifications in iPhone browser until installed',async()=>{
+  const h=mobileHarness({ios:true});await settle();
+  assert.match(h.container.textContent,/tela inicial/);
+  assert.equal(h.button('Ativar avisos neste aparelho').disabled,true);
+  assert.equal(h.calls[0].request.headers.Authorization,'Bearer fictitious-human-session');
+  assert.equal(h.calls[0].request.cache,'no-store');
+  assert.equal(h.steps.includes('request-permission'),false);
+});
+test('permission is requested by the click before async Auth work; subscription and test follow confirmation',async()=>{
+  const h=mobileHarness();await settle();h.steps.length=0;
+  assert.equal(h.button('Testar aviso neste aparelho').disabled,true);
+  const click=h.button('Ativar avisos neste aparelho').onclick();
+  assert.equal(h.steps[0],'request-permission');await click;
+  const post=h.calls.find(x=>x.request.method==='POST');assert.equal(JSON.parse(post.request.body).action,'subscribe');
+  assert.equal(JSON.parse(post.request.body).subscription.endpoint,endpoint);
+  assert.equal(h.button('Testar aviso neste aparelho').disabled,false);
+  await h.button('Testar aviso neste aparelho').onclick();
+  const payload=JSON.parse(h.calls.at(-1).request.body);
+  assert.equal(payload.action,'test');assert.equal(payload.endpoint,endpoint);
+  assert.match(h.container.textContent,/Teste solicitado/);
+});
+test('existing browser subscription requires explicit consent to bind the current human account',async()=>{
+  const h=mobileHarness({existing:true,permission:'granted'});await settle();
+  assert.equal(h.calls.some(x=>x.request.method==='POST'),false);
+  assert.match(h.container.textContent,/confirmar o vínculo/);
+  await h.button('Ativar avisos neste aparelho').onclick();
+  assert.equal(h.steps.includes('subscribe-device'),false);
+  assert.equal(JSON.parse(h.calls.at(-1).request.body).action,'subscribe');
+});
+test('permission denial never creates a subscription or sends a test',async()=>{
+  const h=mobileHarness({denied:true});await settle();await h.button('Ativar avisos neste aparelho').onclick();
+  assert.equal(h.steps.includes('subscribe-device'),false);
+  assert.equal(h.calls.some(x=>x.request.method==='POST'),false);
+  assert.equal(h.button('Testar aviso neste aparelho').disabled,true);
+});
+test('failed backend subscription removes the new device subscription and never claims success',async()=>{
+  const h=mobileHarness({handler:async body=>body?{ok:false,status:503,json:async()=>({error:'notifications_unavailable'})}:{ok:true,json:async()=>({public_key:fixtureKey})}});
+  await settle();await h.button('Ativar avisos neste aparelho').onclick();
+  assert.equal(h.unsubscribed(),1);
+  assert.equal(h.button('Testar aviso neste aparelho').disabled,true);
+  assert.doesNotMatch(h.container.textContent,/Avisos vinculados/);
+});
+test('logout removes this device subscription and does not send data to another endpoint',async()=>{
+  const h=mobileHarness({existing:true,permission:'granted'});await settle();
+  await h.window.CrmMobile.beforeSignOut({getToken:h.getToken});
+  assert.equal(h.unsubscribed(),1);
+  const payload=JSON.parse(h.calls.at(-1).request.body);assert.equal(payload.action,'unsubscribe');assert.equal(payload.endpoint,endpoint);
+});
+function workerHarness(){
+  const handlers={},notifications=[],navigated=[],opened=[];let focused=0;
+  const self={location:{origin:'https://crm.example.invalid'},addEventListener:(name,fn)=>{handlers[name]=fn;},skipWaiting:async()=>{},registration:{showNotification:async(title,settings)=>{notifications.push({title,settings});}},clients:{claim:async()=>{},matchAll:async()=>[{url:'https://crm.example.invalid/crm-acesso.html',navigate:async url=>navigated.push(url),focus:async()=>focused++}],openWindow:async url=>opened.push(url)}};
+  vm.runInNewContext(worker,{self,URL});
+  return {handlers,notifications,navigated,opened,focused:()=>focused};
+}
+test('service worker always displays generic push content and rejects external navigation',async()=>{
+  const h=workerHarness();let work;
+  h.handlers.push({data:{json:()=>({title:'Sensitive name must be ignored',body:'Private phone must be ignored',url:'https://evil.example.invalid/?secret=test',tag:'fictitious-event'})},waitUntil:p=>{work=p;}});await work;
+  assert.equal(h.notifications.length,1);
+  assert.equal(h.notifications[0].title,'Novo lead na sua carteira');
+  assert.doesNotMatch(h.notifications[0].settings.body,/Sensitive|Private/);
+  assert.equal(h.notifications[0].settings.data.url,'/crm-piloto.html');
+  assert.equal(h.handlers.fetch,undefined,'No private content caching');
+});
+test('notification click preserves only a valid lead UUID and opens the authenticated CRM route',async()=>{
+  const h=workerHarness();let work;
+  h.handlers.notificationclick({notification:{close(){},data:{url:'/crm-piloto.html?lead='+fixtureUser.id+'&token=never-forward'}},waitUntil:p=>{work=p;}});await work;
+  assert.deepEqual(h.navigated,['https://crm.example.invalid/crm-piloto.html?lead='+fixtureUser.id]);assert.equal(h.focused(),1);
+});
+function accessHarness(options={}){
+  const elements=new Map(),calls=[],timers=[],storageData=new Map(),historyCalls=[],redirects=[];let authListener;
+  const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
+  const location={origin:'https://crm.example.invalid',pathname:'/recuperar-senha.html',search:options.search||'',hash:options.hash||'',assign:url=>redirects.push(url)};
+  const storage={getItem:key=>storageData.get(key)??null,setItem:(key,value)=>storageData.set(key,value),removeItem:key=>storageData.delete(key)};
+  const auth={
+    onAuthStateChange(fn){authListener=fn;return {data:{subscription:{unsubscribe(){}}}};},
+    async getSession(){calls.push({method:'getSession'});return {data:{session:options.session||null},error:null};},
+    async verifyOtp(input){calls.push({method:'verifyOtp',input});return options.verifyError?{error:{message:'invalid'},data:{session:null}}:{error:null,data:{session:fixtureSession}};},
+    async resetPasswordForEmail(email,input){calls.push({method:'resetPasswordForEmail',email,input});return {error:options.requestError||null};},
+    async updateUser(input){calls.push({method:'updateUser',input});return {error:null,data:{user:fixtureUser}};},
+    async signOut(input){calls.push({method:'signOut',input});authListener?.('SIGNED_OUT',null);return {error:null};},
+    async signInWithPassword(input){calls.push({method:'signInWithPassword',input});return {error:null,data:{session:fixtureSession}};}
+  };
+  const client={auth,from(){return {select(){return this;},eq(){return this;},async single(){return {data:{id:fixtureUser.id,full_name:'Consultora Fictícia',role:'consultant',store:'Loja de teste'},error:null};}};}};
+  const window={location,history:{replaceState:(_a,_b,url)=>historyCalls.push(url)},supabase:{createClient:()=>client},CrmMobile:{init(){},mount(){return {dispose(){}}},beforeSignOut:async()=>{if(options.pushLogoutError)throw new Error('fictitious_revocation_failure');}}};
+  const context={window,document:{body:{dataset:{page:options.page||'recovery'}},getElementById:el},localStorage:storage,sessionStorage:storage,URLSearchParams,setTimeout:(fn,delay)=>{if(delay===0)queueMicrotask(fn);else timers.push({fn,delay});return 1;}};
+  vm.runInNewContext(access,context);
+  return {calls,elements,el,auth,historyCalls,redirects,timers,emit:(event,session)=>authListener(event,session)};
+}
+const submit=element=>element.listeners.submit({preventDefault(){}});
+test('recovery request occurs only on submit and uses the same-origin configured callback',async()=>{
+  const h=accessHarness();await settle();assert.equal(h.calls.some(x=>x.method==='resetPasswordForEmail'),false);
+  h.el('recovery-email').value='consultora.ficticia@example.invalid';await submit(h.el('recovery-request-form'));
+  const call=h.calls.find(x=>x.method==='resetPasswordForEmail');assert.equal(call.input.redirectTo,'https://crm.example.invalid/recuperar-senha.html');
+  assert.equal(h.el('recovery-request-button').disabled,true);assert.equal(h.timers[0].delay,60000);
+});
+test('assisted recovery exchanges the one-time hash with Auth, cleans URL, validates and updates password',async()=>{
+  const h=accessHarness({search:'?token_hash=fictitious_recovery_hash_123456789&type=recovery'});await settle();
+  const verify=h.calls.find(x=>x.method==='verifyOtp');assert.equal(verify.input.type,'recovery');assert.equal(verify.input.token_hash,'fictitious_recovery_hash_123456789');
+  assert.equal(h.el('recovery-update').hidden,false);assert.equal(h.historyCalls.at(-1),'/recuperar-senha.html');
+  assert.doesNotMatch(h.el('recovery-identity').textContent,/fictitious_recovery_hash/);
+  h.el('recovery-password').value='Fictitious password 123!';h.el('recovery-confirm').value='Different test password';
+  await submit(h.el('recovery-update-form'));assert.equal(h.calls.some(x=>x.method==='updateUser'),false);
+  h.el('recovery-confirm').value='Fictitious password 123!';await submit(h.el('recovery-update-form'));
+  assert.equal(h.calls.filter(x=>x.method==='updateUser').length,1);
+  assert.equal(h.calls.find(x=>x.method==='signOut').input.scope,'global');
+  assert.equal(h.el('recovery-complete').hidden,false);assert.equal(h.el('recovery-password').value,'');
+});
+test('expired or wrong-type assisted recovery never falls back to an existing user session',async()=>{
+  for(const options of [{verifyError:true,search:'?token_hash=fictitious_recovery_hash_123456789&type=recovery'},{search:'?token_hash=fictitious_recovery_hash_123456789&type=magiclink'}]){
+    const h=accessHarness({...options,session:fixtureSession});await settle();
+    assert.equal(h.calls.filter(x=>x.method==='getSession').length,0);
+    assert.equal(h.el('recovery-update').hidden,true);
+    assert.match(h.el('recovery-request-status').textContent,/link/);
+    assert.equal(h.historyCalls.at(-1),'/recuperar-senha.html');
+  }
+});
+test('recovery without a verified link never permits a password update',async()=>{
+  const h=accessHarness({session:fixtureSession});await settle();
+  h.el('recovery-password').value='Fictitious password 123!';h.el('recovery-confirm').value='Fictitious password 123!';
+  await submit(h.el('recovery-update-form'));
+  assert.equal(h.el('recovery-update').hidden,true);assert.equal(h.calls.some(x=>x.method==='updateUser'),false);
+});
+test('mobile login keeps the existing account and does not call signup',async()=>{
+  const h=accessHarness({page:'access'});await settle();h.el('access-email').value='consultora.ficticia@example.invalid';h.el('access-password').value='fictitious-pass';h.el('access-keep').checked=true;
+  await submit(h.el('access-login-form'));
+  assert.equal(h.calls.filter(x=>x.method==='signInWithPassword').length,1);
+  assert.equal(h.el('access-account').hidden,false);assert.equal(h.el('access-master-link').hidden,true);
+  assert.equal(h.el('access-password').value,'');
+});
+test('failed push revocation cannot prevent Auth logout on a shared device',async()=>{
+  const h=accessHarness({page:'access',session:fixtureSession,pushLogoutError:true});await settle();
+  await h.el('access-signout').onclick();await settle();
+  assert.equal(h.calls.filter(x=>x.method==='signOut').length,1);
+  assert.equal(h.calls.find(x=>x.method==='signOut').input.scope,'local');
+  assert.equal(h.el('access-account').hidden,true);
+  assert.match(h.el('access-login-status').textContent,/Sessão encerrada/);
+  assert.match(h.el('access-login-status').textContent,/aparelho compartilhado/);
+});
+test('University recovery redirect and first-login link are present; all inline scripts parse',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  assert.match(html,/href="\/recuperar-senha\.html"/);
+  assert.match(html,/location\.assign\('\/crm-acesso\.html\?primeiro=1'\)/);
+  assert.match(html,/ev==='PASSWORD_RECOVERY'/);
+  for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))if(match[1].trim())new vm.Script(match[1]);
+  const manifest=JSON.parse(fs.readFileSync(path.join(__dirname,'../manifest.webmanifest'),'utf8'));
+  assert.equal(manifest.start_url,'/crm-acesso.html?app=1');assert.equal(manifest.display,'standalone');
+});
