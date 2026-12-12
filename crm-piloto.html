@@ -895,7 +895,7 @@
     <form method="dialog"><button type="submit" autofocus>Fechar</button></form>
     <img alt="Imagem recebida">
   </dialog>
-  <script src="/assets/crm-checklist.js?v=espera-sem-resposta"></script>
+  <script src="/assets/crm-checklist.js?v=tipo-e-direcao"></script>
   <script src="/assets/crm-muse.js?v=1"></script>
   <script src="/assets/crm-mobile.js?v=1"></script>
 <script>
@@ -2005,7 +2005,7 @@ function renderMessage(row){
     button.onclick=()=>viewMedia(row.id,kind,button,div,generation,leadId,row.mediaName);
     div.append(button);
     if(kind==='video'){
-      button.textContent='Abrir vídeo recebido';
+      button.textContent='Abrir vídeo';
       let started=false;
       const load=()=>{
         if(started||button.hidden||!button.isConnected)return;
@@ -2426,7 +2426,6 @@ async function markConversationRead(){
 el('mark-conversation-read').addEventListener('click',markConversationRead);
 const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 const MESSAGE_PAGE_SIZE=200;
-const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida'};
 function messagePage(leadId){
   // O identificador desempata mensagens com o mesmo horário no cursor e na ordenação.
   return sb.from('crm_pilot_messages').select('id,direction,kind,body,media_name,event_at')
@@ -2450,9 +2449,9 @@ function messageRow(m){
   const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
     m.kind==='reaction'?(m.body||'Reação no WhatsApp'):
     m.kind==='unknown'?('Evento do WhatsApp sem tipo identificado'+(m.body?'\n'+m.body:'')):
-    (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
+    crmSharedItemLabel(m.kind,m.direction)+
     (m.media_name?' • '+m.media_name:'')+
-    (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
+    (m.body?'\n'+m.body:m.kind==='contact'?'':'\nArquivo disponível no WhatsApp');
   const timestamp=Date.parse(m.event_at);
   const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
   return {id:m.id,direction:m.direction,kind:m.kind,eventAt:m.event_at,time,content,mediaName:m.media_name,

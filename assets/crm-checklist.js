@@ -2,6 +2,23 @@
 
 const CRM_RECENT_ACTIVITY_LIMIT = 50;
 
+const CRM_SHARED_ITEM_LABELS = {
+  image: ['📷 Imagem recebida', '📷 Imagem enviada'],
+  audio: ['🎤 Áudio recebido', '🎤 Áudio enviado'],
+  video: ['🎬 Vídeo recebido', '🎬 Vídeo enviado'],
+  document: ['📄 Documento recebido', '📄 Documento enviado'],
+  sticker: ['Figurinha recebida', 'Figurinha enviada'],
+  location: ['📍 Localização recebida', '📍 Localização enviada'],
+  contact: ['Cartão de contato recebido', 'Cartão de contato enviado'],
+};
+
+function crmSharedItemLabel(kind, direction) {
+  const [incoming, outgoing] = Object.hasOwn(CRM_SHARED_ITEM_LABELS, kind)
+    ? CRM_SHARED_ITEM_LABELS[kind]
+    : ['📎 Arquivo recebido', '📎 Arquivo enviado'];
+  return direction === 'saida' ? outgoing : incoming;
+}
+
 const CRM_CHECKLIST = [
   ['Apresentação do consultor', /\b(?:meu nome e|eu sou|aqui e o|aqui e a)\b/],
   ['Projeto novo ou renovação', /\b(?:projeto novo|novo projeto|reforma|renovacao|renovar)\b/],

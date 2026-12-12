@@ -676,6 +676,27 @@ test('lista do Master diferencia conversa não lida de espera pelo cliente',()=>
   assert.equal(rows[5].children.length,2);
 });
 
+test('histórico do Master identifica mídia enviada e cartões de contato sem download',()=>{
+  const source=html.slice(html.indexOf('function renderConversationHistory('),html.indexOf('async function refreshConversation('));
+  const node=(tag,text,cls)=>({tag,text,cls,children:[],append(...items){this.children.push(...items)}});
+  const list={children:[],insertBefore(item,ref){this.children.splice(ref?this.children.indexOf(ref):this.children.length,0,item)}};
+  const render=new Function('$','node','conversationClock',`${checklist}
+${source}
+return renderConversationHistory;`)(
+    ()=>list,node,{format:()=> '10:30'}
+  );
+  const event_at='2026-10-30T13:30:00Z';
+  render({lead:{id:LEAD},req:1,nodes:new Map(),historyKey:null},[
+    {id:'card-out',direction:'saida',kind:'contact',body:null,event_at},
+    {id:'video-out',direction:'saida',kind:'video',media_name:'video-ficticio.mp4',event_at},
+    {id:'image-in',direction:'entrada',kind:'image',event_at}
+  ]);
+  assert.deepEqual(list.children[0].children.map(child=>child.text),['Consultor · 10:30','Cartão de contato enviado']);
+  assert.match(list.children[1].children[1].text,/Vídeo enviado.*video-ficticio\.mp4/);
+  assert.equal(list.children[1].children[2].text,'Abrir mídia');
+  assert.match(list.children[2].children[1].text,/Imagem recebida/);
+});
+
 test('Master conta somente última mensagem recebida sem leitura registrada',()=>{
   const source=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
   const unread=new Function(source+';return unread;')();

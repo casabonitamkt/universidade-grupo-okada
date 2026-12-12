@@ -1549,6 +1549,24 @@ test('eventos de controle não criam nem ocultam respostas pendentes',async()=>{
   assert.equal(h.elements.get('kpi-unread').textContent,'0');
 });
 
+test('histórico do consultor identifica a direção de cartões de contato e vídeos',async()=>{
+  const h=harness();
+  const event_at='2026-10-30T12:05:00Z';
+  h.messages['lead-1']=[
+    {id:'card-in',direction:'entrada',kind:'contact',body:null,event_at},
+    {id:'card-out',direction:'saida',kind:'contact',body:null,event_at},
+    {id:'video-out',direction:'saida',kind:'video',media_name:'video-ficticio.mp4',event_at}
+  ];
+  await settle();
+  await h.elements.get('leads').children.find(row=>row.dataset.leadId==='lead-1').onclick();
+  const messages=h.elements.get('messages').children;
+  const card=id=>messages.find(row=>row.dataset.messageId===id);
+  assert.match(card('card-in').textContent,/Cartão de contato recebido/);
+  assert.match(card('card-out').textContent,/Cartão de contato enviado/);
+  assert.equal(card('card-out').querySelectorAll('button').length,0);
+  assert.match(card('video-out').textContent,/Vídeo enviado.*video-ficticio\.mp4/);
+});
+
 test('reações ficam no histórico sem criar ou ocultar uma resposta pendente',async()=>{
   const h=harness();
   const incoming=h.messages['lead-1'][0];

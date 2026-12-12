@@ -104,6 +104,11 @@ test('the Muse and notification handlers load in the Vercel module mode',async()
     assert.equal(result.statusCode,405);
   }
 });
+test('the ESM adapter loads the pinned library and validates input before sending',async()=>{
+  const {sendNotification}=require('../lib/crm-web-push.cjs');
+  await assert.rejects(sendNotification({endpoint:''},null,{}),/subscription with at least an endpoint/);
+});
+
 test('notifications require an authenticated human and do not accept the Muse credential',async()=>{
   for(const headers of [{authorization:''},{authorization:'Bearer '+MUSE}]){
     const h=harness(),out=await h.invoke(request('GET',undefined,headers));

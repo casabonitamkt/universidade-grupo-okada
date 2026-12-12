@@ -253,7 +253,7 @@ video.media-preview{width:min(100%,580px)}
 <div id="listing-rows"></div></article></section>
 </div>
 </main>
-<script src="/assets/crm-checklist.js?v=espera-sem-resposta"></script>
+<script src="/assets/crm-checklist.js?v=tipo-e-direcao"></script>
 <script src="/assets/crm-muse.js?v=1"></script>
 <script src="/assets/crm-mobile.js?v=1"></script>
 <script src="/assets/crm-access-ui.js?v=1"></script>
@@ -1082,7 +1082,7 @@ function renderConversationHistory(conversation,history,prepending=false){
     else if(m.kind==='reaction')b.append(node('div',m.body||'Reação no WhatsApp'));
     else if(m.kind==='unknown')b.append(node('div','Evento do WhatsApp sem tipo identificado'+(m.body?'\n'+m.body:''),'media'));
     else{
-      b.append(node('div',(m.kind==='image'?'📷 Foto':m.kind==='audio'?'🎤 Áudio':m.kind==='video'?'🎬 Vídeo':m.kind==='sticker'?'Figurinha':'📎 '+(m.kind||'Arquivo'))+' recebido'+(m.media_name?' · '+m.media_name:''),'media'));
+      b.append(node('div',crmSharedItemLabel(m.kind,m.direction)+(m.media_name?' · '+m.media_name:''),'media'));
       if(m.body)b.append(node('div',m.body));
       if(['image','audio','video','document','sticker'].includes(m.kind)){
         const open=node('button','Abrir mídia','media-open');open.type='button';
