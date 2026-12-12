@@ -8,6 +8,14 @@ on:
       - 'tests/crm-master.test.cjs'
       - 'index.html'
       - 'tests/crm-piloto-auto-refresh.test.cjs'
+      - 'api/crm-notifications.js'
+      - 'api/muse-leads.js'
+      - 'lib/crm-notifications.cjs'
+      - 'lib/crm-web-push.cjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tests/crm-notifications.test.cjs'
+      - 'tests/muse-integration.test.cjs'
       - '.github/workflows/crm-piloto-tests.yml'
 permissions:
   contents: read
@@ -18,5 +26,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
+      - run: npm ci --ignore-scripts
       - run: node --test tests/crm-piloto-auto-refresh.test.cjs tests/crm-master.test.cjs
+      - run: node --no-experimental-require-module --test tests/crm-notifications.test.cjs tests/muse-integration.test.cjs
