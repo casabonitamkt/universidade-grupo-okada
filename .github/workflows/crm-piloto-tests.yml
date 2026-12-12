@@ -10,6 +10,7 @@ on:
       - 'tests/crm-piloto-auto-refresh.test.cjs'
       - 'api/muse-*.js'
       - 'assets/crm-muse.*'
+      - 'assets/crm-checklist.js'
       - 'lib/muse-integration.cjs'
       - 'supabase/migrations/*_muse_lead_integration.sql'
       - 'supabase/migrations/*_muse_round_robin.sql'

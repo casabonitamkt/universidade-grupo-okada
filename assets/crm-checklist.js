@@ -94,6 +94,10 @@ function crmReplyWaitAt(lead) {
   return Date.parse(lead.reply_pending_since ?? lead.last_message_at);
 }
 
+function crmNeedsMuseHandoff(lead) {
+  return lead.source === 'muse' && lead.stage === 'novo' && !lead.last_message_at;
+}
+
 function crmHasPriorityReply(lead, now) {
   return lead.crm_last_message_direction === 'entrada' &&
     now - crmReplyWaitAt(lead) >= 15 * 60 * 1000;

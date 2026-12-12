@@ -35,7 +35,7 @@ async function fetchPortfolio(cfg,ids){
   const leads=new Map();
   for(let offset=0;offset<=maxLeads;offset+=pageSize){
     const rows=await rest(cfg,'crm_pilot_leads',{
-      select:'id,display_name,phone,store,source,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at),latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at,direction)',
+      select:'id,display_name,phone,store,source,is_test,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at),latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at,direction)',
       'latest_outgoing.source':'eq.zapi','latest_outgoing.direction':'eq.saida',
       'latest_outgoing.kind':'not.in.(protocol,reaction,unknown)',
       'latest_outgoing.order':'event_at.desc','latest_outgoing.limit':'1',

@@ -459,6 +459,7 @@
               <option value="">Pendências</option>
               <option value="prioridades">Prioridades para agir</option>
               <option value="atendidos">Atendidos hoje</option>
+              <option value="novos-muse">Novos da Muse</option>
               <option value="prospeccao">Clientes para prospectar</option>
               <option value="construtoras">Construtoras para prospectar</option>
               <option value="proposta-sem-resposta">Propostas sem resposta há 48 horas</option>
@@ -895,7 +896,7 @@
     <form method="dialog"><button type="submit" autofocus>Fechar</button></form>
     <img alt="Imagem recebida">
   </dialog>
-  <script src="/assets/crm-checklist.js?v=tipo-e-direcao"></script>
+  <script src="/assets/crm-checklist.js?v=fila-muse"></script>
   <script src="/assets/crm-muse.js?v=1"></script>
   <script src="/assets/crm-mobile.js?v=1"></script>
 <script>
@@ -1071,7 +1072,7 @@ function renderTodayQueue(today){
     (lead.next_contact_on&&lead.next_contact_on<today)).map(lead=>lead.id));
   const priorities=el('today-priorities');
   if(!priorities.children.length){
-    for(const [key,label] of [['prioridades','Prioridades para agir'],['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
+    for(const [key,label] of [['prioridades','Prioridades para agir'],['novos-muse','Novos da Muse'],['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
       const button=node('button','');
       button.type='button';
       button.className='today-priority';
@@ -1083,6 +1084,7 @@ function renderTodayQueue(today){
   }
   const priorityCounts={
     prioridades:priorityContacts.size,
+    'novos-muse':active.filter(crmNeedsMuseHandoff).length,
     resposta:active.filter(lead=>lead.crm_last_message_direction==='entrada').length,
     'retorno-hoje':active.filter(lead=>lead.next_contact_on===today).length,
     amanha:active.filter(lead=>lead.next_contact_on===tomorrow).length,
@@ -1123,6 +1125,7 @@ function renderTodayQueue(today){
   }
   for(const lead of filter==='amanha'?[]:active){
     const reasons=[];
+    if(crmNeedsMuseHandoff(lead))reasons.push(['novos-muse','Novo lead da Muse aguardando atendimento']);
     if(lead.stage==='orcamento_a_elaborar')reasons.push(['orcamento','Orçamento a elaborar']);
     if(lead.crm_last_message_direction==='entrada'){
       if(crmHasPriorityReply(lead,now))
@@ -1179,10 +1182,13 @@ function renderTodayQueue(today){
     const button=node('button','');
     button.className=isPriority(item)?'followup-item response-priority':'followup-item';
     button.type='button';
+    const defaultAction=crmNeedsMuseHandoff(lead)
+      ?'Confira a qualificação e comece o atendimento no canal de origem. Ao assumir, mude a etapa para Em atendimento.'
+      :FOLLOWUP_ACTIONS[lead.stage]||FOLLOWUP_ACTIONS.em_atendimento;
     const action=filter==='atendidos'?'Abra a conversa para ver o atendimento.':
       (filter==='aguardando'||filter==='sugerido')?(lead.next_contact_action||'Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'):lead.next_contact_action||(lead.crm_last_message_direction==='entrada'
       ?'Confira o último pedido no histórico e se houve resposta no WhatsApp.'
-      :FOLLOWUP_ACTIONS[lead.stage]||FOLLOWUP_ACTIONS.em_atendimento);
+      :defaultAction);
     button.append(node('strong',clientName(lead)),node('small',reasons.map(([,label])=>label).join(' · ')),node('span',action));
     button.addEventListener('click',()=>{
       const current=leads.find(item=>item.id===lead.id);
@@ -2891,7 +2897,7 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,source,stage,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at),latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at,direction)')
+      .select('id,display_name,phone,source,is_test,stage,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at),latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at,direction)')
       .eq('owner_consultant_id',owner)
       .eq('latest_outgoing.source','zapi')
       .eq('latest_outgoing.direction','saida')

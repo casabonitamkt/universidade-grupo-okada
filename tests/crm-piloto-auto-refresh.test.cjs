@@ -2037,3 +2037,24 @@ test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela 
   assert.equal(qualification.hidden,true);
   assert.equal(h.elements.get('send-panel').hidden,false,'Envio legado conserva o comportamento');
 });
+
+test('fila da consultora mostra o novo atendimento da Muse até a mudança de etapa',async()=>{
+  const h=harness({send:()=>{throw Error('A fila não envia mensagens');}});
+  const lead={id:'muse-novo',source:'muse',stage:'novo',display_name:'Qualificação pendente',created_at:'2026-12-12T14:30:00Z'};
+  h.leads.push(lead,
+    {...lead,id:'muse-teste',display_name:'Qualificação de ensaio',is_test:true},
+    {...lead,id:'muse-atendido',display_name:'Qualificação em andamento',stage:'em_atendimento'});
+  await settle();
+  const queue=h.elements.get('today-queue');
+  assert.match(queue.textContent,/Qualificação pendente.*Novo lead da Muse/);
+  const card=h.elements.get('today-priorities').children.find(button=>button.dataset.folder==='novos-muse');
+  assert.equal(card.children[1].textContent,'1');
+  card.onclick();
+  assert.equal(queue.children.length,1);
+  assert.match(queue.textContent,/Confira a qualificação/);
+  assert.doesNotMatch(queue.textContent,/Qualificação de ensaio|Qualificação em andamento/);
+  lead.stage='em_atendimento';
+  h.intervals[0].cb();await settle();
+  assert.equal(card.children[1].textContent,'0');
+  assert.doesNotMatch(queue.textContent,/Qualificação pendente/);
+});

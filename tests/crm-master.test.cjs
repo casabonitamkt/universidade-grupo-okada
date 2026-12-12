@@ -484,6 +484,26 @@ test('Master destaca proposta sem resposta pelo mesmo critério da fila do consu
   assert.deepEqual(rows.filter(row=>row.folders.includes('propostaSemResposta')).map(row=>row.lead),[proposal]);
 });
 
+test('Master inclui cada lead novo da Muse nas pendências da carteira responsável',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const now=Date.parse('2026-12-12T15:00:00Z');
+  const base={owner_consultant_id:THIAGO,source:'muse',stage:'novo',created_at:'2026-12-12T14:30:00Z'};
+  const contacts=[
+    {...base,id:'novo',next_contact_on:'2026-12-12'},
+    {...base,id:'teste',is_test:true,display_name:'Qualificação de ensaio'},
+    {...base,id:'atendido',stage:'em_atendimento'},
+    {...base,id:'com-mensagem',last_message_at:'2026-12-12T14:45:00Z'},
+    {...base,id:'outro',owner_consultant_id:MARKETING}
+  ];
+  const dayTasks=new Function('leads','unread','now',checklist+'\n'+museLeadHelpers+'\n'+source+
+    ';return getTeamDayTasks(businessLeads(),"2026-12-12",leads[0].owner_consultant_id,now);')(contacts,()=>false,now);
+  const pending=dayTasks.filter(task=>task.folders.includes('novos-muse'));
+  assert.deepEqual(pending.map(task=>task.lead.id),['novo']);
+  assert.ok(pending[0].folders.includes('todos'));
+  assert.ok(pending[0].folders.includes('retornoHoje'));
+  assert.equal(pending[0].folders.includes('prospeccao'),false);
+});
+
 
 test('Master mantém o atendimento do dia mesmo quando a última mensagem é do cliente',()=>{
   const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
