@@ -54,8 +54,10 @@ function readActiveChat(){
   const messages=[...main.querySelectorAll('[data-id]')];
   const remoteIds=messages.map(node=>node.getAttribute('data-id')?.match(/^(?:(?:true|false)_)?(\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter))(?:_|$)/)?.[1]).filter(Boolean);
   const conflictingRow=selected.length>1||(rowTitles.length>0&&!rowMatches);
-  // A new title and selection can render before the old conversation history disappears.
-  const oldHistory=matchedHistory&&matchedHistory.label!==label&&remoteIds.some(id=>matchedHistory.ids.has(id));
+  // Two contacts can share a title while the selected row switches before the history.
+  const selectionChanged=matchedHistory&&(matchedHistory.label!==label||
+    (row&&matchedHistory.row&&row!==matchedHistory.row));
+  const oldHistory=selectionChanged&&remoteIds.some(id=>matchedHistory.ids.has(id));
   if(remoteIds.length&&(conflictingRow||(oldHistory&&!rowIds.some(id=>remoteIds.includes(id)))))return {reason:'changing'};
   const ids=[...new Set([...rowIds,...remoteIds].filter(id=>/^\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter)$/.test(id||'')))];
   if(ids.some(id=>/@(?:g\.us|broadcast|newsletter)$/.test(id)))return {reason:'unsupported'};
@@ -72,14 +74,14 @@ function readActiveChat(){
   if(detailsPhone&&rowMatches&&details.label===label)phones.add(detailsPhone);
   const privateIds=ids.filter(id=>/^\d+@lid$/.test(id));
   if(phones.size===0&&privateIds.length===1){
-    if(remoteIds.length)matchedHistory={label,ids:new Set(remoteIds)};
+    if(remoteIds.length)matchedHistory={label,row,ids:new Set(remoteIds)};
     return {reason:'private-id',privateId:privateIds[0],label};
   }
   if(phones.size!==1){
     if(phones.size||privateIds.length)return {reason:'ambiguous'};
     return {reason:'no-phone',label};
   }
-  if(remoteIds.length)matchedHistory={label,ids:new Set(remoteIds)};
+  if(remoteIds.length)matchedHistory={label,row,ids:new Set(remoteIds)};
   return {phone:[...phones][0],...(rowMatches||selected.length===0?{label}:{})};
 }
 

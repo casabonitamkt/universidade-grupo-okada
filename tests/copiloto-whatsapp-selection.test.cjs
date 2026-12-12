@@ -566,7 +566,7 @@ test('preserva o nome do cabeçalho quando a lista não expõe uma linha selecio
   assert.equal(result.phone,undefined);
 });
 
-test('espera pelo histórico correto quando o WhatsApp atualiza o cabeçalho e a seleção primeiro',()=>{
+test('espera pelo histórico correto ao trocar a seleção, inclusive entre homônimos',()=>{
   let label='Contato A',rowLabel=label;
   let historyPhone='5544999990001',rowPhone=null;
   const title={getAttribute:()=>label};
@@ -574,12 +574,13 @@ test('espera pelo histórico correto quando o WhatsApp atualiza o cabeçalho e a
   const main={querySelector:()=>header,querySelectorAll:()=>[{getAttribute:()=> 'true_'+historyPhone+'@c.us_msg'}]};
   const row={getAttribute:key=>key==='data-jid'&&rowPhone?rowPhone+'@c.us':null,
     querySelectorAll:selector=>selector==='[title]'?[{getAttribute:()=>rowLabel}]:[]};
+  let selectedRow=row;
   let handle;
   const context=vm.createContext({
     chrome:{runtime:{id:'test',onMessage:{addListener:fn=>handle=fn}}},
     NodeFilter:{SHOW_TEXT:4},
     document:{body:{},addEventListener(){},createTreeWalker:()=>({nextNode:()=>null}),
-      querySelector:selector=>selector==='#main'?main:null,querySelectorAll:()=>[row]}
+      querySelector:selector=>selector==='#main'?main:null,querySelectorAll:()=>[selectedRow]}
   });
   vm.runInContext(fs.readFileSync(path.join(folder,'active-chat.js'),'utf8'),context);
   const read=()=>{let value;handle({type:'okada-verify-chat'},{id:'test'},result=>{value=result});return value;};
@@ -595,6 +596,20 @@ test('espera pelo histórico correto quando o WhatsApp atualiza o cabeçalho e a
   rowPhone=historyPhone;
   rowLabel=label='Contato B atualizado';
   assert.equal(read().phone,historyPhone,'O identificador independente da linha confirma o mesmo contato ao mudar o nome.');
+
+  // O nome continua igual e a segunda linha não expõe um identificador próprio.
+  selectedRow={...row,getAttribute:()=>null};
+  const transitioning=read();
+  assert.equal(transitioning.reason,'changing');
+  assert.equal(transitioning.phone,undefined);
+  assert.equal(transitioning.privateId,undefined);
+  historyPhone='5544999990003';
+  assert.equal(read().phone,historyPhone);
+
+  // Uma linha renovada que comprova o mesmo número continua selecionável.
+  rowPhone=historyPhone;
+  selectedRow=row;
+  assert.equal(read().phone,historyPhone);
 });
 
 test('acompanha o contato confirmado pelo nome e descarta a sugestão ao trocar de conversa', verifyNameConfirmation);
