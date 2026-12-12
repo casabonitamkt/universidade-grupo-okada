@@ -8,6 +8,12 @@ on:
       - 'tests/crm-master.test.cjs'
       - 'index.html'
       - 'tests/crm-piloto-auto-refresh.test.cjs'
+      - 'api/muse-*.js'
+      - 'assets/crm-muse.*'
+      - 'lib/muse-integration.cjs'
+      - 'supabase/migrations/*_muse_lead_integration.sql'
+      - 'tests/crm-muse-ui.test.cjs'
+      - 'tests/muse-integration.test.cjs'
       - '.github/workflows/crm-piloto-tests.yml'
 permissions:
   contents: read
@@ -19,4 +25,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/crm-piloto-auto-refresh.test.cjs tests/crm-master.test.cjs
+      - run: node --test tests/crm-piloto-auto-refresh.test.cjs tests/crm-master.test.cjs tests/crm-muse-ui.test.cjs tests/muse-integration.test.cjs

@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload,beforeSessionRead}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload,beforeSessionRead,muse}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -17,6 +17,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const revokedMediaUrls=[];
   let mediaUrlCount=0;
   const aiCalls=[];
+  const museCalls=[];
   const intervals=[];
   const authListeners=[];
   const documentListeners={};
@@ -190,14 +191,18 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       mediaCalls.push(String(path));
       return mediaDownload?mediaDownload(new URL(path,'https://crm.test').searchParams.get('message_id'),options.signal):{ok:true,blob:async()=>({size:64})};
     }
+      if(String(path).startsWith('/api/muse-leads?')){
+        museCalls.push({path,options});return {ok:true,json:async()=>muse?muse(new URL(path,'https://crm.test').searchParams.get('lead_id')):{}};
+      }
       if(path==='/api/crm-send-text'&&options?.method==='POST')return send(JSON.parse(options.body));
       return {json:async()=>({enabled:Boolean(send)})};
     },
     setInterval:(cb,ms)=>{intervals.push({cb,ms});return 1},
     console,Date,setTimeout:(cb)=>{cb();return 1}};
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
-  vm.runInNewContext(checklist+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,authListeners,document,documentListeners,windowListeners,mediaCalls,revokedMediaUrls,aiCalls,navigator};
+  const museScript=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-muse.js'),'utf8');
+  vm.runInNewContext(checklist+'\n'+museScript+'\n'+js,context,{filename:'crm-piloto.html'});
+  return {elements,leads,messages,requests,intervals,authListeners,document,documentListeners,windowListeners,mediaCalls,revokedMediaUrls,aiCalls,museCalls,navigator};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -1956,4 +1961,40 @@ test('follow-ups sugeridos mostram primeiro quem espera há mais tempo',async()=
   const rows=h.elements.get('today-queue').children;
   assert.match(rows[0].textContent,/Esperando há seis dias/);
   assert.match(rows[1].textContent,/Esperando há três dias/);
+});
+
+test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela entrada e bloqueia envios',async()=>{
+  let sent=0;
+  const h=harness({send:async()=>{sent++;return {ok:true,json:async()=>({})};},muse:lead_id=>({
+    lead_id,channel:'instagram',city:'Cidade de teste',state:'PR',product_interest:'Sofá de teste',room:'Sala fictícia',
+    qualification_summary:'Lead fictício para homologação da Muse.',is_test:true,attachments:[]
+  })});
+  Object.assign(h.leads[0],{source:'zapi',last_message_at:'2026-12-10T12:00:00Z'});
+  h.leads.push({id:'muse-ficticio',display_name:'[TESTE MUSE] Exemplo',phone:null,source:'muse',stage:'novo',created_at:'2026-12-12T12:00:00Z'});
+  h.messages['muse-ficticio']=[];
+  await settle();
+  const buttons=h.elements.get('leads').children;
+  assert.equal(buttons[0].dataset.leadId,'muse-ficticio');
+  assert.match(buttons[0].textContent,/TESTE FICTÍCIO/);
+  assert.equal(h.elements.get('result-total').textContent,'1','Teste permanece na carteira, fora dos resultados comerciais');
+  await buttons[0].onclick();await settle();
+  const qualification=h.elements.get('muse-qualification');
+  assert.equal(qualification.hidden,false);
+  assert.match(qualification.textContent,/Cidade de teste.*Sofá de teste.*Sala fictícia/);
+  assert.match(h.elements.get('messages').textContent,/histórico do canal ainda não está conectado/);
+  assert.doesNotMatch(h.elements.get('contact-summary').textContent,/null|WhatsApp:/);
+  assert.equal(h.elements.get('contact-summary').querySelectorAll('a').length,0);
+  assert.equal(h.elements.get('send-panel').hidden,true);
+  assert.equal(h.elements.get('ai-assist-panel').hidden,true);
+  h.elements.get('send-content').value='Texto fictício que não deve ser enviado';
+  await h.elements.get('send-button').listeners.click();
+  await h.elements.get('ai-generate').listeners.click();
+  assert.equal(sent,0);assert.equal(h.aiCalls.length,0);
+  const previousReads=h.museCalls.length;
+  h.intervals[0].cb();await settle();
+  assert.equal(h.museCalls.length,previousReads+1,'Qualificação acompanha o refresh existente mesmo sem crm_messages');
+  assert.equal(h.museCalls.at(-1).options.headers.Authorization,'Bearer unit-token');
+  await h.elements.get('leads').children[1].onclick();await settle();
+  assert.equal(qualification.hidden,true);
+  assert.equal(h.elements.get('send-panel').hidden,false,'Envio legado conserva o comportamento');
 });

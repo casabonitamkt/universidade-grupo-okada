@@ -6,6 +6,7 @@ const path=require('node:path');
 const handler=require('../api/crm-master.js');
 const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const checklist=fs.readFileSync(path.join(__dirname,'..','assets','crm-checklist.js'),'utf8');
+const museLeadHelpers=html.slice(html.indexOf('const isMuseTest='),html.indexOf('const node='));
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
@@ -168,6 +169,7 @@ test('Master diferencia a consulta gerencial da última mensagem da Zappy, inclu
   const load=new Function('$','api',`${checklist}
     let masterSessionVersion=0,view='overview',openGlobalOnEntry=false,selectedLead=null,consultants,leads,partial;
     const populateFilters=()=>{},renderSummary=()=>{},renderConversations=()=>{},clearDeniedMaster=()=>false;
+    ${museLeadHelpers}
     ${source}
     return load;
   `)(select,async()=>portfolio);
@@ -303,7 +305,7 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
     const conversationNames=new Map([['lead','Cliente']]);
     const mediaUrls=new Map([['message','blob:fixture']]);
     let mediaDownloadController=new AbortController();
-    const noop=()=>{};
+    const noop=()=>{},musePanel={reset:()=>$('muse-qualification').replaceChildren()};
     const renderCrmReturnStatus=noop,calendarToday=noop,clearGlobalActivity=noop,resetListings=noop;
     const setView=noop,populateFilters=noop,renderSummary=noop,renderConversations=noop,renderTeamDay=noop,renderCalendar=noop;
     ${disposeMedia}
@@ -316,6 +318,7 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   const master=getMasterState($,{auth:{onAuthStateChange(callback){onAuthChange=callback}}},
     ()=>pendingSummary,{revokeObjectURL:url=>revoked.push(url)});
   $('messages').textContent='Histórico da conta anterior';
+  $('muse-qualification').textContent='Qualificação da conta anterior';
   const session=id=>({user:{id}});
   onAuthChange('INITIAL_SESSION',session('primeira'));
   const firstLoad=master.load();
@@ -325,6 +328,7 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   onAuthChange('SIGNED_IN',session('segunda'));
   assert.equal($('master-data').hidden,true);
   assert.equal($('messages').textContent,'');
+  assert.equal($('muse-qualification').textContent,'');
   assert.equal(master.activeConversation,null);
   assert.equal(mediaSignal.aborted,true);
   assert.deepEqual(revoked,['blob:fixture']);
@@ -579,8 +583,12 @@ test('agenda da equipe usa as conclusões do relatório completo do dia',()=>{
   const grouping=html.slice(html.indexOf('function groupTeamReturns('),html.indexOf('const dayFolders='));
   const summary=html.slice(html.indexOf('function summarizeDayExecution('),html.indexOf('let dayExecutionRecords='));
   const agenda=html.slice(html.indexOf('function renderTeamReturns('),html.indexOf('function renderSummary('));
+  const executionFilter=html.slice(html.indexOf('function commercialDayExecution('),html.indexOf('function renderTeamDay('));
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
-  const leads=[{id:'due',owner_consultant_id:THIAGO,stage:'proposta',next_contact_on:today}];
+  const leads=[
+    {id:'due',owner_consultant_id:THIAGO,stage:'proposta',next_contact_on:today},
+    {id:'test-muse',owner_consultant_id:THIAGO,stage:'proposta',next_contact_on:today,source:'muse',is_test:true}
+  ];
   const maps=new Map();
   const node=(tag,text)=>({tag,text,children:[],append(...children){this.children.push(...children)},
     replaceChildren(...children){this.children=children}});
@@ -589,13 +597,19 @@ test('agenda da equipe usa as conclusões do relatório completo do dia',()=>{
     const consultants=[{id:consultant,full_name:'Consultor fictício'}],partial=false;
     const td=text=>node('td',text),fillTable=(id,rows)=>$(id).replaceChildren(...rows);
     const clientName=lead=>lead.id,consultantName=()=>consultants[0].full_name;
+    ${museLeadHelpers}
     ${grouping}
     ${summary}
+    ${executionFilter}
     ${agenda}
     renderTeamReturns();
   `);
   const columns=()=>$('team-day-table').children[0].children.map(cell=>cell.text);
-  const records={[THIAGO]:[{completed_at:'horário registrado'},{completed_at:null}]};
+  const records={[THIAGO]:[
+    {lead_id:'due',completed_at:'horário registrado'},
+    {lead_id:'outro-retorno',completed_at:null},
+    {lead_id:'test-muse',completed_at:'horário registrado'}
+  ]};
   render($,leads,THIAGO,node,today,records,'');
   assert.deepEqual(columns(),['Consultor fictício',1,0,1,1,'50%']);
   render($,leads,THIAGO,node,today,{[THIAGO]:[]},'');
@@ -645,6 +659,7 @@ test('lista do Master diferencia conversa não lida de espera pelo cliente',()=>
   new Function('$','leads','node',`
     const renderConversationTeam=()=>{},filtered=()=>leads,labels={},selectedLead=null;
     const hasClientName=()=>true,clientName=lead=>lead.id,consultantName=()=> 'Consultor fictício';
+    ${museLeadHelpers}
     ${unread}
     ${list}
     renderConversations();
@@ -686,6 +701,7 @@ function renderMasterSummary(leads){
     const td=()=>({append:noop});
     const fillTable=noop,renderTeamReturns=noop,consultantName=noop,clientName=noop;
     const groupTeamReturns=()=>({overdue:[],due:[]});
+    ${museLeadHelpers}
     ${activity}
     ${summary}
     renderSummary();
