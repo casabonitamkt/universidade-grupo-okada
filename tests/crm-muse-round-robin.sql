@@ -113,3 +113,61 @@ BEGIN
 END;
 $$;
 ROLLBACK;
+
+\ir ../supabase/migrations/20261212210603_muse_master_routing.sql
+
+BEGIN;
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE
+  original text[] := ARRAY['aline','juliana','grasiele'];
+  selected text[] := ARRAY['juliana','thiago'];
+  preferences jsonb;
+BEGIN
+  IF has_function_privilege('authenticated','public.crm_muse_master_routing(text[],text[])','execute') THEN
+    RAISE EXCEPTION 'A configuração expôs execução direta ao cliente';
+  END IF;
+
+  preferences := public.crm_muse_master_routing();
+  IF jsonb_array_length(preferences)<>4
+     OR NOT preferences @> '[{"slug":"thiago","round_robin_enabled":false}]'::jsonb THEN
+    RAISE EXCEPTION 'A leitura deve incluir as quatro opções válidas e os valores atuais';
+  END IF;
+
+  preferences := public.crm_muse_master_routing(selected,original);
+  IF NOT preferences @> '[{"slug":"aline","round_robin_enabled":false},{"slug":"thiago","round_robin_enabled":true}]'::jsonb
+     OR public.crm_muse_master_routing(selected,original) IS DISTINCT FROM preferences THEN
+    RAISE EXCEPTION 'A gravação e sua repetição devem confirmar a mesma configuração';
+  END IF;
+
+  BEGIN
+    PERFORM public.crm_muse_master_routing(ARRAY['grasiele'],original);
+    RAISE EXCEPTION 'Uma seleção desatualizada sobrescreveu a configuração';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'routing_changed' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.crm_muse_master_routing(ARRAY[]::text[],selected);
+    RAISE EXCEPTION 'O rodízio aceitou a retirada de todos os consultores';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'invalid_routing' THEN RAISE; END IF;
+  END;
+
+  IF pg_temp.ingest_muse('test-settings-auto','test-settings-auto')->>'consultant' IS DISTINCT FROM 'juliana'
+     OR pg_temp.ingest_muse('test-settings-direct','test-settings-direct','aline')->>'consultant' IS DISTINCT FROM 'aline'
+     OR pg_temp.ingest_muse('test-existing','test-existing','thiago')->>'consultant' IS DISTINCT FROM 'thiago'
+     OR (SELECT last_order FROM public.crm_muse_routing_state WHERE NOT is_test) IS DISTINCT FROM 4 THEN
+    RAISE EXCEPTION 'A configuração deve afetar apenas novos leads automáticos';
+  END IF;
+
+  UPDATE public.crm_muse_consultants SET active=false WHERE slug='grasiele';
+  BEGIN
+    PERFORM public.crm_muse_master_routing(ARRAY['grasiele'],selected);
+    RAISE EXCEPTION 'O rodízio aceitou uma pessoa inativa';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'consultant_unavailable' THEN RAISE; END IF;
+  END;
+END;
+$$;
+ROLLBACK;

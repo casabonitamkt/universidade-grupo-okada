@@ -8,6 +8,7 @@ const { Readable } = require('node:stream');
 const leads = require('../api/muse-leads.js');
 const upload = require('../api/muse-upload.js');
 const photo = require('../api/muse-photo.js');
+const routing = require('../api/muse-routing.js');
 
 const MUSE_TOKEN = 'muse-test-only-token-abcdefghijklmnopqrstuvwxyz-0123456789';
 const OWNER = 'b3ccd23e-905b-49fa-b9f2-a8679f031a58';
@@ -130,6 +131,11 @@ function runtime(options = {}) {
         ? json(options.rpcFailure.status || 409, options.rpcFailure.body || { code: 'P0001', message: 'assignment_conflict' })
         : json(200, { ...rpcResult, ...options.rpcResult });
     }
+    if (u.pathname === '/rest/v1/rpc/crm_muse_master_routing') {
+      state.rpcBodies.push(JSON.parse(args.body));
+      if (options.staleRouting) return json(400, { message: 'routing_changed' });
+      return json(200, [{ slug: 'aline', full_name: 'Consultora fictícia', round_robin_enabled: true }]);
+    }
     if (u.pathname === '/rest/v1/crm_muse_uploads') {
       if (args.method === 'POST') {
         const row = JSON.parse(args.body); state.uploadRows.push(row);
@@ -167,6 +173,41 @@ function runtime(options = {}) {
     }
   };
 }
+
+test('Muse routing only accepts Master sessions and delegates verified selections to the database', async () => {
+  for (const user of [OWNER, MASTER]) {
+    const r = runtime({ user });
+    try {
+      const read = response(); await routing(humanRequest({}), read);
+      const save = response(); await routing(request({ enabled: ['aline'], expected: ['aline','juliana'] },
+        { authorization: 'Bearer valid-human-session-token' }), save);
+      assert.equal(read.code, user === MASTER ? 200 : 403);
+      assert.equal(save.code, user === MASTER ? 200 : 403);
+      assert.deepEqual(r.state.rpcBodies, user === MASTER ? [{}, {
+        p_enabled: ['aline'], p_expected: ['aline','juliana']
+      }] : []);
+      assert.equal(r.state.storageWrites, 0);
+    } finally { r.restore(); }
+  }
+});
+
+test('Muse routing rejects invalid sets and reports a conflicting update without retrying it', async () => {
+  const r = runtime({ user: MASTER, staleRouting: true });
+  try {
+    const headers = { authorization: 'Bearer valid-human-session-token' };
+    for (const selection of [[], ['aline','aline'], ['unknown'], [null]]) {
+      const result = response();
+      await routing(request({ enabled: selection, expected: ['aline'] }, headers), result);
+      assert.equal(result.code, 422);
+    }
+    assert.equal(r.state.rpcBodies.length, 0);
+    const conflict = response();
+    await routing(request({ enabled: ['juliana'], expected: ['aline'] }, headers), conflict);
+    assert.equal(conflict.code, 409);
+    assert.deepEqual(conflict.body, { error: 'routing_changed' });
+    assert.equal(r.state.rpcBodies.length, 1);
+  } finally { r.restore(); }
+});
 
 test('POST requires Muse credential before any upstream request', async () => {
   const r = runtime();
