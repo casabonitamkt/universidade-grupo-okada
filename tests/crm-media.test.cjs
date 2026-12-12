@@ -210,6 +210,30 @@ test('recusa vídeo vazio retornado com sucesso pela Zappy',async t=>{
  }
 });
 
+test('devolve uma falha de prévia quando a Zappy responde 200 com erro em vez de vídeo',async t=>{
+ const fixtures=[
+  ['página HTML', 'text/html; charset=UTF-8', '<html>Retorno fictício do provedor</html>'],
+  ['página XHTML', 'application/xhtml+xml', '<html>Retorno fictício do provedor</html>'],
+  ['JSON incompleto', 'application/json', '{"data":'],
+  ['erro em JSON', 'application/problem+json', '{"title":"Falha fictícia"}']
+ ];
+ for(const [name,contentType,body] of fixtures){
+  await t.test(name,async()=>{
+   const providerResponse=new Response(body,{headers:{'content-type':contentType}});
+   const h=setup({kind:'video',mime:'video/mp4',providerResponse});
+   try{
+    const result=res();
+    await handler(req(),result);
+    assert.equal(result.code,502);
+    assert.deepEqual(result.body,{error:'provider_response_unrecognized'});
+    assert.equal(result.headers['Content-Type'],undefined);
+    assert.equal(result.chunks.length,0);
+    assert.equal(h.downloads,1);
+   }finally{h.restore()}
+  });
+ }
+});
+
 test('falha no download registra categoria fixa sem expor detalhes da exceção',async()=>{
  const failure=new Error('dado interno simulado');
  failure.name='TimeoutError';

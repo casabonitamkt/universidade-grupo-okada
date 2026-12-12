@@ -11,6 +11,10 @@ function response(res,status,data){
   res.setHeader('X-Content-Type-Options','nosniff');
   return res.status(status).json(data);
 }
+function unrecognizedMedia(res,kind,contentType){
+  console.error('crm_media_response_unrecognized',{kind,contentType});
+  return response(res,502,{error:'provider_response_unrecognized'});
+}
 async function db(cfg,path){
   const r=await fetch(cfg.url+'/rest/v1/'+path,{
     headers:{apikey:cfg.service,Authorization:'Bearer '+cfg.service},
@@ -156,19 +160,28 @@ module.exports=async function handler(req,res){
       console.error('crm_media_provider_failure',{status:z.status,kind:msg.kind,contract:'legacy_then_documented'});
       return response(res,502,{error:'provider_download_unavailable',provider_status:z.status});
     }
-    const isJson=z.headers.get('content-type')?.toLowerCase().startsWith('application/json');
+    const contentType=z.headers.get('content-type')?.split(';',1)[0].trim().toLowerCase()||'';
+    if(contentType==='text/html'||contentType==='application/xhtml+xml'){
+      void z.body?.cancel().catch(()=>{});
+      return unrecognizedMedia(res,msg.kind,contentType);
+    }
+    const isJson=contentType==='application/json'||contentType.endsWith('+json');
     const bytes=await readMediaBody(z,isJson?MAX_JSON_BYTES:MAX_BYTES);
     if(bytes===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
     if(!bytes.length){
       console.error('crm_media_provider_empty',{kind:msg.kind});
       return response(res,502,{error:'provider_media_empty'});
     }
-    const content=isJson?decodeMediaAnswer(JSON.parse(new TextDecoder().decode(bytes))):bytes;
-    if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
-    if(!content){
-      console.error('crm_media_response_unrecognized',{kind:msg.kind,contentType:z.headers.get('content-type')?.split(';',1)[0]||'unknown'});
-      return response(res,502,{error:'provider_response_unrecognized'});
+    let content=bytes;
+    if(isJson){
+      try{content=decodeMediaAnswer(JSON.parse(new TextDecoder().decode(bytes)))}
+      catch(error){
+        if(!(error instanceof SyntaxError))throw error;
+        content=null;
+      }
     }
+    if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
+    if(!content)return unrecognizedMedia(res,msg.kind,'application/json');
     res.setHeader('Content-Type',mime);
     res.setHeader('Content-Disposition',mime==='application/zip'?'attachment; filename="documento.zip"':'inline');
     // A Vercel limita respostas convencionais a 4,5 MB. Vídeos maiores
