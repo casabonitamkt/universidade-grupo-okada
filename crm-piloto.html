@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#11131b">
   <title>CRM | Casa Bonita — Caixa de entrada</title>
   <link rel="icon" type="image/jpeg" sizes="220x220" href="/assets/casa-bonita-logo.jpg">
+  <link rel="stylesheet" href="/assets/crm-muse.css?v=1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root{color-scheme:light;--background:#F7F5EF;--surface:#FFFFFF;--surface-2:#F0F2EB;--line:#CED5C8;--text:#202A22;--muted:#535E53;--brand:#486247;--brand-dark:#E6EEDC;--positive:#34714A}
@@ -544,6 +545,7 @@
           </div>
           <button id="open-conversation-tools" type="button" class="workspace-button" aria-controls="conversation-tools-panel" aria-expanded="false">Dados e Copiloto</button>
         </div>
+        <section id="muse-qualification" class="crm-muse-panel" aria-label="Qualificação recebida da Muse" hidden></section>
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
         <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
           <div><strong>Próximo passo</strong><p id="conversation-return-summary" role="status"></p></div>
@@ -617,7 +619,7 @@
             <p class="small-note">Menções nas mensagens de texto do consultor no histórico exibido.</p>
             <ul id="crm-checklist"></ul>
           </details>
-          <section class="assist-panel" aria-label="Copiloto comercial com inteligência artificial">
+        <section id="ai-assist-panel" class="assist-panel" aria-label="Copiloto comercial com inteligência artificial">
             <div class="assist-head"><span>✧ COPILOTO COM IA</span><small>Teste assistido · revisão humana</small></div>
             <div class="field">
               <strong>Próximo passo sugerido</strong>
@@ -883,6 +885,7 @@
     <img alt="Imagem recebida">
   </dialog>
   <script src="/assets/crm-checklist.js?v=retornos"></script>
+  <script src="/assets/crm-muse.js?v=1"></script>
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co', KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
@@ -905,6 +908,24 @@ const STAGE_LABELS={
 let leads=[],selected=null,leadSignature='',renderedMessages=[],loading=false,messageRequest=0,selectedLeadId=null;
 const previewCache=new Map();
 const el=id=>document.getElementById(id);
+const musePanel=window.CrmMuse?.createPanel({
+  container:el('muse-qualification'),demoMode,
+  getToken:async()=>{
+    const {data,error}=await sb.auth.getSession();
+    if(error||!data?.session?.access_token)throw new Error('session_required');
+    return data.session.access_token;
+  }
+});
+const isMuseSelection=()=>leads.some(lead=>lead.id===selected&&lead.source==='muse');
+const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
+const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
+const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
+let museSessionUser=null;
+sb.auth.onAuthStateChange?.((event,session)=>{
+  const user=session?.user?.id||null;
+  if(event==='SIGNED_OUT'||(museSessionUser&&museSessionUser!==user))musePanel?.reset();
+  museSessionUser=user;
+});
 const fullscreenToggle=el('fullscreen-toggle');
 if(fullscreenToggle){
   fullscreenToggle.addEventListener('click',async()=>{
@@ -953,6 +974,7 @@ function navigateCRM(view){
   el('training-panel').hidden=view!=='videos';
   if(view!=='videos')el('training-panel').querySelectorAll('video').forEach(video=>video.pause());
   document.querySelector('.layout').hidden=['followup','resultados','calendar','prospeccao','videos'].includes(view);
+  if(document.querySelector('.layout').hidden)musePanel?.reset();
   const stage=el('filter-stage');
   stage.value=view==='propostas'?'proposta':view==='leads'?'novo':'';
   applyContactFilter();
@@ -962,11 +984,11 @@ function navigateCRM(view){
     else void load();
   }
 }
-function inactivityHours(lead){return lead.last_message_at?Math.max(0,(Date.now()-Date.parse(lead.last_message_at))/3600000):Infinity}
+function inactivityHours(lead){return leadActivity(lead)?Math.max(0,(Date.now()-Date.parse(leadActivity(lead)))/3600000):Infinity}
 function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
 
 function followupAlertGroups(){
-  const active=leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&l.last_message_at&&Number.isFinite(Date.parse(l.last_message_at)));
+  const active=businessLeads().filter(l=>!['ganho','perdido'].includes(l.stage)&&leadActivity(l)&&Number.isFinite(Date.parse(leadActivity(l))));
   const groups={24:[],72:[],168:[]};
   for(const lead of active){
     const hours=inactivityHours(lead);
@@ -1019,7 +1041,7 @@ const RESPONSE_PRIORITY_MS=15*60*1000;
 let todayQueueSignature;
 el('today-queue-filter').addEventListener('change',renderReturnAgenda);
 function renderTodayQueue(today){
-  const active=leads.filter(lead=>!['ganho','perdido'].includes(lead.stage));
+  const active=businessLeads().filter(lead=>!['ganho','perdido'].includes(lead.stage));
   const now=Date.now();
   const filter=el('today-queue-filter').value;
   const nextDay=new Date(today+'T00:00:00Z');
@@ -1032,7 +1054,7 @@ function renderTodayQueue(today){
   const suggestionReason='Sem resposta registrada há pelo menos 48 horas e sem retorno agendado';
   const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
   const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
-  const needsProspecting=lead=>lead.stage==='novo'&&!lead.last_message_at;
+  const needsProspecting=lead=>lead.source!=='muse'&&lead.stage==='novo'&&!lead.last_message_at;
   const priorities=el('today-priorities');
   if(!priorities.children.length){
     for(const [key,label] of [['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
@@ -1109,7 +1131,7 @@ function renderTodayQueue(today){
   if(filter==='atendidos'){
     items.clear();
     const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
-    for(const lead of leads){
+    for(const lead of businessLeads()){
       const sent=Date.parse(lead.last_message_at);
       if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today)
         items.set(lead.id,{lead,reasons:[['atendidos','Última mensagem enviada hoje']]});
@@ -1161,7 +1183,7 @@ function renderTodayQueue(today){
 function renderReturnAgenda(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   renderTodayQueue(today);
-  const active=leads.filter(lead=>!['novo','ganho','perdido'].includes(lead.stage)||(
+  const active=businessLeads().filter(lead=>!['novo','ganho','perdido'].includes(lead.stage)||(
     lead.stage==='novo'&&lead.next_contact_on));
   const scheduled=active.filter(lead=>lead.next_contact_on)
     .sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
@@ -1217,7 +1239,7 @@ function renderCalendar(){
   const first=calendarMonthDate(calendarDay),month=calendarDay.slice(0,7);
   const days=new Date(calendarMonthDate(calendarDay,1).getTime()-86400000).getUTCDate();
   const today=calendarToday();
-  const byDay=calendarCommitments(leads,month);
+  const byDay=calendarCommitments(businessLeads(),month);
   el('calendar-month').textContent=calendarLabel.format(first);
   el('calendar-note').textContent='Reuniões e retornos cadastrados como próximo passo de cada cliente.';
   const cells=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=>node('strong',String(day)));
@@ -1250,11 +1272,12 @@ function renderCalendar(){
 function renderBusinessPanels(){
   if(crmView==='calendar')renderCalendar();
   renderReturnAgenda();
-  const total=leads.length;
-  const stageCount=stage=>leads.filter(l=>l.stage===stage).length;
+  const commercial=businessLeads();
+  const total=commercial.length;
+  const stageCount=stage=>commercial.filter(l=>l.stage===stage).length;
   const won=stageCount('ganho'),proposals=stageCount('proposta'),negotiations=stageCount('negociacao');
-  el('kpi-active').textContent=leads.filter(l=>!['ganho','perdido'].includes(l.stage)).length;
-  el('kpi-unread').textContent=leads.filter(isUnread).length;
+  el('kpi-active').textContent=commercial.filter(l=>!['ganho','perdido'].includes(l.stage)).length;
+  el('kpi-unread').textContent=commercial.filter(isUnread).length;
   el('kpi-proposals').textContent=proposals;
   el('kpi-negotiations').textContent=negotiations;
   el('kpi-won').textContent=won;
@@ -1262,7 +1285,7 @@ function renderBusinessPanels(){
   el('result-quotes-pending').textContent=stageCount('orcamento_a_elaborar');
   el('result-quotes-sent').textContent=proposals;
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
-  el('result-followups').textContent=leads.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today&&
+  el('result-followups').textContent=commercial.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today&&
     !['ganho','perdido'].includes(lead.stage)).length;
   el('result-won').textContent=won;
   el('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
@@ -1357,7 +1380,7 @@ function buildCopilotBriefing(lead){
   return lines.concat(messages).join('\n');
 }
 function canUseSuggestion(){
-  return sendingEnabled && selected && copilotForLead===selected && copilotLastMessage &&
+  return !isMuseSelection() && sendingEnabled && selected && copilotForLead===selected && copilotLastMessage &&
     copilotLastContext===getCopilotContext() && copilotLastHistory===getCopilotHistory();
 }
 function getCopilotHistory(){
@@ -1516,7 +1539,7 @@ function updateLiveTip(lead){
 async function askCopilot(event){
   if(isSupervision){event?.preventDefault();return;}
   event.preventDefault();
-  if(!selected||questionInFlight)return;
+  if(!selected||questionInFlight||isMuseSelection())return;
   const question=redactCrmContext(el('ai-question').value.trim());
   if(!question)return;
   const leadId=selected, generation=questionView, history=getCopilotHistory();
@@ -1556,6 +1579,7 @@ async function askCopilot(event){
 }
 function updateSuggestion(){
   const lead=leads.find(l=>l.id===selected);
+  el('ai-assist-panel').hidden=lead?.source==='muse';
   if(copilotForLead!==selected){
     copilotForLead=selected;copilotGeneration++;copilotDirty=false;
     copilotBusy=false;questionInFlight=false;
@@ -1572,6 +1596,10 @@ function updateSuggestion(){
     el('suggestion-copy').disabled=true;
     el('ai-analysis').textContent='';el('ai-analysis-details').hidden=true;
     el('ai-status').textContent=lead?'Aguardando sua confirmação para consultar a IA.':'Selecione uma conversa para começar.';
+  }
+  if(lead?.source==='muse'){
+    for(const id of ['ai-briefing','ai-purpose','ai-question','ai-ask','ai-generate','suggestion-use'])el(id).disabled=true;
+    return;
   }
   if(!copilotDirty)el('ai-briefing').value=buildCopilotBriefing(lead);
   el('ai-briefing').disabled=!lead;
@@ -1629,7 +1657,7 @@ el('ai-briefing').addEventListener('input',()=>{
 el('ai-purpose').addEventListener('change',checkCopilotContext);
 el('ai-generate').addEventListener('click',async()=>{
   if(isSupervision)return;
-  if(!selected||copilotBusy)return;
+  if(!selected||copilotBusy||isMuseSelection())return;
   const leadId=selected,request=++copilotGeneration;
   const briefing=getCopilotContext();
   const lastMessage=renderedMessages.at(-1);
@@ -1903,7 +1931,7 @@ async function checkSending(){
     const d=await r.json();
     sendingEnabled=Boolean(d.enabled);
   }catch{sendingEnabled=false}
-  el('send-panel').hidden=!(sendingEnabled&&selected);
+  el('send-panel').hidden=!(sendingEnabled&&selected&&!isMuseSelection());
   el('suggestion-use').disabled=!canUseSuggestion();
 }
 function prepareComposer(lead){
@@ -1917,7 +1945,7 @@ function prepareComposer(lead){
     el('return-template-status').textContent='';
     el('send-status').textContent='Envio direto pelo CRM — somente para o contato selecionado.';
   }
-  el('send-panel').hidden=!sendingEnabled;
+  el('send-panel').hidden=!sendingEnabled||lead.source==='muse';
 }
 const RETURN_TEMPLATE_ACTIONS={
   ligar:'te ligar',
@@ -1926,7 +1954,7 @@ const RETURN_TEMPLATE_ACTIONS={
   proposta:'te enviar a proposta',
 };
 el('use-return-template').addEventListener('click',()=>{
-  if(!selected||composerLeadId!==selected||!sendingEnabled)return;
+  if(!selected||composerLeadId!==selected||!sendingEnabled||isMuseSelection())return;
   const status=el('return-template-status');
   const date=el('return-template-date').value;
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -1946,7 +1974,7 @@ el('use-return-template').addEventListener('click',()=>{
 });
 async function sendMessage(){
   if(isSupervision)return;
-  if(sending||!sendingEnabled||!selected)return;
+  if(sending||!sendingEnabled||!selected||isMuseSelection())return;
   const leadId=selected;
   const field=el('send-content');
   const submittedDraft=field.value;
@@ -2003,6 +2031,7 @@ async function sendMessage(){
   }
 }
 function clearInbox(){
+  musePanel?.reset();
   el('architect-portfolio').hidden=true;
   el('prospecting-nav').hidden=true;
   el('architect-list').replaceChildren();
@@ -2169,11 +2198,12 @@ function renderThreadIdentity(lead){
   el('title').textContent=name;
   el('thread-avatar').textContent=lead?contactInitials(name):'CB';
   el('thread-context').textContent=lead
-    ?[lead.phone,STAGE_LABELS[lead.stage]||'Novo contato'].filter(Boolean).join(' · ')
+    ?[lead.source==='muse'?'Qualificado pela Muse':null,lead.phone,STAGE_LABELS[lead.stage]||'Novo contato'].filter(Boolean).join(' · ')
     :'Selecione um contato';
 }
 function renderLeads(next){
-  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at]));
+  next=next.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.source,leadActivity(l),l.last_read_at]));
   leads=next;
   renderBusinessPanels();updateSuggestion();
   const total=el('conversation-count');if(total)total.textContent=next.length+' conversas';
@@ -2186,10 +2216,11 @@ function renderLeads(next){
     const b=document.createElement('button');b.className='lead';
     const top=document.createElement('span');top.className='lead-top';
     const name=node('span',clientName(l));name.className='lead-name';
-    const time=node('span',l.last_message_at?new Date(l.last_message_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
+    const time=node('span',leadActivity(l)?new Date(leadActivity(l)).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
     time.className='lead-time';top.append(name,time);
-    const preview=node('span',previewCache.get(l.id)||('WhatsApp • '+l.phone));preview.className='lead-preview';
+    const preview=node('span',previewCache.get(l.id)||(l.source==='muse'?'Lead qualificado pela Muse':l.phone?'WhatsApp • '+l.phone:'Sem telefone informado'));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
+    if(isMuseTest(l)){const test=node('span','TESTE FICTÍCIO');test.className='crm-muse-test';stage.append(' ',test);}
     const active=l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at));
     if(active){const badge=node('span','Nova atividade');badge.className='lead-new';stage.append(' ',badge)}
     const avatar=node('span',contactInitials(clientName(l)));avatar.className='inbox-avatar';
@@ -2206,6 +2237,7 @@ function renderLeads(next){
 }
 const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 async function refreshMessages(lead,manual=false){
+  void musePanel?.load(lead);
   const request=++messageRequest;
   try{
     const {data,error}=isSupervision
@@ -2231,7 +2263,7 @@ async function refreshMessages(lead,manual=false){
     renderCrmChecklist(el('crm-checklist'),history,el('crm-review-summary'),lead.stage);
     renderCrmReturnStatus(el('contact-return-status'),lead);
   renderConversationReturn(lead);
-    el('crm-checklist-panel').hidden=false;
+    el('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
     const rows=history.map(m=>{
       const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
         (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
@@ -2256,8 +2288,9 @@ async function refreshMessages(lead,manual=false){
     const container=el('messages');
     const wasNearBottom=container.scrollHeight-container.scrollTop-container.clientHeight<110;
     if(!rows.length){
-      if(renderedMessages.length || el('messages').textContent!=='Nenhuma mensagem registrada.'){
-        el('messages').textContent='Nenhuma mensagem registrada.';
+      const empty=lead.source==='muse'?'Qualificação recebida da Muse. O histórico do canal ainda não está conectado.':'Nenhuma mensagem registrada.';
+      if(renderedMessages.length || el('messages').textContent!==empty){
+        el('messages').textContent=empty;
       }
     }else{
       // Mensagens idênticas não são redesenhadas. Mensagens novas são apenas acrescentadas,
@@ -2273,7 +2306,7 @@ async function refreshMessages(lead,manual=false){
       }
     }
     renderedMessages=rows;
-    if(!isSupervision&&selected===lead.id){
+    if(!isSupervision&&selected===lead.id&&lead.source!=='muse'){
       const freshContext=buildCopilotBriefing(lead);
       if(!copilotDirty)el('ai-briefing').value=freshContext;
       checkCopilotContext();
@@ -2362,9 +2395,9 @@ function showLeadTools(lead){
   const summary=el('contact-summary');
   if(summary){
     summary.replaceChildren();
-    summary.append(node('strong',clientName(lead)),node('span','WhatsApp: '+lead.phone),
+    summary.append(node('strong',clientName(lead)),node('span',lead.source==='muse'?'Qualificado pela Muse'+(lead.phone?' · Telefone: '+lead.phone:' · Sem telefone informado'):'WhatsApp: '+(lead.phone||'Não informado')),
       node('span','Etapa: '+(STAGE_LABELS[lead.stage]||'Novo contato')));
-    if(/^[0-9]{10,15}$/.test(lead.phone||'')){
+    if(lead.source!=='muse'&&/^[0-9]{10,15}$/.test(lead.phone||'')){
       const whatsapp=node('a','Abrir conversa no WhatsApp');
       whatsapp.className='media-link';whatsapp.href='https://wa.me/'+lead.phone;
       whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
@@ -2454,6 +2487,7 @@ async function showPendingReturnTasks(lead){
   }
 }
 el('back-to-contact-list').addEventListener('click',()=>{
+  musePanel?.reset();
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   el('search').focus();
@@ -2463,6 +2497,7 @@ async function openLead(lead){
   if(window.matchMedia?.('(max-width:740px)').matches)el('back-to-contact-list').focus();
   if(selected!==lead.id){
     disposeMedia();
+    musePanel?.reset();
     selected=lead.id;renderedMessages=[];
     setReturnEditor(false);
     el('return-editor-status').textContent='';
@@ -2498,7 +2533,8 @@ async function loadSupervision(){
   renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
   el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
   el('supervision-execution').hidden=false;
-  const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks:null;
+  const testLeadIds=new Set(leads.filter(isMuseTest).map(lead=>lead.id));
+  const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks.filter(task=>!testLeadIds.has(task.lead_id)):null;
   const done=tasks?.filter(task=>task.completed_at).length;
   el('supervision-execution-status').textContent=tasks?
     tasks.length+' previstos · '+done+' concluídos · '+(tasks.length-done)+' pendentes'+
@@ -2506,7 +2542,7 @@ async function loadSupervision(){
     'Execução dos retornos indisponível.';
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
-  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];renderThreadIdentity(null);el('messages').textContent='Selecione um contato.';}
+  else if(selected){musePanel?.reset();selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];renderThreadIdentity(null);el('messages').textContent='Selecione um contato.';}
   setSync('Supervisão · atualização a cada 15 segundos');
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -2584,7 +2620,7 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction')
+      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction')
       .eq('owner_consultant_id',owner)
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
@@ -2631,6 +2667,7 @@ async function load(){
       }
       else{
         disposeMedia();
+        musePanel?.reset();
         selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];
         el('crm-checklist-panel').hidden=true;
         el('crm-checklist').replaceChildren();
@@ -2654,7 +2691,7 @@ async function load(){
     }
   }
 }
-window.addEventListener('pagehide',disposeMedia);
+window.addEventListener('pagehide',()=>{disposeMedia();musePanel?.dispose();});
 el('send-button').addEventListener('click',sendMessage);
 el('send-content').addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){

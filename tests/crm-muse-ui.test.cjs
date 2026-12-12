@@ -1,0 +1,128 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'../assets/crm-muse.js'),'utf8');
+const A='11111111-1111-4111-8111-111111111111';
+const B='22222222-2222-4222-8222-222222222222';
+const PHOTO='33333333-3333-4333-8333-333333333333';
+const lead=id=>({id,source:'muse',display_name:'[TESTE MUSE] Exemplo'});
+const details=(id=A)=>({lead_id:id,channel:'instagram',city:'Cidade fictícia',state:'PR',product_interest:'Sofá de teste',room:'Sala fictícia',qualification_summary:'Pré-atendimento fictício, sem contato real.',is_test:true,attachments:[{upload_id:PHOTO,filename:'ambiente-ficticio.png',mime_type:'image/png',byte_size:8}]});
+const response=data=>({ok:true,status:200,json:async()=>data});
+const defer=()=>{let resolve;const promise=new Promise(done=>resolve=done);return {promise,resolve};};
+class Element{
+  constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.hidden=false;this._text='';}
+  set textContent(value){this._text=String(value);this.children=[];}
+  get textContent(){return this._text+this.children.map(child=>typeof child==='string'?child:child.textContent).join('');}
+  set innerHTML(_value){throw new Error('HTML recebido da integração não deve ser interpretado');}
+  append(...children){this.children.push(...children);}
+  replaceChildren(...children){this._text='';this.children=children;}
+}
+function all(element,predicate){return element.children.flatMap(child=>typeof child==='string'?[]:[...(predicate(child)?[child]:[]),...all(child,predicate)]);}
+function harness(handler,options={}){
+  const container=new Element('section'),calls=[],created=[],revoked=[],window={};
+  const context={window,document:{createElement:tag=>new Element(tag)},AbortController,
+    fetch:async(url,request)=>{calls.push({url,request});return handler(url,request);},
+    URL:{createObjectURL:blob=>{const url='blob:muse-test-'+(created.length+1);created.push({blob,url});return url;},revokeObjectURL:url=>revoked.push(url)}
+  };
+  vm.runInNewContext(source,context);
+  const panel=window.CrmMuse.createPanel({container,getToken:async()=>options.token??'human-session-test',demoMode:options.demoMode||false});
+  return {panel,container,calls,created,revoked,findButton:text=>all(container,item=>item.tagName==='BUTTON'&&item.textContent===text)[0]};
+}
+test('qualificação Muse aparece sem mensagens, identifica teste e usa texto seguro',async()=>{
+  const data=details();data.qualification_summary='<img src=x onerror=alert(1)>\nResumo fictício';
+  const h=harness(()=>response(data));
+  await h.panel.load(lead(A));
+  assert.equal(h.container.hidden,false);
+  for(const text of ['Lead qualificado pela Muse','TESTE FICTÍCIO','Instagram','Cidade fictícia / PR','Sofá de teste','Sala fictícia',data.qualification_summary])assert.ok(h.container.textContent.includes(text));
+  assert.equal(all(h.container,item=>item.tagName==='IMG').length,0,'A foto deve exigir abertura explícita e HTML no resumo não pode executar');
+  assert.equal(h.calls[0].url,'/api/muse-leads?lead_id='+A);
+  assert.equal(h.calls[0].request.headers.Authorization,'Bearer human-session-test');
+  assert.equal(h.calls[0].request.cache,'no-store');
+});
+test('demonstração e leads legados não consultam endpoints privados Muse',async()=>{
+  const demo=harness(()=>{throw new Error('Não deve consultar a API real');},{demoMode:true});
+  await demo.panel.load(lead(A));
+  assert.equal(demo.calls.length,0);assert.equal(demo.container.hidden,true);
+  const legacy=harness(()=>response(details()));
+  await legacy.panel.load({id:A,source:'zapi'});
+  assert.equal(legacy.calls.length,0);assert.equal(legacy.container.hidden,true);
+});
+test('resposta de qualificação atrasada não invade a conversa selecionada',async()=>{
+  const delayed=defer();
+  const h=harness(url=>url.endsWith(A)?delayed.promise:response({...details(B),city:'Segunda cidade fictícia'}));
+  const first=h.panel.load(lead(A));
+  await new Promise(resolve=>setImmediate(resolve));
+  await h.panel.load(lead(B));
+  delayed.resolve(response(details(A)));await first;
+  assert.ok(h.calls[0].request.signal.aborted);
+  assert.match(h.container.textContent,/Segunda cidade fictícia/);
+  assert.doesNotMatch(h.container.textContent,/Cidade fictícia \/ PR/);
+});
+test('foto exige sessão humana, preserva blob no refresh e revoga ao fechar ou trocar o lead',async()=>{
+  const h=harness(url=>url.startsWith('/api/muse-photo?')
+    ?{ok:true,status:200,blob:async()=>new Blob(['fake-png'],{type:'image/png'})}:response(details()));
+  await h.panel.load(lead(A));
+  await h.findButton('Abrir foto privada').onclick();
+  assert.equal(h.calls[1].url,'/api/muse-photo?upload_id='+PHOTO);
+  assert.equal(h.calls[1].request.headers.Authorization,'Bearer human-session-test');
+  const image=all(h.container,item=>item.tagName==='IMG')[0];
+  assert.equal(image.src,'blob:muse-test-1');
+  await h.panel.load(lead(A));
+  assert.equal(all(h.container,item=>item.tagName==='IMG')[0],image,'Refresh de metadados iguais não refaz a imagem');
+  assert.equal(h.created.length,1);assert.equal(h.revoked.length,0);
+  h.findButton('Fechar foto').onclick();
+  assert.deepEqual(h.revoked,['blob:muse-test-1']);
+  await h.findButton('Abrir foto privada').onclick();
+  await h.panel.load({id:B,source:'zapi'});
+  assert.deepEqual(h.revoked,['blob:muse-test-1','blob:muse-test-2']);
+  assert.equal(h.container.hidden,true);
+});
+test('foto que termina após a troca da conversa é descartada sem criar URL',async()=>{
+  const delayed=defer();
+  const h=harness(url=>url.startsWith('/api/muse-photo?')?{ok:true,status:200,blob:()=>delayed.promise}:response(details()));
+  await h.panel.load(lead(A));
+  const loading=h.findButton('Abrir foto privada').onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  await h.panel.load({id:B,source:'zapi'});
+  delayed.resolve(new Blob(['fake-png'],{type:'image/png'}));await loading;
+  assert.equal(h.calls[1].request.signal.aborted,true);
+  assert.equal(h.created.length,0);assert.equal(h.container.hidden,true);
+});
+test('revogação do acesso remove metadados e todas as fotos já abertas',async()=>{
+  let allowed=true;
+  const h=harness(url=>url.startsWith('/api/muse-photo?')
+    ?{ok:true,status:200,blob:async()=>new Blob(['fake-png'],{type:'image/png'})}
+    :allowed?response(details()):{ok:false,status:403});
+  await h.panel.load(lead(A));await h.findButton('Abrir foto privada').onclick();
+  allowed=false;await h.panel.load(lead(A));
+  assert.deepEqual(h.revoked,['blob:muse-test-1']);
+  assert.equal(all(h.container,item=>item.tagName==='IMG').length,0);
+  assert.doesNotMatch(h.container.textContent,/Cidade fictícia/);
+  assert.match(h.container.textContent,/Não foi possível consultar/);
+});
+test('resposta com outro lead ou foto de tipo inválido não é apresentada',async()=>{
+  const wrong=harness(()=>response(details(B)));
+  await wrong.panel.load(lead(A));
+  assert.doesNotMatch(wrong.container.textContent,/Cidade fictícia/);
+  const invalid=harness(url=>url.startsWith('/api/muse-photo?')
+    ?{ok:true,status:200,blob:async()=>new Blob(['<svg/>'],{type:'image/svg+xml'})}:response(details()));
+  await invalid.panel.load(lead(A));await invalid.findButton('Abrir foto privada').onclick();
+  assert.equal(invalid.created.length,0);
+  assert.match(invalid.container.textContent,/Não foi possível abrir a foto/);
+});
+test('Master exclui somente testes Muse dos indicadores e mantém seu timestamp de entrada',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../crm-master.html'),'utf8');
+  const helpers=html.slice(html.indexOf('const isMuseTest='),html.indexOf('const node='));
+  const contacts=[
+    {...lead(A),created_at:'2026-12-12T10:00:00Z'},
+    {id:B,source:'muse',display_name:'Exemplo fictício de lead normal',created_at:'2026-12-12T09:00:00Z'},
+    {id:'legacy',source:'zapi',display_name:'[TESTE MUSE] Texto legado',last_message_at:'2026-12-11T09:00:00Z'}
+  ];
+  const helpersResult=new Function('leads',helpers+';return {businessLeads,leadActivity};')(contacts);
+  assert.deepEqual(helpersResult.businessLeads().map(item=>item.id),[B,'legacy']);
+  assert.equal(helpersResult.leadActivity(contacts[0]),contacts[0].created_at);
+  assert.equal(helpersResult.leadActivity(contacts[2]),contacts[2].last_message_at);
+});
