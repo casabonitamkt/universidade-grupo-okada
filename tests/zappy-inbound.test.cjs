@@ -312,8 +312,12 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const saved = new Map();
   const logs = [];
   const writes = [];
+  const mediaWrites = [];
+  const updatesFromEcho = [];
+  let failNextMetaWrite=false;
   t.mock.method(console, 'info', (name, details) => logs.push({ level: 'info', name, ...details }));
   t.mock.method(console, 'warn', (name, details) => logs.push({ level: 'warn', name, ...details }));
+  t.mock.method(console, 'error', (name, details) => logs.push({ level: 'error', name, details }));
   const storage = t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
     assert.equal(url.origin, 'https://unit-test.invalid');
@@ -321,11 +325,30 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       assert.equal(url.searchParams.get('phone'), 'eq.' + phone);
       return Response.json([{ id: lead, owner_consultant_id: owner }]);
     }
+    if (url.pathname === '/rest/v1/crm_pilot_media') {
+      if(failNextMetaWrite){
+        failNextMetaWrite=false;
+        return new Response(null,{status:503});
+      }
+      mediaWrites.push(JSON.parse(options.body));
+      return new Response(null, { status: 201 });
+    }
     assert.equal(url.pathname, '/rest/v1/crm_pilot_messages');
     if (options.method === 'GET') {
       assert.equal(url.searchParams.get('instance_id'), 'eq.' + instance);
       const id = url.searchParams.get('external_message_id').slice(3);
       return Response.json(saved.has(id) ? [saved.get(id)] : []);
+    }
+    if (options.method === 'PATCH') {
+      const row = [...saved.values()].find(item => 'eq.' + item.id === url.searchParams.get('id'));
+      assert.equal(url.searchParams.get('lead_id'), 'eq.' + lead);
+      assert.equal(url.searchParams.get('direction'), 'eq.' + row.direction);
+      assert.equal(url.searchParams.get('kind'), 'eq.unknown');
+      assert.equal(row.kind, 'unknown');
+      const changes = JSON.parse(options.body);
+      updatesFromEcho.push(changes);
+      Object.assign(row, changes);
+      return Response.json([row]);
     }
     assert.equal(options.method, 'POST');
     const row = JSON.parse(options.body);
@@ -333,7 +356,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(row.lead_id, lead);
     assert.equal(row.direction, row.external_message_id.startsWith('received-') ? 'entrada' : 'saida');
     writes.push(row.external_message_id);
-    saved.set(row.external_message_id, row);
+    saved.set(row.external_message_id, { ...row, id: 'fixture-row-' + row.external_message_id });
     return new Response(null, { status: 201 });
   });
 
@@ -423,6 +446,49 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined],
     ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined]
   ]);
+
+  await t.test('usa o metadado confirmado para completar o mesmo vídeo sem duplicar ou misturar direções', async () => {
+    const incomplete = {event:'message.received',payload:{instance_id:instance,message:{
+      id:'received-late-video',from:phone,type:'unknown',timestamp:'2026-12-12T18:00:00Z'
+    }}};
+    const confirmed = structuredClone(incomplete);
+    Object.assign(confirmed.payload.message,{
+      type:'video',caption:'Legenda fictícia',filename:'video-ficticio.mp4',
+      direct_path:'/video-ficticio',media_key:'test-only-key',mimetype:'video/mp4',
+      timestamp:'2026-12-12T18:01:00Z'
+    });
+    assert.equal((await deliver(incomplete)).body.status,'stored');
+    assert.equal((await deliver(confirmed)).body.status,'enriched');
+    const stored = saved.get('received-late-video');
+    assert.equal(stored.kind,'video');
+    assert.equal(stored.body,'Legenda fictícia');
+    assert.equal(stored.event_at,'2026-12-12T18:00:00.000Z');
+    assert.equal(mediaWrites[0].message_id,stored.id);
+    assert.equal(mediaWrites[0].media_type,'video');
+    assert.equal((await deliver(confirmed)).body.status,'duplicate');
+    assert.equal((await deliver(incomplete)).body.status,'duplicate');
+
+    const unrelated = structuredClone(confirmed);
+    unrelated.payload.message.type='image';
+    assert.equal((await deliver(unrelated)).body.status,'duplicate');
+    unrelated.payload.message.type='video';
+    Object.assign(unrelated.payload.message,{is_from_me:true,to:phone});
+    assert.equal((await deliver(unrelated)).body.status,'duplicate');
+    assert.equal(mediaWrites.length,2);
+    assert.equal(updatesFromEcho.length,1);
+    assert.equal(writes.filter(id=>id==='received-late-video').length,1);
+
+    incomplete.payload.message.id='received-video-retry';
+    confirmed.payload.message.id=incomplete.payload.message.id;
+    await deliver(incomplete);
+    failNextMetaWrite=true;
+    assert.equal((await deliver(confirmed)).code,503,'A falha de gravação do anexo deve permitir reenvio');
+    assert.equal(saved.get('received-video-retry').kind,'video');
+    assert.equal((await deliver(confirmed)).body.status,'duplicate');
+    assert.equal(updatesFromEcho.length,2);
+    assert.equal(writes.filter(id=>id==='received-video-retry').length,1);
+    assert.equal(mediaWrites.at(-1).message_id,saved.get('received-video-retry').id);
+  });
   const beforeIgnoredEvents = storage.mock.callCount();
   const ack = {event:'message.ack',payload:{instance_id:instance,message_ids:['ack-private-id'],chat:phone}};
   for (const {fields,group,isFromMe} of [

@@ -48,8 +48,8 @@ function normalizeEvent(event, expectedInstance) {
   const mediaName = typeof rawName === 'string' ? rawName.slice(0, 180) : null;
   let mediaDownload = null;
   if (['image','audio','video','document','sticker'].includes(kind) &&
-      typeof m.direct_path === 'string' && m.direct_path.length <= 4096 &&
-      typeof m.media_key === 'string' && m.media_key.length <= 1024) {
+      typeof m.direct_path === 'string' && m.direct_path.startsWith('/') && m.direct_path.length <= 4096 &&
+      typeof m.media_key === 'string' && m.media_key.length > 0 && m.media_key.length <= 1024) {
     mediaDownload = {
       direct_path:m.direct_path,media_key:m.media_key,
       file_sha256:typeof m.file_sha256 === 'string' ? m.file_sha256.slice(0,512) : null,
@@ -135,19 +135,37 @@ function assertOwner(lead, config) {
 }
 async function findMessage(message, config) {
   return supabase('crm_pilot_messages?' + new URLSearchParams({
-    select: 'id', source: 'eq.zapi', instance_id: 'eq.' + message.instanceId,
+    select: 'id,lead_id,direction,kind', source: 'eq.zapi', instance_id: 'eq.' + message.instanceId,
     external_message_id: 'eq.' + message.messageId, limit: '1'
   }), { method: 'GET' }, config);
 }
-async function persistMediaMetadata(message, config) {
+async function enrichDuplicateMedia(record, message, leadId, config) {
+  if (!message.mediaDownload || record.kind !== 'unknown' ||
+      record.lead_id !== leadId || record.direction !== message.direction) return 'duplicate';
+  // A richer event for the same message can identify the media after its first delivery.
+  const changed = await supabase('crm_pilot_messages?' + new URLSearchParams({
+    id: 'eq.' + record.id, lead_id: 'eq.' + leadId, direction: 'eq.' + message.direction,
+    kind: 'eq.unknown', select: 'id'
+  }), {
+    method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
+      kind: message.kind,
+      ...(message.mediaName ? { media_name: message.mediaName } : {}),
+      ...(message.body ? { body: message.body } : {})
+    })
+  }, config);
+  return changed.length ? 'enriched' : 'duplicate';
+}
+async function persistMediaMetadata(message, config, leadId) {
   if (!message.mediaDownload) return;
-  const records = await findMessage(message, config);
-  if (!records[0]?.id) throw new Error('crm_media_message_missing');
+  const [record] = await findMessage(message, config);
+  if (!record?.id) throw new Error('crm_media_message_missing');
+  if (record.lead_id !== leadId || record.direction !== message.direction || record.kind !== message.kind) return;
   // Nunca expor download_metadata no frontend. RLS bloqueia anon/authenticated.
   await supabase('crm_pilot_media?on_conflict=message_id', {
     method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({
-      message_id: records[0].id,
+      message_id: record.id,
       media_type: message.kind, mime_type: message.mimeType,
       filename: message.mediaName, file_length: message.mediaLength,
       download_metadata: message.mediaDownload
@@ -178,7 +196,8 @@ async function persist(message, config) {
       leadId = assertOwner(concurrent[0], config);
     }
   }
-  if ((await findMessage(message, config)).length) return 'duplicate';
+  const [existing] = await findMessage(message, config);
+  if (existing) return { leadId, status: await enrichDuplicateMedia(existing, message, leadId, config) };
   try {
     await supabase('crm_pilot_messages', {
       method: 'POST', headers: { Prefer: 'return=minimal' },
@@ -191,10 +210,11 @@ async function persist(message, config) {
   } catch (error) {
     if (error.status !== 409) throw error;
     // UNIQUE(source,instance_id,external_message_id) impede duplicata em corrida.
-    if (!(await findMessage(message, config)).length) throw error;
-    return 'duplicate';
+    const [concurrent] = await findMessage(message, config);
+    if (!concurrent) throw error;
+    return { leadId, status: await enrichDuplicateMedia(concurrent, message, leadId, config) };
   }
-  return 'stored';
+  return { leadId, status: 'stored' };
 }
 function webhookOrigin(requestUrl = '') {
   const query = requestUrl.split('?')[1] || '';
@@ -317,11 +337,11 @@ module.exports = async function handler(req, res) {
     return res.status(204).end();
   }
   try {
-    const result = await persist(message, config);
-    await persistMediaMetadata(message, config);
+    const { leadId, status } = await persist(message, config);
+    await persistMediaMetadata(message, config, leadId);
     const kindDiagnostic = message.kind === 'unknown' ? { unknown_type: describeUnknownType(event.payload) } : {};
-    console.info('zappy_inbound_persisted', { ...logContext, ...kindDiagnostic, status: result, direction: message.direction, kind: message.kind });
-    return res.status(200).json({ received: true, status: result });
+    console.info('zappy_inbound_persisted', { ...logContext, ...kindDiagnostic, status, direction: message.direction, kind: message.kind });
+    return res.status(200).json({ received: true, status });
   } catch (error) {
     // Sem log de mensagens, telefones ou credenciais. 503 permite retry pelo provedor.
     console.error('zappy_inbound_storage_failed', error.message);
