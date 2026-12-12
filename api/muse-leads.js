@@ -1,5 +1,6 @@
 'use strict';
 const m=require('../lib/muse-integration.cjs');
+const notifications=require('../lib/crm-notifications.cjs');
 
 module.exports=async function handler(req,res){
   if(!['POST','GET'].includes(req.method))return m.reply(res,405,{error:'method_not_allowed'});
@@ -28,6 +29,12 @@ module.exports=async function handler(req,res){
       method:'POST',body:JSON.stringify({p_payload:payload,p_event_id:payload.external_event_id,p_request_hash:m.payloadHash(payload)})
     });
     if(!result||!m.UUID.test(result.lead_id||'')||!m.UUID.test(result.owner_consultant_id||''))throw new Error('invalid_rpc_response');
+    // Intake is committed before delivery. Push failures must not duplicate or
+    // roll back the lead; the transactional outbox is retried by maintenance.
+    if(!result.is_test&&result.owner_consultant_id){
+      try{await notifications.dispatch(config,{leadId:result.lead_id,limit:4});}
+      catch{console.warn('crm_push_deferred');}
+    }
     return m.reply(res,result.duplicate||!result.created?200:201,result);
   }catch(error){return m.fail(res,error);}
 };

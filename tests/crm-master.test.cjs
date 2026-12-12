@@ -306,6 +306,7 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
     const mediaUrls=new Map([['message','blob:fixture']]);
     let mediaDownloadController=new AbortController();
     const noop=()=>{},musePanel={reset:()=>$('muse-qualification').replaceChildren()};
+    const accessPanel={reset:()=>$('access').replaceChildren()};
     const renderCrmReturnStatus=noop,calendarToday=noop,clearGlobalActivity=noop,resetListings=noop;
     const setView=noop,populateFilters=noop,renderSummary=noop,renderConversations=noop,renderTeamDay=noop,renderCalendar=noop;
     ${disposeMedia}
@@ -319,6 +320,7 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
     ()=>pendingSummary,{revokeObjectURL:url=>revoked.push(url)});
   $('messages').textContent='Histórico da conta anterior';
   $('muse-qualification').textContent='Qualificação da conta anterior';
+  $('access').textContent='Acessos da conta anterior';
   const session=id=>({user:{id}});
   onAuthChange('INITIAL_SESSION',session('primeira'));
   const firstLoad=master.load();
@@ -329,6 +331,7 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   assert.equal($('master-data').hidden,true);
   assert.equal($('messages').textContent,'');
   assert.equal($('muse-qualification').textContent,'');
+  assert.equal($('access').textContent,'');
   assert.equal(master.activeConversation,null);
   assert.equal(mediaSignal.aborted,true);
   assert.deepEqual(revoked,['blob:fixture']);

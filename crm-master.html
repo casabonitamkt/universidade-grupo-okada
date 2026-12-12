@@ -1,5 +1,7 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CRM Master | Casa Bonita e Móveis Modernos</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#486247">
 <link rel="icon" type="image/jpeg" sizes="220x220" href="/assets/casa-bonita-logo.jpg">
 <link rel="stylesheet" href="/assets/crm-muse.css?v=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -131,6 +133,7 @@ video.media-preview{width:min(100%,580px)}
 <div class="side-caption">VISÃO GERENCIAL</div>
 <nav class="nav" id="nav" aria-label="Navegação gerencial" hidden>
 <button type="button" data-view="overview" class="active"><span class="nav-icon" aria-hidden="true">◫ </span>Visão geral</button>
+<button type="button" data-view="access">Acessos da equipe</button>
 <button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span>Consultores</button>
 <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
 <button type="button" data-view="team-day">Meu dia da equipe</button>
@@ -146,6 +149,7 @@ video.media-preview{width:min(100%,580px)}
 <div class="page-head">
   <div><span class="eyebrow">CASA BONITA & MÓVEIS MODERNOS · DIRETORIA</span><h1 id="page-title">CRM Master</h1><p class="sub" id="page-subtitle">Acompanhe os quatro consultores em um único painel.</p></div>
   <div class="page-actions">
+    <a class="refresh" href="/crm-acesso.html">Acesso e notificações no celular</a>
     <a class="refresh" href="/crm-ajuda.html">Ajuda do CRM</a>
     <a class="refresh" href="/crm-piloto.html?visao=demonstracao">Ver como consultor</a>
     <button type="button" class="refresh" id="refresh">Atualizar ↻</button>
@@ -165,6 +169,7 @@ video.media-preview{width:min(100%,580px)}
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
 </section>
+<section id="access" class="section" hidden></section>
 <section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
 <section id="conversations" class="section" hidden><div id="conversation-team" role="group" aria-label="Conversas por consultor"></div><div class="toolbar"><select id="conversation-filter" aria-label="Consultor das conversas"><option value="">Todos os consultores</option></select><select id="conversation-stage" aria-label="Etapa da conversa"><option value="">Todas as etapas</option></select><input id="search" type="search" placeholder="Buscar cliente ou telefone" aria-label="Buscar cliente"></div>
 <div class="conversation-layout"><article class="panel"><h2>Conversas <span class="badge" id="conversation-count">0</span></h2><p class="note">Consulta da carteira a cada 15 s · horário de Brasília</p><div class="conversation-list" id="conversation-list"></div></article>
@@ -250,6 +255,8 @@ video.media-preview{width:min(100%,580px)}
 </main>
 <script src="/assets/crm-checklist.js?v=espera-sem-resposta"></script>
 <script src="/assets/crm-muse.js?v=1"></script>
+<script src="/assets/crm-mobile.js?v=1"></script>
+<script src="/assets/crm-access-ui.js?v=1"></script>
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co',KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
@@ -271,6 +278,8 @@ let masterSessionVersion=0;
 const mediaUrls=new Map();
 let mediaDownloadController=new AbortController();
 const musePanel=window.CrmMuse?.createPanel({container:$('muse-qualification'),getToken:sessionToken});
+window.CrmMobile?.init({getToken:sessionToken});
+const accessPanel=window.CrmAccess?.create({container:$('access'),getToken:sessionToken});
 const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
 const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
@@ -404,7 +413,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -414,6 +423,7 @@ function setView(next){
     renderConversations();
     if(activeConversation?.lead.id===selectedLead)void musePanel?.load(activeConversation.lead);
   }
+  if(next==='access')void accessPanel?.load();
   if(next==='team-day'||next==='followup')void loadDayExecution();
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
@@ -1201,6 +1211,7 @@ function clearMasterConversation(){
 }
 function clearMasterData(){
   masterSessionVersion++;
+  accessPanel?.reset();
   dayExecutionRequest++;
   $('master-data').hidden=$('nav').hidden=true;
   $('refresh').disabled=false;
@@ -1252,6 +1263,7 @@ async function load(){
     if((view==='global'||view==='global-listings')&&$('global-nav').hidden){clearGlobalActivity();resetListings();setView('overview')}
     populateFilters();renderSummary();renderConversations();
     $('master-data').hidden=false;$('nav').hidden=false;
+    if(view==='access')void accessPanel?.load();
     if(view==='team-day'||view==='followup')void loadDayExecution();
     if(view==='global')void loadGlobalActivity();
     if(view==='global-listings')void loadListings();
@@ -1268,7 +1280,7 @@ async function load(){
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
-window.addEventListener('pagehide',()=>{musePanel?.dispose();disposeMasterMedia();});
+window.addEventListener('pagehide',()=>{musePanel?.dispose();accessPanel?.dispose();disposeMasterMedia();});
 $('global-more').addEventListener('click',()=>loadGlobalActivity(true));
 $('global-group').addEventListener('change',()=>loadGlobalActivity());
 $('global-clear').addEventListener('click',()=>{globalContact=null;globalLabel='';void loadGlobalActivity()});

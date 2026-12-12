@@ -252,6 +252,27 @@ test('evento sem tipo identificado permanece no histórico sem marcar resposta o
   assert.match(h.elements.get('leads').children[0].textContent,/Enviei as opções/);
 });
 
+test('o link de notificação abre Conversas e carrega o lead atribuído à conta',async()=>{
+  const id='11111111-1111-4111-8111-111111111111';
+  const h=harness({search:'?lead='+id});
+  h.leads[0].id=id;
+  h.messages[id]=h.messages['lead-1'];
+  await settle();
+  assert.equal(h.elements.get('page-title').textContent,'Conversas');
+  assert.equal(h.elements.get('conversation-layout').dataset.mobileThread,'true');
+  assert.equal(h.elements.get('title').textContent,'Cliente Um');
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+});
+
+test('o link de um lead fora da carteira mantém o aviso e não consulta o histórico',async()=>{
+  const id='22222222-2222-4222-8222-222222222222';
+  const h=harness({search:'?lead='+id});
+  await settle();
+  assert.match(h.elements.get('sync').textContent,/não está mais nesta carteira/);
+  assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem original/);
+  assert.equal(h.requests.some(request=>request.filter?.value===id),false);
+});
+
 test('CRM oculta carteira e conversa ao sair e descarta a consulta anterior',async()=>{
   let waitForLeads=false,resolveLeads;
   const h=harness({beforeLeadsRead:()=>waitForLeads?new Promise(resolve=>{resolveLeads=resolve}):undefined});
