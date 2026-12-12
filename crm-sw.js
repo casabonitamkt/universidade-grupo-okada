@@ -33,8 +33,15 @@ self.addEventListener('notificationclick',event=>{
   event.waitUntil((async()=>{
     const url=new URL(target,self.location.origin).href;
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-    const existing=windows.find(client=>{try{return new URL(client.url).origin===self.location.origin}catch{return false}});
-    if(existing){await existing.navigate(url);await existing.focus();return;}
+    const crmWindows=windows.filter(client=>{
+      try{
+        const current=new URL(client.url);
+        return current.origin===self.location.origin&&current.pathname===CRM_DEFAULT;
+      }catch{return false}
+    });
+    let destination=crmWindows.find(client=>client.url===url);
+    if(!destination&&crmWindows.length)destination=await crmWindows[0].navigate(url).catch(()=>null);
+    if(destination&&await destination.focus().catch(()=>null))return;
     await self.clients.openWindow(url);
   })());
 });

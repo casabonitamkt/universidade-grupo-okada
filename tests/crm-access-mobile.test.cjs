@@ -91,11 +91,22 @@ test('logout removes this device subscription and does not send data to another 
   assert.equal(h.unsubscribed(),1);
   const payload=JSON.parse(h.calls.at(-1).request.body);assert.equal(payload.action,'unsubscribe');assert.equal(payload.endpoint,endpoint);
 });
-function workerHarness(){
-  const handlers={},notifications=[],navigated=[],opened=[];let focused=0;
-  const self={location:{origin:'https://crm.example.invalid'},addEventListener:(name,fn)=>{handlers[name]=fn;},skipWaiting:async()=>{},registration:{showNotification:async(title,settings)=>{notifications.push({title,settings});}},clients:{claim:async()=>{},matchAll:async()=>[{url:'https://crm.example.invalid/crm-acesso.html',navigate:async url=>navigated.push(url),focus:async()=>focused++}],openWindow:async url=>opened.push(url)}};
+function workerHarness(paths=['/crm-piloto.html'],options={}){
+  const handlers={},notifications=[],navigated=[],opened=[],focused=[];
+  const origin='https://crm.example.invalid';
+  const windows=paths.map(path=>{
+    const client={
+      url:origin+path,
+      async navigate(url){navigated.push({from:path,url});return options.closeOnNavigate?null:client;},
+      async focus(){focused.push(path);return client;}
+    };
+    return client;
+  });
+  const self={location:{origin},addEventListener:(name,fn)=>{handlers[name]=fn;},skipWaiting:async()=>{},
+    registration:{showNotification:async(title,settings)=>{notifications.push({title,settings});}},
+    clients:{claim:async()=>{},matchAll:async()=>windows,openWindow:async url=>opened.push(url)}};
   vm.runInNewContext(worker,{self,URL});
-  return {handlers,notifications,navigated,opened,focused:()=>focused};
+  return {handlers,notifications,navigated,opened,focused};
 }
 test('service worker always displays generic push content and rejects external navigation',async()=>{
   const h=workerHarness();let work;
@@ -106,10 +117,38 @@ test('service worker always displays generic push content and rejects external n
   assert.equal(h.notifications[0].settings.data.url,'/crm-piloto.html');
   assert.equal(h.handlers.fetch,undefined,'No private content caching');
 });
-test('notification click preserves only a valid lead UUID and opens the authenticated CRM route',async()=>{
-  const h=workerHarness();let work;
-  h.handlers.notificationclick({notification:{close(){},data:{url:'/crm-piloto.html?lead='+fixtureUser.id+'&token=never-forward'}},waitUntil:p=>{work=p;}});await work;
-  assert.deepEqual(h.navigated,['https://crm.example.invalid/crm-piloto.html?lead='+fixtureUser.id]);assert.equal(h.focused(),1);
+async function openNotification(h,url){
+  let work;
+  h.handlers.notificationclick({notification:{close(){},data:{url}},waitUntil:promise=>{work=promise;}});
+  await work;
+}
+test('notification opens a new CRM tab when only University and Master tabs are open',async()=>{
+  const h=workerHarness(['/aula.html','/crm-master.html','/crm-acesso.html']);
+  await openNotification(h,'/crm-piloto.html?lead='+fixtureUser.id+'&token=never-forward');
+  assert.deepEqual(h.opened,['https://crm.example.invalid/crm-piloto.html?lead='+fixtureUser.id]);
+  assert.deepEqual(h.navigated,[]);
+  assert.deepEqual(h.focused,[]);
+});
+test('notification reuses the consultant CRM and ignores external links',async()=>{
+  const h=workerHarness(['/aula.html','/crm-piloto.html?lead='+fixtureUser.id,'/crm-master.html']);
+  await openNotification(h,'https://other.example.invalid/crm-piloto.html?lead='+fixtureUser.id);
+  assert.deepEqual(h.navigated,[{from:'/crm-piloto.html?lead='+fixtureUser.id,url:'https://crm.example.invalid/crm-piloto.html'}]);
+  assert.deepEqual(h.focused,['/crm-piloto.html?lead='+fixtureUser.id]);
+  assert.deepEqual(h.opened,[]);
+});
+test('notification focuses the CRM tab already showing the target lead',async()=>{
+  const destination='/crm-piloto.html?lead='+fixtureUser.id;
+  const h=workerHarness(['/crm-piloto.html','/crm-master.html',destination]);
+  await openNotification(h,destination);
+  assert.deepEqual(h.focused,[destination]);
+  assert.deepEqual(h.navigated,[]);
+  assert.deepEqual(h.opened,[]);
+});
+test('notification opens a new CRM tab if the tab being reused closes',async()=>{
+  const h=workerHarness(['/crm-piloto.html'],{closeOnNavigate:true});
+  await openNotification(h,'/crm-piloto.html?lead='+fixtureUser.id);
+  assert.deepEqual(h.opened,['https://crm.example.invalid/crm-piloto.html?lead='+fixtureUser.id]);
+  assert.deepEqual(h.focused,[]);
 });
 function accessHarness(options={}){
   const elements=new Map(),calls=[],timers=[],storageData=new Map(),historyCalls=[],redirects=[];let authListener;
