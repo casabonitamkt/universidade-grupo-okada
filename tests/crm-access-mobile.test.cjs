@@ -64,13 +64,30 @@ test('permission is requested by the click before async Auth work; subscription 
   assert.equal(payload.action,'test');assert.equal(payload.endpoint,endpoint);
   assert.match(h.container.textContent,/Teste solicitado/);
 });
-test('existing browser subscription requires explicit consent to bind the current human account',async()=>{
+test('an existing device still requires consent when it is not linked to this account',async()=>{
   const h=mobileHarness({existing:true,permission:'granted'});await settle();
-  assert.equal(h.calls.some(x=>x.request.method==='POST'),false);
+  assert.deepEqual(h.calls.filter(x=>x.request.body).map(x=>JSON.parse(x.request.body).action),['subscription_status']);
+  assert.equal(h.button('Testar aviso neste aparelho').disabled,true);
   assert.match(h.container.textContent,/confirmar o vínculo/);
   await h.button('Ativar avisos neste aparelho').onclick();
   assert.equal(h.steps.includes('subscribe-device'),false);
   assert.equal(JSON.parse(h.calls.at(-1).request.body).action,'subscribe');
+});
+test('reopening the CRM recognizes an active link without activating or sending a test',async()=>{
+  let subscribed=true;
+  const h=mobileHarness({existing:true,permission:'granted',handler:async body=>({
+    ok:true,status:200,json:async()=>body?{subscribed}:{public_key:fixtureKey,subscribed:true}
+  })});
+  await settle();
+  assert.equal(h.button('Testar aviso neste aparelho').disabled,false);
+  assert.match(h.container.textContent,/Avisos vinculados à sua conta neste aparelho/);
+  assert.deepEqual(JSON.parse(h.calls.at(-1).request.body),{action:'subscription_status',endpoint});
+  assert.equal(h.steps.includes('request-permission'),false);
+  subscribed=false;
+  await h.panel.refresh();
+  assert.equal(h.button('Testar aviso neste aparelho').disabled,true);
+  assert.doesNotMatch(h.container.textContent,/Avisos vinculados/);
+  assert.deepEqual(h.calls.filter(x=>x.request.body).map(x=>JSON.parse(x.request.body).action),['subscription_status','subscription_status']);
 });
 test('permission denial never creates a subscription or sends a test',async()=>{
   const h=mobileHarness({denied:true});await settle();await h.button('Ativar avisos neste aparelho').onclick();

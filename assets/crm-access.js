@@ -34,9 +34,10 @@
   async function token(){const {data}=await client.auth.getSession();return data?.session?.access_token||null;}
   async function renderAccount(session){
     const generation=++sessionGeneration;
+    mobilePanel?.dispose();mobilePanel=null;
+    $('access-mobile').hidden=true;
     if(!session){
-      mobilePanel?.dispose();mobilePanel=null;
-      $('access-login').hidden=false;$('access-account').hidden=true;$('access-mobile').hidden=true;$('access-mobile-login-note').hidden=false;return;
+      $('access-login').hidden=false;$('access-account').hidden=true;$('access-mobile-login-note').hidden=false;return;
     }
     const {data:profile,error}=await client.from('profiles').select('id,full_name,role,store').eq('id',session.user.id).single();
     if(generation!==sessionGeneration)return;
@@ -45,7 +46,7 @@
     $('access-account-name').textContent=profile.full_name||'Sua conta';
     $('access-account-details').textContent=[profile.store,session.user.email].filter(Boolean).join(' · ');
     $('access-master-link').hidden=!(profile.role==='admin'&&DIRECTORS.has(session.user.id));
-    mobilePanel?.dispose();mobilePanel=global.CrmMobile?.mount({container:$('access-mobile'),getToken:token});
+    mobilePanel=global.CrmMobile?.mount({container:$('access-mobile'),getToken:token});
   }
   function showRecovery(session){
     recoveryReady=Boolean(session?.user&&!initialError&&(recoveryEvent||recoveryMarker));

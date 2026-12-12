@@ -12,6 +12,13 @@ module.exports=async function handler(req,res){
       return m.reply(res,200,{public_key:settings.publicKey,user_id:id,subscribed:rows.length>0,subscription_count:rows.length});
     }
     const input=await auth.body(req,8192);
+    if(input.action==='subscription_status'){
+      if(!push.endpointAllowed(input.endpoint))throw new m.ApiError(422,'invalid_push_endpoint');
+      const rows=await m.rest(config,m.query('crm_push_subscriptions',{
+        select:'endpoint',user_id:'eq.'+id,revoked_at:'is.null'
+      }));
+      return m.reply(res,200,{subscribed:rows.some(row=>row.endpoint===input.endpoint)});
+    }
     if(input.action==='subscribe'){
       push.settings();
       const value=push.subscription(input.subscription);
