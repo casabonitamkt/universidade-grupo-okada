@@ -176,6 +176,17 @@ async function verifyAssignedContact(active,contactId,isCurrent,signal){
 
 let liveRun=0, lastHistory='', liveRead=null;
 
+function readLiveHistory(active,contactId,signal){
+  const query=new URLSearchParams({
+    select:'id,direction,kind,body',lead_id:'eq.'+contactId,kind:commercialHistoryFilter,order:'event_at.desc,id.desc',limit:'20'
+  });
+  return request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken,signal});
+}
+function liveHistoryKey(contact,messages){
+  return JSON.stringify([contact?.stage,contact?.next_contact_on,contact?.next_contact_action,
+    messages.map(message=>[message.id,message.direction,message.kind,message.kind==='text'?redact(message.body):null])]);
+}
+
 function clearLiveAdvice(){
   lastHistory='';
   $('live-advice').textContent='';
@@ -202,10 +213,7 @@ async function checkLive(){
   const {signal}=liveRead;
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
-    const query=new URLSearchParams({
-      select:'id,direction,kind,body',lead_id:'eq.'+contactId,kind:commercialHistoryFilter,order:'event_at.desc,id.desc',limit:'20',
-    });
-    const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken,signal});
+    const messages=await readLiveHistory(active,contactId,signal);
     if(!isCurrent())return;
     if(!messages.length){
       if(!await verifyAssignedContact(active,contactId,isCurrent,signal))return;
@@ -214,7 +222,7 @@ async function checkLive(){
       return;
     }
     const contact=contacts.find(entry=>entry.id===contactId);
-    const history=[contact?.stage,contact?.next_contact_on,contact?.next_contact_action,...messages.map(m=>m.id)].join('|');
+    const history=liveHistoryKey(contact,messages);
     if(history===lastHistory)return;
     clearLiveAdvice();
     $('live-status').textContent='Preparando sugestão para este contato…';
@@ -725,9 +733,26 @@ function extractDraft(text){
 
 $('live-copy').addEventListener('click',async()=>{
   const button=$('live-copy');
-  const draft=button.dataset.draft,run=liveRun;
-  const isCurrent=()=>run===liveRun&&button.dataset.draft===draft;
-  if(!draft||!await verifyCopyAccess(isCurrent)||!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
+  const draft=button.dataset.draft,run=liveRun,history=lastHistory;
+  const active=session,contactId=$('contact').value;
+  const isCurrent=()=>session===active&&$('contact').value===contactId&&run===liveRun&&button.dataset.draft===draft&&lastHistory===history;
+  if(!active||!draft||!await verifyCopyAccess(isCurrent))return;
+  try{
+    const messages=await readLiveHistory(active,contactId);
+    if(!isCurrent())return;
+    const contact=contacts.find(entry=>entry.id===contactId);
+    if(liveHistoryKey(contact,messages)!==history){
+      clearLiveAdvice();
+      $('live-status').textContent='O histórico mudou. Aguarde a sugestão atualizada.';
+      return;
+    }
+  }catch(error){
+    if(!isCurrent())return;
+    if(error.status===401){endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+    else $('live-status').textContent='Não foi possível conferir o histórico atual. Tente copiar novamente.';
+    return;
+  }
+  if(!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
   try{
     await navigator.clipboard.writeText(draft);
     if(isCurrent())$('live-status').textContent='Resposta copiada. Revise antes de enviar.';

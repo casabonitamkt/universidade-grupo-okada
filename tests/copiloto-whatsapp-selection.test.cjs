@@ -49,6 +49,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let controlArrived=false;
   let reactionArrived=false;
   let unknownArrived=false;
+  let latestCustomerMessage='';
   let briefingCalls=0;
   let lastBriefing;
   let includePhoneCollision = false;
@@ -127,6 +128,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
             ...(controlArrived?[{id:'control-event',direction:'entrada',kind:'protocol',body:null}]:[]),
             ...(reactionArrived?[{id:'reaction-event',direction:'entrada',kind:'reaction',body:null}]:[]),
             ...(unknownArrived?[{id:'unknown-event',direction:'entrada',kind:'unknown',body:null}]:[]),
+            ...(latestCustomerMessage?[{id:'latest-commercial-message',direction:'entrada',kind:'text',body:latestCustomerMessage}]:[]),
             ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
             {id:url,kind:'text',body:'Teste interno'}
           ].filter(row=>!excluded.includes(row.kind));
@@ -266,6 +268,22 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   activeChat = { privateId: '123456789@lid', label: 'Bruno' };
   await timers[900]();
   await flush();
+
+  const copiesBeforeUpdate=clipboard.length;
+  latestCustomerMessage='Quero a opção em tom claro.';
+  await element('live-copy').events.click();
+  assert.equal(clipboard.length,copiesBeforeUpdate,'A orientação anterior fica indisponível mesmo antes do próximo ciclo.');
+  assert.equal(element('live-copy').hidden,true);
+  assert.match(element('live-status').textContent,/histórico mudou/i);
+  await timers[30000]();
+  assert.match(lastBriefing,/Quero a opção em tom claro/);
+  await element('live-copy').events.click();
+  assert.equal(clipboard.length,copiesBeforeUpdate+1);
+
+  latestCustomerMessage='Prefiro a opção em tom escuro.';
+  await timers[30000]();
+  assert.match(lastBriefing,/Prefiro a opção em tom escuro/,'Uma correção com o mesmo identificador também renova a orientação.');
+  latestCustomerMessage='';
 
   // O retorno da IA pode chegar antes da próxima verificação periódica da conversa.
   holdAdvice=true;
