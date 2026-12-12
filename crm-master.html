@@ -395,7 +395,9 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId,filen
       if(data.error==='authentication_unavailable')throw Error('Não foi possível validar a sessão agora. Tente abrir a mídia novamente.');
       if(data.error==='media_not_configured')
         throw Object.assign(new Error('A integração de mídia está indisponível neste ambiente. Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
-      if(['media_not_available','media_format_not_supported'].includes(data.error))
+      if(data.error==='media_not_available')
+        throw Error('Os dados deste arquivo ainda não estão disponíveis. Tente novamente ou peça ao consultor que abra o arquivo na conversa do WhatsApp.');
+      if(data.error==='media_format_not_supported')
         throw Object.assign(new Error('Prévia indisponível para este arquivo. Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable'&&data.provider_status===400)
         throw Object.assign(new Error('A Zappy recusou a prévia. Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});

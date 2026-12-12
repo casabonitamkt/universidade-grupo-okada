@@ -256,8 +256,8 @@ const mediaViewers=[
 const unavailablePreviews=[
  {name:'ambiente sem acesso à integração de mídia',kind:'video',mediaConfigured:false,status:503,hint:/A integração de mídia está indisponível neste ambiente/},
  {name:'documento de formato genérico',kind:'document',mime:'application/octet-stream',status:415},
- {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404},
- {name:'imagem sem metadados e telefone inválido',kind:'image',mime:'image/png',missingMetadata:true,status:404,phone:'123?text=fixture'},
+ {name:'imagem aguardando dados de download',kind:'image',mime:'image/png',missingMetadata:true,status:404,retry:true,whatsAppFallback:true},
+ {name:'imagem aguardando dados de download e telefone inválido',kind:'image',mime:'image/png',missingMetadata:true,status:404,retry:true,whatsAppFallback:true,phone:'123?text=fixture'},
  {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
  {name:'vídeo vazio devolvido pela Zappy',kind:'video',mime:'video/mp4',status:502,downloads:1,retry:true,
   providerResponse:new Response(null,{status:204}),hint:/A Zappy devolveu um arquivo vazio/},
@@ -372,7 +372,7 @@ for(const viewer of mediaViewers){
    assert.match(notices[0].message,scenario.hint??viewer.help,viewer.file);
    assert.equal(button.hidden,!scenario.retry,viewer.file);
    const links=notices[0].children.filter(child=>child?.tag==='a');
-   if(viewer.name==='viewMedia'&&!scenario.retry&&!scenario.phone){
+   if(viewer.name==='viewMedia'&&(!scenario.retry||scenario.whatsAppFallback)&&!scenario.phone){
     assert.equal(links.length,1);
     assert.equal(links[0].href,'https://wa.me/'+phone);
     assert.equal(links[0].target,'_blank');
