@@ -189,6 +189,27 @@ test('vídeo maior que 4MB é transmitido em partes sem limite de resposta conve
 });
 
 
+test('recusa vídeo vazio retornado com sucesso pela Zappy',async t=>{
+ const responses=[
+  ['HTTP 204 sem corpo',new Response(null,{status:204})],
+  ['stream binário vazio',new Response(new Uint8Array(),{headers:{'content-type':'video/mp4'}})],
+  ['JSON sem corpo',new Response(null,{headers:{'content-type':'application/json'}})]
+ ];
+ for(const [name,providerResponse] of responses){
+  await t.test(name,async()=>{
+   const h=setup({kind:'video',mime:'video/mp4',providerResponse});
+   try{
+    const result=res();
+    await handler(req(),result);
+    assert.equal(result.code,502);
+    assert.deepEqual(result.body,{error:'provider_media_empty'});
+    assert.equal(result.chunks.length,0);
+    assert.equal(h.downloads,1);
+   }finally{h.restore()}
+  });
+ }
+});
+
 test('falha no download registra categoria fixa sem expor detalhes da exceção',async()=>{
  const failure=new Error('dado interno simulado');
  failure.name='TimeoutError';
@@ -214,6 +235,8 @@ const unavailablePreviews=[
  {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404},
  {name:'imagem sem metadados e telefone inválido',kind:'image',mime:'image/png',missingMetadata:true,status:404,phone:'123?text=fixture'},
  {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
+ {name:'vídeo vazio devolvido pela Zappy',kind:'video',mime:'video/mp4',status:502,downloads:1,retry:true,
+  providerResponse:new Response(null,{status:204}),hint:/A Zappy devolveu um arquivo vazio/},
  {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true,hint:/A Zappy não disponibilizou/},
  {name:'validação temporariamente indisponível',kind:'video',mime:'video/mp4',authStatus:503,status:503,retry:true,hint:/Não foi possível validar a sessão agora/}
 ];

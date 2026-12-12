@@ -159,6 +159,10 @@ module.exports=async function handler(req,res){
     const isJson=z.headers.get('content-type')?.toLowerCase().startsWith('application/json');
     const bytes=await readMediaBody(z,isJson?MAX_JSON_BYTES:MAX_BYTES);
     if(bytes===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
+    if(!bytes.length){
+      console.error('crm_media_provider_empty',{kind:msg.kind});
+      return response(res,502,{error:'provider_media_empty'});
+    }
     const content=isJson?decodeMediaAnswer(JSON.parse(new TextDecoder().decode(bytes))):bytes;
     if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
     if(!content){

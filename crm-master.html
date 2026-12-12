@@ -382,6 +382,7 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId,filen
       if(data.error==='provider_download_unavailable'&&data.provider_status===400)
         throw Object.assign(new Error('A Zappy recusou a prévia. Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw Error('A Zappy não disponibilizou este arquivo.');
+      if(data.error==='provider_media_empty')throw Error('A Zappy devolveu um arquivo vazio. Tente abrir novamente.');
       if(data.error==='provider_response_unrecognized')throw Error('A Zappy retornou um formato inesperado.');
       if(r.status===413||data.error==='media_too_large')throw Object.assign(Error('Este arquivo é grande demais para a prévia do CRM. O consultor pode abrir a mídia no WhatsApp.'),{previewUnavailable:true});
       if(r.status===401)throw Error('Sessão expirada. Entre novamente na Universidade.');
