@@ -25,6 +25,8 @@ let session=null, contacts=[], generation=0, generating=false;
 const sessionKey='okadaCopilotSession';
 const rememberedSessionKey='okadaCopilotRememberedSession';
 const commercialHistoryFilter='not.in.(protocol,reaction,unknown)';
+// A Muse ainda não sincroniza o histórico do canal com o Copiloto do WhatsApp.
+const copilotSourceFilter='neq.muse';
 
 async function request(path,{body,accessToken,signal}={}){
   const active=session;
@@ -147,6 +149,7 @@ async function loadContacts({accessToken,userId}){
     const query=new URLSearchParams({
       select:'id,display_name,phone,stage,next_contact_on,next_contact_action',
       owner_consultant_id:'eq.'+userId,
+      source:copilotSourceFilter,
       order:'last_message_at.desc.nullslast,id.asc',
       offset:String(offset),limit:String(pageSize),
     });
@@ -156,7 +159,7 @@ async function loadContacts({accessToken,userId}){
   }
 }
 async function verifyAssignedContact(active,contactId,isCurrent,signal){
-  const query=new URLSearchParams({select:'id',id:'eq.'+contactId,owner_consultant_id:'eq.'+active.userId,limit:'1'});
+  const query=new URLSearchParams({select:'id',id:'eq.'+contactId,owner_consultant_id:'eq.'+active.userId,source:copilotSourceFilter,limit:'1'});
   const rows=await request('/rest/v1/crm_pilot_leads?'+query,{accessToken:active.accessToken,signal});
   if(session!==active||!isCurrent())return false;
   if(rows.some(row=>row.id===contactId))return true;
@@ -370,7 +373,7 @@ async function followWhatsApp(){
   if(!portfolio.length){
     clearNameConfirmation();
     $('unlink-chat').hidden=true;
-    $('follow-status').textContent='Abra o painel com a conta do consultor responsável por este contato.';
+    $('follow-status').textContent='Não há contatos disponíveis para acompanhar com esta conta.';
     return;
   }
   if(followPending)return;
@@ -538,7 +541,7 @@ async function openSession(credentials){
   $('search').disabled=false;
   filterContacts();
   void followWhatsApp();
-  $('status').textContent=contacts.length?'Selecione o contato aberto no WhatsApp.':'Sua conta não tem contatos atribuídos no CRM.';
+  $('status').textContent=contacts.length?'Selecione o contato aberto no WhatsApp.':'Sua conta não tem contatos disponíveis para o Copiloto.';
 }
 
 async function getStoredSession(expectedUserId){
@@ -619,7 +622,7 @@ $('refresh-contacts').addEventListener('click',async()=>{
     contacts=updated;
     filterContacts();
     clearResult();
-    $('status').textContent=contacts.length?'Carteira atualizada.':'Sua conta não tem contatos atribuídos no CRM.';
+    $('status').textContent=contacts.length?'Carteira atualizada.':'Sua conta não tem contatos disponíveis para o Copiloto.';
   }catch(error){
     if(session!==active)return;
     if(error.status===401){

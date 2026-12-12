@@ -55,6 +55,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let emptyPortfolio = false;
   let withdrawnContact = null;
   let whatsappReads = 0;
+  let museHistoryReads = 0;
   const clipboard = [];
   let activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
   const element = id => elements[id] ??= {
@@ -103,6 +104,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
         if (url.includes('_leads')) {
           const query=new URL(url).searchParams;
           assert.equal(query.get('owner_consultant_id'), 'eq.pilot');
+          assert.equal(query.get('source'),'neq.muse');
           const contact=query.get('id')?.slice(3);
           if (emptyPortfolio) return [];
           return [
@@ -110,11 +112,14 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
             { id: 'ana-1', display_name: 'Ana' },
             { id: 'ana-2', display_name: 'ANA' },
             { id: 'lucas', display_name: 'Lucas', phone: '554499992222' },
+            { id: 'muse', display_name: '[TESTE MUSE] Qualificação fictícia', source: 'muse' },
             ...(includePhoneCollision ? [{ id: 'outro', display_name: 'Outro', phone: '5544999992222' }] : []),
-          ].filter(row=>row.id!==withdrawnContact&&(!contact||row.id===contact));
+          ].filter(row=>row.id!==withdrawnContact&&(!contact||row.id===contact)&&
+            (query.get('source')!=='neq.muse'||row.source!=='muse'));
         }
         if (url.includes('_messages')) {
           const query=new URL(url).searchParams;
+          if(query.get('lead_id')==='eq.muse'){museHistoryReads++;return [];}
           if(query.get('lead_id')==='eq.'+withdrawnContact)return [];
           const kind=query.get('kind');
           const excluded=kind?.startsWith('not.in.(')?kind.slice(8,-1).split(','):kind?.startsWith('neq.')?[kind.slice(4)]:[];
@@ -187,6 +192,17 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await flush();
   assert.equal(element('contact').value, 'lucas');
   assert.match(element('live-advice').textContent, /combinar retorno/);
+
+  activeChat = { source: 'crm', leadId: 'muse' };
+  const beforeMuse=briefingCalls;
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value,'','A qualificação da Muse não pode selecionar um contato no painel do WhatsApp.');
+  assert.equal(element('live-advice').hidden,true);
+  assert.equal(element('generate').disabled,true);
+  await element('generate').events.click();
+  assert.equal(museHistoryReads,0);
+  assert.equal(briefingCalls,beforeMuse);
 
   activeChat = { source: 'crm', leadId: 'foreign' };
   await timers[900]();
@@ -369,7 +385,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await timers[900]();
   assert.equal(whatsappReads, readsBeforeEmptyPortfolio, 'Carteira vazia não precisa consultar a aba');
   assert.equal(element('contact').value, '');
-  assert.match(element('follow-status').textContent, /Abra o painel com a conta do consultor responsável/);
+  assert.match(element('follow-status').textContent, /Não há contatos disponíveis para acompanhar com esta conta/);
   assert.equal(element('confirm-chat').hidden, true);
   assert.equal(element('live-advice').hidden, true);
 });
