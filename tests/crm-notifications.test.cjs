@@ -80,7 +80,7 @@ function harness(options={}){
     const module={exports:{}};cache.set(absolute,module);
     const source=fs.readFileSync(absolute,'utf8');
     const requireMock=(name)=>{
-      if(name==='web-push')return webpush;
+      if(name==='./crm-web-push.cjs')return webpush;
       if(name.startsWith('.'))return load(path.relative(ROOT,path.resolve(path.dirname(absolute),name)));
       if(name.startsWith('node:'))return require(name);
       throw new Error('Unexpected dependency: '+name);
@@ -96,6 +96,18 @@ function harness(options={}){
   }};
 }
 function patches(h,table){return h.calls.filter(c=>c.url.pathname==='/rest/v1/'+table&&c.method==='PATCH');}
+
+test('the Muse and notification handlers load in the Vercel module mode',async()=>{
+  for(const handler of [require('../api/muse-leads.js'),require('../api/crm-notifications.js')]){
+    const result=res();
+    await handler({method:'OPTIONS',headers:{}},result);
+    assert.equal(result.statusCode,405);
+  }
+});
+test('the ESM adapter loads the pinned library and validates input before sending',async()=>{
+  const {sendNotification}=require('../lib/crm-web-push.cjs');
+  await assert.rejects(sendNotification({endpoint:''},null,{}),/subscription with at least an endpoint/);
+});
 
 test('notifications require an authenticated human and do not accept the Muse credential',async()=>{
   for(const headers of [{authorization:''},{authorization:'Bearer '+MUSE}]){
