@@ -12,6 +12,8 @@ on:
       - 'assets/crm-muse.*'
       - 'lib/muse-integration.cjs'
       - 'supabase/migrations/*_muse_lead_integration.sql'
+      - 'supabase/migrations/*_muse_round_robin.sql'
+      - 'tests/crm-muse-round-robin.sql'
       - 'tests/crm-muse-ui.test.cjs'
       - 'tests/muse-integration.test.cjs'
       - 'crm-acesso.html'
@@ -42,3 +44,21 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts
       - run: node --no-experimental-require-module --test tests/crm-piloto-auto-refresh.test.cjs tests/crm-master.test.cjs tests/crm-muse-ui.test.cjs tests/muse-integration.test.cjs tests/crm-access-mobile.test.cjs tests/crm-notifications.test.cjs
+  muse-round-robin:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migrations and verify Muse assignments
+        run: psql "postgresql://postgres:fixture@127.0.0.1:5432/postgres" -f tests/crm-muse-round-robin.sql

@@ -202,7 +202,7 @@ Para rodízio, enviar apenas:
 {"routing":{"store_id":"casa_bonita"}}
 ```
 
-Para um contato novo, o rodízio segue Aline → Juliana → Grasiele → Thiago, pulando pessoas inelegíveis e continuando do cursor anterior. Uma atribuição explícita não consome posição do rodízio. Atualizações de contatos existentes conservam a responsável. Testes e clientes reais têm cursores separados. Com nenhuma pessoa elegível, a API falha; não cria um lead sem responsável.
+Após a migração de rodízio, novos contatos seguem Aline → Juliana → Grasiele. O banco escolhe entre pessoas ativas com `round_robin_enabled`, a partir do cursor anterior. Thiago continua habilitado para atribuição explícita. Uma atribuição explícita não consome posição do rodízio. Atualizações de contatos existentes conservam o responsável. Testes e clientes reais têm cursores separados. Sem pessoas elegíveis, a API retorna `422 consultant_unavailable`.
 
 Esta API não é um comando de reatribuição de carteira. Uma mudança de responsável exige o fluxo administrativo apropriado; tentar forçá-la mediante outro evento Muse produz conflito.
 
@@ -408,7 +408,7 @@ Para instabilidade ou timeout na criação do lead, repetir o mesmo evento e cor
 | `public.crm_muse_lead_details` | Identidade externa e qualificação |
 | `public.crm_muse_events` | Comprovantes de idempotência |
 | `public.crm_muse_uploads` | Metadados, estado e vínculo de fotos |
-| `public.crm_muse_consultants` | Lista de responsáveis habilitados |
+| `public.crm_muse_consultants` | Lista de responsáveis habilitados e elegibilidade para atribuição automática |
 | `public.crm_muse_routing_state` | Cursores de rodízio, separados por teste/real |
 | `public.crm_muse_ingest` | Transação de ingestão, acessível somente pelo serviço |
 
