@@ -5,9 +5,19 @@ const fs=require('node:fs');
 const path=require('node:path');
 const handler=require('../api/crm-master.js');
 const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
+const checklist=fs.readFileSync(path.join(__dirname,'..','assets','crm-checklist.js'),'utf8');
+const museLeadHelpers=html.slice(html.indexOf('const isMuseTest='),html.indexOf('const node='));
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
+test('preserva os atalhos oficiais de login e do CRM na Vercel',()=>{
+  const root=path.join(__dirname,'..');
+  const {redirects}=JSON.parse(fs.readFileSync(path.join(root,'vercel.json'),'utf8'));
+  for(const [source,destination,file] of [['/login','/','index.html'],['/crm.html','/crm-piloto.html','crm-piloto.html']]){
+    assert.deepEqual(redirects.filter(route=>route.source===source),[{source,destination,permanent:true}]);
+    assert.ok(fs.existsSync(path.join(root,file)));
+  }
+});
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
   const h=harness(BRUNO,'global',undefined,{globalRows:rows});
@@ -114,6 +124,64 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/Aguardando integração de PDFs/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
+test('o login pelo atalho retorna ao CRM Master só com sessão e perfil autorizados',async()=>{
+  const university=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+  const navigation=university.slice(university.indexOf('function isCrmMaster('),university.indexOf('async function loadBrunoOpeningVideo('));
+  const boot=university.slice(university.indexOf('function resumeMasterLogin('),university.indexOf('async function loadConsult('));
+  const login=new Function('sb','window','location','$','loadBrunoOpeningVideo','loadAdmin','loadConsult',
+    `let user,profile;${navigation}\n${boot}\nreturn boot;`);
+  const element={classList:{add(){},remove(){}}};
+  for(const [search,sessionUser,role,expected,dashboard] of [
+    ['?voltar=crm-master',BRUNO,'admin','/crm-master.html',false],
+    ['?voltar=global-anuncios',BRUNO,'admin','/crm-master.html#global-anuncios',false],
+    ['?voltar=global',BRUNO,'admin','/crm-master.html#global',false],
+    ['?voltar=crm-master',FERNANDA,'admin','/crm-master.html',false],
+    ['?voltar=crm-master',MARKETING,'admin',null,true],
+    ['?voltar=crm-master',BRUNO,'consultant',null,true],
+    ['?voltar=https://example.test',BRUNO,'admin',null,true],
+    ['',BRUNO,'admin',null,true],
+    ['?voltar=crm-master',null,'admin',null,false]
+  ]){
+    const redirects=[];
+    let openedDashboard=false;
+    const sb={auth:{getSession:async()=>({data:{session:sessionUser?{user:{id:sessionUser}}:null}})},
+      from:()=>({select(){return this},eq(){return this},single:async()=>({data:{role}})})};
+    const loadDashboard=()=>{openedDashboard=true;};
+    const location={search,replace:route=>redirects.push(route)};
+    await login(sb,{location},location,()=>element,()=>{},loadDashboard,loadDashboard)();
+    assert.deepEqual(redirects,expected?[expected]:[],search+' '+role);
+    assert.equal(openedDashboard,dashboard,search+' '+role);
+  }
+  assert.match(html,/href="\/\?voltar=crm-master"[^>]+id="master-login"/);
+});
+test('Master diferencia a consulta gerencial da última mensagem da Zappy, inclusive em carteira parcial',async()=>{
+  const source=html.slice(html.indexOf('async function load(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
+  const elements=new Map();
+  const select=id=>{
+    if(!elements.has(id))elements.set(id,{textContent:'',hidden:true,disabled:false});
+    return elements.get(id);
+  };
+  const portfolio={consultants:[{}],leads:[
+    {source:'zapi',latest_activity:[{event_at:'2026-12-09T16:40:00Z',direction:'saida'}]},
+    {source:'zapi',latest_activity:[{event_at:'2026-12-09T13:54:00Z',direction:'entrada'}]},
+    {source:'manual',last_message_at:'2026-12-10T16:40:00Z',latest_activity:[]}
+  ]};
+  const load=new Function('$','api',`${checklist}
+    let masterSessionVersion=0,view='overview',openGlobalOnEntry=false,selectedLead=null,consultants,leads,partial;
+    const populateFilters=()=>{},renderSummary=()=>{},renderConversations=()=>{},clearDeniedMaster=()=>false;
+    ${museLeadHelpers}
+    ${source}
+    return load;
+  `)(select,async()=>portfolio);
+  await load();
+  assert.match(select('status').textContent,/consulta às .*Mensagem comercial mais recente da Zappy na carteira.*09\/12\/2026.*13:40/);
+  portfolio.partial=true;
+  await load();
+  assert.match(select('status').textContent,/Mensagem comercial mais recente da Zappy no recorte consultado/);
+  portfolio.leads=[];
+  await load();
+  assert.match(select('status').textContent,/Horário da última mensagem comercial da Zappy indisponível para a carteira parcial/);
+});
 test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
   await handler({method:'POST',headers:{},query:{}},res);
@@ -213,10 +281,12 @@ test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{
   assert.deepEqual(filtered().map(lead=>lead.id),['1','2']);
 });
 
-test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma sessão encerrada',async()=>{
+test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   const loader=html.slice(html.indexOf('function clearMasterConversation(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
   const disposeMedia=html.slice(html.indexOf('function disposeMasterMedia(){'),html.indexOf('function setView('));
   const auth=html.slice(html.indexOf('let lastMasterUser='),html.indexOf("$('calendar-owner').addEventListener"));
+  const history=html.slice(html.indexOf('function showHistoryControls('),html.indexOf("$('master-load-older').addEventListener"));
+  const execution=html.slice(html.indexOf('let dayExecutionRecords='),html.indexOf('function renderDayExecutionDetails('));
   const elements=new Map();
   const $=id=>{
     if(!elements.has(id))elements.set(id,{textContent:'',hidden:false,disabled:false,
@@ -228,23 +298,29 @@ test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma 
   let onAuthChange;
   const revoked=[];
   const getMasterState=new Function('$','sb','api','URL',`
-    let consultants=[{}],leads=[{}],selectedLead='lead',activeConversation={},partial=false,requestCounter=0;
-    let masterSessionVersion=0,dayExecutionRequest=0,dayExecutionRecords={},dayExecutionDay='',dayFolder='todos';
+    let consultants=[{}],leads=[{}],selectedLead='lead',partial=false,requestCounter=0;
+    let activeConversation={lead:{id:'lead'},req:0,historyKey:'loaded',history:[],olderCursor:{id:'older',eventAt:'2026-12-01T12:00:00Z'}};
+    let masterSessionVersion=0,dayFolder='todos';
     let calendarDay='',globalContact='client',globalLabel='Cliente',view='overview',openGlobalOnEntry=null;
     const conversationNames=new Map([['lead','Cliente']]);
     const mediaUrls=new Map([['message','blob:fixture']]);
     let mediaDownloadController=new AbortController();
-    const noop=()=>{};
+    const noop=()=>{},musePanel={reset:()=>$('muse-qualification').replaceChildren()};
+    const accessPanel={reset:()=>$('access').replaceChildren()};
     const renderCrmReturnStatus=noop,calendarToday=noop,clearGlobalActivity=noop,resetListings=noop;
     const setView=noop,populateFilters=noop,renderSummary=noop,renderConversations=noop,renderTeamDay=noop,renderCalendar=noop;
     ${disposeMedia}
     ${loader}
+    ${history}
+    ${execution}
     ${auth}
-    return {load,get leads(){return leads},get activeConversation(){return activeConversation},get mediaSignal(){return mediaDownloadController.signal}};
+    return {load,refreshConversation,loadOlderMasterMessages,loadDayExecution,get leads(){return leads},get activeConversation(){return activeConversation},get mediaSignal(){return mediaDownloadController.signal}};
   `);
   const master=getMasterState($,{auth:{onAuthStateChange(callback){onAuthChange=callback}}},
     ()=>pendingSummary,{revokeObjectURL:url=>revoked.push(url)});
   $('messages').textContent='Histórico da conta anterior';
+  $('muse-qualification').textContent='Qualificação da conta anterior';
+  $('access').textContent='Acessos da conta anterior';
   const session=id=>({user:{id}});
   onAuthChange('INITIAL_SESSION',session('primeira'));
   const firstLoad=master.load();
@@ -254,6 +330,8 @@ test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma 
   onAuthChange('SIGNED_IN',session('segunda'));
   assert.equal($('master-data').hidden,true);
   assert.equal($('messages').textContent,'');
+  assert.equal($('muse-qualification').textContent,'');
+  assert.equal($('access').textContent,'');
   assert.equal(master.activeConversation,null);
   assert.equal(mediaSignal.aborted,true);
   assert.deepEqual(revoked,['blob:fixture']);
@@ -263,6 +341,52 @@ test('Master limpa o histórico ao trocar de conta e descarta a carteira de uma 
   assert.equal($('master-data').hidden,true);
   onAuthChange('SIGNED_OUT',null);
   assert.equal($('master-login').hidden,false);
+
+  await t.test('recusa nos retornos do dia limpa a carteira e uma falha temporária permite nova tentativa',async()=>{
+    for(const code of [401,403,503]){
+      elements.clear();
+      revoked.length=0;
+      const instance=getMasterState($,{auth:{onAuthStateChange(){}}},async path=>{
+        assert.equal(path,'/api/crm-master?view=return-execution');
+        throw Object.assign(Error('Retornos indisponíveis para o teste'),{status:code});
+      },{revokeObjectURL:url=>revoked.push(url)});
+      $('messages').textContent='Histórico carregado';
+      $('day-execution-done').textContent='Retorno da conta anterior';
+      await instance.loadDayExecution();
+      if(code===503){
+        assert.equal($('master-data').hidden,false);
+        assert.equal($('messages').textContent,'Histórico carregado');
+        assert.equal(instance.leads.length,1);
+        assert.deepEqual(revoked,[]);
+      }else{
+        assert.equal($('master-data').hidden,true);
+        assert.equal($('nav').hidden,true);
+        assert.equal($('messages').textContent,'');
+        assert.equal($('day-execution-done').textContent,'');
+        assert.equal($('master-login').hidden,code!==401);
+        assert.deepEqual(instance.leads,[]);
+        assert.deepEqual(revoked,['blob:fixture']);
+      }
+    }
+  });
+
+  await t.test('recusas do histórico atual e da página anterior retiram o acesso imediatamente',async()=>{
+    for(const [operation,code] of [['refreshConversation',401],['loadOlderMasterMessages',403]]){
+      elements.clear();
+      revoked.length=0;
+      const denied=getMasterState($,{auth:{onAuthStateChange(){}}},async()=>{
+        throw Object.assign(Error('Acesso recusado para o teste'),{status:code});
+      },{revokeObjectURL:url=>revoked.push(url)});
+      $('messages').textContent='Histórico carregado';
+      const signal=denied.mediaSignal;
+      await denied[operation](denied.activeConversation);
+      assert.equal($('messages').textContent,'');
+      assert.equal($('master-data').hidden,true);
+      assert.equal($('master-login').hidden,code!==401);
+      assert.equal(signal.aborted,true);
+      assert.deepEqual(revoked,['blob:fixture']);
+    }
+  });
 });
 
 test('agenda Master agrupa retornos e permite filtrar pela carteira',()=>{
@@ -296,20 +420,62 @@ test('somente o Master consulta a prospecção semanal pela API gerencial',async
 
 test('Master conta contatos com pendência uma vez por consultor',()=>{
   const source=html.slice(html.indexOf('function countPendingContacts'),html.indexOf('function renderDayExecution(owner'));
-  const count=new Function(source+';return countPendingContacts;')();
+  const count=new Function(checklist+'\n'+source+';return countPendingContacts;')();
+  const leads=[THIAGO,MARKETING,'sem-pendencias'].map(owner_consultant_id=>({owner_consultant_id}));
+  const newer={...leads[0],last_message_at:'2026-12-04T14:00:00Z'};
+  const oldest={...leads[0],last_message_at:'2026-12-05T14:00:00Z',reply_pending_since:'2026-11-27T14:00:00Z',reply_wait_partial:true};
+  const answered={...leads[0],last_message_at:'2026-11-01T14:00:00Z'};
   const result=count([
-    {lead:{owner_consultant_id:THIAGO},folders:['resposta','retorno','todos']},
-    {lead:{owner_consultant_id:THIAGO},folders:['aguardando']},
-    {lead:{owner_consultant_id:MARKETING},folders:['proposta','todos']},
-    {lead:{owner_consultant_id:THIAGO},folders:['orcamento','todos']}
+    {lead:newer,folders:['resposta','prioridade','atrasado','prioridades','todos']},
+    {lead:oldest,folders:['resposta','prioridade','prioridades','todos']},
+    {lead:answered,folders:['aguardando']},
+    {lead:leads[1],folders:['proposta','todos']}
+  ],leads);
+  assert.deepEqual(result.get(THIAGO),{pending:2,replies:2,overdue:1,oldestReplyAt:Date.parse(oldest.reply_pending_since),replyWaitPartial:true});
+  assert.deepEqual(result.get(MARKETING),{pending:1,replies:0,overdue:0,oldestReplyAt:null,replyWaitPartial:false});
+  assert.deepEqual(result.get('sem-pendencias'),{pending:0,replies:0,overdue:0,oldestReplyAt:null,replyWaitPartial:false});
+  assert.equal(result.has('sem-carteira'),false);
+});
+
+test('Master mantém a espera anterior à última entrada e sinaliza o limite do histórico consultado',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const {portfolio,tasks}=new Function('unread',`${checklist}\n${source};return {portfolio:crmPortfolioActivity,tasks:getTeamDayTasks};`)(()=>false);
+  const now=Date.parse('2026-12-04T15:00:00Z');
+  const event=(minutes,direction='entrada')=>({direction,event_at:new Date(now-minutes*60000).toISOString()});
+  const lead={source:'zapi',owner_consultant_id:THIAGO,stage:'novo'};
+  const data=portfolio([
+    {...lead,id:'long',latest_activity:[event(2),event(65),event(80,'saida'),event(120)]},
+    {...lead,id:'medium',latest_activity:[event(45)]},
+    {...lead,id:'limited',latest_activity:Array.from({length:50},(_,i)=>event(6+i))}
   ]);
-  assert.equal(result.get(THIAGO),2);
-  assert.equal(result.get(MARKETING),1);
+  assert.equal(data.find(contact=>contact.id==='long').last_message_at,event(2).event_at);
+  const rows=tasks(data,'2026-12-04',THIAGO,now);
+  assert.deepEqual(rows.map(row=>row.lead.id),['long','limited','medium']);
+  assert.ok(rows[0].reasons.includes('Resposta pendente há 1 h'));
+  assert.ok(rows[1].reasons.includes('Resposta pendente há pelo menos 55 min'));
+  assert.ok(rows.every(row=>row.folders.includes('prioridade')));
+});
+
+test('Master reúne respostas prioritárias e retornos vencidos sem repetir contatos',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',checklist+'\n'+source+';return getTeamDayTasks;')(()=>false);
+  const now=Date.parse('2026-12-04T15:00:00Z');
+  const lead={owner_consultant_id:THIAGO,stage:'proposta',crm_last_message_direction:'entrada',last_message_at:'2026-12-04T14:45:00Z'};
+  const rows=tasks([
+    {...lead,id:'ambos',next_contact_on:'2026-12-03'},
+    {...lead,id:'apenas-retorno',crm_last_message_direction:'saida',next_contact_on:'2026-12-03'},
+    {...lead,id:'recente',last_message_at:'2026-12-04T14:45:01Z',next_contact_on:'2026-12-04'},
+    {...lead,id:'encerrado',stage:'ganho',next_contact_on:'2026-12-03'},
+    {...lead,id:'outra-carteira',owner_consultant_id:MARKETING}
+  ],'2026-12-04',THIAGO,now);
+  assert.deepEqual(rows.filter(row=>row.folders.includes('prioridades')).map(row=>row.lead.id),['ambos','apenas-retorno']);
+  assert.ok(rows.find(row=>row.lead.id==='ambos').reasons.includes('Resposta pendente há 15 min'));
+  assert.ok(rows.find(row=>row.lead.id==='recente').reasons.includes('Possível resposta pendente há 14 min'));
 });
 
 test('Master destaca proposta sem resposta pelo mesmo critério da fila do consultor',()=>{
   const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const tasks=new Function('unread',checklist+'\n'+source+';return getTeamDayTasks;')(()=>false);
   const now=Date.parse('2026-12-04T15:00:00Z');
   const proposal={stage:'proposta',owner_consultant_id:THIAGO,crm_last_message_direction:'saida',last_message_at:'2026-12-02T15:00:00Z'};
   const rows=tasks([proposal,{...proposal,last_message_at:'2026-12-02T15:01:00Z'},
@@ -321,7 +487,7 @@ test('Master destaca proposta sem resposta pelo mesmo critério da fila do consu
 
 test('Master mantém o atendimento do dia mesmo quando a última mensagem é do cliente',()=>{
   const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const tasks=new Function('unread',checklist+'\n'+source+';return getTeamDayTasks;')(()=>false);
   const base={stage:'negociacao',owner_consultant_id:THIAGO,crm_last_message_direction:'entrada',last_message_at:'2026-12-05T15:00:00Z'};
   const rows=tasks([
     {...base,id:'replied',latest_outgoing:[{event_at:'2026-12-05T03:00:00Z'}]},
@@ -344,20 +510,20 @@ test('consulta Master limita os dados do atendimento à data do último envio po
     assert.equal(query.get('owner_consultant_id'),'in.('+THIAGO+')');
     assert.equal(query.get('latest_outgoing.source'),'eq.zapi');
     assert.equal(query.get('latest_outgoing.direction'),'eq.saida');
-    assert.equal(query.get('latest_outgoing.kind'),'neq.protocol');
+    assert.equal(query.get('latest_outgoing.kind'),'not.in.(protocol,reaction,unknown)');
     assert.equal(query.get('latest_outgoing.order'),'event_at.desc');
     assert.equal(query.get('latest_outgoing.limit'),'1');
     assert.match(query.get('select'),/latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey\(event_at,direction\)/);
     assert.equal(query.get('latest_activity.source'),'eq.zapi');
-    assert.equal(query.get('latest_activity.kind'),'neq.protocol');
+    assert.equal(query.get('latest_activity.kind'),'not.in.(protocol,reaction,unknown)');
     assert.equal(query.get('latest_activity.order'),'event_at.desc,id.desc');
-    assert.equal(query.get('latest_activity.limit'),'1');
+    assert.equal(query.get('latest_activity.limit'),'50');
   }finally{h.restore()}
 });
 
 test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const tasks=new Function('unread',checklist+'\n'+source+';return getTeamDayTasks;')(()=>false);
   const base={stage:'negociacao',owner_consultant_id:THIAGO};
   const rows=tasks([
     {...base,id:'atrasado',next_contact_on:'2026-12-04'},
@@ -371,6 +537,91 @@ test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   const tomorrow=rows.filter(row=>row.folders.includes('amanha'));
   assert.deepEqual(tomorrow.map(row=>row.lead.id),['amanha']);
   assert.ok(tomorrow[0].reasons.includes('Retorno amanhã · 06/12/2026'));
+});
+
+test('relatório do dia diferencia consulta em andamento, dados parciais, falha e zero retornos',async()=>{
+  const loading=html.slice(html.indexOf('function summarizeDayExecution('),html.indexOf('function renderDayExecutionDetails('));
+  const cards=html.slice(html.indexOf('function renderDayExecution(owner'),html.indexOf('function renderDayWorkload('));
+  const node=(tag,text)=>({tag,text,children:[],setAttribute(){},append(...children){this.children.push(...children)},
+    replaceChildren(...children){this.children=children}});
+  const elements=new Map();
+  const select=id=>{if(!elements.has(id))elements.set(id,node('div'));return elements.get(id)};
+  let finish;
+  const load=new Function('$','node','api',`
+    const consultants=[{id:'consultant',full_name:'Consultor fictício'}];
+    const view='team-day',partial=false;
+    const renderDayExecutionDetails=()=>{},clearDeniedMaster=()=>false;
+    ${loading}
+    ${cards}
+    function renderTeamDay(){renderDayExecution('',dayExecutionRecords,new Map());}
+    return loadDayExecution;
+  `)(select,node,()=>new Promise((resolve,reject)=>{finish={resolve,reject}}));
+  const notice=()=>select('day-execution-status').textContent;
+  const card=()=>select('day-execution').children[0].children.map(child=>child.text).join(' ');
+
+  let pending=load();
+  assert.match(notice(),/Consultando os retornos do dia/);
+  finish.resolve({day:'2026-12-05',tasks:[{owner_consultant_id:'consultant'}],partial:true});
+  await pending;
+  assert.match(notice(),/dados parciais/);
+  assert.match(card(),/Totais de retornos indisponíveis/);
+  assert.doesNotMatch(card(),/retornos previstos/);
+
+  pending=load();
+  finish.reject(new Error('Falha temporária'));
+  await pending;
+  assert.match(notice(),/Clique em Atualizar/);
+  assert.match(card(),/Totais de retornos indisponíveis/);
+  assert.doesNotMatch(card(),/retornos previstos/);
+
+  pending=load();
+  finish.resolve({day:'2026-12-05',tasks:[],partial:false});
+  await pending;
+  assert.match(notice(),/Selecione um consultor/);
+  assert.match(card(),/0 retornos previstos/);
+  assert.match(card(),/Nenhum retorno agendado para hoje/);
+});
+
+test('agenda da equipe usa as conclusões do relatório completo do dia',()=>{
+  const grouping=html.slice(html.indexOf('function groupTeamReturns('),html.indexOf('const dayFolders='));
+  const summary=html.slice(html.indexOf('function summarizeDayExecution('),html.indexOf('let dayExecutionRecords='));
+  const agenda=html.slice(html.indexOf('function renderTeamReturns('),html.indexOf('function renderSummary('));
+  const executionFilter=html.slice(html.indexOf('function commercialDayExecution('),html.indexOf('function renderTeamDay('));
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const leads=[
+    {id:'due',owner_consultant_id:THIAGO,stage:'proposta',next_contact_on:today},
+    {id:'test-muse',owner_consultant_id:THIAGO,stage:'proposta',next_contact_on:today,source:'muse',is_test:true}
+  ];
+  const maps=new Map();
+  const node=(tag,text)=>({tag,text,children:[],append(...children){this.children.push(...children)},
+    replaceChildren(...children){this.children=children}});
+  const $=id=>{if(!maps.has(id))maps.set(id,node('div'));return maps.get(id)};
+  const render=new Function('$','leads','consultant','node','dayExecutionDay','dayExecutionRecords','dayExecutionNotice',`
+    const consultants=[{id:consultant,full_name:'Consultor fictício'}],partial=false;
+    const td=text=>node('td',text),fillTable=(id,rows)=>$(id).replaceChildren(...rows);
+    const clientName=lead=>lead.id,consultantName=()=>consultants[0].full_name;
+    ${museLeadHelpers}
+    ${grouping}
+    ${summary}
+    ${executionFilter}
+    ${agenda}
+    renderTeamReturns();
+  `);
+  const columns=()=>$('team-day-table').children[0].children.map(cell=>cell.text);
+  const records={[THIAGO]:[
+    {lead_id:'due',completed_at:'horário registrado'},
+    {lead_id:'outro-retorno',completed_at:null},
+    {lead_id:'test-muse',completed_at:'horário registrado'}
+  ]};
+  render($,leads,THIAGO,node,today,records,'');
+  assert.deepEqual(columns(),['Consultor fictício',1,0,1,1,'50%']);
+  render($,leads,THIAGO,node,today,{[THIAGO]:[]},'');
+  assert.deepEqual(columns().slice(-2),[0,'—']);
+  render($,leads,THIAGO,node,today,null,'O relatório recebeu dados parciais.');
+  assert.deepEqual(columns().slice(-2),['—','—']);
+  assert.match($('team-day-note').textContent,/dados parciais/);
+  render($,leads,THIAGO,node,'2026-01-01',records,'Execução indisponível para a data atual.');
+  assert.deepEqual(columns().slice(-2),['—','—']);
 });
 
 test('detalhe de execução mostra ação vigente apenas no retorno pendente da mesma data',()=>{
@@ -391,6 +642,40 @@ test('detalhe de execução mostra ação vigente apenas no retorno pendente da 
   assert.equal(select('day-execution-done').children[0].children.length,2);
 });
 
+test('lista do Master diferencia conversa não lida de espera pelo cliente',()=>{
+  const unread=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
+  const list=html.slice(html.indexOf('const conversationClock='),html.indexOf('let activeConversation='));
+  const at=new Date(Date.now()-60000).toISOString();
+  const old=new Date(Date.now()-86400000).toISOString();
+  const leads=[
+    {id:'unread',stage:'novo',last_message_at:at,crm_last_message_direction:'entrada'},
+    {id:'read',stage:'novo',last_message_at:at,last_read_at:at,crm_last_message_direction:'entrada'},
+    {id:'waiting',stage:'proposta',last_message_at:old,crm_last_message_direction:'saida'},
+    {id:'recent',stage:'novo',last_message_at:at,crm_last_message_direction:'saida'},
+    {id:'closed',stage:'ganho',last_message_at:old,crm_last_message_direction:'saida'},
+    {id:'empty',stage:'novo',last_message_at:null}
+  ];
+  const elements=new Map();
+  const node=(tag,text)=>({tag,text,children:[],setAttribute(){},append(...children){this.children.push(...children)},
+    replaceChildren(...children){this.children=children}});
+  const $=id=>{if(!elements.has(id))elements.set(id,node('div'));return elements.get(id)};
+  new Function('$','leads','node',`
+    const renderConversationTeam=()=>{},filtered=()=>leads,labels={},selectedLead=null;
+    const hasClientName=()=>true,clientName=lead=>lead.id,consultantName=()=> 'Consultor fictício';
+    ${museLeadHelpers}
+    ${unread}
+    ${list}
+    renderConversations();
+  `)($,leads,node);
+  const rows=$('conversation-list').children;
+  assert.match(rows[0].children.at(-1).text,/^Não lida/);
+  assert.match(rows[1].children.at(-1).text,/^Última mensagem/);
+  assert.match(rows[2].children.at(-1).text,/^Aguardando cliente/);
+  assert.match(rows[3].children.at(-1).text,/^Aguardando cliente · envio recente/);
+  assert.doesNotMatch(rows[4].children.at(-1).text,/Aguardando cliente/);
+  assert.equal(rows[5].children.length,2);
+});
+
 test('Master conta somente última mensagem recebida sem leitura registrada',()=>{
   const source=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
   const unread=new Function(source+';return unread;')();
@@ -400,6 +685,55 @@ test('Master conta somente última mensagem recebida sem leitura registrada',()=
   assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:lead.last_message_at}),false);
   assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:'2026-12-08T10:20:00Z'}),true);
   assert.equal(unread({...lead,last_message_at:'invalid',crm_last_message_direction:'entrada'}),false);
+});
+
+function renderMasterSummary(leads){
+  const outputs=new Map();
+  const $=id=>{
+    if(!outputs.has(id))outputs.set(id,{replaceChildren(){}});
+    return outputs.get(id);
+  };
+  const activity=html.slice(html.indexOf('const activityHours='),html.indexOf('function normalizeContactSearch('));
+  const summary=html.slice(html.indexOf('function renderSummary(){'),html.indexOf('function renderConversationTeam('));
+  new Function('$','leads',`
+    const consultants=[],view='overview',partial=false,labels={};
+    const noop=()=>{};
+    const count=(rows,stage)=>rows.filter(row=>row.stage===stage).length;
+    const node=()=>({append:noop});
+    const unread=()=>false;
+    const td=()=>({append:noop});
+    const fillTable=noop,renderTeamReturns=noop,consultantName=noop,clientName=noop;
+    const groupTeamReturns=()=>({overdue:[],due:[]});
+    ${museLeadHelpers}
+    ${activity}
+    ${summary}
+    renderSummary();
+  `)($,leads);
+  return $;
+}
+
+test('o indicador de inatividade concorda com as listas e exige uma data de movimentação',()=>{
+  const atTime=days=>new Date(Date.now()-days*86400000).toISOString();
+  const $=renderMasterSummary([
+    {stage:'novo',last_message_at:null},
+    {stage:'novo',last_message_at:'inválido'},
+    {stage:'novo',last_message_at:atTime(0.5)},
+    {stage:'novo',last_message_at:atTime(4)},
+    {stage:'novo',last_message_at:atTime(8)},
+    {stage:'ganho',last_message_at:atTime(9)}
+  ]);
+  assert.match($('overview-activity').textContent,/2 contato\(s\) ativos sem movimentação/);
+  assert.equal($('fu72-count').textContent,1);
+  assert.equal($('fu168-count').textContent,1);
+});
+
+test('o cartão Propostas e negociação soma as duas etapas da carteira',()=>{
+  const $=renderMasterSummary([
+    {stage:'proposta'},{stage:'negociacao'},{stage:'negociacao'},
+    {stage:'orcamento_a_elaborar'},{stage:'ganho'},{stage:'perdido'},{stage:'novo'}
+  ]);
+  assert.equal($('kpi-proposals').textContent,3);
+  assert.equal($('kpi-won').textContent,1);
 });
 
 test('anúncios da Global protegem o catálogo e paginam pela chave estável',async()=>{

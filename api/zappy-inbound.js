@@ -272,6 +272,24 @@ module.exports = async function handler(req, res) {
     console.warn('zappy_inbound_wrong_instance');
     return res.status(403).json({ error: 'wrong_instance' });
   }
+  if (event.event === 'message.ack') {
+    // A confirmação traz os sinalizadores em payload, fora de payload.message.
+    const {is_from_me, is_group, chat} = event.payload;
+    const group = is_group === true || phoneFormat(chat) === 'group' ? true : is_group === false ? false : null;
+    console.info('zappy_inbound_ignored_event', {
+      webhook_origin, event_type: event.event,
+      is_from_me: typeof is_from_me === 'boolean' ? is_from_me : null, group
+    });
+    return res.status(204).end();
+  }
+  if (event.event === 'connection.update') {
+    const {status} = event.payload;
+    const recognized = ['connected','connecting','disconnected','logged_out','banned'].includes(status);
+    console.info('zappy_inbound_ignored_event', {
+      webhook_origin, event_type: event.event, connection_status: recognized ? status : 'unknown'
+    });
+    return res.status(204).end();
+  }
   // Outros eventos autenticados são ignorados; não há resposta automática nem download de mídia.
   if (!['message.received','message.sent'].includes(event.event)) {
     console.info('zappy_inbound_ignored_event', { webhook_origin, event_type: typeof event.event === 'string' && /^[a-z.]{1,40}$/.test(event.event) ? event.event : 'other', is_from_me: event.payload?.message?.is_from_me === true });
@@ -285,7 +303,17 @@ module.exports = async function handler(req, res) {
   }
   const message = normalizeEvent(event, config.instance);
   if (!message) {
-    console.warn('zappy_inbound_ignored_message', { ...logContext, group: isGroupMessage(event.payload), outbound: event.payload?.message?.is_from_me === true || event.event === 'message.sent', has_sender_pn: Boolean(event.payload?.message?.sender_pn), has_recipient_pn: Boolean(event.payload?.message?.recipient_pn), from_format: phoneFormat(event.payload?.message?.from), to_format: phoneFormat(event.payload?.message?.to), chat_format: phoneFormat(event.payload?.message?.chat) });
+    const group = isGroupMessage(event.payload);
+    const rawMessage = event.payload.message;
+    console[group ? 'info' : 'warn']('zappy_inbound_ignored_message', {
+      ...logContext, group,
+      outbound: rawMessage?.is_from_me === true || event.event === 'message.sent',
+      has_sender_pn: Boolean(rawMessage?.sender_pn),
+      has_recipient_pn: Boolean(rawMessage?.recipient_pn),
+      from_format: phoneFormat(rawMessage?.from),
+      to_format: phoneFormat(rawMessage?.to),
+      chat_format: phoneFormat(rawMessage?.chat)
+    });
     return res.status(204).end();
   }
   try {

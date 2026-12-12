@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#11131b">
   <title>CRM | Casa Bonita — Caixa de entrada</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#486247">
   <link rel="icon" type="image/jpeg" sizes="220x220" href="/assets/casa-bonita-logo.jpg">
+  <link rel="stylesheet" href="/assets/crm-muse.css?v=1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root{color-scheme:light;--background:#F7F5EF;--surface:#FFFFFF;--surface-2:#F0F2EB;--line:#CED5C8;--text:#202A22;--muted:#535E53;--brand:#486247;--brand-dark:#E6EEDC;--positive:#34714A}
@@ -423,6 +426,7 @@
     <div class="header-inner">
       <a class="back" href="/">← Voltar à Universidade</a>
       <a class="back" href="/crm-ajuda.html">Ajuda do CRM</a>
+      <a class="back" href="/crm-acesso.html">Acesso e notificações no celular</a>
       <div class="head-row">
         <div>
           <div class="brand">CASA BONITA | SIERRA</div>
@@ -438,7 +442,7 @@
       <span class="sync-light" id="sync-light" aria-hidden="true"></span>
       <div>
         <p id="status" role="status">Verificando acesso...</p>
-        <p id="sync" aria-live="off">Sincronização a cada 15 segundos enquanto esta página estiver aberta.</p>
+        <p id="sync" aria-live="off">Consulta automática da carteira a cada 15 segundos.</p>
       </div>
     </section>
 
@@ -453,6 +457,7 @@
           <label class="today-queue-filter" for="today-queue-filter">Filtrar pendências
             <select id="today-queue-filter">
               <option value="">Pendências</option>
+              <option value="prioridades">Prioridades para agir</option>
               <option value="atendidos">Atendidos hoje</option>
               <option value="prospeccao">Clientes para prospectar</option>
               <option value="construtoras">Construtoras para prospectar</option>
@@ -545,6 +550,7 @@
           <button id="mark-conversation-read" type="button" class="workspace-button" hidden>Marcar como lida</button>
           <button id="open-conversation-tools" type="button" class="workspace-button" aria-controls="conversation-tools-panel" aria-expanded="false">Dados e Copiloto</button>
         </div>
+        <section id="muse-qualification" class="crm-muse-panel" aria-label="Qualificação recebida da Muse" hidden></section>
         <div id="previous-messages-controls" class="box-head" hidden>
           <button id="load-previous-messages" class="workspace-button" type="button">Carregar mensagens anteriores</button>
           <span id="previous-messages-status" class="small-note" role="status"></span>
@@ -623,7 +629,7 @@
             <p class="small-note">Menções nas mensagens de texto do consultor no histórico exibido.</p>
             <ul id="crm-checklist"></ul>
           </details>
-          <section class="assist-panel" aria-label="Copiloto comercial com inteligência artificial">
+        <section id="ai-assist-panel" class="assist-panel" aria-label="Copiloto comercial com inteligência artificial">
             <div class="assist-head"><span>✧ COPILOTO COM IA</span><small>Teste assistido · revisão humana</small></div>
             <div class="field">
               <strong>Próximo passo sugerido</strong>
@@ -646,6 +652,7 @@
             <div class="field">
               <label for="ai-purpose">Objetivo do Copiloto</label>
               <select id="ai-purpose">
+                <option id="ai-purpose-automatic" value="automatico">Automático</option>
                 <option value="resposta">Responder à conversa</option>
                 <option value="pre_atendimento">Preparar pré-atendimento</option>
                 <option value="objecao">Trabalhar objeção</option>
@@ -803,7 +810,7 @@
               <summary>Ler o roteiro</summary>
               <ol>
                 <li><strong>Abra Dados e Copiloto</strong> Com a conversa certa aberta, clique em Dados e Copiloto. Veja o próximo passo sugerido e a mensagem que explica a dica, quando disponível.</li>
-                <li><strong>Defina o objetivo</strong> Escolha o objetivo, como Responder à conversa ou Follow-up de proposta. Revise o contexto, retire informações pessoais desnecessárias e clique em Gerar com IA.</li>
+                <li><strong>Confira o objetivo</strong> O modo Automático acompanha a conversa. Você pode escolher outro objetivo para este atendimento. Revise o contexto, retire informações pessoais desnecessárias e clique em Gerar com IA.</li>
                 <li><strong>Revise antes de enviar</strong> Confira medidas, preços, estoque e prazo. Usar resposta da IA coloca o rascunho no campo de mensagem. Só clique em Enviar depois de conferir o texto.</li>
               </ol>
             </details>
@@ -888,7 +895,9 @@
     <form method="dialog"><button type="submit" autofocus>Fechar</button></form>
     <img alt="Imagem recebida">
   </dialog>
-  <script src="/assets/crm-checklist.js?v=atividade"></script>
+  <script src="/assets/crm-checklist.js?v=espera-sem-resposta"></script>
+  <script src="/assets/crm-muse.js?v=1"></script>
+  <script src="/assets/crm-mobile.js?v=1"></script>
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co', KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
@@ -911,8 +920,24 @@ const STAGE_LABELS={
 let leads=[],selected=null,leadSignature='',renderedMessages=[],loading=false,messageRequest=0,selectedLeadId=null;
 let inboxAccessVersion=0,inboxAccountId=null;
 let earlierHistory=null;
+let openNotificationLead=/[?&]lead=([0-9a-f-]{36})(?:&|$)/i.exec(window.location?.search||'')?.[1]||null;
 const previewCache=new Map();
 const el=id=>document.getElementById(id);
+const musePanel=window.CrmMuse?.createPanel({
+  container:el('muse-qualification'),demoMode,
+  getToken:async()=>{
+    const {data,error}=await sb.auth.getSession();
+    if(error||!data?.session?.access_token)throw new Error('session_required');
+    return data.session.access_token;
+  }
+});
+if(!demoMode)window.CrmMobile?.init({getToken:async()=>{
+  const {data,error}=await sb.auth.getSession();return error?null:data?.session?.access_token||null;
+}});
+const isMuseSelection=()=>leads.some(lead=>lead.id===selected&&lead.source==='muse');
+const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
+const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
+const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
 const fullscreenToggle=el('fullscreen-toggle');
 if(fullscreenToggle){
   fullscreenToggle.addEventListener('click',async()=>{
@@ -961,6 +986,7 @@ function navigateCRM(view){
   el('training-panel').hidden=view!=='videos';
   if(view!=='videos')el('training-panel').querySelectorAll('video').forEach(video=>video.pause());
   document.querySelector('.layout').hidden=['followup','resultados','calendar','prospeccao','videos'].includes(view);
+  if(document.querySelector('.layout').hidden)musePanel?.reset();
   const stage=el('filter-stage');
   stage.value=view==='propostas'?'proposta':view==='leads'?'novo':'';
   applyContactFilter();
@@ -970,7 +996,7 @@ function navigateCRM(view){
     else void load();
   }
 }
-function inactivityHours(lead){return lead.last_message_at?Math.max(0,(Date.now()-Date.parse(lead.last_message_at))/3600000):Infinity}
+function inactivityHours(lead){return leadActivity(lead)?Math.max(0,(Date.now()-Date.parse(leadActivity(lead)))/3600000):Infinity}
 function isUnread(lead){
   const received=Date.parse(lead.last_message_at);
   return lead.crm_last_message_direction==='entrada'&&Number.isFinite(received)&&
@@ -978,7 +1004,7 @@ function isUnread(lead){
 }
 
 function followupAlertGroups(){
-  const active=leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&l.last_message_at&&Number.isFinite(Date.parse(l.last_message_at)));
+  const active=businessLeads().filter(l=>!['ganho','perdido'].includes(l.stage)&&leadActivity(l)&&Number.isFinite(Date.parse(leadActivity(l))));
   const groups={24:[],72:[],168:[]};
   for(const lead of active){
     const hours=inactivityHours(lead);
@@ -1023,15 +1049,11 @@ const FOLLOWUP_ACTIONS={
 function openFollowupLead(lead){
   navigateCRM('conversas');
   openLead(lead);
-  if(lead.crm_last_message_direction==='entrada')el('ai-purpose').value='resposta';
-  else el('ai-purpose').value=['proposta','negociacao'].includes(lead.stage)?'followup':'retomada';
-  checkCopilotContext();
 }
-const RESPONSE_PRIORITY_MS=15*60*1000;
 let todayQueueSignature;
 el('today-queue-filter').addEventListener('change',renderReturnAgenda);
 function renderTodayQueue(today){
-  const active=leads.filter(lead=>!['ganho','perdido'].includes(lead.stage));
+  const active=businessLeads().filter(lead=>!['ganho','perdido'].includes(lead.stage));
   const now=Date.now();
   const filter=el('today-queue-filter').value;
   const nextDay=new Date(today+'T00:00:00Z');
@@ -1044,10 +1066,12 @@ function renderTodayQueue(today){
   const suggestionReason='Sem resposta registrada há pelo menos 48 horas e sem retorno agendado';
   const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
   const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
-  const needsProspecting=lead=>lead.stage==='novo'&&!lead.last_message_at;
+  const needsProspecting=lead=>lead.source!=='muse'&&lead.stage==='novo'&&!lead.last_message_at;
+  const priorityContacts=new Set(active.filter(lead=>crmHasPriorityReply(lead,now)||
+    (lead.next_contact_on&&lead.next_contact_on<today)).map(lead=>lead.id));
   const priorities=el('today-priorities');
   if(!priorities.children.length){
-    for(const [key,label] of [['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
+    for(const [key,label] of [['prioridades','Prioridades para agir'],['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
       const button=node('button','');
       button.type='button';
       button.className='today-priority';
@@ -1058,6 +1082,7 @@ function renderTodayQueue(today){
     }
   }
   const priorityCounts={
+    prioridades:priorityContacts.size,
     resposta:active.filter(lead=>lead.crm_last_message_direction==='entrada').length,
     'retorno-hoje':active.filter(lead=>lead.next_contact_on===today).length,
     amanha:active.filter(lead=>lead.next_contact_on===tomorrow).length,
@@ -1100,15 +1125,10 @@ function renderTodayQueue(today){
     const reasons=[];
     if(lead.stage==='orcamento_a_elaborar')reasons.push(['orcamento','Orçamento a elaborar']);
     if(lead.crm_last_message_direction==='entrada'){
-      if(now-Date.parse(lead.last_message_at)>=RESPONSE_PRIORITY_MS)
-        reasons.push(['prioridade-resposta','Prioridade · mensagem do cliente há 15 min ou mais']);
-      const minutes=Math.floor((now-Date.parse(lead.last_message_at))/60000);
-      let elapsed='';
-      if(Number.isFinite(minutes)&&minutes>=0){
-        const age=minutes<1?'menos de 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' h':Math.floor(minutes/1440)+' d';
-        elapsed=' · última mensagem há '+age;
-      }
-      reasons.push(['resposta','Possível resposta pendente'+elapsed]);
+      if(crmHasPriorityReply(lead,now))
+        reasons.push(['prioridade-resposta','Prioridade · espera de 15 min ou mais']);
+      const age=crmReplyWaitLabel(lead,now);
+      reasons.push(['resposta','Possível resposta pendente'+(age?' há '+age:'')]);
     }
     if(needsProposalReturn(lead))
       reasons.push(['proposta','Proposta sem retorno definido']);
@@ -1121,7 +1141,7 @@ function renderTodayQueue(today){
   if(filter==='atendidos'){
     items.clear();
     const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
-    for(const lead of leads){
+    for(const lead of businessLeads()){
       const sent=Date.parse(lead.latest_outgoing?.[0]?.event_at);
       if(Number.isFinite(sent)&&localDate.format(sent)===today)
         items.set(lead.id,{lead,reasons:[['atendidos','Mensagem enviada hoje']]});
@@ -1144,9 +1164,11 @@ function renderTodayQueue(today){
     for(const lead of suggestions)items.set(lead.id,{lead,reasons:[['sugerido',suggestionReason]]});
   }
   const isPriority=({reasons})=>reasons.some(([category])=>category==='prioridade-resposta');
-  const visible=[...items.values()].filter(({reasons})=>!filter||reasons.some(([category])=>category===filter))
+  const oldestFirst=['resposta','sugerido','proposta-sem-resposta'].includes(filter);
+  const visible=[...items.values()].filter(({lead,reasons})=>!filter||
+    (filter==='prioridades'?priorityContacts.has(lead.id):reasons.some(([category])=>category===filter)))
     .sort((a,b)=>Number(isPriority(b))-Number(isPriority(a))||
-      (isPriority(a)?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
+      (isPriority(a)||oldestFirst?crmReplyWaitAt(a.lead)-crmReplyWaitAt(b.lead):0));
   const signature=JSON.stringify([filter,items.size,visible.map(({lead,reasons})=>
     [lead.id,clientName(lead),lead.stage,lead.next_contact_action,reasons])]);
   if(signature===todayQueueSignature)return;
@@ -1173,7 +1195,7 @@ function renderTodayQueue(today){
 function renderReturnAgenda(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   renderTodayQueue(today);
-  const active=leads.filter(lead=>!['novo','ganho','perdido'].includes(lead.stage)||(
+  const active=businessLeads().filter(lead=>!['novo','ganho','perdido'].includes(lead.stage)||(
     lead.stage==='novo'&&lead.next_contact_on));
   const scheduled=active.filter(lead=>lead.next_contact_on)
     .sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
@@ -1229,7 +1251,7 @@ function renderCalendar(){
   const first=calendarMonthDate(calendarDay),month=calendarDay.slice(0,7);
   const days=new Date(calendarMonthDate(calendarDay,1).getTime()-86400000).getUTCDate();
   const today=calendarToday();
-  const byDay=calendarCommitments(leads,month);
+  const byDay=calendarCommitments(businessLeads(),month);
   el('calendar-month').textContent=calendarLabel.format(first);
   el('calendar-note').textContent='Reuniões e retornos cadastrados como próximo passo de cada cliente.';
   const cells=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=>node('strong',String(day)));
@@ -1262,11 +1284,12 @@ function renderCalendar(){
 function renderBusinessPanels(){
   if(crmView==='calendar')renderCalendar();
   renderReturnAgenda();
-  const total=leads.length;
-  const stageCount=stage=>leads.filter(l=>l.stage===stage).length;
+  const commercial=businessLeads();
+  const total=commercial.length;
+  const stageCount=stage=>commercial.filter(l=>l.stage===stage).length;
   const won=stageCount('ganho'),proposals=stageCount('proposta'),negotiations=stageCount('negociacao');
-  el('kpi-active').textContent=leads.filter(l=>!['ganho','perdido'].includes(l.stage)).length;
-  el('kpi-unread').textContent=leads.filter(isUnread).length;
+  el('kpi-active').textContent=commercial.filter(l=>!['ganho','perdido'].includes(l.stage)).length;
+  el('kpi-unread').textContent=commercial.filter(isUnread).length;
   el('kpi-proposals').textContent=proposals;
   el('kpi-negotiations').textContent=negotiations;
   el('kpi-won').textContent=won;
@@ -1274,7 +1297,7 @@ function renderBusinessPanels(){
   el('result-quotes-pending').textContent=stageCount('orcamento_a_elaborar');
   el('result-quotes-sent').textContent=proposals;
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
-  el('result-followups').textContent=leads.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today&&
+  el('result-followups').textContent=commercial.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today&&
     !['ganho','perdido'].includes(lead.stage)).length;
   el('result-won').textContent=won;
   el('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
@@ -1339,11 +1362,19 @@ function followUpGuidance(now,lastEventAt){
   return 'Para follow-up ou retomada depois de um intervalo, comece com “'+greeting+
     '” (horário da loja), mencione brevemente o produto ou a proposta e faça uma pergunta leve e objetiva. Evite cobranças, presumir objeções ou sugerir que estava monitorando a decisão. Em conversa ativa, evite repetir a saudação.'+timing;
 }
+function isCommercialMessage(row){return !['reaction','protocol','unknown'].includes(row.kind);}
+function recentCopilotMessages(limit=12){
+  return renderedMessages.filter(isCommercialMessage).slice(-limit);
+}
 function buildCopilotBriefing(lead){
   if(!lead)return '';
+  const recent=recentCopilotMessages();
+  const lastCustomerText=recent.findLast(row=>row.direction==='entrada'&&!row.mediaKind);
+  const hasCustomerImage=recent.some(row=>row.direction==='entrada'&&row.mediaKind==='image');
   const lines=['Atendimento consultivo de móveis de alto padrão para clientes finais, arquitetos e designers.',
     'Casa Bonita: 12 anos de mercado e uma família com 70 anos de atuação em móveis de alto padrão. Referência regional, showroom de 2.000 m², arquiteta e decorador na loja para apoiar arquitetos e clientes. Use esses fatos somente quando ajudarem no atendimento da Casa Bonita.',
     'Use o histórico para distinguir primeiro atendimento de retomada. Apresente-se no primeiro atendimento. Se já houver uma conversa em andamento, retome o assunto. Quando o cliente estiver avaliando uma peça e ainda não tiver enviado referência, peça uma foto do espaço ou do projeto onde pretende usar a peça. Se o histórico estiver incompleto, peça ao consultor que confirme o contexto.',
+    'Use as falas e os anexos como contexto do atendimento. Responda primeiro à pergunta pendente e verifique com o consultor o que ainda não foi confirmado.',
     'Descubra se é projeto novo ou renovação. Se houver projeto, peça o arquivo. Se ajudar na avaliação, peça uma foto do espaço. Levante aos poucos uso, medidas, materiais, cores e faixa de investimento. Aproveite o que já foi informado e pergunte só o necessário para avançar.',
     'Ao sugerir produtos, explique por que cada opção atende às necessidades levantadas. Envie uma seleção contextualizada de fotos e valores confirmados.',
     'Em oportunidade aberta, procure no histórico um próximo passo e uma data de retorno acordados. Se faltar um deles, sugira combinar com o cliente uma ação e uma data concretas. Distinga data proposta de data confirmada e não invente um compromisso. Em venda concluída ou perdida, respeite o encerramento.',
@@ -1356,24 +1387,31 @@ function buildCopilotBriefing(lead){
     (lead.next_contact_on&&lead.next_contact_action&&!['ganho','perdido'].includes(lead.stage))
       ? 'Retorno registrado no CRM: '+lead.next_contact_on+' · '+redactCrmContext(lead.next_contact_action).slice(0,300)+'. Use a data e a ação como referência e confira se mensagens mais recentes mudaram o combinado.'
       : 'Agenda do CRM: sem compromisso ativo registrado.',
+    ...(hasCustomerImage?['O cliente já enviou uma imagem. Use o texto para identificar o assunto da foto ou confirme o que ela mostra antes de pedir outra.']:[]),
     'Últimas mensagens em ordem cronológica, no horário de Umuarama. Use a última troca para identificar quem ficou de responder e se o combinado mudou. Para mídias, conhecemos somente o tipo:'];
   const messages=[];
-  for(const row of renderedMessages.slice(-12)){
+  for(const row of recent){
     const date=Date.parse(row.eventAt);
     const sentAt=Number.isFinite(date)?' ['+messageClock.format(date)+']':'';
-    messages.push((row.direction==='saida'?'Consultor':'Cliente')+sentAt+': '+redactCrmContext(row.content||'').slice(0,240));
+    const content=redactCrmContext(row.content||'');
+    const excerpt=row===lastCustomerText&&content.length>360
+      ? content.slice(0,130)+' … '+content.slice(-210)
+      : content.slice(0,row===lastCustomerText?360:240);
+    messages.push({row,text:(row.direction==='saida'?'Consultor':'Cliente')+sentAt+': '+excerpt});
   }
-  if(!renderedMessages.length)lines.push('Histórico ainda não carregado; não suponha conversas anteriores.');
+  if(!recent.length)lines.push('Histórico de atendimento indisponível; confirme o contexto com o consultor.');
   lines.unshift('Forneça uma próxima ação e uma única mensagem curta para revisão humana. Nunca envie automaticamente.');
-  while(messages.length&&lines.concat(messages).join('\n').length>4000)messages.shift();
-  return lines.concat(messages).join('\n');
+  const briefing=()=>lines.concat(messages.map(message=>message.text)).join('\n');
+  while(messages.length>1&&briefing().length>4000)
+    messages.splice(messages[0].row===lastCustomerText?1:0,1);
+  return briefing();
 }
 function canUseSuggestion(){
-  return sendingEnabled && selected && copilotForLead===selected && copilotLastMessage &&
+  return !isMuseSelection() && sendingEnabled && selected && copilotForLead===selected && copilotLastMessage &&
     copilotLastContext===getCopilotContext() && copilotLastHistory===getCopilotHistory();
 }
 function getCopilotHistory(){
-  return JSON.stringify(renderedMessages.slice(-12).map(row=>[row.id,row.direction,row.content,row.eventAt]));
+  return JSON.stringify(recentCopilotMessages().map(row=>[row.id,row.direction,row.content,row.eventAt]));
 }
 function discardOutdatedSuggestion(){
   copilotLastMessage='';copilotLastContext='';copilotLastHistory=null;
@@ -1413,8 +1451,29 @@ const COPILOT_PURPOSE={
   prospeccao:'Prepare um primeiro contato individual para um contato autorizado. Apresente a Casa Bonita, use somente um motivo real de contato quando houver e faça uma pergunta curta sobre peça, projeto novo ou renovação. Não invente indicação, visita ou relação prévia.',
   arquiteto:'Prepare um contato de relacionamento com arquiteto. Pergunte se há projeto novo ou ambiente em andamento e ofereça apoio em especificação, acabamentos ou proposta. Use os dados reais do projeto quando existirem e respeite a condução do profissional.',
 };
+const automaticCopilotLabels={
+  resposta:'Responder à conversa',
+  pre_atendimento:'Preparar abertura',
+  rascunho_proposta:'Preparar rascunho de proposta',
+  followup:'Preparar retorno',
+  retomada:'Retomar atendimento',
+};
+function suggestCopilotPurpose(lead){
+  if(!lead||['ganho','perdido'].includes(lead.stage))return 'resposta';
+  const [latest]=recentCopilotMessages(1);
+  const direction=latest?.direction||lead.crm_last_message_direction;
+  const lastMessageAt=latest?.eventAt||lead.last_message_at;
+  if(direction==='entrada')return 'resposta';
+  if(lead.next_contact_on&&lead.next_contact_action?.trim())return 'followup';
+  if(lead.stage==='novo'&&!latest&&!lastMessageAt)return 'pre_atendimento';
+  if(lead.stage==='orcamento_a_elaborar')return 'rascunho_proposta';
+  if(['proposta','followup','negociacao'].includes(lead.stage))return 'followup';
+  if(direction==='saida'&&Date.now()-Date.parse(lastMessageAt)>=48*3600000)return 'retomada';
+  return 'resposta';
+}
 function getCopilotContext(){
-  const purpose=COPILOT_PURPOSE[el('ai-purpose').value];
+  const choice=el('ai-purpose').value;
+  const purpose=COPILOT_PURPOSE[choice==='automatico'?suggestCopilotPurpose(leads.find(lead=>lead.id===selected)):choice];
   const context=redactCrmContext(el('ai-briefing').value.trim());
   return (purpose?purpose+'\n\n'+context:context).slice(0,4500);
 }
@@ -1461,20 +1520,24 @@ function showCopilotEvidence(leadId,messageId){
 }
 function updateLiveTip(lead){
   const tip=el('ai-live-tip');
-  const latest=renderedMessages.at(-1);
+  const recentHistory=recentCopilotMessages(MESSAGE_PAGE_SIZE);
+  const latest=recentHistory.at(-1);
   const incoming=latest?.direction==='entrada'&&!latest.mediaKind
     ? latest.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
     : '';
   const price=/(?:achei caro|mais barato|fora do (?:meu )?orcamento|preco alto)/.test(incoming);
   const distanceConcern=/\b(?:receio|medo|insegur\w*|confi\w*)\b/.test(incoming)&&
     /\b(?:outra cidade|de longe|distancia|longe)\b/.test(incoming);
-  const customerHistory=renderedMessages.slice(-MESSAGE_PAGE_SIZE).filter(row=>row.direction==='entrada'&&!row.mediaKind)
+  const customerHistory=recentHistory.filter(row=>row.direction==='entrada'&&!row.mediaKind)
     .map(row=>row.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()).join('\n');
   const earlyStage=['novo','em_atendimento','levantamento'].includes(lead?.stage);
   const specificPiece=/\b(?:sofa|mesa|poltrona|cadeira|estofado|aparador)\b/.test(customerHistory);
   const hasDimensions=/\b\d+(?:[.,]\d+)?\s*(?:m|cm|metros?|centimetros?)\b/.test(customerHistory);
+  const hasCustomerImage=recentHistory.some(row=>row.direction==='entrada'&&row.mediaKind==='image');
   const qualification=earlyStage&&incoming&&specificPiece&&!hasDimensions
-    ? 'Antes de indicar a peça, se fizer sentido, pergunte quanto espaço o cliente tem disponível. Se ele ainda não tiver as medidas, sugira uma foto do ambiente.'
+    ? (hasCustomerImage
+      ? 'Confirme o que aparece na imagem que o cliente já enviou e pergunte as medidas que faltam para indicar a peça.'
+      : 'Antes de indicar a peça, se fizer sentido, pergunte quanto espaço o cliente tem disponível. Se ele ainda não tiver as medidas, sugira uma foto do ambiente.')
     : '';
   const text=lead&&latest
     ? (distanceConcern?'A última mensagem indica receio de comprar à distância. Acolha a preocupação e ofereça mostrar a peça por vídeo ou explicar a entrega. Confira o roteiro de confiança da Casa Bonita.':price?'A última mensagem indica uma objeção de preço. Confirme o que está sendo comparado antes de propor condições.':qualification||FOLLOWUP_ACTIONS[lead.stage])||'Confira se ficou algum compromisso combinado com o cliente.'
@@ -1502,7 +1565,7 @@ function updateLiveTip(lead){
     reminder.textContent='Próximo passo na agenda: '+lead.next_contact_action.trim()+' · '+lead.next_contact_on.split('-').reverse().join('/');
     return;
   }
-  const outgoing=renderedMessages.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
+  const outgoing=recentHistory.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
   const date=/\b(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])(?:[/.-]\d{2,4})?\b|\b(?:amanha|segunda-feira|terca-feira|quarta-feira|quinta-feira|sexta-feira|sabado|domingo)\b/;
   const weekday=/\b(?:segunda|terca|quarta|quinta|sexta)\b(?=\s*(?:[.!?,;](?:\s|$)|$)|\s+(?:a tarde|a noite|de manha|as \d))/;
   const hasReturnDate=body=>date.test(body)||weekday.test(body);
@@ -1535,7 +1598,7 @@ function updateLiveTip(lead){
 async function askCopilot(event){
   if(isSupervision){event?.preventDefault();return;}
   event.preventDefault();
-  if(!selected||questionInFlight)return;
+  if(!selected||questionInFlight||isMuseSelection())return;
   const question=getCopilotQuestion();
   if(!question)return;
   const leadId=selected, generation=questionView;
@@ -1577,11 +1640,12 @@ async function askCopilot(event){
 }
 function updateSuggestion(){
   const lead=leads.find(l=>l.id===selected);
+  el('ai-assist-panel').hidden=lead?.source==='muse';
   if(copilotForLead!==selected){
     copilotForLead=selected;copilotGeneration++;copilotDirty=false;
     copilotBusy=false;questionInFlight=false;
     el('ai-generate').textContent='✧ Gerar com IA';
-    el('ai-purpose').value='resposta';
+    el('ai-purpose').value='automatico';
     questionView++;
     lastQuestionContext=null;
     el('ai-question').value='';
@@ -1594,7 +1658,15 @@ function updateSuggestion(){
     el('ai-analysis').textContent='';el('ai-analysis-details').hidden=true;
     el('ai-status').textContent=lead?'Aguardando sua confirmação para consultar a IA.':'Selecione uma conversa para começar.';
   }
+  if(lead?.source==='muse'){
+    for(const id of ['ai-briefing','ai-purpose','ai-question','ai-ask','ai-generate','suggestion-use'])el(id).disabled=true;
+    return;
+  }
+  const automaticOption=el('ai-purpose-automatic');
+  const automaticLabel=lead?'Automático · '+automaticCopilotLabels[suggestCopilotPurpose(lead)]:'Automático';
+  if(automaticOption.textContent!==automaticLabel)automaticOption.textContent=automaticLabel;
   if(!copilotDirty)el('ai-briefing').value=buildCopilotBriefing(lead);
+  checkCopilotContext();
   el('ai-briefing').disabled=!lead;
   el('ai-purpose').disabled=!lead;
   el('ai-question').disabled=!lead;
@@ -1651,10 +1723,10 @@ el('ai-briefing').addEventListener('input',()=>{
 el('ai-purpose').addEventListener('change',checkCopilotContext);
 el('ai-generate').addEventListener('click',async()=>{
   if(isSupervision)return;
-  if(!selected||copilotBusy)return;
+  if(!selected||copilotBusy||isMuseSelection())return;
   const leadId=selected,request=++copilotGeneration;
   const briefing=getCopilotContext();
-  const lastMessage=renderedMessages.at(-1);
+  const [lastMessage]=recentCopilotMessages(1);
   const history=getCopilotHistory();
   if(el('ai-briefing').value.trim().length<35){el('ai-status').textContent='Informe um contexto comercial com pelo menos 35 caracteres.';return}
   copilotBusy=true;el('ai-generate').disabled=true;
@@ -1762,11 +1834,17 @@ function disposeMedia(){
   mediaQueue.length=0;
   mediaDownloadController.abort();
   mediaDownloadController=new AbortController();
+  releaseUnlistedMedia([]);
+}
+function releaseUnlistedMedia(rows){
+  if(!mediaUrls.size)return;
+  const visibleMediaIds=new Set(rows.filter(row=>row.mediaKind).map(row=>row.id));
   const displayedUrl=enlargedImage.getAttribute('src');
-  for(const {url} of mediaUrls.values()){
+  for(const [messageId,{url}] of mediaUrls){
+    if(visibleMediaIds.has(messageId))continue;
+    mediaUrls.delete(messageId);
     if(url!==displayedUrl)URL.revokeObjectURL(url);
   }
-  mediaUrls.clear();
 }
 function queueMedia(job){
   // Priorizar as mensagens recém-chegadas na lista de downloads.
@@ -1780,16 +1858,31 @@ function pumpMedia(){
     Promise.resolve().then(job).catch(()=>{}).finally(()=>{mediaActive--;pumpMedia()});
   }
 }
-async function viewMedia(messageId,kind,button,container,generation=mediaGeneration,leadId=selected){
+function whatsAppConversationLink(phone){
+  if(typeof phone!=='string'||!/^\d{10,15}$/.test(phone))return null;
+  const link=node('a','Abrir conversa no WhatsApp');
+  link.className='media-link';link.href='https://wa.me/'+phone;
+  link.target='_blank';link.rel='noopener noreferrer';
+  return link;
+}
+function mediaErrorNotice(message,phone){
+  const notice=node('p',message);notice.className='media-error';
+  const whatsapp=whatsAppConversationLink(phone);
+  if(whatsapp)notice.append(' ',whatsapp);
+  return notice;
+}
+async function viewMedia(messageId,kind,button,container,generation=mediaGeneration,leadId=selected,filename){
   if(isSupervision)return;
   if(!button.isConnected || !leadId || !messageId || selected!==leadId || generation!==mediaGeneration)return;
+  const phone=leads.find(lead=>lead.id===leadId)?.phone;
   if(mediaUrls.has(messageId)){
     const {url,type}=mediaUrls.get(messageId);
-    container.append(createMediaElement(kind,url,type));
+    container.append(createMediaElement(kind,url,type,filename,phone));
     button.hidden=true;
     return;
   }
   const {signal}=mediaDownloadController;
+  if(button.nextElementSibling?.classList.contains('media-error'))button.nextElementSibling.remove();
   button.disabled=true;
   button.textContent='Carregando mídia...';
   try{
@@ -1801,11 +1894,15 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     });
     if(!response.ok){
       const data=await response.json().catch(()=>({}));
+      if(data.error==='authentication_unavailable')throw new Error('Não foi possível validar a sessão agora. Tente abrir a mídia novamente.');
+      if(data.error==='media_not_configured')
+        throw Object.assign(new Error('A integração de mídia está indisponível neste ambiente. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(['media_not_available','media_format_not_supported'].includes(data.error))
         throw Object.assign(new Error('Prévia indisponível para este arquivo. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable'&&data.provider_status===400)
         throw Object.assign(new Error('A Zappy recusou a prévia. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw new Error('A Zappy não disponibilizou esta mídia.');
+      if(data.error==='provider_media_empty')throw Error('A Zappy devolveu um arquivo vazio. Tente abrir novamente.');
       if(data.error==='provider_response_unrecognized')throw new Error('Arquivo em formato inesperado.');
       if(response.status===413||data.error==='media_too_large')throw Object.assign(new Error('Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'),{previewUnavailable:true});
       if(response.status===401)throw new Error('Sessão expirada. Entre novamente.');
@@ -1813,41 +1910,46 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     }
     const blob=await response.blob();
     if(!blob.size)throw new Error('Arquivo vazio.');
-    if(selected!==leadId || generation!==mediaGeneration)return;
+    // Uma atualização pode remover o cartão antes de a mídia ficar disponível.
+    if(!button.isConnected || selected!==leadId || generation!==mediaGeneration)return;
     const url=URL.createObjectURL(blob);
     mediaUrls.set(messageId,{url,type:blob.type});
-    // Se a atualização das conversas substituiu um elemento antigo, não o reintroduz.
-    if(button.isConnected===false)return;
-    container.append(createMediaElement(kind,url,blob.type));
+    container.append(createMediaElement(kind,url,blob.type,filename,phone));
     button.hidden=true;
   }catch(error){
     if(!signal.aborted && button.isConnected!==false && selected===leadId && generation===mediaGeneration){
-      const errorEl=node('p',error.message);errorEl.className='media-error';
-      container.append(errorEl);
+      container.append(mediaErrorNotice(error.message,error.previewUnavailable?phone:undefined));
       button.textContent='Tentar abrir novamente';
       button.hidden=Boolean(error.previewUnavailable);
     }
   }finally{button.disabled=false}
 }
-function createMediaElement(kind,url,type){
+function createMediaElement(kind,url,type,filename,phone){
   if(kind==='image'||kind==='sticker'||(kind==='document'&&type==='image/png')){
     const img=document.createElement('img');
-    img.src=url;
     img.alt=kind==='sticker'?'Figurinha recebida':'Imagem recebida';
     img.className='media-preview';
     img.loading='eager';
-    if(kind==='sticker')return img;
-
-    const button=document.createElement('button');
-    button.type='button';
-    button.className='media-image-button';
-    button.setAttribute('aria-label','Ampliar foto');
-    button.append(img);
-    button.addEventListener('click',()=>{
-      enlargedImage.src=url;
-      imageDialog.showModal();
-    });
-    return button;
+    let thumbnail=img;
+    if(kind!=='sticker'){
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='media-image-button';
+      button.setAttribute('aria-label','Ampliar foto');
+      button.append(img);
+      button.addEventListener('click',()=>{
+        enlargedImage.src=url;
+        imageDialog.showModal();
+      });
+      thumbnail=button;
+    }
+    const notice=mediaErrorNotice('Não foi possível exibir esta imagem. Abra a mídia na conversa do WhatsApp.',phone);
+    notice.hidden=true;
+    img.addEventListener('error',()=>{thumbnail.hidden=true;notice.hidden=false});
+    img.src=url;
+    const media=document.createElement('div');
+    media.append(thumbnail,notice);
+    return media;
   }
   if(kind==='audio'||kind==='video'){
     const element=document.createElement(kind);
@@ -1856,16 +1958,22 @@ function createMediaElement(kind,url,type){
     element.className='media-preview';
     const fallback=node('a','Abrir arquivo em nova aba');
     fallback.className='media-link';fallback.href=url;fallback.target='_blank';fallback.rel='noopener noreferrer';
-    const notice=node('p','Não foi possível reproduzir este arquivo. Abra a mídia na conversa do WhatsApp.');
-    notice.className='media-error';notice.hidden=true;
+    const notice=mediaErrorNotice('Não foi possível reproduzir este arquivo. Abra a mídia na conversa do WhatsApp.',phone);
+    notice.hidden=true;
     element.addEventListener('error',()=>{notice.hidden=false});
     element.src=url;
     const media=document.createElement('div');
     media.append(element,notice,fallback);
     return media;
   }
-  const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+  const a=document.createElement('a');a.href=url;
   a.className='media-link';
+  if(kind==='document'&&type==='application/zip'){
+    a.download=filename?.trim()||'documento.zip';
+    a.textContent='Baixar arquivo ZIP';
+    return a;
+  }
+  a.target='_blank';a.rel='noopener noreferrer';
   if(kind!=='document'||type!=='application/pdf'){
     a.textContent='Abrir documento';
     return a;
@@ -1894,7 +2002,7 @@ function renderMessage(row){
     const button=node('button',autoDisplay?'Carregando mídia...':'Abrir documento');
     button.className='media-open';button.type='button';
     const generation=mediaGeneration,leadId=selected;
-    button.onclick=()=>viewMedia(row.id,kind,button,div,generation,leadId);
+    button.onclick=()=>viewMedia(row.id,kind,button,div,generation,leadId,row.mediaName);
     div.append(button);
     if(kind==='video'){
       button.textContent='Abrir vídeo recebido';
@@ -1934,7 +2042,7 @@ async function checkSending(){
     const d=await r.json();
     sendingEnabled=Boolean(d.enabled);
   }catch{sendingEnabled=false}
-  el('send-panel').hidden=!(sendingEnabled&&selected);
+  el('send-panel').hidden=!(sendingEnabled&&selected&&!isMuseSelection());
   el('suggestion-use').disabled=!canUseSuggestion();
 }
 function prepareComposer(lead){
@@ -1948,7 +2056,7 @@ function prepareComposer(lead){
     el('return-template-status').textContent='';
     el('send-status').textContent='Envio direto pelo CRM — somente para o contato selecionado.';
   }
-  el('send-panel').hidden=!sendingEnabled;
+  el('send-panel').hidden=!sendingEnabled||lead.source==='muse';
 }
 const RETURN_TEMPLATE_ACTIONS={
   ligar:'te ligar',
@@ -1957,7 +2065,7 @@ const RETURN_TEMPLATE_ACTIONS={
   proposta:'te enviar a proposta',
 };
 el('use-return-template').addEventListener('click',()=>{
-  if(!selected||composerLeadId!==selected||!sendingEnabled)return;
+  if(!selected||composerLeadId!==selected||!sendingEnabled||isMuseSelection())return;
   const status=el('return-template-status');
   const date=el('return-template-date').value;
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -1977,7 +2085,7 @@ el('use-return-template').addEventListener('click',()=>{
 });
 async function sendMessage(){
   if(isSupervision)return;
-  if(sending||!sendingEnabled||!selected)return;
+  if(sending||!sendingEnabled||!selected||isMuseSelection())return;
   const leadId=selected;
   const accessAtStart=inboxAccessVersion;
   const field=el('send-content');
@@ -2010,6 +2118,8 @@ async function sendMessage(){
       if(response.status<500 || result.status==='failed')unresolvedSends.delete(leadId);
       throw Error(result.error==='provider_rate_limited'
       ?'Limite de envio da Zappy. Tente novamente depois.'
+      :result.status==='failed'?'A Zappy recusou o envio. Seu rascunho continua no campo de resposta.'
+      :result.error==='outbox_unavailable'?'O CRM ainda não conseguiu consultar este envio. Use o mesmo texto para verificar novamente.'
       :'Não foi possível confirmar o envio. Confira a conexão da Zappy.');
     }
     const accepted=['sent','already_sent','sent_unconfirmed_in_crm'].includes(result.status);
@@ -2036,6 +2146,7 @@ async function sendMessage(){
   }
 }
 function clearOpenConversation(){
+  musePanel?.reset();
   previewCache.delete(selected);
   conversationNames.delete(selected);
   selected=null;selectedLeadId=null;renderedMessages=[];messageRequest++;
@@ -2221,11 +2332,21 @@ function renderThreadIdentity(lead){
   el('title').textContent=name;
   el('thread-avatar').textContent=lead?contactInitials(name):'CB';
   el('thread-context').textContent=lead
-    ?[lead.phone,STAGE_LABELS[lead.stage]||'Novo contato'].filter(Boolean).join(' · ')
+    ?[lead.source==='muse'?'Qualificado pela Muse':null,lead.phone,STAGE_LABELS[lead.stage]||'Novo contato'].filter(Boolean).join(' · ')
     :'Selecione um contato';
 }
+function updateContactPreview(leadId,rows){
+  const last=rows.findLast(isCommercialMessage);
+  const summary=last?(last.direction==='saida'?'Você: ':'')+last.content.replace(/\s+/g,' ').slice(0,90):undefined;
+  if(previewCache.get(leadId)===summary)return;
+  if(summary)previewCache.set(leadId,summary);
+  else previewCache.delete(leadId);
+  leadSignature='';
+  renderLeads(leads.slice());
+}
 function renderLeads(next){
-  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at,l.crm_last_message_direction]));
+  next=next.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.source,leadActivity(l),l.last_read_at,l.crm_last_message_direction,isMuseTest(l)]));
   leads=next;
   if(selected&&!leads.some(lead=>lead.id===selected))clearOpenConversation();
   renderReadAction();
@@ -2240,10 +2361,11 @@ function renderLeads(next){
     const b=document.createElement('button');b.className='lead';
     const top=document.createElement('span');top.className='lead-top';
     const name=node('span',clientName(l));name.className='lead-name';
-    const time=node('span',l.last_message_at?new Date(l.last_message_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
+    const time=node('span',leadActivity(l)?new Date(leadActivity(l)).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
     time.className='lead-time';top.append(name,time);
-    const preview=node('span',previewCache.get(l.id)||('WhatsApp • '+l.phone));preview.className='lead-preview';
+    const preview=node('span',previewCache.get(l.id)||(l.source==='muse'?'Lead qualificado pela Muse':l.phone?'WhatsApp • '+l.phone:'Sem telefone informado'));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
+    if(isMuseTest(l)){const test=node('span','TESTE FICTÍCIO');test.className='crm-muse-test';stage.append(' ',test);}
     if(isUnread(l)){const badge=node('span','Não lida');badge.className='lead-new';stage.append(' ',badge)}
     const avatar=node('span',contactInitials(clientName(l)));avatar.className='inbox-avatar';
     avatar.setAttribute('aria-hidden','true');
@@ -2260,7 +2382,7 @@ function renderLeads(next){
 function readCandidate(){
   if(isSupervision||demoMode)return null;
   const lead=leads.find(item=>item.id===selected);
-  const latest=renderedMessages.at(-1);
+  const latest=renderedMessages.findLast(isCommercialMessage);
   return lead&&isUnread(lead)&&latest?.direction==='entrada'&&latest.eventAt===lead.last_message_at?lead:null;
 }
 function renderReadAction(){
@@ -2304,7 +2426,7 @@ async function markConversationRead(){
 el('mark-conversation-read').addEventListener('click',markConversationRead);
 const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 const MESSAGE_PAGE_SIZE=200;
-const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida',unknown:'Mensagem com formato não identificado'};
+const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida'};
 function messagePage(leadId){
   // O identificador desempata mensagens com o mesmo horário no cursor e na ordenação.
   return sb.from('crm_pilot_messages').select('id,direction,kind,body,media_name,event_at')
@@ -2326,12 +2448,14 @@ async function fetchMessagePage(leadId,cursor){
 }
 function messageRow(m){
   const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
+    m.kind==='reaction'?(m.body||'Reação no WhatsApp'):
+    m.kind==='unknown'?('Evento do WhatsApp sem tipo identificado'+(m.body?'\n'+m.body:'')):
     (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
     (m.media_name?' • '+m.media_name:'')+
     (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
   const timestamp=Date.parse(m.event_at);
   const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
-  return {id:m.id,direction:m.direction,eventAt:m.event_at,time,content,mediaName:m.media_name,
+  return {id:m.id,direction:m.direction,kind:m.kind,eventAt:m.event_at,time,content,mediaName:m.media_name,
     mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
     text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
 }
@@ -2362,6 +2486,8 @@ async function loadPreviousMessages(){
     container.prepend(...rows.map(renderMessage));
     container.scrollTo({top:beforeTop+container.scrollHeight-beforeHeight,behavior:'instant'});
     renderedMessages=[...rows,...renderedMessages];
+    updateContactPreview(state.leadId,renderedMessages);
+    if(!isSupervision)updateSuggestion();
     state.cursor=olderCursor;
     button.hidden=!olderCursor;
     status.textContent=olderCursor?'':'Início do histórico carregado.';
@@ -2374,6 +2500,7 @@ async function loadPreviousMessages(){
 }
 el('load-previous-messages').addEventListener('click',loadPreviousMessages);
 async function refreshMessages(lead,manual=false){
+  void musePanel?.load(lead);
   const request=++messageRequest;
   try{
     const {history,olderCursor}=await fetchMessagePage(lead.id);
@@ -2391,9 +2518,10 @@ async function refreshMessages(lead,manual=false){
     renderCrmChecklist(el('crm-checklist'),history,el('crm-review-summary'),lead.stage);
     renderCrmReturnStatus(el('contact-return-status'),lead);
     renderConversationReturn(lead);
-    el('crm-checklist-panel').hidden=false;
+    el('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
     const rows=history.map(messageRow);
-    const recentIds=earlierHistory?.expanded?new Set(rows.map(row=>row.id)):null;
+    // Ao reabrir, descarte o cursor antigo para incluir mensagens recebidas com atraso.
+    const recentIds=!manual&&earlierHistory?.expanded?new Set(rows.map(row=>row.id)):null;
     const overlap=recentIds?renderedMessages.findIndex(row=>recentIds.has(row.id)):-1;
     if(overlap>=0){
       rows.unshift(...renderedMessages.slice(0,overlap));
@@ -2402,42 +2530,36 @@ async function refreshMessages(lead,manual=false){
       earlierHistory={leadId:lead.id,cursor:olderCursor,loading:false,expanded:false};
       el('previous-messages-controls').hidden=!olderCursor;
     }
-    if(rows.length){
-      const last=rows[rows.length-1];
-      const summary=(last.direction==='saida'?'Você: ':'')+last.content.replace(/\s+/g,' ').slice(0,90);
-      if(previewCache.get(lead.id)!==summary){
-        previewCache.set(lead.id,summary);
-        leadSignature='';
-        renderLeads(leads.slice());
-      }
-    }
+    updateContactPreview(lead.id,rows);
     const container=el('messages');
     const wasNearBottom=container.scrollHeight-container.scrollTop-container.clientHeight<110;
     if(!rows.length){
-      if(renderedMessages.length || el('messages').textContent!=='Nenhuma mensagem registrada.'){
-        el('messages').textContent='Nenhuma mensagem registrada.';
+      const empty=lead.source==='muse'?'Qualificação recebida da Muse. O histórico do canal ainda não está conectado.':'Nenhuma mensagem registrada.';
+      if(renderedMessages.length || container.textContent!==empty){
+        container.textContent=empty;
       }
-    }else{
-      // Mensagens idênticas não são redesenhadas. Mensagens novas são apenas acrescentadas,
-      // preservando seleção, leitura e posição de rolagem no celular.
-      const isAppend=renderedMessages.length>0&&rows.length>=renderedMessages.length&&
-        renderedMessages.every((old,i)=>rows[i].id===old.id&&rows[i].text===old.text);
-      if(isAppend){
-        for(const row of rows.slice(renderedMessages.length)){
-          el('messages').append(renderMessage(row));
-        }
-      }else if(JSON.stringify(rows)!==JSON.stringify(renderedMessages)){
-        el('messages').replaceChildren(...rows.map(renderMessage));
+    }else if(JSON.stringify(rows)!==JSON.stringify(renderedMessages)){
+      // Preserve o player das mensagens que continuam visíveis quando a página avança.
+      const previousRows=new Map(renderedMessages.map((row,index)=>[row.id,{row,element:container.children[index]}]));
+      const wanted=rows.map(row=>{
+        const previous=previousRows.get(row.id);
+        return previous?.element&&JSON.stringify(previous.row)===JSON.stringify(row)?previous.element:renderMessage(row);
+      });
+      const retained=new Set(wanted);
+      for(const child of [...container.children]){
+        if(retained.has(child))continue;
+        mediaObserver?.unobserve(child);
+        pendingMedia.delete(child);
+        container.removeChild(child);
       }
+      wanted.forEach((child,index)=>{
+        if(container.children[index]!==child)container.insertBefore(child,container.children[index]||null);
+      });
     }
+    releaseUnlistedMedia(rows);
     renderedMessages=rows;
     renderReadAction();
-    if(!isSupervision&&selected===lead.id){
-      const freshContext=buildCopilotBriefing(lead);
-      if(!copilotDirty)el('ai-briefing').value=freshContext;
-      checkCopilotContext();
-      updateLiveTip(lead);
-    }
+    if(!isSupervision)updateSuggestion();
     if(manual||wasNearBottom)container.scrollTop=container.scrollHeight;
     return true;
   }catch(error){
@@ -2525,14 +2647,10 @@ function showLeadTools(lead){
   const summary=el('contact-summary');
   if(summary){
     summary.replaceChildren();
-    summary.append(node('strong',clientName(lead)),node('span','WhatsApp: '+lead.phone),
+    summary.append(node('strong',clientName(lead)),node('span',lead.source==='muse'?'Qualificado pela Muse'+(lead.phone?' · Telefone: '+lead.phone:' · Sem telefone informado'):'WhatsApp: '+(lead.phone||'Não informado')),
       node('span','Etapa: '+(STAGE_LABELS[lead.stage]||'Novo contato')));
-    if(/^[0-9]{10,15}$/.test(lead.phone||'')){
-      const whatsapp=node('a','Abrir conversa no WhatsApp');
-      whatsapp.className='media-link';whatsapp.href='https://wa.me/'+lead.phone;
-      whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
-      summary.append(whatsapp);
-    }
+    const whatsapp=whatsAppConversationLink(lead.phone);
+    if(lead.source!=='muse'&&whatsapp)summary.append(whatsapp);
   }
   showBuilderLabel(lead);
   prepareComposer(lead);
@@ -2617,6 +2735,7 @@ async function showPendingReturnTasks(lead){
   }
 }
 el('back-to-contact-list').addEventListener('click',()=>{
+  musePanel?.reset();
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   el('search').focus();
@@ -2626,6 +2745,7 @@ async function openLead(lead){
   if(window.matchMedia?.('(max-width:740px)').matches)el('back-to-contact-list').focus();
   if(selected!==lead.id){
     disposeMedia();
+    musePanel?.reset();
     selected=lead.id;renderedMessages=[];
     resetEarlierHistory();
     resetReadAction();
@@ -2683,7 +2803,8 @@ async function loadSupervision(){
   renderLeads(crmPortfolioActivity((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId)));
   el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
   el('supervision-execution').hidden=false;
-  const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks:null;
+  const testLeadIds=new Set(leads.filter(isMuseTest).map(lead=>lead.id));
+  const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks.filter(task=>!testLeadIds.has(task.lead_id)):null;
   const done=tasks?.filter(task=>task.completed_at).length;
   el('supervision-execution-status').textContent=tasks?
     tasks.length+' previstos · '+done+' concluídos · '+(tasks.length-done)+' pendentes'+
@@ -2691,7 +2812,7 @@ async function loadSupervision(){
     'Execução dos retornos indisponível.';
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
-  if(accessAtStart===inboxAccessVersion)setSync('Supervisão · atualização a cada 15 segundos');
+  if(accessAtStart===inboxAccessVersion)setSync('Supervisão · consulta da carteira a cada 15 segundos. '+crmZappyActivityStatus(leads,result.partial));
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
 const savingArchitectContacts=new Set();
@@ -2771,18 +2892,18 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,source,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at),latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at,direction)')
+      .select('id,display_name,phone,source,stage,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at),latest_activity:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at,direction)')
       .eq('owner_consultant_id',owner)
       .eq('latest_outgoing.source','zapi')
       .eq('latest_outgoing.direction','saida')
-      .neq('latest_outgoing.kind','protocol')
+      .not('latest_outgoing.kind','in','(protocol,reaction,unknown)')
       .order('event_at',{ascending:false,referencedTable:'latest_outgoing'})
       .limit(1,{referencedTable:'latest_outgoing'})
       .eq('latest_activity.source','zapi')
-      .neq('latest_activity.kind','protocol')
+      .not('latest_activity.kind','in','(protocol,reaction,unknown)')
       .order('event_at',{ascending:false,referencedTable:'latest_activity'})
       .order('id',{ascending:false,referencedTable:'latest_activity'})
-      .limit(1,{referencedTable:'latest_activity'})
+      .limit(CRM_RECENT_ACTIVITY_LIMIT,{referencedTable:'latest_activity'})
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
     const {data,error}=await (offset?query.range(offset,offset+pageSize-1):query.limit(pageSize));
@@ -2842,13 +2963,22 @@ async function load(){
     if(accessAtStart!==inboxAccessVersion)return;
     renderBusinessPanels();
     el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.'+(user.email?' Conta do CRM · '+user.email:'');
-    const current=leads.find(lead=>lead.id===selected);
-    if(current){
-      const refreshed=await refreshMessages(current);
-      if(!refreshed)return;
+    if(openNotificationLead){
+      const target=leads.find(lead=>lead.id===openNotificationLead);
+      openNotificationLead=null;
+      if(!target){
+        setSync('O lead da notificação não está mais nesta carteira.');
+        return;
+      }
+      navigateCRM('conversas');
+      await openLead(target);
+    }else{
+      const current=leads.find(lead=>lead.id===selected);
+      if(current&&!await refreshMessages(current))return;
     }
-    setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
-      new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
+    if(accessAtStart===inboxAccessVersion)setSync('Última checagem da carteira às '+
+      new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'})+
+      '. '+crmZappyActivityStatus(leads));
   }catch(error){
     if(accessAtStart!==inboxAccessVersion)return;
     if(clearDeniedSupervision(error))return;
@@ -2864,7 +2994,7 @@ async function load(){
     }
   }
 }
-window.addEventListener('pagehide',disposeMedia);
+window.addEventListener('pagehide',()=>{disposeMedia();musePanel?.dispose();});
 el('send-button').addEventListener('click',sendMessage);
 el('send-content').addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){

@@ -2,7 +2,7 @@ import {supabaseUrl, publicKey} from './config.js';
 
 const $=id=>document.getElementById(id);
 const instruction={
-  resposta:'Sugira uma resposta à última mensagem.',
+  resposta:'Responda primeiro à última solicitação do cliente que ainda está pendente. Indique o que o consultor precisa confirmar antes de prometer preço, estoque, prazo ou entrega.',
   objecao:'Trabalhe a objeção real sem inventar condições.',
   followup:'Retome a proposta, se registrada, e sugira combinar o próximo passo.',
   retomada:'Retome o interesse registrado sem pressionar o cliente.',
@@ -24,8 +24,11 @@ const salesPlaybook=[
 let session=null, contacts=[], generation=0, generating=false;
 const sessionKey='okadaCopilotSession';
 const rememberedSessionKey='okadaCopilotRememberedSession';
+const commercialHistoryFilter='not.in.(protocol,reaction,unknown)';
+// A Muse ainda não sincroniza o histórico do canal com o Copiloto do WhatsApp.
+const copilotSourceFilter='neq.muse';
 
-async function request(path,{body,accessToken}={}){
+async function request(path,{body,accessToken,signal}={}){
   const active=session;
   if(accessToken&&active?.accessToken===accessToken&&active.expiresAt&&active.expiresAt<=Date.now()+30000){
     const renewed=await getStoredSession(active.userId);
@@ -34,6 +37,7 @@ async function request(path,{body,accessToken}={}){
     accessToken=active.accessToken;
   }
   const headers={apikey:publicKey};
+  const timeout=AbortSignal.timeout(30000);
   if(accessToken)headers.Authorization='Bearer '+accessToken;
   if(body!==undefined)headers['Content-Type']='application/json';
   const response=await fetch(supabaseUrl+path,{
@@ -41,7 +45,7 @@ async function request(path,{body,accessToken}={}){
     headers,
     body:body===undefined?undefined:JSON.stringify(body),
     cache:'no-store',
-    signal:AbortSignal.timeout(30000),
+    signal:signal?AbortSignal.any([signal,timeout]):timeout,
   });
   if(!response.ok)throw Object.assign(new Error('Falha ao consultar o CRM.'),{status:response.status});
   return response.json();
@@ -71,6 +75,16 @@ function endSession(){
   resetLive();
 }
 
+function showWhatsAppName(chat,contact){
+  const name=chat?.source!=='crm'&&typeof chat?.label==='string'?chat.label.trim().replace(/\s+/g,' ').slice(0,100):'';
+  const crmName=(contact?.display_name||'Cliente').trim();
+  const different=contact&&/\p{L}/u.test(name)&&name.localeCompare(crmName,'pt-BR',{sensitivity:'base'})!==0;
+  const text=different?'Nome no WhatsApp · '+name:'';
+  const note=$('whatsapp-contact-name');
+  if(note.textContent!==text)note.textContent=text;
+  note.hidden=!text;
+}
+
 function filterContacts(){
   const selected=$('contact').value;
   const key=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
@@ -80,6 +94,7 @@ function filterContacts(){
     ...matches.map(contact=>new Option(contact.display_name||'Cliente',contact.id)));
   $('contact').value=matches.some(contact=>contact.id===selected)?selected:'';
   if($('contact').value!==selected){
+    showWhatsAppName();
     $('question').value='';
     clearResult();
     resetLive();
@@ -90,9 +105,41 @@ function redact(value){
   return String(value||'')
     .replace(/https?:\/\/\S+|www\.\S+/gi,'[link omitido]')
     .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'[e-mail omitido]')
+    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g,'[CNPJ omitido]')
     .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g,'[CPF omitido]')
     .replace(/(?:\+?55[ .-]?)?(?:\(?\d{2}\)?[ .-]?)?9?\d{4}[ .-]?\d{4}\b/g,'[telefone omitido]')
     .replace(/\b\d{13,19}\b/g,'[sequência numérica omitida]');
+}
+
+function buildBriefing(contact,messages,{purpose='resposta',question=''}={}){
+  const lastCustomerText=messages.find(message=>message.direction==='entrada'&&message.kind==='text');
+  const hasCustomerImage=messages.some(message=>message.direction==='entrada'&&message.kind==='image');
+  const context=[
+    'Objetivo: '+(instruction[purpose]||instruction.resposta),
+    'Em português, proponha um próximo passo e uma única mensagem curta para revisão. Identifique o rascunho com Mensagem para WhatsApp: e separe a orientação com Cuidado:.',
+    'Etapa no CRM: '+redact(contact?.stage).slice(0,80),
+    contact?.next_contact_on&&contact.next_contact_action
+      ? 'Retorno registrado: '+contact.next_contact_on+' · '+redact(contact.next_contact_action).slice(0,300)+'. Confira se a conversa alterou o combinado.'
+      : 'Sem retorno registrado com data e ação.',
+    ...(question.trim()?['Pergunta do consultor: '+redact(question).slice(0,500)]:[]),
+    ...(hasCustomerImage?['O cliente já enviou uma imagem. Confirme o que ela mostra quando isso não estiver claro no texto, antes de pedir outra foto.']:[]),
+    salesPlaybook,
+    messages.length?'Trechos recentes do histórico em ordem cronológica:':'Histórico indisponível. Confirme o contexto com o consultor antes de presumir detalhes.'
+  ].join('\n');
+  const excerpts=messages.map(message=>{
+    const text=message.kind==='text'?redact(message.body):'[Mídia: '+redact(message.kind).slice(0,32)+']';
+    const excerpt=message===lastCustomerText&&text.length>360
+      ? text.slice(0,130)+' … '+text.slice(-210)
+      : text.slice(0,message===lastCustomerText?360:180);
+    return {message,line:(message.direction==='saida'?'Consultor: ':'Cliente: ')+excerpt};
+  });
+  let length=context.length+excerpts.reduce((total,{line})=>total+line.length+1,0);
+  while(length>4500&&excerpts.length>1){
+    const last=excerpts.length-1;
+    const index=excerpts[last].message===lastCustomerText?last-1:last;
+    length-=excerpts.splice(index,1)[0].line.length+1;
+  }
+  return [context,...excerpts.reverse().map(({line})=>line)].join('\n');
 }
 
 async function loadContacts({accessToken,userId}){
@@ -102,6 +149,7 @@ async function loadContacts({accessToken,userId}){
     const query=new URLSearchParams({
       select:'id,display_name,phone,stage,next_contact_on,next_contact_action',
       owner_consultant_id:'eq.'+userId,
+      source:copilotSourceFilter,
       order:'last_message_at.desc.nullslast,id.asc',
       offset:String(offset),limit:String(pageSize),
     });
@@ -110,51 +158,70 @@ async function loadContacts({accessToken,userId}){
     if(page.length<pageSize)return [...contacts.values()];
   }
 }
+async function verifyAssignedContact(active,contactId,isCurrent,signal){
+  const query=new URLSearchParams({select:'id',id:'eq.'+contactId,owner_consultant_id:'eq.'+active.userId,source:copilotSourceFilter,limit:'1'});
+  const rows=await request('/rest/v1/crm_pilot_leads?'+query,{accessToken:active.accessToken,signal});
+  if(session!==active||!isCurrent())return false;
+  if(rows.some(row=>row.id===contactId))return true;
+  contacts=contacts.filter(contact=>contact.id!==contactId);
+  if(confirmedConversation?.id===contactId)confirmedConversation=null;
+  clearNameConfirmation();
+  filterContacts();
+  $('unlink-chat').hidden=true;
+  $('contact').disabled=false;
+  $('search').disabled=false;
+  $('status').textContent='Este contato saiu da sua carteira do CRM.';
+  return false;
+}
 
-let liveRun=0, lastHistory='', livePending=false;
+let liveRun=0, lastHistory='', liveRead=null;
 
-function resetLive(){
-  liveRun++;
+function clearLiveAdvice(){
   lastHistory='';
   $('live-advice').textContent='';
   $('live-advice').hidden=true;
   $('live-copy').hidden=true;
   $('live-copy').dataset.draft='';
+}
+
+function resetLive(){
+  liveRun++;
+  liveRead?.abort();
+  clearLiveAdvice();
   $('live-status').textContent=$('live-enabled').checked?'Selecione um contato do CRM.':'Acompanhamento pausado.';
   void checkLive();
 }
 
 async function checkLive(){
   const contactId=$('contact').value;
-  if(!session||!contactId||!$('live-enabled').checked||livePending)return;
+  if(!session||!contactId||!$('live-enabled').checked||liveRead)return;
   const run=liveRun;
   const active=session;
-  livePending=true;
+  const isCurrent=()=>run===liveRun&&$('contact').value===contactId;
+  liveRead=new AbortController();
+  const {signal}=liveRead;
   try{
-    if(!await stillOnConfirmedConversation()||run!==liveRun)return;
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const query=new URLSearchParams({
-      select:'id,direction,kind,body',lead_id:'eq.'+contactId,order:'event_at.desc,id.desc',limit:'20',
+      select:'id,direction,kind,body',lead_id:'eq.'+contactId,kind:commercialHistoryFilter,order:'event_at.desc,id.desc',limit:'20',
     });
-    const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
-    if(run!==liveRun)return;
+    const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken,signal});
+    if(!isCurrent())return;
     if(!messages.length){
+      if(!await verifyAssignedContact(active,contactId,isCurrent,signal))return;
+      clearLiveAdvice();
       $('live-status').textContent='Aguardando mensagens sincronizadas no CRM.';
       return;
     }
     const contact=contacts.find(entry=>entry.id===contactId);
     const history=[contact?.stage,contact?.next_contact_on,contact?.next_contact_action,...messages.map(m=>m.id)].join('|');
     if(history===lastHistory)return;
+    clearLiveAdvice();
     $('live-status').textContent='Preparando sugestão para este contato…';
-    const briefing=[
-      salesPlaybook,
-      'Em português, informe um próximo passo concreto e uma sugestão breve. Use o título Mensagem para WhatsApp: antes do rascunho e Cuidado: depois dele.',
-      'Etapa no CRM: '+redact(contact?.stage),
-      'Retorno registrado: '+redact(contact?.next_contact_on)+' '+redact(contact?.next_contact_action).slice(0,200),
-      ...[...messages].reverse().map(message=>(message.direction==='saida'?'Consultor: ':'Cliente: ')+
-        (message.kind==='text'?redact(message.body).slice(0,115):'[Mídia]')),
-    ].join('\n');
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
+    const briefing=buildBriefing(contact,messages);
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing}});
-    if(!await stillOnConfirmedConversation()||run!==liveRun)return;
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const advice=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!advice)throw Error('Sugestão indisponível.');
     lastHistory=history;
@@ -171,7 +238,7 @@ async function checkLive(){
       $('status').textContent='A sessão expirou. Entre de novo.';
     }else $('live-status').textContent='Não foi possível atualizar a sugestão. O painel tentará novamente.';
   }finally{
-    livePending=false;
+    liveRead=null;
     if(run!==liveRun)void checkLive();
   }
 }
@@ -187,6 +254,7 @@ function hidePreviousConversation(){
   activeConfirmation=null;
   $('confirm-chat').hidden=true;
   $('unlink-chat').hidden=true;
+  showWhatsAppName();
   $('contact').value='';
   $('question').value='';
   clearResult();
@@ -208,6 +276,7 @@ function clearNameConfirmation(){
   confirmedConversation=null;
   activeConfirmation=null;
   $('confirm-chat').hidden=true;
+  showWhatsAppName();
 }
 function connectionScript(tabUrl){
   if(!tabUrl)return null;
@@ -251,15 +320,6 @@ function linkKey(userId,privateId){
   return 'okadaChatLink:'+userId+':'+privateId;
 }
 
-async function stillOnConfirmedConversation(){
-  const confirmation=activeConfirmation;
-  if(!confirmation)return true;
-  const chat=await readWhatsApp();
-  if(activeConfirmation===confirmation&&chat?.contextKey===confirmation.key)return true;
-  void followWhatsApp();
-  return false;
-}
-
 function contactNameMatch(chat,contacts){
   if(!['no-phone','private-id'].includes(chat?.reason)||!chat.label)return null;
   const normalize=value=>String(value||'').normalize('NFC').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
@@ -275,6 +335,37 @@ function contactPhoneKey(value){
   return digits.replace(/^55([1-9][1-9])([6-9]\d{7})$/,(_match,ddd,number)=>`55${ddd}9${number}`);
 }
 
+async function linkedContactId(chat,userId){
+  if(!chat?.privateId)return null;
+  const key=linkKey(userId,chat.privateId);
+  return (await chrome.storage.local.get(key).catch(()=>({})))[key]||null;
+}
+
+function matchFollowedContact(chat,portfolio,linkedId,confirmedId){
+  const phone=contactPhoneKey(chat?.phone);
+  const leadId=chat?.source==='crm'?chat.leadId:linkedId||confirmedId;
+  const matches=phone?portfolio.filter(item=>contactPhoneKey(item.phone)===phone):portfolio.filter(item=>item.id===leadId);
+  return {phone,matches,contact:matches.length===1?matches[0]:null};
+}
+
+async function verifyFollowedContact(isCurrent,failureMessage){
+  const active=session;
+  if(!active||!isCurrent())return false;
+  if(!$('follow-whatsapp').checked)return true;
+  const portfolio=contacts;
+  const contactId=$('contact').value;
+  const chat=await readWhatsApp('okada-verify-chat');
+  const linkedId=await linkedContactId(chat,active.userId);
+  if(session!==active||contacts!==portfolio||!isCurrent()||!$('follow-whatsapp').checked)return false;
+  const confirmedId=chat?.contextKey===activeConfirmation?.key?activeConfirmation?.id:null;
+  const {contact}=matchFollowedContact(chat,portfolio,linkedId,confirmedId);
+  if(contact&&contact.id===contactId)return true;
+  hidePreviousConversation();
+  if(failureMessage)$('status').textContent=failureMessage;
+  void followWhatsApp();
+  return false;
+}
+
 async function followWhatsApp(){
   const active=session;
   if(!active||!$('follow-whatsapp').checked)return;
@@ -282,7 +373,7 @@ async function followWhatsApp(){
   if(!portfolio.length){
     clearNameConfirmation();
     $('unlink-chat').hidden=true;
-    $('follow-status').textContent='Abra o painel com a conta do consultor responsável por este contato.';
+    $('follow-status').textContent='Não há contatos disponíveis para acompanhar com esta conta.';
     return;
   }
   if(followPending)return;
@@ -290,8 +381,7 @@ async function followWhatsApp(){
   try{
     const requestId=++followRequest;
     const chat=await readWhatsApp('okada-follow-chat');
-    const key=chat?.privateId?linkKey(active.userId,chat.privateId):null;
-    const linkedId=key?(await chrome.storage.local.get(key).catch(()=>({})))[key]:null;
+    const linkedId=await linkedContactId(chat,active.userId);
     if(requestId!==followRequest||session!==active||contacts!==portfolio||!$('follow-whatsapp').checked)return;
     const nameMatch=contactNameMatch(chat,portfolio);
     nameCandidate=chat?.contextKey&&nameMatch?{key:chat.contextKey,contact:nameMatch}:null;
@@ -300,16 +390,14 @@ async function followWhatsApp(){
     if(confirmedConversation&&(!contacts.some(entry=>entry.id===confirmedConversation.id)||
       (chat&&!onCrm&&confirmedConversation.key!==chat.contextKey)))confirmedConversation=null;
     activeConfirmation=confirmedConversation&&chat?.contextKey===confirmedConversation.key?confirmedConversation:null;
-    const leadId=onCrm?chat.leadId:linkedId||activeConfirmation?.id;
-    const phone=contactPhoneKey(chat?.phone);
-    const matches=phone?portfolio.filter(item=>contactPhoneKey(item.phone)===phone):portfolio.filter(item=>item.id===leadId);
-    const contact=matches.length===1?matches[0]:null;
+    const {phone,matches,contact}=matchFollowedContact(chat,portfolio,linkedId,activeConfirmation?.id);
     $('confirm-chat').hidden=!nameCandidate||Boolean(contact);
     $('unlink-chat').hidden=!linkedId;
     $('contact').disabled=Boolean(contact);
     $('search').disabled=Boolean(contact);
     const issue={
       'no-chat':'Abra uma conversa no WhatsApp Web.',
+      'changing':'Aguardando o WhatsApp carregar a conversa selecionada…',
       'unsupported':'A seleção automática está disponível para conversas individuais.',
       'private-id':'Selecione o contato correto e clique em Vincular conversa aberta para reconhecer esta conversa nas próximas vezes.',
       'ambiguous':'O WhatsApp mostrou telefones diferentes. Selecione o contato manualmente.',
@@ -330,6 +418,7 @@ async function followWhatsApp(){
       clearResult();
       resetLive();
     }
+    showWhatsAppName(chat,contact);
   }finally{
     followPending=false;
   }
@@ -452,7 +541,7 @@ async function openSession(credentials){
   $('search').disabled=false;
   filterContacts();
   void followWhatsApp();
-  $('status').textContent=contacts.length?'Selecione o contato aberto no WhatsApp.':'Sua conta não tem contatos atribuídos no CRM.';
+  $('status').textContent=contacts.length?'Selecione o contato aberto no WhatsApp.':'Sua conta não tem contatos disponíveis para o Copiloto.';
 }
 
 async function getStoredSession(expectedUserId){
@@ -533,7 +622,7 @@ $('refresh-contacts').addEventListener('click',async()=>{
     contacts=updated;
     filterContacts();
     clearResult();
-    $('status').textContent=contacts.length?'Carteira atualizada.':'Sua conta não tem contatos atribuídos no CRM.';
+    $('status').textContent=contacts.length?'Carteira atualizada.':'Sua conta não tem contatos disponíveis para o Copiloto.';
   }catch(error){
     if(session!==active)return;
     if(error.status===401){
@@ -565,28 +654,25 @@ $('generate').addEventListener('click',async()=>{
   if(!session||!contact||generating)return;
   clearResult();
   const run=generation,active=session;
+  const isCurrent=()=>run===generation&&$('contact').value===contact.id;
   generating=true;
   $('generate').disabled=true;
   $('status').textContent='Lendo o histórico sincronizado…';
   try{
-    if(!await stillOnConfirmedConversation()||run!==generation)return;
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const query=new URLSearchParams({
-      select:'direction,kind,body',lead_id:'eq.'+contact.id,order:'event_at.desc,id.desc',limit:'10',
+      select:'direction,kind,body',lead_id:'eq.'+contact.id,kind:commercialHistoryFilter,order:'event_at.desc,id.desc',limit:'10',
     });
     const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken});
-    if(run!==generation)return;
-    const context=[
-      salesPlaybook,
-      'Objetivo: '+instruction[$('purpose').value],
-      'Etapa no CRM: '+contact.stage,
-      contact.next_contact_on?'Retorno registrado: '+contact.next_contact_on+' · '+redact(contact.next_contact_action).slice(0,300):'Sem data de retorno registrada.',
-      'Pergunta do consultor: '+redact($('question').value).slice(0,500),
-      'Trechos recentes do histórico sincronizado:',
-      ...[...messages].reverse().map(message=>(message.direction==='saida'?'Consultor: ':'Cliente: ')+
-        (message.kind==='text'?redact(message.body).slice(0,200):'[Mídia: '+message.kind+']')),
-    ].join('\n');
+    if(!isCurrent())return;
+    if(!messages.length){
+      const assigned=await verifyAssignedContact(active,contact.id,isCurrent);
+      if(!assigned)return;
+    }
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
+    const context=buildBriefing(contact,messages,{purpose:$('purpose').value,question:$('question').value});
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing:context}});
-    if(!await stillOnConfirmedConversation()||run!==generation)return;
+    if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const analysis=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!analysis)throw Error('Sugestão indisponível.');
     const draft=extractDraft(analysis);
@@ -602,17 +688,32 @@ $('generate').addEventListener('click',async()=>{
   }finally{
     generating=false;
     $('generate').disabled=!session||!$('contact').value;
-    if(run!==generation&&session&&$('result').hidden)$('status').textContent='Selecione o contato e gere uma nova orientação.';
+    if(run!==generation&&session&&$('contact').value&&$('result').hidden)$('status').textContent='Selecione o contato e gere uma nova orientação.';
   }
 });
 $('draft').addEventListener('input',()=>{$('copy').disabled=!$('draft').value.trim()});
+async function verifyCopyAccess(isCurrent){
+  const active=session,contactId=$('contact').value;
+  if(!active||!contactId||!isCurrent())return false;
+  try{
+    return await verifyAssignedContact(active,contactId,isCurrent);
+  }catch(error){
+    if(session!==active||!isCurrent())return false;
+    if(error.status===401){endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+    else $('status').textContent='Não foi possível confirmar o acesso ao contato. Tente novamente.';
+    return false;
+  }
+}
 $('copy').addEventListener('click',async()=>{
   const draft=$('draft');
-  if(!draft.value.trim())return;
+  const text=draft.value,run=generation;
+  const isCurrent=()=>run===generation&&draft.value===text;
+  if(!text.trim()||!await verifyCopyAccess(isCurrent)||!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
   try{
-    await navigator.clipboard.writeText(draft.value);
-    $('status').textContent='Copiado. Cole no WhatsApp e confira antes de enviar.';
+    await navigator.clipboard.writeText(text);
+    if(isCurrent())$('status').textContent='Copiado. Cole no WhatsApp e confira antes de enviar.';
   }catch{
+    if(!isCurrent())return;
     draft.focus();draft.select();
     $('status').textContent='Copie o texto selecionado.';
   }
@@ -623,13 +724,15 @@ function extractDraft(text){
 }
 
 $('live-copy').addEventListener('click',async()=>{
-  const draft=$('live-copy').dataset.draft;
-  if(!draft)return;
+  const button=$('live-copy');
+  const draft=button.dataset.draft,run=liveRun;
+  const isCurrent=()=>run===liveRun&&button.dataset.draft===draft;
+  if(!draft||!await verifyCopyAccess(isCurrent)||!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
   try{
     await navigator.clipboard.writeText(draft);
-    $('live-status').textContent='Resposta copiada. Revise antes de enviar.';
+    if(isCurrent())$('live-status').textContent='Resposta copiada. Revise antes de enviar.';
   }catch{
-    $('live-status').textContent='Selecione e copie a resposta exibida.';
+    if(isCurrent())$('live-status').textContent='Selecione e copie a resposta exibida.';
   }
 });
 

@@ -8,6 +8,27 @@ on:
       - 'tests/crm-master.test.cjs'
       - 'index.html'
       - 'tests/crm-piloto-auto-refresh.test.cjs'
+      - 'api/muse-*.js'
+      - 'assets/crm-muse.*'
+      - 'lib/muse-integration.cjs'
+      - 'supabase/migrations/*_muse_lead_integration.sql'
+      - 'tests/crm-muse-ui.test.cjs'
+      - 'tests/muse-integration.test.cjs'
+      - 'crm-acesso.html'
+      - 'recuperar-senha.html'
+      - 'crm-sw.js'
+      - 'manifest.webmanifest'
+      - 'assets/crm-access*.js'
+      - 'assets/crm-mobile.js'
+      - 'api/crm-access.js'
+      - 'api/crm-notifications.js'
+      - 'lib/crm-auth.cjs'
+      - 'lib/crm-notifications.cjs'
+      - 'lib/crm-web-push.cjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tests/crm-access-mobile.test.cjs'
+      - 'tests/crm-notifications.test.cjs'
       - '.github/workflows/crm-piloto-tests.yml'
 permissions:
   contents: read
@@ -18,5 +39,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - run: node --test tests/crm-piloto-auto-refresh.test.cjs tests/crm-master.test.cjs
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: node --no-experimental-require-module --test tests/crm-piloto-auto-refresh.test.cjs tests/crm-master.test.cjs tests/crm-muse-ui.test.cjs tests/muse-integration.test.cjs tests/crm-access-mobile.test.cjs tests/crm-notifications.test.cjs

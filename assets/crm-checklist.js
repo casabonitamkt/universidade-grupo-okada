@@ -1,5 +1,7 @@
 'use strict';
 
+const CRM_RECENT_ACTIVITY_LIMIT = 50;
+
 const CRM_CHECKLIST = [
   ['Apresentação do consultor', /\b(?:meu nome e|eu sou|aqui e o|aqui e a)\b/],
   ['Projeto novo ou renovação', /\b(?:projeto novo|novo projeto|reforma|renovacao|renovar)\b/],
@@ -71,14 +73,55 @@ function renderCrmReturnStatus(target, lead, now = new Date()) {
   if (target.textContent !== status) target.textContent = status;
 }
 
+function crmReplyWaitAt(lead) {
+  return Date.parse(lead.reply_pending_since ?? lead.last_message_at);
+}
+
+function crmHasPriorityReply(lead, now) {
+  return lead.crm_last_message_direction === 'entrada' &&
+    now - crmReplyWaitAt(lead) >= 15 * 60 * 1000;
+}
+
+function crmFormatWait(elapsedMs) {
+  const minutes = Math.floor(elapsedMs / 60000);
+  if (!Number.isFinite(minutes) || minutes < 0) return '';
+  if (minutes === 0) return 'menos de 1 min';
+  if (minutes < 60) return minutes + ' min';
+  if (minutes < 1440) return Math.floor(minutes / 60) + ' h';
+  return Math.floor(minutes / 1440) + ' d';
+}
+
+function crmReplyWaitLabel(lead, now) {
+  const age = crmFormatWait(now - crmReplyWaitAt(lead));
+  return age && (lead.reply_wait_partial ? 'pelo menos ' + age : age);
+}
+
 function crmPortfolioActivity(leads) {
   return leads.map(lead => {
     const {latest_activity: activity, ...contact} = lead;
     if (!Array.isArray(activity) || (!activity.length && contact.source !== 'zapi')) return contact;
     // A confirmação de leitura ainda compara o carimbo gravado no cadastro.
     contact.stored_last_message_at = contact.last_message_at;
-    contact.last_message_at = activity[0]?.event_at ?? null;
+    contact.last_zappy_at = activity[0]?.event_at ?? null;
+    contact.last_message_at = contact.last_zappy_at;
     contact.crm_last_message_direction = activity[0]?.direction ?? null;
+    if (contact.crm_last_message_direction === 'entrada') {
+      const previousReply = activity.findIndex(message => message.direction !== 'entrada');
+      const pending = previousReply === -1 ? activity.at(-1) : activity[previousReply - 1];
+      contact.reply_pending_since = pending.event_at;
+      contact.reply_wait_partial = previousReply === -1 && activity.length >= CRM_RECENT_ACTIVITY_LIMIT;
+    }
     return contact;
   }).sort((a, b) => (Date.parse(b.last_message_at) || 0) - (Date.parse(a.last_message_at) || 0));
+}
+
+function crmZappyActivityStatus(leads, partial = false) {
+  const latest = leads.reduce((max, lead) => Math.max(max, Date.parse(lead.last_zappy_at) || 0), 0);
+  if (!latest) return partial
+    ? 'Horário da última mensagem comercial da Zappy indisponível para a carteira parcial.'
+    : 'Nenhuma mensagem comercial da Zappy registrada na carteira.';
+  const date = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short'
+  }).format(latest);
+  return 'Mensagem comercial mais recente da Zappy ' + (partial ? 'no recorte consultado' : 'na carteira') + ' · ' + date + '.';
 }

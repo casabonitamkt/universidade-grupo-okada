@@ -19,11 +19,13 @@ function setup(options={}){
  ZAPPY_INSTANCE_ID:inst,ZAPPY_API_KEY:'unit-api-key'};
  const previous={};
  for(const [k,v] of Object.entries(vars)){previous[k]=process.env[k];process.env[k]=v}
+ if(options.mediaConfigured===false)delete process.env.ZAPPY_API_KEY;
  const oldFetch=globalThis.fetch;
+ const fileLength=options.missingFileLength?null:options.fileLength||9;
  let downloads=0;
  globalThis.fetch=async(url,args={})=>{
   const u=String(url);
-  if(u.endsWith('/auth/v1/user'))return json(200,{id:options.user||owner});
+  if(u.endsWith('/auth/v1/user'))return json(options.authStatus||200,{id:options.user||owner});
   if(u.includes('/rest/v1/profiles?')){
    const query=new URL(u).searchParams;
    if(query.get('role')==='eq.consultant'){
@@ -37,7 +39,7 @@ function setup(options={}){
   if(u.includes('crm_pilot_messages?'))return json(200,[{id:mid,lead_id:lead,kind:options.kind||'image',instance_id:inst}]);
   if(u.includes('crm_pilot_leads?'))return json(200,[{id:lead,owner_consultant_id:options.leadOwner||owner}]);
   if(u.includes('crm_pilot_media?'))return json(200,options.missingMetadata?[]:[{
-   media_type:options.kind||'image',mime_type:options.mime||'image/png',file_length:options.fileLength||9,
+   media_type:options.kind||'image',mime_type:options.mime||'image/png',file_length:fileLength,
    download_metadata:{direct_path:'/v/abc',media_key:'private-unit-key',file_sha256:'hash',file_enc_sha256:'hash2'}
   }]);
   if(u.includes('/media/download')){
@@ -48,14 +50,15 @@ function setup(options={}){
    assert.equal(request.media_key,'private-unit-key');
    const fallback=options.failFirst||options.providerStatus===400;
    assert.equal(fallback && downloads===2 ? request.media_type : request.type,options.kind||'image');
-   assert.equal(request.file_length,options.fileLength||9);
+   assert.equal(request.file_length,fileLength??undefined);
    assert.equal(request.file_sha256,'hash');
    if(fallback&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
    if(fallback){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
    else {assert.equal(request.mimetype,options.mime||'image/png');assert.equal(Object.hasOwn(request,'mime_type'),false)}
    if(options.providerStatus)return json(options.providerStatus,{error:'fixture_provider_error'});
+   if(options.providerResponse)return options.providerResponse;
    const bytes=options.bytes||Buffer.from('image-binary');
-   return json(200,{data:bytes.toString('base64')});
+   return Response.json({data:bytes.toString('base64')});
   }
   throw Error('unexpected endpoint '+u);
  };
@@ -68,6 +71,19 @@ function setup(options={}){
 function req(id=mid){return {method:'GET',query:{message_id:id},headers:{authorization:'Bearer unit-user-token-very-long'}}}
 test('exige sessão autenticada para acessar mídia',async()=>{
  const h=setup();try{const x=res();await handler({...req(),headers:{}},x);assert.equal(x.code,401);assert.equal(h.downloads,0)}finally{h.restore()}
+});
+test('separa sessão expirada de indisponibilidade temporária antes de consultar mídia',async()=>{
+ for(const [authStatus,status,error] of [
+  [429,503,'authentication_unavailable'],[503,503,'authentication_unavailable'],[401,401,'authentication_required']
+ ]){
+  const h=setup({authStatus});
+  try{
+   const result=res();await handler(req(),result);
+   assert.equal(result.code,status);
+   assert.deepEqual(result.body,{error});
+   assert.equal(h.downloads,0);
+  }finally{h.restore()}
+ }
 });
 test('impede mídia de contato de outro consultor',async()=>{
  const h=setup({leadOwner:other});try{const x=res();await handler(req(),x);assert.equal(x.code,404);assert.equal(h.downloads,0)}finally{h.restore()}
@@ -130,7 +146,25 @@ test('PNG recebido como documento mantém a origem e retorna imagem para a prév
   }finally{h.restore()}
  }
 });
-test('aceita somente formatos seguros para pré-visualização',()=>{
+test('devolve ZIP como anexo apenas para quem tem acesso à conversa',async()=>{
+ const zip=Buffer.alloc(22);
+ zip.writeUInt32LE(0x06054b50);
+ for(const [user,status] of [[owner,200],[master,200],[other,404]]){
+  const h=setup({kind:'document',mime:'application/zip',bytes:zip,user});
+  try{
+   const x=res();await handler(req(),x);
+   assert.equal(x.code,status);
+   assert.equal(h.downloads,status===200?1:0);
+   if(status===200){
+    assert.equal(x.headers['Content-Type'],'application/zip');
+    assert.match(x.headers['Content-Disposition'],/^attachment\b/);
+    assert.equal(x.headers['X-Content-Type-Options'],'nosniff');
+    assert.deepEqual(x.body,zip);
+   }
+  }finally{h.restore()}
+ }
+});
+test('aceita somente os formatos de mídia previstos',()=>{
  assert.equal(handler.safeType('image','image/svg+xml'),null);
  assert.equal(handler.safeType('image','image/jpeg'),'image/jpeg');
  assert.equal(handler.safeType('audio','audio/ogg; codecs=opus'),'audio/ogg');
@@ -155,6 +189,27 @@ test('vídeo maior que 4MB é transmitido em partes sem limite de resposta conve
 });
 
 
+test('recusa vídeo vazio retornado com sucesso pela Zappy',async t=>{
+ const responses=[
+  ['HTTP 204 sem corpo',new Response(null,{status:204})],
+  ['stream binário vazio',new Response(new Uint8Array(),{headers:{'content-type':'video/mp4'}})],
+  ['JSON sem corpo',new Response(null,{headers:{'content-type':'application/json'}})]
+ ];
+ for(const [name,providerResponse] of responses){
+  await t.test(name,async()=>{
+   const h=setup({kind:'video',mime:'video/mp4',providerResponse});
+   try{
+    const result=res();
+    await handler(req(),result);
+    assert.equal(result.code,502);
+    assert.deepEqual(result.body,{error:'provider_media_empty'});
+    assert.equal(result.chunks.length,0);
+    assert.equal(h.downloads,1);
+   }finally{h.restore()}
+  });
+ }
+});
+
 test('falha no download registra categoria fixa sem expor detalhes da exceção',async()=>{
  const failure=new Error('dado interno simulado');
  failure.name='TimeoutError';
@@ -175,28 +230,51 @@ const mediaViewers=[
  {file:'crm-master.html',name:'openMasterMedia',end:'function setView',user:master,scope:[lead,1],help:/consultor.*abra o arquivo na conversa do WhatsApp/}
 ];
 const unavailablePreviews=[
- {name:'ZIP fora dos formatos da prévia',kind:'document',mime:'application/zip',status:415},
+ {name:'ambiente sem acesso à integração de mídia',kind:'video',mediaConfigured:false,status:503,hint:/A integração de mídia está indisponível neste ambiente/},
+ {name:'documento de formato genérico',kind:'document',mime:'application/octet-stream',status:415},
  {name:'imagem sem metadados',kind:'image',mime:'image/png',missingMetadata:true,status:404},
+ {name:'imagem sem metadados e telefone inválido',kind:'image',mime:'image/png',missingMetadata:true,status:404,phone:'123?text=fixture'},
  {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
- {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true}
+ {name:'vídeo vazio devolvido pela Zappy',kind:'video',mime:'video/mp4',status:502,downloads:1,retry:true,
+  providerResponse:new Response(null,{status:204}),hint:/A Zappy devolveu um arquivo vazio/},
+ {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true,hint:/A Zappy não disponibilizou/},
+ {name:'validação temporariamente indisponível',kind:'video',mime:'video/mp4',authStatus:503,status:503,retry:true,hint:/Não foi possível validar a sessão agora/}
 ];
 
-test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()=>{
- const renderers=[
+const previewRenderers=[
   {file:'crm-piloto.html',name:'createMediaElement',end:'function renderMessage',help:/Abra a mídia na conversa do WhatsApp/},
   {file:'crm-master.html',name:'masterMediaElement',end:'async function openMasterMedia',help:/Peça ao consultor que abra a mídia na conversa do WhatsApp/}
- ];
+];
+function previewRenderer({file,name,end}){
  function node(tag,textContent='',className=''){
   return {tag,textContent,className,children:[],events:{},append(...children){this.children.push(...children)},
    setAttribute(){},addEventListener(type,callback){this.events[type]=callback}};
  }
- for(const {file,name,end,help} of renderers){
-  const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
-  const render=vm.runInNewContext(html.slice(html.indexOf('function '+name),html.indexOf(end))+';'+name,
+ const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+ const start=name==='createMediaElement'?'function whatsAppConversationLink':'function '+name;
+ return vm.runInNewContext(html.slice(html.indexOf(start),html.indexOf(end))+';'+name,
    {document:{createElement:node},node});
+}
+test('CRM e Master mostram o ZIP apenas como link de download',()=>{
+ for(const renderer of previewRenderers){
+  const render=previewRenderer(renderer);
+  const url='blob:zip-ficticio';
+  const media=render('document',url,'application/zip','Referências.zip');
+  const link=media.tag==='a'?media:media.children[0];
+  assert.equal(link.tag,'a',renderer.file);
+  assert.equal(link.href,url,renderer.file);
+  assert.equal(link.download,'Referências.zip',renderer.file);
+  assert.equal(link.textContent,'Baixar arquivo ZIP',renderer.file);
+  if(media!==link)assert.equal(media.children.length,1,renderer.file);
+ }
+});
+test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()=>{
+ for(const renderer of previewRenderers){
+  const {file,help}=renderer;
+  const render=previewRenderer(renderer);
   for(const [kind,mime] of [['video','video/mp4'],['audio','audio/ogg']]){
    const url='blob:midia-teste';
-   const {children}=render(kind,url,mime);
+   const {children}=render(kind,url,mime,undefined,'5500000000000');
    const player=children.find(el=>el.tag===kind),notice=children.find(el=>el.className==='media-error');
    const link=children.find(el=>el.tag==='a');
    assert.equal(player.controls,true,file);
@@ -206,6 +284,31 @@ test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()
    assert.equal(notice.hidden,false,file);
    assert.match(notice.textContent,help,file);
    assert.equal(link.textContent,'Abrir arquivo em nova aba',file);
+   const recovery=notice.children.find(child=>child?.tag==='a');
+   assert.equal(recovery?.href,file==='crm-piloto.html'?'https://wa.me/5500000000000':undefined,file);
+  }
+ }
+});
+
+test('se o navegador rejeitar a imagem, o CRM informa como abrir o arquivo e oculta o controle de ampliação',()=>{
+ for(const renderer of previewRenderers){
+  const {file,help}=renderer;
+  const render=previewRenderer(renderer);
+  for(const [kind,type] of [['image','image/jpeg'],['document','image/png'],['sticker','image/webp']]){
+   const media=render(kind,'blob:foto-ficticia',type,undefined,'5500000000000');
+   const thumb=media.children.find(el=>el.tag==='button'||el.tag==='img');
+   const img=thumb?.tag==='button'?thumb.children[0]:thumb;
+   const link=media.children.find(el=>el.tag==='a');
+   const notice=media.children.find(el=>el.className==='media-error');
+   assert.equal(notice?.hidden,true,file+' '+kind);
+   assert.equal(Boolean(thumb.hidden),false);
+   img.events.error();
+   assert.equal(thumb.hidden,true);
+   assert.equal(notice.hidden,false);
+   assert.match(notice.textContent,help);
+   const recovery=notice.children.find(child=>child?.tag==='a');
+   assert.equal(recovery?.href,file==='crm-piloto.html'?'https://wa.me/5500000000000':undefined,file);
+   if(link)assert.equal(link.hidden,true);
   }
  }
 });
@@ -217,11 +320,13 @@ for(const viewer of mediaViewers){
   const button={isConnected:true,hidden:false};
   const notices=[];
   const container={append:notice=>notices.push(notice)};
+  const phone=scenario.phone??'5500000000000';
   const context={
    selected:lead,mediaGeneration:1,isSupervision:false,mediaUrls:new Map(),mediaDownloadController:new AbortController(),
+   leads:[{id:lead,phone}],
    selectedLead:lead,requestCounter:1,sessionToken:async()=>token,
    sb:{auth:{getSession:async()=>({data:{session:{access_token:token}}})}},
-   node:(_tag,message)=>({message}),
+   node:(tag,message)=>({tag,message,children:[],append(...items){this.children.push(...items)}}),
    fetch:async(url,options)=>{
     assert.equal(url,'/api/crm-media?message_id='+mid);
     assert.equal(options.headers.Authorization,'Bearer '+token);
@@ -232,13 +337,22 @@ for(const viewer of mediaViewers){
   };
   try{
    const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
-   const source=html.slice(html.indexOf('async function '+viewer.name),html.indexOf(viewer.end));
+   const viewerStart=html.indexOf('async function '+viewer.name);
+   const helperStart=html.indexOf('function whatsAppConversationLink');
+   const start=viewer.name==='viewMedia'&&helperStart!==-1?helperStart:viewerStart;
+   const source=html.slice(start,html.indexOf(viewer.end));
    const open=vm.runInNewContext(source+';'+viewer.name,context);
    await open(mid,scenario.kind,button,container,...viewer.scope);
    assert.equal(h.downloads,scenario.downloads??0);
    assert.equal(notices.length,1);
-   assert.match(notices[0].message,scenario.retry?/A Zappy não disponibilizou/:viewer.help,viewer.file);
+   assert.match(notices[0].message,scenario.hint??viewer.help,viewer.file);
    assert.equal(button.hidden,!scenario.retry,viewer.file);
+   const links=notices[0].children.filter(child=>child?.tag==='a');
+   if(viewer.name==='viewMedia'&&!scenario.retry&&!scenario.phone){
+    assert.equal(links.length,1);
+    assert.equal(links[0].href,'https://wa.me/'+phone);
+    assert.equal(links[0].target,'_blank');
+   }else assert.equal(links.length,0);
    if(scenario.retry)assert.equal(button.textContent,'Tentar abrir novamente');
   }finally{h.restore()}
  });
@@ -250,6 +364,44 @@ test('vídeo JSON acima do limite com tamanho subestimado recebe erro de tamanho
   assert.equal(x.code,413);
   assert.deepEqual(x.body,{error:'media_too_large'});
   assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
+
+test('cancela a resposta da Zappy que ultrapassa o limite sem declarar o tamanho',async t=>{
+ for(const [contentType,limit] of [['application/pdf',12*1024*1024],['application/json',16*1024*1024+2048]]){
+  await t.test(contentType,async()=>{
+   let reads=0,cancelled=false;
+   const body=new ReadableStream({
+    pull(controller){
+     reads++;
+     if(reads>2){controller.error(new Error('Leitura continuou após o limite'));return;}
+     controller.enqueue(new Uint8Array(reads===1?limit:1));
+    },
+    cancel(){cancelled=true}
+   },{highWaterMark:0});
+   const h=setup({kind:'document',mime:'application/pdf',missingFileLength:true,
+    providerResponse:new Response(body,{headers:{'content-type':contentType}})});
+   try{
+    const result=res();await handler(req(),result);
+    assert.equal(result.code,413);
+    assert.deepEqual(result.body,{error:'media_too_large'});
+    assert.equal(reads,2);
+    assert.equal(cancelled,true);
+   }finally{h.restore()}
+  });
+ }
+});
+
+test('mantém a resposta binária em partes para um vídeo dentro do limite',async()=>{
+ const bytes=Buffer.alloc(5*1024*1024,42);
+ const h=setup({kind:'video',mime:'video/mp4',missingFileLength:true,
+  providerResponse:new Response(bytes,{headers:{'content-type':'video/mp4'}})});
+ try{
+  const result=res();await handler(req(),result);
+  assert.equal(result.code,200);
+  assert.equal(result.headers['Content-Type'],'video/mp4');
+  assert.ok(result.chunks.length>1);
+  assert.deepEqual(result.body,bytes);
  }finally{h.restore()}
 });
 
@@ -280,8 +432,10 @@ test('vídeo maior que a prévia exibe orientação no CRM do consultor e no Mas
     const button={isConnected:true,hidden:false};
     const children=[];
     const container={append:element=>children.push(element)};
-    const render=vm.runInNewContext(html.slice(start,end)+'\n'+fn,{
-     ...variables,mediaUrls:new Map(),mediaDownloadController:new AbortController(),node:(tag,text)=>({tag,text}),
+    const helper=fn==='viewMedia'?html.indexOf('function whatsAppConversationLink'):start;
+    const render=vm.runInNewContext(html.slice(helper<0?start:helper,end)+'\n'+fn,{
+     ...variables,leads:[{id:lead,phone:'5500000000000'}],mediaUrls:new Map(),mediaDownloadController:new AbortController(),
+     node:(tag,text)=>({tag,text,children:[],append(...items){this.children.push(...items)}}),
      fetch:async(url,{headers})=>{
       assert.equal(url,'/api/crm-media?message_id='+mid);
       const x=res();
@@ -291,6 +445,8 @@ test('vídeo maior que a prévia exibe orientação no CRM do consultor e no Mas
     },{filename:file});
     await render(mid,'video',button,container,...args);
     assert.deepEqual(children.map(item=>item.text),[message]);
+    const links=children[0].children.filter(child=>child?.tag==='a');
+    assert.deepEqual(links.map(link=>link.href),fn==='viewMedia'?['https://wa.me/5500000000000']:[]);
     assert.equal(button.hidden,true);
     assert.equal(button.disabled,false);
     assert.equal(h.downloads,1);
