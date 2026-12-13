@@ -11,7 +11,7 @@ function validSelection(values){
 module.exports=async function handler(req,res){
   if(!['GET','POST'].includes(req.method))return m.reply(res,405,{error:'method_not_allowed'});
   try{
-    const {config}=await auth.actor(req,{directorOnly:true});
+    const {config}=await auth.actor(req,{directorOnly:true,allowDeploymentPreview:true});
     let args={};
     if(req.method==='POST'){
       const {enabled,expected}=await auth.body(req,2048);

@@ -146,6 +146,11 @@ test('untrusted Origin and unsupported method are refused before querying data',
   assert.equal(out.statusCode,403);assert.equal(out.data.error,'origin_not_allowed');assert.equal(h.calls.length,0);
   const method=await h.invoke(request('DELETE'));
   assert.equal(method.statusCode,405);assert.equal(h.calls.length,0);
+  const host='crm-fixture-preview.vercel.app';
+  const preview=harness({env:{VERCEL_ENV:'preview',VERCEL_URL:host}});
+  const result=await preview.invoke(request('POST',{action:'test'},{host,origin:'https://'+host}));
+  assert.equal(result.statusCode,403);assert.equal(result.data.error,'origin_not_allowed');
+  assert.equal(preview.calls.length,0);assert.equal(preview.sends.length,0);
 });
 
 test('GET exposes only public push configuration and the current account subscription count',async()=>{

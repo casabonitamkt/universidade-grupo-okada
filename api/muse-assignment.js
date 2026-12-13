@@ -5,7 +5,7 @@ const auth=require('../lib/crm-auth.cjs');
 module.exports=async function handler(req,res){
   if(!['GET','POST'].includes(req.method))return m.reply(res,405,{error:'method_not_allowed'});
   try{
-    const {config,id}=await auth.actor(req,{directorOnly:true});
+    const {config,id}=await auth.actor(req,{directorOnly:true,allowDeploymentPreview:true});
     const leadId=req.query?.lead_id;
     if(typeof leadId!=='string'||!m.UUID.test(leadId))throw new m.ApiError(400,'invalid_lead_id');
     let args={p_lead:leadId,p_actor:id};

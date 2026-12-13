@@ -76,7 +76,7 @@ function runtime(options = {}) {
   const variables = {
     SUPABASE_URL: 'https://mjtphztvjnfjlhtxtwjz.supabase.co',
     SUPABASE_SERVICE_ROLE_KEY: 'unit-service-key-never-real',
-    MUSE_API_TOKEN_SHA256: sha256(MUSE_TOKEN), VERCEL_ENV: 'production'
+    MUSE_API_TOKEN_SHA256: sha256(MUSE_TOKEN), VERCEL_ENV: 'production', ...options.env
   };
   const previous = {};
   for (const [key, value] of Object.entries(variables)) {
@@ -280,6 +280,40 @@ test('Muse routing rejects invalid sets and reports a conflicting update without
     assert.deepEqual(conflict.body, { error: 'routing_changed' });
     assert.equal(r.state.rpcBodies.length, 1);
   } finally { r.restore(); }
+});
+
+test('Master can submit Muse forms from the exact deployment preview after role validation', async () => {
+  const previewHost = 'crm-fixture-preview.vercel.app';
+  const previewOrigin = 'https://' + previewHost;
+  const officialHost = 'universidade-grupo-okada.vercel.app';
+  const scenarios = [
+    { env: 'preview', host: previewHost, origin: previewOrigin, user: MASTER, expected: 200 },
+    { env: 'preview', host: previewHost, origin: previewOrigin, user: OWNER, expected: 403, error: 'forbidden' },
+    { env: 'preview', host: previewHost, origin: previewOrigin, user: MASTER, missingToken: true, expected: 401, error: 'authentication_required' },
+    { env: 'preview', host: previewHost, origin: 'https://another-preview.vercel.app', user: MASTER, expected: 403, error: 'origin_not_allowed' },
+    { env: 'preview', host: 'another-preview.vercel.app', origin: previewOrigin, user: MASTER, expected: 403, error: 'origin_not_allowed' },
+    { env: 'production', host: previewHost, origin: previewOrigin, user: MASTER, expected: 403, error: 'origin_not_allowed' },
+    { env: 'production', host: officialHost, origin: 'https://' + officialHost, user: MASTER, expected: 200 }
+  ];
+  for (const [handler, fields] of [
+    [assignment, { target: OTHER, expected_owner: OWNER, request_id: UPLOAD, revision: null }],
+    [routing, { enabled: ['aline'], expected: ['aline','juliana'] }]
+  ]) {
+    for (const scenario of scenarios) {
+      const r = runtime({ user: scenario.user, env: { VERCEL_ENV: scenario.env, VERCEL_URL: previewHost } });
+      try {
+        const req = request(fields, { host: scenario.host, origin: scenario.origin,
+          authorization: scenario.missingToken ? '' : 'Bearer valid-human-session-token' });
+        req.query.lead_id = LEAD;
+        const result = response();
+        await handler(req, result);
+        assert.equal(result.code, scenario.expected, JSON.stringify(scenario));
+        assert.equal(result.body.error, scenario.error);
+        assert.equal(r.state.rpcBodies.length, scenario.expected === 200 ? 1 : 0);
+        if (scenario.error === 'origin_not_allowed') assert.equal(r.state.calls.length, 0);
+      } finally { r.restore(); }
+    }
+  }
 });
 
 test('POST requires Muse credential before any upstream request', async () => {
