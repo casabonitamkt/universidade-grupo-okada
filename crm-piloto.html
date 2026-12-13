@@ -3006,6 +3006,8 @@ async function load(){
     renderBusinessPanels();
     el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.'+(user.email?' Conta do CRM · '+user.email:'');
     if(openNotificationLead){
+      // Uma consulta iniciada antes do aviso pode não incluir o novo lead.
+      if(notificationLoadPending)return;
       const target=leads.find(lead=>lead.id===openNotificationLead);
       openNotificationLead=null;
       if(!target){

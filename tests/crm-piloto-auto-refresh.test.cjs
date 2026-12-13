@@ -319,6 +319,26 @@ test('um novo toque no mesmo aviso reabre a conversa do lead com a carteira da s
   assert.equal(h.requests.some(request=>request.filter?.value===other),false);
 });
 
+test('aviso de lead novo aguarda uma segunda leitura se a carteira ainda estava carregando',async()=>{
+  const id='33333333-3333-4333-8333-333333333333';
+  let releasePortfolio;
+  const h=harness({beforeLeadsRead:()=>releasePortfolio?undefined:new Promise(resolve=>{releasePortfolio=resolve;})});
+  await settle();
+  assert.equal(typeof releasePortfolio,'function');
+
+  h.leads.push({id,display_name:'Lead novo fictício',source:'muse',stage:'novo'});
+  h.messages[id]=[{id:'msg-new',direction:'entrada',kind:'text',body:'Primeiro contato fictício',event_at:'2026-12-13T14:00:00Z'}];
+  h.workerListeners.message({data:{type:'crm-notification-lead',leadId:id}});
+  assert.equal(h.requests.some(request=>request.filter?.value===id),false);
+  releasePortfolio();
+  await settle();
+
+  assert.equal(h.requests.filter(request=>request.table==='crm_pilot_leads').length,2);
+  assert.equal(h.elements.get('title').textContent,'Lead novo fictício');
+  assert.equal(h.elements.get('conversation-layout').dataset.mobileThread,'true');
+  assert.match(h.elements.get('messages').textContent,/Primeiro contato fictício/);
+});
+
 test('CRM oculta carteira e conversa ao sair e descarta a consulta anterior',async()=>{
   let waitForLeads=false,resolveLeads;
   const h=harness({beforeLeadsRead:()=>waitForLeads?new Promise(resolve=>{resolveLeads=resolve}):undefined});
