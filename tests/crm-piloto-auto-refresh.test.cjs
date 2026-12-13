@@ -1643,6 +1643,43 @@ test('registra a leitura da mensagem exibida sem retirar a conversa da fila de r
   assert.match(h.elements.get('today-queue').textContent,/Cliente Um.*Possível resposta pendente/);
 });
 
+test('confirmações de leitura pendentes ficam restritas à conversa correspondente',async()=>{
+  const finishes=[];
+  const h=harness({beforeMarkRead:()=>new Promise(resolve=>finishes.push(resolve))});
+  const first=h.leads[0];
+  const incoming=h.messages[first.id][0];
+  const second={id:'lead-2',display_name:'Segundo contato fictício',stage:'novo'};
+  for(const lead of [first,second])Object.assign(lead,{last_message_at:incoming.event_at,crm_last_message_direction:'entrada'});
+  h.messages[second.id]=[{...incoming,id:'msg-2',body:'Outra mensagem fictícia'}];
+  h.leads.push(second);
+  await settle();
+  const open=id=>h.elements.get('leads').children.find(row=>row.dataset.leadId===id).onclick();
+  const button=h.elements.get('mark-conversation-read');
+
+  await open(first.id);
+  const firstPending=button.listeners.click();
+  assert.equal(button.disabled,true);
+  await open(second.id);
+  assert.equal(button.hidden,false);
+  assert.equal(button.disabled,false);
+  const secondPending=button.listeners.click();
+  assert.equal(finishes.length,2);
+
+  finishes[0]();
+  await firstPending;
+  assert.equal(first.last_read_at,incoming.event_at);
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
+  assert.equal(button.disabled,true);
+  assert.match(h.elements.get('conversation-read-status').textContent,/Registrando leitura/);
+
+  finishes[1]();
+  await secondPending;
+  assert.equal(second.last_read_at,incoming.event_at);
+  assert.equal(h.elements.get('kpi-unread').textContent,'0');
+  assert.equal(button.hidden,true);
+  assert.equal(button.disabled,false);
+});
+
 test('eventos de controle não criam nem ocultam respostas pendentes',async()=>{
   const h=harness();
   const incoming=h.messages['lead-1'][0];

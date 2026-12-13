@@ -2426,26 +2426,35 @@ function readCandidate(){
   const latest=renderedMessages.findLast(isCommercialMessage);
   return lead&&isUnread(lead)&&latest?.direction==='entrada'&&latest.eventAt===lead.last_message_at?lead:null;
 }
+const pendingReadActions=new Map();
 function renderReadAction(){
-  el('mark-conversation-read').hidden=!readCandidate();
+  const button=el('mark-conversation-read');
+  const lead=readCandidate();
+  button.hidden=!lead;
+  button.disabled=Boolean(lead&&pendingReadActions.get(lead.id)===inboxAccessVersion);
+  if(button.disabled)el('conversation-read-status').textContent='Registrando leitura…';
 }
 function resetReadAction(){
-  el('mark-conversation-read').hidden=true;
+  const button=el('mark-conversation-read');
+  button.hidden=true;
+  button.disabled=false;
   el('conversation-read-status').textContent='';
 }
 async function markConversationRead(){
-  const button=el('mark-conversation-read');
   const lead=readCandidate();
-  if(button.disabled||!lead)return;
+  if(!lead)return;
   const {id,last_message_at:eventAt,last_read_at:previousRead}=lead;
+  const accessAtStart=inboxAccessVersion;
+  if(pendingReadActions.get(id)===accessAtStart)return;
+  pendingReadActions.set(id,accessAtStart);
   const status=el('conversation-read-status');
-  button.disabled=true;
-  status.textContent='Registrando leitura…';
+  renderReadAction();
   try{
     const update=sb.from('crm_pilot_leads').update({last_read_at:eventAt})
       .eq('id',id).eq('last_message_at',lead.stored_last_message_at??eventAt);
     const unchanged=previousRead?update.eq('last_read_at',previousRead):update.is('last_read_at',null);
     const {data,error}=await unchanged.select('last_read_at').maybeSingle();
+    if(accessAtStart!==inboxAccessVersion)return;
     if(error)throw error;
     if(!data){
       if(selected===id)status.textContent='A conversa foi atualizada. Confira a última mensagem.';
@@ -2459,9 +2468,10 @@ async function markConversationRead(){
     }
     if(selected===id)status.textContent='Leitura registrada no CRM.';
   }catch{
-    if(selected===id)status.textContent='Não foi possível registrar a leitura. Tente novamente.';
+    if(accessAtStart===inboxAccessVersion&&selected===id)status.textContent='Não foi possível registrar a leitura. Tente novamente.';
   }finally{
-    button.disabled=false;
+    if(pendingReadActions.get(id)===accessAtStart)pendingReadActions.delete(id);
+    if(accessAtStart===inboxAccessVersion)renderReadAction();
   }
 }
 el('mark-conversation-read').addEventListener('click',markConversationRead);
