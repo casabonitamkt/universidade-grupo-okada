@@ -354,7 +354,7 @@ async function api(path,body,signal){
   if(!r.ok)throw Object.assign(Error('Não foi possível '+(body?'salvar':'consultar')+' os dados agora. Código '+r.status+'.'),{status:r.status});
   return r.json();
 }
-function masterMediaElement(kind,url,type,filename){
+function masterMediaElement(kind,url,type,filename,onPlaybackError){
   const isPhoto=kind==='image'||(kind==='document'&&type==='image/png');
   const link=node('a',isPhoto?'Ampliar foto em nova aba':'Abrir arquivo em nova aba','media-link');
   link.href=url;
@@ -380,7 +380,13 @@ function masterMediaElement(kind,url,type,filename){
     media.className='media-preview';
     const notice=node('p','Não foi possível reproduzir este arquivo. Peça ao consultor que abra a mídia na conversa do WhatsApp.','media-error');
     notice.hidden=true;
-    media.addEventListener('error',()=>{notice.hidden=false});
+    media.addEventListener('error',()=>{
+      notice.hidden=false;
+      if(typeof onPlaybackError==='function'){
+        wrapper.dataset.mediaPlaybackFailed='true';
+        onPlaybackError();
+      }
+    });
     media.src=url;
     wrapper.append(media,notice);
   }
@@ -397,7 +403,13 @@ function masterMediaElement(kind,url,type,filename){
 async function openMasterMedia(messageId,kind,button,card,leadId,requestId,filename){
   if(!messageId||!['image','audio','video','document','sticker'].includes(kind)||selectedLead!==leadId||requestCounter!==requestId)return;
   const {signal}=mediaDownloadController;
-  if(button.nextElementSibling?.classList.contains('media-error'))button.nextElementSibling.remove();
+  const previousPreview=button.nextElementSibling;
+  if(previousPreview?.dataset?.mediaPlaybackFailed){
+    const failedUrl=mediaUrls.get(messageId);
+    if(failedUrl)URL.revokeObjectURL(failedUrl);
+    mediaUrls.delete(messageId);
+    previousPreview.remove();
+  }else if(previousPreview?.classList.contains('media-error'))previousPreview.remove();
   button.disabled=true;button.textContent='Carregando mídia…';
   try{
     const token=await sessionToken();
@@ -427,7 +439,12 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId,filen
     if(selectedLead!==leadId||requestCounter!==requestId)return;
     const previous=mediaUrls.get(messageId);if(previous)URL.revokeObjectURL(previous);
     const url=URL.createObjectURL(blob);mediaUrls.set(messageId,url);
-    card.append(masterMediaElement(kind,url,blob.type,filename));button.hidden=true;
+    card.append(masterMediaElement(kind,url,blob.type,filename,()=>{
+      if(!button.isConnected||signal.aborted||selectedLead!==leadId||requestCounter!==requestId)return;
+      button.textContent='Tentar abrir novamente';
+      button.hidden=false;
+    }));
+    button.hidden=true;
   }catch(error){
     if(!signal.aborted&&button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
       card.append(node('p',error.message,'media-error'));button.textContent='Tentar abrir novamente';

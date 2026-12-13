@@ -1881,14 +1881,28 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
   if(isSupervision)return;
   if(!button.isConnected || !leadId || !messageId || selected!==leadId || generation!==mediaGeneration)return;
   const phone=leads.find(lead=>lead.id===leadId)?.phone;
+  const previous=button.nextElementSibling;
+  if(previous?.dataset?.mediaPlaybackFailed){
+    const failed=mediaUrls.get(messageId);
+    if(failed)URL.revokeObjectURL(failed.url);
+    mediaUrls.delete(messageId);
+    previous.remove();
+  }else if(previous?.classList.contains('media-error'))previous.remove();
+  const renderPreview=(url,type)=>{
+    const preview=createMediaElement(kind,url,type,filename,phone,()=>{
+      if(!button.isConnected||selected!==leadId||generation!==mediaGeneration)return;
+      button.textContent='Tentar abrir novamente';
+      button.hidden=false;
+    });
+    container.append(preview);
+    button.hidden=true;
+  };
   if(mediaUrls.has(messageId)){
     const {url,type}=mediaUrls.get(messageId);
-    container.append(createMediaElement(kind,url,type,filename,phone));
-    button.hidden=true;
+    renderPreview(url,type);
     return;
   }
   const {signal}=mediaDownloadController;
-  if(button.nextElementSibling?.classList.contains('media-error'))button.nextElementSibling.remove();
   button.disabled=true;
   button.textContent='Carregando mídia...';
   try{
@@ -1922,8 +1936,7 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     if(!button.isConnected || selected!==leadId || generation!==mediaGeneration)return;
     const url=URL.createObjectURL(blob);
     mediaUrls.set(messageId,{url,type:blob.type});
-    container.append(createMediaElement(kind,url,blob.type,filename,phone));
-    button.hidden=true;
+    renderPreview(url,blob.type);
   }catch(error){
     if(!signal.aborted && button.isConnected!==false && selected===leadId && generation===mediaGeneration){
       container.append(mediaErrorNotice(error.message,error.previewUnavailable||error.whatsAppFallback?phone:undefined));
@@ -1932,7 +1945,7 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     }
   }finally{button.disabled=false}
 }
-function createMediaElement(kind,url,type,filename,phone){
+function createMediaElement(kind,url,type,filename,phone,onPlaybackError){
   if(kind==='image'||kind==='sticker'||(kind==='document'&&type==='image/png')){
     const img=document.createElement('img');
     img.alt=kind==='sticker'?'Figurinha recebida':'Imagem recebida';
@@ -1968,9 +1981,15 @@ function createMediaElement(kind,url,type,filename,phone){
     fallback.className='media-link';fallback.href=url;fallback.target='_blank';fallback.rel='noopener noreferrer';
     const notice=mediaErrorNotice('Não foi possível reproduzir este arquivo. Abra a mídia na conversa do WhatsApp.',phone);
     notice.hidden=true;
-    element.addEventListener('error',()=>{notice.hidden=false});
-    element.src=url;
     const media=document.createElement('div');
+    element.addEventListener('error',()=>{
+      notice.hidden=false;
+      if(onPlaybackError){
+        media.dataset.mediaPlaybackFailed='true';
+        onPlaybackError();
+      }
+    });
+    element.src=url;
     media.append(element,notice,fallback);
     return media;
   }

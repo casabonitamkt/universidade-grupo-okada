@@ -314,6 +314,47 @@ test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()
  }
 });
 
+for(const viewer of mediaViewers)test(`${viewer.file} baixa novamente o vídeo que o player rejeitou`,async()=>{
+ const children=[],revoked=[],mediaUrls=new Map();
+ let downloads=0;
+ function node(tag,textContent='',className=''){
+  return {tag,textContent,className,children:[],events:{},dataset:{},append(...items){this.children.push(...items)},
+   get classList(){return {contains:name=>this.className===name}},
+   setAttribute(){},addEventListener(type,callback){this.events[type]=callback},
+   remove(){const index=children.indexOf(this);if(index!==-1)children.splice(index,1)}};
+ }
+ const button={isConnected:true,hidden:false,get nextElementSibling(){return children[0]}};
+ const container={append:item=>children.push(item)};
+ const context={node,document:{createElement:node},mediaUrls,mediaDownloadController:new AbortController(),
+  selected:lead,selectedLead:lead,mediaGeneration:1,requestCounter:1,isSupervision:false,leads:[{id:lead,phone:'5500000000000'}],
+  sessionToken:async()=> 'fixture-token',sb:{auth:{getSession:async()=>({data:{session:{access_token:'fixture-token'}}})}},
+  URL:{createObjectURL:()=> 'blob:video-'+downloads,revokeObjectURL:url=>revoked.push(url)},
+  fetch:async()=>{downloads++;return {ok:true,blob:async()=>({size:64,type:'video/mp4'})}}
+ };
+ const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
+ const consultant=viewer.name==='viewMedia';
+ const start=html.indexOf(consultant?'function whatsAppConversationLink':'function masterMediaElement');
+ const end=html.indexOf(consultant?'function renderMessage':'function setView',start);
+ const open=vm.runInNewContext(html.slice(start,end)+';'+viewer.name,context);
+ const download=()=>open(mid,'video',button,container,...viewer.scope);
+ await download();
+ const player=children[0].children.find(item=>item.tag==='video');
+ assert.equal(button.hidden,true);
+ player.events.error();
+ assert.equal(button.hidden,false);
+ assert.equal(button.textContent,'Tentar abrir novamente');
+ const notice=children[0].children.find(item=>item.className==='media-error');
+ assert.equal(notice.hidden,false);
+ assert.match(notice.textContent,/WhatsApp/);
+ assert.ok(children[0].children.some(item=>item.href==='blob:video-1'));
+ await download();
+ assert.equal(downloads,2);
+ assert.deepEqual(revoked,['blob:video-1']);
+ assert.equal(children.length,1);
+ assert.equal(children[0].children.find(item=>item.tag==='video').src,'blob:video-2');
+ assert.equal(button.hidden,true);
+});
+
 test('se o navegador rejeitar a imagem, o CRM informa como abrir o arquivo e oculta o controle de ampliação',()=>{
  for(const renderer of previewRenderers){
   const {file,help}=renderer;
