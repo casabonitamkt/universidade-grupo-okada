@@ -22,6 +22,13 @@ async function markOutbox(config,id,change){
     method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({...change,updated_at:new Date().toISOString()})
   });
 }
+async function hasRecordedText(config,leadId,externalId){
+  const [message]=await storage(config.db,config.service,'crm_pilot_messages?'+new URLSearchParams({
+    select:'body',lead_id:'eq.'+leadId,source:'eq.zapi',direction:'eq.saida',kind:'eq.text',
+    instance_id:'eq.'+config.instance,external_message_id:'eq.'+externalId,limit:'1'
+  }));
+  return typeof message?.body==='string'&&Boolean(message.body.trim());
+}
 async function validateUser(token,config){
   const response=await fetch(config.db+'/auth/v1/user',{
     headers:{apikey:config.service,Authorization:'Bearer '+token},
@@ -113,12 +120,9 @@ module.exports=async function handler(req,res){
           if(previous.status==='unknown')return uncertainSend(res);
           if(previous.status==='sent'){
             if(!previous.external_message_id)return res.status(200).json({status:'sent_unconfirmed_in_crm'});
-            // O provedor pode ter aceitado a mensagem antes de o CRM gravar o histórico.
-            const recorded=await storage(cfg.db,cfg.service,'crm_pilot_messages?'+new URLSearchParams({
-              select:'id',lead_id:'eq.'+leadId,source:'eq.zapi',direction:'eq.saida',
-              instance_id:'eq.'+cfg.instance,external_message_id:'eq.'+previous.external_message_id,limit:'1'
-            }));
-            return res.status(200).json({status:recorded.length?'already_sent':'sent_unconfirmed_in_crm'});
+            // Um eco sem texto pode chegar antes do registro completo no histórico.
+            const recorded=await hasRecordedText(cfg,leadId,previous.external_message_id);
+            return res.status(200).json({status:recorded?'already_sent':'sent_unconfirmed_in_crm'});
           }
           return res.status(200).json({status:'already_processing'});
         }
@@ -156,20 +160,21 @@ module.exports=async function handler(req,res){
   try{
     await markOutbox(cfg,outbox.id,{status:'sent',external_message_id:externalId});
     if(externalId){
-      await storage(cfg.db,cfg.service,'crm_pilot_messages?on_conflict=source,instance_id,external_message_id',{
-        method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},
+      const inserted=await storage(cfg.db,cfg.service,'crm_pilot_messages?on_conflict=source,instance_id,external_message_id&select=id',{
+        method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},
         body:JSON.stringify({
           lead_id:lead.id,source:'zapi',instance_id:cfg.instance,
           external_message_id:externalId,direction:'saida',kind:'text',
           body:content,event_at:new Date().toISOString()
         })
       });
+      if(inserted.length||await hasRecordedText(cfg,lead.id,externalId))return res.status(200).json({status:'sent'});
     }
   }catch(error){
     console.error('crm_outbound_postsend_storage_error',error.message);
     // Mensagem pode já ter sido enviada: jamais disparar novamente sem ação explícita.
     return res.status(202).json({status:'sent_unconfirmed_in_crm'});
   }
-  return res.status(200).json({status:externalId?'sent':'sent_unconfirmed_in_crm'});
+  return res.status(200).json({status:'sent_unconfirmed_in_crm'});
 };
 module.exports.enabled=enabled;

@@ -45,11 +45,11 @@ function setup(overrides={}){
       patched.push(JSON.parse(options.body));
       return response(204,[]);
     }
-    if(path.endsWith('crm_pilot_messages?on_conflict=source,instance_id,external_message_id')&&options.method==='POST'){
+    if(path.endsWith('crm_pilot_messages?on_conflict=source,instance_id,external_message_id&select=id')&&options.method==='POST'){
       msgPosts++;
-      assert.equal(options.headers.Prefer,'resolution=ignore-duplicates,return=minimal');
+      assert.equal(options.headers.Prefer,'resolution=ignore-duplicates,return=representation');
       assert.equal(JSON.parse(options.body).direction,'saida');
-      return response(201,[]);
+      return response(201,[{id:'historico-ficticio'}]);
     }
     if(path.startsWith('https://zappy.api.br/v1/instances/')){
       apiPosts++;
@@ -112,9 +112,9 @@ test('envio autenticado gera outbox, envia texto e grava mensagem de saída',asy
     assert.equal(s.counts.patched.at(-1).status,'sent');
   }finally{s.restore()}
 });
-test('consultar o mesmo envio aguarda o histórico e nunca repete o envio à Zappy',async t=>{
+for(const insertFails of [true,false])test(`consulta o envio uma única vez mesmo com ${insertFails?'falha no histórico':'eco sem texto confirmado'}`,async t=>{
   const s=setup();try{
-    let saved,history='missing',apiPosts=0,historyPosts=0;
+    let saved,history=insertFails?'missing':'unknown',apiPosts=0,historyPosts=0;
     const messageId='3EB0TESTE1234567';
     t.mock.method(console,'error',()=>{});
     s.setFetch(async(url,options)=>{
@@ -136,7 +136,7 @@ test('consultar o mesmo envio aguarda o histórico e nunca repete o envio à Zap
       if(path.includes('crm_pilot_messages?')){
         if(options.method==='POST'){
           historyPosts++;
-          return response(503,{});
+          return insertFails?response(503,{}):response(201,[]);
         }
         const filters=new URL(path).searchParams;
         assert.equal(filters.get('lead_id'),'eq.'+leadId);
@@ -145,7 +145,10 @@ test('consultar o mesmo envio aguarda o histórico e nunca repete o envio à Zap
         assert.equal(filters.get('source'),'eq.zapi');
         assert.equal(filters.get('direction'),'eq.saida');
         if(history==='unavailable')return response(503,{});
-        return response(200,history==='visible'?[{id:'historico-ficticio'}]:[]);
+        if(history==='unknown'&&filters.get('kind')!=='eq.text')return response(200,[{id:'historico-sem-tipo',body:''}]);
+        if(history==='blank')return response(200,[{id:'historico-ainda-sem-texto',body:' '}]);
+        if(history==='visible')return response(200,[{id:'historico-ficticio',body:'Texto fictício confirmado'}]);
+        return response(200,[]);
       }
       if(path.startsWith('https://zappy.api.br/')){
         apiPosts++;
@@ -154,10 +157,12 @@ test('consultar o mesmo envio aguarda o histórico e nunca repete o envio à Zap
       throw Error('Destino inesperado: '+path);
     });
     const first=res();await handler(s.makeReq(),first);
-    assert.equal(first.code,202);
+    assert.equal(first.code,insertFails?202:200);
     assert.deepEqual(first.body,{status:'sent_unconfirmed_in_crm'});
     for(const [current,code,body] of [
       ['missing',200,{status:'sent_unconfirmed_in_crm'}],
+      ['unknown',200,{status:'sent_unconfirmed_in_crm'}],
+      ['blank',200,{status:'sent_unconfirmed_in_crm'}],
       ['unavailable',503,{error:'outbox_unavailable'}],
       ['visible',200,{status:'already_sent'}]
     ]){
