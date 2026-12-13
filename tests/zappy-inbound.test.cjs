@@ -489,6 +489,31 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(writes.filter(id=>id==='received-video-retry').length,1);
     assert.equal(mediaWrites.at(-1).message_id,saved.get('received-video-retry').id);
   });
+
+  await t.test('recupera o texto confirmado pelo eco do dispositivo no mesmo registro', async () => {
+    const id = 'fake-late-device-text';
+    const incomplete = { event: 'message.received', payload: { instance_id: instance, message: {
+      id, chat: phone, is_from_me: true, type: 'unknown', timestamp: '2026-12-12T18:15:00Z'
+    } } };
+    const confirmed = { event: 'message.sent', payload: {
+      instance_id: instance, source: 'device', message_id: id, to: phone,
+      type: 'text', content: text, timestamp: '2026-12-12T18:16:00Z'
+    } };
+    const mediaCount = mediaWrites.length;
+    assert.equal((await deliver(incomplete)).body.status, 'stored');
+    const before = { ...saved.get(id) };
+    assert.equal((await deliver({ ...confirmed, payload: { ...confirmed.payload, content: ' ' } })).body.status, 'duplicate');
+    assert.equal((await deliver({ event: 'message.received', payload: { instance_id: instance, message: {
+      id, from: phone, type: 'text', text
+    } } })).body.status, 'duplicate');
+    assert.deepEqual(saved.get(id), before);
+    assert.equal((await deliver(confirmed)).body.status, 'enriched');
+    assert.equal((await deliver(confirmed)).body.status, 'duplicate');
+    assert.equal((await deliver({ ...confirmed, payload: { ...confirmed.payload, content: 'Outro texto fictício' } })).body.status, 'duplicate');
+    assert.deepEqual(saved.get(id), { ...before, kind: 'text', body: text });
+    assert.equal(writes.filter(messageId => messageId === id).length, 1);
+    assert.equal(mediaWrites.length, mediaCount);
+  });
   const beforeIgnoredEvents = storage.mock.callCount();
   const ack = {event:'message.ack',payload:{instance_id:instance,message_ids:['ack-private-id'],chat:phone}};
   for (const {fields,group,isFromMe} of [

@@ -139,10 +139,11 @@ async function findMessage(message, config) {
     external_message_id: 'eq.' + message.messageId, limit: '1'
   }), { method: 'GET' }, config);
 }
-async function enrichDuplicateMedia(record, message, leadId, config) {
-  if (!message.mediaDownload || record.kind !== 'unknown' ||
+async function completeUnknownMessage(record, message, leadId, config) {
+  const hasConfirmedText = message.kind === 'text' && message.body.trim().length > 0;
+  if ((!hasConfirmedText && !message.mediaDownload) || record.kind !== 'unknown' ||
       record.lead_id !== leadId || record.direction !== message.direction) return 'duplicate';
-  // A richer event for the same message can identify the media after its first delivery.
+  // A later event can confirm the text or media of the original message.
   const changed = await supabase('crm_pilot_messages?' + new URLSearchParams({
     id: 'eq.' + record.id, lead_id: 'eq.' + leadId, direction: 'eq.' + message.direction,
     kind: 'eq.unknown', select: 'id'
@@ -197,7 +198,7 @@ async function persist(message, config) {
     }
   }
   const [existing] = await findMessage(message, config);
-  if (existing) return { leadId, status: await enrichDuplicateMedia(existing, message, leadId, config) };
+  if (existing) return { leadId, status: await completeUnknownMessage(existing, message, leadId, config) };
   try {
     await supabase('crm_pilot_messages', {
       method: 'POST', headers: { Prefer: 'return=minimal' },
@@ -212,7 +213,7 @@ async function persist(message, config) {
     // UNIQUE(source,instance_id,external_message_id) impede duplicata em corrida.
     const [concurrent] = await findMessage(message, config);
     if (!concurrent) throw error;
-    return { leadId, status: await enrichDuplicateMedia(concurrent, message, leadId, config) };
+    return { leadId, status: await completeUnknownMessage(concurrent, message, leadId, config) };
   }
   return { leadId, status: 'stored' };
 }
