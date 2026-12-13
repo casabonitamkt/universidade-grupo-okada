@@ -171,3 +171,67 @@ BEGIN
 END;
 $$;
 ROLLBACK;
+
+\ir ../supabase/migrations/20261212061155_crm_notification_delivery.sql
+\ir ../supabase/migrations/20261213010646_muse_assignment_audit.sql
+
+BEGIN;
+INSERT INTO public.profiles (id, full_name, role, store)
+VALUES ('11111111-1111-4111-8111-111111111111','Diretora fictícia','admin','Casa Bonita Móveis');
+
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE
+  director uuid := '11111111-1111-4111-8111-111111111111';
+  alice uuid := 'b3ccd23e-905b-49fa-b9f2-a8679f031a58';
+  thiago uuid := 'c6e732c0-30d8-4d70-85b1-573a853f71e8';
+  move_id uuid := '22222222-2222-4222-8222-222222222222';
+  muse_id uuid;
+  zappy_id uuid;
+  result jsonb;
+BEGIN
+  IF has_function_privilege('authenticated','public.crm_muse_master_assignment(uuid,uuid,uuid,uuid,uuid,uuid)','execute')
+    OR has_table_privilege('authenticated','public.crm_muse_assignment_log','SELECT') THEN
+    RAISE EXCEPTION 'A trilha de reatribuição deve ser acessível somente pelo servidor';
+  END IF;
+
+  SELECT d.lead_id INTO STRICT muse_id
+  FROM public.crm_muse_lead_details d WHERE d.external_contact_id='test-existing';
+  INSERT INTO public.crm_muse_uploads(lead_id,object_path,mime_type,filename,byte_size,sha256,status)
+  VALUES(muse_id,'test-attachment.png','image/png','test-attachment.png',10,repeat('b',64),'ready');
+
+  result := public.crm_muse_master_assignment(muse_id,director,alice,thiago,move_id,NULL);
+  IF result->>'owner_consultant_id' IS DISTINCT FROM alice::text
+     OR result->>'revision' IS DISTINCT FROM move_id::text
+     OR result#>>'{history,0,actor_name}' IS DISTINCT FROM 'Diretora fictícia'
+     OR result#>>'{history,0,changed_at}' IS NULL
+     OR public.crm_muse_master_assignment(muse_id,director,alice,thiago,move_id,NULL) IS DISTINCT FROM result
+     OR (SELECT count(*) FROM public.crm_muse_assignment_log WHERE lead_id=muse_id) <> 1 THEN
+    RAISE EXCEPTION 'A transferência deve registrar autoria, data e uma única mudança mesmo no reenvio';
+  END IF;
+
+  result := pg_temp.ingest_muse('test-after-reassign','test-existing');
+  IF result->>'lead_id' IS DISTINCT FROM muse_id::text OR result->>'consultant' IS DISTINCT FROM 'aline'
+     OR NOT EXISTS(SELECT 1 FROM public.crm_muse_uploads WHERE lead_id=muse_id AND object_path='test-attachment.png')
+     OR EXISTS(SELECT 1 FROM public.crm_notification_jobs WHERE lead_id=muse_id) THEN
+    RAISE EXCEPTION 'O histórico, o anexo e a ausência de avisos no teste devem ser preservados';
+  END IF;
+
+  BEGIN
+    PERFORM public.crm_muse_master_assignment(muse_id,director,thiago,alice,gen_random_uuid(),NULL);
+    RAISE EXCEPTION 'Uma versão antiga sobrescreveu a responsável atual';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'assignment_conflict' THEN RAISE; END IF;
+  END;
+
+  INSERT INTO public.crm_pilot_leads(source,phone,owner_consultant_id)
+  VALUES('zapi','5500000000000',thiago) RETURNING id INTO zappy_id;
+  BEGIN
+    PERFORM public.crm_muse_master_assignment(zappy_id,director,alice,thiago,gen_random_uuid(),NULL);
+    RAISE EXCEPTION 'A reatribuição da Muse aceitou uma conversa da Zappy';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'lead_not_found' THEN RAISE; END IF;
+  END;
+END;
+$$;
+ROLLBACK;

@@ -85,7 +85,7 @@ test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
   }finally{h.restore()}
 });
 function harness(userId,view='summary',leadId,{
-  globalRows=[],listingRows=[],messageRows=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}]
+  globalRows=[],listingRows=[],returnRows=[],messageRows=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}]
 }={}){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
@@ -108,11 +108,26 @@ function harness(userId,view='summary',leadId,{
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
     else if(u.pathname==='/rest/v1/crm_pilot_messages')data=messageRows;
+    else if(u.pathname==='/rest/v1/crm_return_tasks')data=returnRows;
     return {ok:true,json:async()=>data};
   };
   return {calls,restore(){global.fetch=oldFetch;for(const [k,v] of Object.entries(oldEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v}},
     request:{method:'GET',headers:{authorization:'Bearer token-valid-12345'},query:{view,...(leadId?{lead_id:leadId}:{})}}};
 }
+test('Master preserva retornos concluídos e exclui pendências do responsável anterior',async()=>{
+  const previous={owner_consultant_id:THIAGO,lead:{owner_consultant_id:MARKETING}};
+  const h=harness(BRUNO,'return-execution',undefined,{returnRows:[
+    {...previous,id:'pending-before-transfer',completed_at:null},
+    {...previous,id:'completed-before-transfer',completed_at:'2026-12-12T13:00:00Z'},
+    {id:'pending-current-owner',owner_consultant_id:THIAGO,lead:{owner_consultant_id:THIAGO},completed_at:null}
+  ]});
+  try{
+    const out=mockRes();await handler(h.request,out);
+    assert.equal(out.statusCode,200);
+    assert.deepEqual(out.data.tasks.map(task=>task.id),['completed-before-transfer','pending-current-owner']);
+    assert.ok(out.data.tasks.every(task=>!Object.hasOwn(task,'lead')));
+  }finally{h.restore()}
+});
 test('CRM Master mantém interface de quatro consultores e acesso separado',()=>{
   assert.match(html,/CRM MASTER · DIRETORIA/);
   for(const view of ['overview','consultants','conversations','followup','results'])assert.match(html,new RegExp('data-view="'+view+'"'));
@@ -306,6 +321,7 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
     const mediaUrls=new Map([['message','blob:fixture']]);
     let mediaDownloadController=new AbortController();
     const noop=()=>{},musePanel={reset:()=>$('muse-qualification').replaceChildren()};
+    const assignmentPanel={reset:()=>$('muse-assignment').replaceChildren()};
     const accessPanel={reset:()=>$('access').replaceChildren()};
     const renderCrmReturnStatus=noop,calendarToday=noop,clearGlobalActivity=noop,resetListings=noop;
     const setView=noop,populateFilters=noop,renderSummary=noop,renderConversations=noop,renderTeamDay=noop,renderCalendar=noop;

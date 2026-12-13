@@ -9,6 +9,7 @@ const leads = require('../api/muse-leads.js');
 const upload = require('../api/muse-upload.js');
 const photo = require('../api/muse-photo.js');
 const routing = require('../api/muse-routing.js');
+const assignment = require('../api/muse-assignment.js');
 
 const MUSE_TOKEN = 'muse-test-only-token-abcdefghijklmnopqrstuvwxyz-0123456789';
 const OWNER = 'b3ccd23e-905b-49fa-b9f2-a8679f031a58';
@@ -136,6 +137,13 @@ function runtime(options = {}) {
       if (options.staleRouting) return json(400, { message: 'routing_changed' });
       return json(200, [{ slug: 'aline', full_name: 'Consultora fictícia', round_robin_enabled: true }]);
     }
+    if (u.pathname === '/rest/v1/rpc/crm_muse_master_assignment') {
+      const rpcArgs = JSON.parse(args.body);
+      state.rpcBodies.push(rpcArgs);
+      return options.assignmentError
+        ? json(400, {message:options.assignmentError})
+        : json(200, {owner_consultant_id:rpcArgs.p_target||OWNER,revision:null,candidates:[],history:[]});
+    }
     if (u.pathname === '/rest/v1/crm_muse_uploads') {
       if (args.method === 'POST') {
         const row = JSON.parse(args.body); state.uploadRows.push(row);
@@ -173,6 +181,53 @@ function runtime(options = {}) {
     }
   };
 }
+
+test('Muse reassignment uses the verified director and validates the expected owner and revision', async () => {
+  for (const user of [OWNER, MASTER]) {
+    const r = runtime({user});
+    try {
+      const read=response();await assignment(humanRequest({lead_id:LEAD}),read);
+      const req=request({target:OTHER,expected_owner:OWNER,request_id:UPLOAD,revision:null,actor:OTHER},
+        {authorization:'Bearer valid-human-session-token'});
+      req.query.lead_id=LEAD;
+      const saved=response();await assignment(req,saved);
+      assert.equal(read.code,user===MASTER?200:403);
+      assert.equal(saved.code,user===MASTER?200:403);
+      assert.deepEqual(r.state.rpcBodies,user===MASTER?[
+        {p_lead:LEAD,p_actor:MASTER},
+        {p_lead:LEAD,p_actor:MASTER,p_target:OTHER,p_expected_owner:OWNER,p_request_id:UPLOAD,p_expected_move:null}
+      ]:[]);
+      assert.equal(r.state.storageWrites,0);
+    }finally { r.restore(); }
+  }
+});
+
+test('Master assignment only returns data for an eligible Muse lead',async()=>{
+  const r=runtime({user:MASTER,assignmentError:'lead_not_found'});
+  try{
+    const lookup=response();await assignment(humanRequest({lead_id:LEAD}),lookup);
+    assert.equal(lookup.code,404);
+    assert.deepEqual(lookup.body,{error:'lead_not_found'});
+    const bad=request({target:OTHER,expected_owner:OWNER,request_id:UPLOAD,revision:'not-a-revision'},
+      {authorization:'Bearer valid-human-session-token'});
+    bad.query.lead_id=LEAD;
+    const result=response();await assignment(bad,result);
+    assert.equal(result.code,422);
+    assert.equal(r.state.rpcBodies.length,1);
+  }finally{r.restore();}
+});
+
+test('a move gives the new assignee access to the same private photo and removes the old assignee',async()=>{
+  for(const [user,expected] of [[OWNER,404],[OTHER,200],[MASTER,200]]){
+    const r=runtime({user,leadOwner:OTHER});
+    try{
+      const picture=response();await photo(humanRequest({upload_id:UPLOAD}),picture);
+      assert.equal(picture.code,expected);
+      assert.equal(r.state.storageReads,expected===200?1:0);
+      if(expected===200)assert.deepEqual(picture.body,PNG);
+    }finally{r.restore();}
+  }
+});
 
 test('Muse routing only accepts Master sessions and delegates verified selections to the database', async () => {
   for (const user of [OWNER, MASTER]) {
