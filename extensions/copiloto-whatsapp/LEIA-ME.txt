@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.40 para homologação no Chrome
+Versão 0.3.41 para homologação no Chrome
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
@@ -34,6 +34,8 @@ Ao seguir a conversa aberta, o painel confere novamente o contato antes de
 gerar, mostrar ou copiar uma orientação.
 Durante a troca de conversa, o painel aguarda o histórico da conversa selecionada.
 Isso também vale quando duas pessoas aparecem com o mesmo nome no WhatsApp.
+Se a linha selecionada e o cabeçalho ainda mostram contatos diferentes, o painel
+aguarda a atualização mesmo quando nenhuma mensagem está visível.
 Ao trocar de conversa, o painel cancela a consulta ao histórico ou à sugestão
 ao vivo da conversa anterior e inicia a consulta da nova conversa.
 Se uma orientação manual estiver em andamento, o botão Gerar orientação fica
@@ -54,4 +56,4 @@ aguarda a integração do histórico desse canal para oferecer sugestões.
 Se o resultado divergir, use Copiar diagnóstico da conversa e anote o aviso
 exibido no painel. Oculte dados pessoais em capturas.
 
-Para voltar, desative a 0.3.40, ative a versão que usava antes e recarregue a aba.
+Para voltar, desative a 0.3.41, ative a versão 0.3.40 e recarregue a aba.

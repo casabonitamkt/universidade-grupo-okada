@@ -50,15 +50,15 @@ function readActiveChat(){
   if(!label)return detailsPhone?{phone:detailsPhone,label:details.label}:{reason:'no-chat'};
   const rowTitles=row?[...row.querySelectorAll('[title]')].map(node=>node.getAttribute('title')).filter(Boolean):[];
   const rowMatches=rowTitles.includes(label);
+  if(selected.length>1||(rowTitles.length>0&&!rowMatches))return {reason:'changing'};
   const rowIds=rowMatches?conversationRowIds(row):[];
   const messages=[...main.querySelectorAll('[data-id]')];
   const remoteIds=messages.map(node=>node.getAttribute('data-id')?.match(/^(?:(?:true|false)_)?(\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter))(?:_|$)/)?.[1]).filter(Boolean);
-  const conflictingRow=selected.length>1||(rowTitles.length>0&&!rowMatches);
   // Two contacts can share a title while the selected row switches before the history.
   const selectionChanged=matchedHistory&&(matchedHistory.label!==label||
     (row&&matchedHistory.row&&row!==matchedHistory.row));
   const oldHistory=selectionChanged&&remoteIds.some(id=>matchedHistory.ids.has(id));
-  if(remoteIds.length&&(conflictingRow||(oldHistory&&!rowIds.some(id=>remoteIds.includes(id)))))return {reason:'changing'};
+  if(oldHistory&&!rowIds.some(id=>remoteIds.includes(id)))return {reason:'changing'};
   const ids=[...new Set([...rowIds,...remoteIds].filter(id=>/^\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter)$/.test(id||'')))];
   if(ids.some(id=>/@(?:g\.us|broadcast|newsletter)$/.test(id)))return {reason:'unsupported'};
   const phones=new Set(ids.map(id=>id.match(/^(\d{10,15})@(?:c\.us|s\.whatsapp\.net)$/)?.[1]).filter(Boolean));

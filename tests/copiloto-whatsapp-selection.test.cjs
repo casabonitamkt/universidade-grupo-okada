@@ -618,7 +618,7 @@ test('finds a private ID inside the selected row even without a phone or message
   ids.push('987654321@lid');
   assert.equal(read().reason,'ambiguous');
   rowTitle='Outro contato';
-  assert.equal(read().reason,'no-phone');
+  assert.equal(read().reason,'changing');
 });
 
 test('preserva o nome do cabeçalho quando a lista não expõe uma linha selecionada', () => {
@@ -683,6 +683,36 @@ test('espera pelo histórico correto ao trocar a seleção, inclusive entre hom�
   rowPhone=historyPhone;
   selectedRow=row;
   assert.equal(read().phone,historyPhone);
+});
+
+test('ignora o telefone do cabeçalho anterior durante a troca mesmo sem mensagens visíveis',()=>{
+  const first={label:'Contato fictício A',phone:'5500000000001'};
+  const second={label:'Contato fictício B',phone:'5500000000002'};
+  let displayed=first;
+  const title={getAttribute:()=>displayed.label};
+  const header={querySelector:()=>title,querySelectorAll:()=>[{getAttribute:()=>`tel:+${displayed.phone}`}]};
+  const main={querySelector:()=>header,querySelectorAll:()=>[]};
+  const rowFor=contact=>({getAttribute:()=>null,querySelectorAll:selector=>selector==='[title]'?[{getAttribute:()=>contact.label}]:[]});
+  const firstRow=rowFor(first),secondRow=rowFor(second);
+  let selected=[firstRow];
+  let handle;
+  const context=vm.createContext({
+    chrome:{runtime:{id:'test',onMessage:{addListener:fn=>handle=fn}}},
+    NodeFilter:{SHOW_TEXT:4},
+    document:{body:{},addEventListener(){},createTreeWalker:()=>({nextNode:()=>null}),querySelector:selector=>selector==='#main'?main:null,
+      querySelectorAll:()=>selected}
+  });
+  vm.runInContext(fs.readFileSync(path.join(folder,'active-chat.js'),'utf8'),context);
+  const read=()=>{let value;handle({type:'okada-verify-chat'},{id:'test'},result=>{value=result});return value;};
+  assert.equal(read().phone,first.phone);
+  for(const rows of [[firstRow,secondRow],[secondRow]]){
+    selected=rows;
+    const transitioning=read();
+    assert.equal(transitioning.reason,'changing');
+    assert.equal(transitioning.phone,undefined);
+  }
+  displayed=second;
+  assert.equal(read().phone,second.phone);
 });
 
 test('acompanha o contato confirmado pelo nome e descarta a sugestão ao trocar de conversa', verifyNameConfirmation);
