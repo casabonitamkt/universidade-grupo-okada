@@ -142,6 +142,25 @@ test('normaliza o formato oficial top-level de message.sent da Zappy', () => {
   assert.equal(value?.body, 'Resposta enviada pelo CRM');
 });
 
+test('usa o texto confirmado de message.sent quando o espelho não informa o tipo ou texto', () => {
+  const text = 'Texto fictício confirmado';
+  const event = { event: 'message.sent', payload: {
+    instance_id: instance, source: 'device', message_id: 'device-confirmed-text',
+    to: '5500000000000', type: 'text', content: text
+  } };
+  for (const [type, nestedText] of [['unknown', 'Espelho sem tipo'], ['text', ' ']]) {
+    event.payload.message = { type, text: nestedText };
+    const message = normalizeEvent(event, instance);
+    assert.equal(message.kind, 'text');
+    assert.equal(message.body, text);
+  }
+  event.payload.message.type = 'protocol';
+  assert.equal(normalizeEvent(event, instance), null);
+  event.payload.message.type = 'unknown';
+  event.payload.content = ' ';
+  assert.equal(normalizeEvent(event, instance).kind, 'unknown');
+});
+
 test('classifica como saída o eco recebido com is_from_me e destinatário confiável', () => {
   const event = clone();
   event.payload.message.is_from_me = true;
@@ -497,7 +516,8 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     } } };
     const confirmed = { event: 'message.sent', payload: {
       instance_id: instance, source: 'device', message_id: id, to: phone,
-      type: 'text', content: text, timestamp: '2026-12-12T18:16:00Z'
+      type: 'text', content: text, timestamp: '2026-12-12T18:16:00Z',
+      message: { id, type: 'unknown', text: '' }
     } };
     const mediaCount = mediaWrites.length;
     assert.equal((await deliver(incomplete)).body.status, 'stored');

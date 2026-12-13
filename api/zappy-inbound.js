@@ -21,10 +21,15 @@ function normalizeEvent(event, expectedInstance) {
   if (!event || !['message.received','message.sent'].includes(event.event)) return null;
   const p = event.payload || {}, m = p.message || {};
   if (p.instance_id !== expectedInstance || isGroupMessage(p)) return null;
-  const rawKind = m.type || p.type;
+  const sent = event.event === 'message.sent';
+  const hasConfirmedText = sent && p.type === 'text' && typeof p.content === 'string' && Boolean(p.content.trim());
+  const nestedText = typeof m.text === 'string' ? m.text : null;
+  // O conteúdo confirmado em message.sent pode vir com um espelho incompleto.
+  const useConfirmedText = hasConfirmedText && (m.type === 'unknown' || !nestedText?.trim());
+  const rawKind = useConfirmedText && m.type === 'unknown' ? 'text' : m.type || p.type;
   if (rawKind === 'protocol') return null;
-  const outbound = m.is_from_me === true || event.event === 'message.sent';
-  const rawMessageId = event.event === 'message.sent' ? (p.message_id || m.id) : m.id;
+  const outbound = m.is_from_me === true || sent;
+  const rawMessageId = sent ? (p.message_id || m.id) : m.id;
   if (typeof rawMessageId !== 'string' || !/^[\w.-]{1,128}$/.test(rawMessageId)) return null;
   // En message.sent, Zappy coloca message_id, to, type e content diretamente em payload.
   // Em message.received, os mesmos dados ficam em payload.message.
@@ -41,7 +46,7 @@ function normalizeEvent(event, expectedInstance) {
   if (!contact) return null;
   const kind = typeof rawKind === 'string' ? rawKind.slice(0, 32) : 'unknown';
   const rawBody = kind === 'text'
-    ? (typeof m.text === 'string' ? m.text : p.content)
+    ? (useConfirmedText ? p.content : nestedText ?? p.content)
     : (typeof m.caption === 'string' ? m.caption : p.caption);
   const body = typeof rawBody === 'string' ? rawBody.slice(0, kind === 'text' ? 10000 : 2000) : '';
   const rawName = m.filename || p.filename;
