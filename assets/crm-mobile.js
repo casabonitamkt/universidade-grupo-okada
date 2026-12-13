@@ -26,6 +26,10 @@
     if(initDone)return;initDone=true;
     global.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;for(const p of panels)p.refreshInstall();});
     global.addEventListener('appinstalled',()=>{installPrompt=null;for(const p of panels)p.refreshInstall();});
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden)return;
+      for(const panel of panels)void panel.refresh();
+    });
     if(global.isSecureContext&&global.navigator?.serviceWorker)void register().catch(()=>{});
   }
   async function api(getToken,body){
@@ -90,7 +94,7 @@
       }
       setBusy(busy);
     }
-    const panel={refreshInstall};panels.add(panel);refreshInstall();
+    const panel={refreshInstall,refresh};panels.add(panel);refreshInstall();
     installButton.onclick=async()=>{
       const prompt=installPrompt;if(!prompt||busy)return;
       installPrompt=null;refreshInstall();

@@ -24,19 +24,21 @@ class Element{
 }
 function all(element,predicate){return element.children.flatMap(x=>typeof x==='string'?[]:[...(predicate(x)?[x]:[]),...all(x,predicate)]);}
 function mobileHarness(options={}){
-  const calls=[],steps=[],events={},container=new Element('section');
+  const calls=[],steps=[],events={},documentEvents={},container=new Element('section');
   let localSubscription=options.existing?subscription():null,permission=options.permission||'default',unsubscribed=0;
   function subscription(){return {endpoint,toJSON(){return {endpoint,keys:{p256dh:'fictitious-public-key',auth:'fictitious-auth'}}},async unsubscribe(){steps.push('unsubscribe-device');unsubscribed++;localSubscription=null;return true;}};}
   const registration={active:{},pushManager:{async getSubscription(){return localSubscription;},async subscribe(settings){steps.push('subscribe-device');assert.equal(settings.userVisibleOnly,true);localSubscription=subscription();return localSubscription;}}};
   const window={isSecureContext:true,atob:v=>Buffer.from(v,'base64').toString('binary'),addEventListener:(type,fn)=>{events[type]=fn;},matchMedia:()=>({matches:options.standalone??false}),PushManager:function(){},navigator:{userAgent:options.ios?'iPhone':'Android',maxTouchPoints:options.ios?1:0,serviceWorker:{register:async(url,settings)=>{steps.push('register');assert.equal(url,'/crm-sw.js');assert.equal(settings.scope,'/');return registration;},getRegistration:async()=>registration,ready:Promise.resolve(registration)}}};
   window.Notification={get permission(){return permission;},requestPermission(){steps.push('request-permission');permission=options.denied?'denied':'granted';return Promise.resolve(permission);}};
-  const context={window,document:{createElement:tag=>new Element(tag)},Uint8Array,AbortSignal,
+  const document={hidden:false,createElement:tag=>new Element(tag),addEventListener:(type,listener)=>{documentEvents[type]=listener;}};
+  const context={window,document,Uint8Array,AbortSignal,
     fetch:async(url,request)=>{steps.push('api-'+request.method);calls.push({url,request});const body=request.body?JSON.parse(request.body):null;return options.handler?options.handler(body,request):{ok:true,status:200,json:async()=>body?{ok:true}:{public_key:fixtureKey,subscribed:false,subscription_count:0,user_id:fixtureUser.id}};}
   };
   vm.runInNewContext(mobile,context);
   const getToken=async()=>{steps.push('token');return options.token===null?null:'fictitious-human-session';};
   const panel=options.noMount?null:window.CrmMobile.mount({container,getToken});
-  return {window,panel,container,calls,steps,events,getToken,unsubscribed:()=>unsubscribed,button:text=>all(container,e=>e.tagName==='BUTTON'&&e.textContent===text)[0]};
+  function changeVisibility(hidden){document.hidden=hidden;documentEvents.visibilitychange?.();}
+  return {window,panel,container,calls,steps,events,getToken,changeVisibility,setPermission:value=>{permission=value;},unsubscribed:()=>unsubscribed,button:text=>all(container,e=>e.tagName==='BUTTON'&&e.textContent===text)[0]};
 }
 test('PWA initialization never requests permission or registers an account subscription automatically',async()=>{
   const h=mobileHarness({noMount:true});h.window.CrmMobile.init();await settle();
@@ -89,6 +91,41 @@ test('reopening the CRM recognizes an active link without activating or sending 
   assert.doesNotMatch(h.container.textContent,/Avisos vinculados/);
   assert.deepEqual(h.calls.filter(x=>x.request.body).map(x=>JSON.parse(x.request.body).action),['subscription_status','subscription_status']);
 });
+test('returning from phone settings refreshes notification permission without sending or subscribing',async()=>{
+  const h=mobileHarness({ios:true,standalone:true,existing:true,permission:'granted',handler:async body=>({
+    ok:true,status:200,json:async()=>body?{subscribed:true}:{public_key:fixtureKey}
+  })});
+  await settle();
+  const testButton=h.button('Testar aviso neste aparelho');
+  assert.equal(testButton.disabled,false);
+  const firstCallCount=h.calls.length;
+
+  h.changeVisibility(true);
+  h.setPermission('denied');
+  await settle();
+  assert.equal(h.calls.length,firstCallCount);
+  h.changeVisibility(false);
+  await settle();
+  assert.equal(testButton.disabled,true);
+  assert.match(h.container.textContent,/avisos estão bloqueados/);
+
+  h.changeVisibility(true);
+  h.setPermission('granted');
+  h.changeVisibility(false);
+  await settle();
+  assert.equal(testButton.disabled,false);
+  assert.match(h.container.textContent,/Avisos vinculados à sua conta/);
+  assert.deepEqual(h.calls.filter(call=>call.request.body).map(call=>JSON.parse(call.request.body).action),['subscription_status','subscription_status']);
+  assert.equal(h.steps.includes('request-permission'),false);
+  assert.equal(h.steps.includes('subscribe-device'),false);
+
+  const callCount=h.calls.length;
+  h.panel.dispose();
+  h.changeVisibility(false);
+  await settle();
+  assert.equal(h.calls.length,callCount);
+});
+
 test('permission denial never creates a subscription or sends a test',async()=>{
   const h=mobileHarness({denied:true});await settle();await h.button('Ativar avisos neste aparelho').onclick();
   assert.equal(h.steps.includes('subscribe-device'),false);
