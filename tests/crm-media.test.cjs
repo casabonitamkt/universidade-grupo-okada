@@ -314,8 +314,8 @@ test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()
  }
 });
 
-function mediaAfterDownload(viewer,type){
- const children=[],revoked=[],mediaUrls=new Map();
+function mediaAfterDownload(viewer,type,readBlob=async()=>({size:64,type})){
+ const children=[],revoked=[],created=[],mediaUrls=new Map();
  let downloads=0;
  function node(tag,textContent='',className=''){
   return {tag,textContent,className,children:[],events:{},dataset:{},append(...items){this.children.push(...items)},
@@ -328,16 +328,30 @@ function mediaAfterDownload(viewer,type){
  const context={node,document:{createElement:node},mediaUrls,mediaDownloadController:new AbortController(),
   selected:lead,selectedLead:lead,mediaGeneration:1,requestCounter:1,isSupervision:false,leads:[{id:lead,phone:'5500000000000'}],
   sessionToken:async()=> 'fixture-token',sb:{auth:{getSession:async()=>({data:{session:{access_token:'fixture-token'}}})}},
-  URL:{createObjectURL:()=> 'blob:midia-'+downloads,revokeObjectURL:url=>revoked.push(url)},
-  fetch:async()=>{downloads++;return {ok:true,blob:async()=>({size:64,type})}}
+  URL:{createObjectURL(){const url='blob:midia-'+downloads;created.push(url);return url},revokeObjectURL:url=>revoked.push(url)},
+  fetch:async()=>{downloads++;return {ok:true,blob:readBlob}}
  };
  const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
  const consultant=viewer.name==='viewMedia';
  const start=html.indexOf(consultant?'function whatsAppConversationLink':'function masterMediaElement');
  const end=html.indexOf(consultant?'function renderMessage':'function setView',start);
  const open=vm.runInNewContext(html.slice(start,end)+';'+viewer.name,context);
- return {button,children,revoked,downloads:()=>downloads,download:kind=>open(mid,kind,button,container,...viewer.scope)};
+ return {button,children,revoked,created,downloads:()=>downloads,download:kind=>open(mid,kind,button,container,...viewer.scope)};
 }
+
+test('Master ignora um vídeo cujo cartão foi removido antes do download terminar',async()=>{
+ const masterViewer=mediaViewers.find(viewer=>viewer.name==='openMasterMedia');
+ let finishDownload;
+ const media=mediaAfterDownload(masterViewer,'video/mp4',()=>new Promise(resolve=>{finishDownload=resolve;}));
+ const pending=media.download('video');
+ await new Promise(setImmediate);
+ assert.equal(typeof finishDownload,'function');
+ media.button.isConnected=false;
+ finishDownload({size:64,type:'video/mp4'});
+ await pending;
+ assert.deepEqual(media.created,[]);
+ assert.deepEqual(media.children,[]);
+});
 
 for(const viewer of mediaViewers)test(`${viewer.file} baixa novamente o vídeo que o player rejeitou`,async()=>{
  const {button,children,revoked,downloads,download}=mediaAfterDownload(viewer,'video/mp4');

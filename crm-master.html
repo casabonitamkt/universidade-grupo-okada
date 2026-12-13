@@ -405,20 +405,24 @@ function masterMediaElement(kind,url,type,filename,onPreviewError){
   wrapper.append(link);
   return wrapper;
 }
+function releaseMasterMedia(card){
+  const url=mediaUrls.get(card);
+  if(!url)return;
+  URL.revokeObjectURL(url);
+  mediaUrls.delete(card);
+}
 async function openMasterMedia(messageId,kind,button,card,leadId,requestId,filename){
-  if(!messageId||!['image','audio','video','document','sticker'].includes(kind)||selectedLead!==leadId||requestCounter!==requestId)return;
+  if(!button.isConnected||!messageId||!['image','audio','video','document','sticker'].includes(kind)||selectedLead!==leadId||requestCounter!==requestId)return;
   const {signal}=mediaDownloadController;
   const previousPreview=button.nextElementSibling;
   if(previousPreview?.dataset?.mediaPreviewFailed){
-    const failedUrl=mediaUrls.get(messageId);
-    if(failedUrl)URL.revokeObjectURL(failedUrl);
-    mediaUrls.delete(messageId);
+    releaseMasterMedia(card);
     previousPreview.remove();
   }else if(previousPreview?.classList.contains('media-error'))previousPreview.remove();
   button.disabled=true;button.textContent='Carregando mídia…';
   try{
     const token=await sessionToken();
-    if(signal.aborted)return;
+    if(signal.aborted||!button.isConnected)return;
     const r=await fetch('/api/crm-media?message_id='+encodeURIComponent(messageId),{
       headers:{Authorization:'Bearer '+token},cache:'no-store',signal
     });
@@ -441,9 +445,9 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId,filen
       throw Error('Não foi possível abrir esta mídia (código '+r.status+').');
     }
     const blob=await r.blob();if(!blob.size)throw Error('Arquivo vazio.');
-    if(selectedLead!==leadId||requestCounter!==requestId)return;
-    const previous=mediaUrls.get(messageId);if(previous)URL.revokeObjectURL(previous);
-    const url=URL.createObjectURL(blob);mediaUrls.set(messageId,url);
+    if(signal.aborted||!button.isConnected||selectedLead!==leadId||requestCounter!==requestId)return;
+    releaseMasterMedia(card);
+    const url=URL.createObjectURL(blob);mediaUrls.set(card,url);
     card.append(masterMediaElement(kind,url,blob.type,filename,()=>{
       if(!button.isConnected||signal.aborted||selectedLead!==leadId||requestCounter!==requestId)return;
       button.textContent='Tentar abrir novamente';
@@ -1183,7 +1187,11 @@ function renderConversationHistory(conversation,history,prepending=false){
   const empty=lead.source==='muse'?'Qualificação recebida da Muse. O histórico do canal ainda não está conectado.':'Nenhuma mensagem registrada.';
   const wanted=nodes.length?nodes:[node('p',empty,'empty')];
   const retained=new Set(wanted);
-  for(const child of [...messages.children])if(!retained.has(child))child.remove();
+  for(const child of [...messages.children]){
+    if(retained.has(child))continue;
+    releaseMasterMedia(child);
+    child.remove();
+  }
   wanted.forEach((child,index)=>{
     if(messages.children[index]!==child)messages.insertBefore(child,messages.children[index]||null);
   });

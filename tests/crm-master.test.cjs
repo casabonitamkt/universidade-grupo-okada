@@ -782,6 +782,32 @@ return renderConversationHistory;`)(
   assert.match(list.children[2].children[1].text,/Imagem recebida/);
 });
 
+test('Master libera a URL do cartão removido sem interromper o vídeo que continua no histórico',()=>{
+  const viewers=html.slice(html.indexOf('function masterMediaElement('),html.indexOf('function disposeMasterMedia('));
+  const history=html.slice(html.indexOf('function renderConversationHistory('),html.indexOf('async function refreshConversation('));
+  const list={children:[],insertBefore(item,ref){this.children.splice(ref?this.children.indexOf(ref):this.children.length,0,item)}};
+  function node(tag,text,cls){
+    const children=[];
+    return {tag,text,cls,children,append(...items){children.push(...items)},remove(){list.children.splice(list.children.indexOf(this),1)}};
+  }
+  const mediaUrls=new Map(),revoked=[];
+  const render=new Function('$','node','conversationClock','mediaUrls','URL',`${checklist}\n${viewers}\n${history}\nreturn renderConversationHistory;`)(
+    ()=>list,node,{format:()=> '10:30'},mediaUrls,{revokeObjectURL:url=>revoked.push(url)}
+  );
+  const conversation={lead:{id:LEAD},req:1,nodes:new Map(),historyKey:null};
+  const oldVideo={id:'video-antigo',direction:'entrada',kind:'video'};
+  const currentVideo={id:'video-atual',direction:'entrada',kind:'video'};
+  render(conversation,[oldVideo,currentVideo]);
+  const [oldCard,currentCard]=list.children;
+  mediaUrls.set(oldCard,'blob:video-antigo');
+  mediaUrls.set(currentCard,'blob:video-atual');
+
+  render(conversation,[currentVideo,{id:'new',direction:'entrada',kind:'text',body:'Mensagem fictícia'}]);
+  assert.equal(list.children[0],currentCard);
+  assert.deepEqual(revoked,['blob:video-antigo']);
+  assert.deepEqual([...mediaUrls],[[currentCard,'blob:video-atual']]);
+});
+
 test('Master conta somente última mensagem recebida sem leitura registrada',()=>{
   const source=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
   const unread=new Function(source+';return unread;')();
