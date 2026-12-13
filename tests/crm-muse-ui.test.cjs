@@ -103,6 +103,35 @@ test('revogação do acesso remove metadados e todas as fotos já abertas',async
   assert.doesNotMatch(h.container.textContent,/Cidade fictícia/);
   assert.match(h.container.textContent,/Não foi possível consultar/);
 });
+
+test('recusa de acesso ao abrir outro anexo fecha as fotos da qualificação anterior',async()=>{
+  const data=details();
+  data.attachments.push({...data.attachments[0],upload_id:B,filename:'segunda-foto-ficticia.png'});
+  const h=harness(url=>url.endsWith(PHOTO)
+    ?{ok:true,status:200,blob:async()=>new Blob(['fake-png'],{type:'image/png'})}
+    :url.endsWith(B)?{ok:false,status:404,json:async()=>({error:'lead_not_found'})}:response(data));
+  await h.panel.load(lead(A));
+  const buttons=all(h.container,item=>item.tagName==='BUTTON');
+  await buttons[0].onclick();
+  assert.equal(all(h.container,item=>item.tagName==='IMG').length,1);
+  await buttons[1].onclick();
+
+  assert.deepEqual(h.revoked,['blob:muse-test-1']);
+  assert.equal(all(h.container,item=>item.tagName==='IMG').length,0);
+  assert.doesNotMatch(h.container.textContent,/Resumo do pré-atendimento|segunda-foto-ficticia/);
+  assert.match(h.container.textContent,/qualificação não está mais disponível/);
+});
+
+test('a falta de um anexo mantém a qualificação acessível',async()=>{
+  const h=harness(url=>url.endsWith(PHOTO)
+    ?{ok:false,status:404,json:async()=>({error:'photo_not_found'})}:response(details()));
+  await h.panel.load(lead(A));
+  await h.findButton('Abrir foto privada').onclick();
+  assert.match(h.container.textContent,/Resumo do pré-atendimento/);
+  assert.match(h.container.textContent,/Não foi possível abrir a foto/);
+  assert.equal(h.findButton('Abrir foto privada').disabled,false);
+});
+
 test('resposta com outro lead ou foto de tipo inválido não é apresentada',async()=>{
   const wrong=harness(()=>response(details(B)));
   await wrong.panel.load(lead(A));

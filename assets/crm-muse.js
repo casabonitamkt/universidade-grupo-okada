@@ -55,6 +55,14 @@
             unavailable('A sessão não permite consultar esta qualificação. Atualize seu acesso ao CRM.');
             return;
           }
+          if(response.status===404){
+            const result=await response.json().catch(()=>null);
+            if(!current())return;
+            if(result?.error==='lead_not_found'){
+              unavailable('Esta qualificação não está mais disponível para sua conta.');
+              return;
+            }
+          }
           throw new Error('photo_unavailable');
         }
         const blob=await response.blob();
