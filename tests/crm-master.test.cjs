@@ -135,6 +135,33 @@ test('Master preserva retornos concluídos e conta somente pendências da agenda
     assert.ok(out.data.tasks.every(task=>!Object.hasOwn(task,'lead')));
   }finally{h.restore()}
 });
+test('ao voltar pelo histórico, o Master descarta os players antigos e mantém a conversa selecionada',()=>{
+  const lifecycle=html.slice(html.indexOf("window.addEventListener('pageshow'"),html.indexOf("$('global-more').addEventListener"));
+  const callbacks={};
+  const messages={cleared:false,replaceChildren(){this.cleared=true}};
+  const refresh={disabled:true};
+  const $=id=>({messages,refresh})[id];
+  const window={addEventListener:(name,callback)=>{callbacks[name]=callback}};
+  const previous={req:4,pending:true,history:[{id:'video'}],expanded:true,historyKey:'old',nodes:new Map([['video',{}]])};
+  const status=new Function('$','window','previous',`
+    const musePanel=null,accessPanel=null,routingPanel=null,assignmentPanel=null;
+    let activeConversation=previous,requestCounter=4,masterSessionVersion=0,loads=0,disposals=0;
+    function load(){loads++;}function disposeMasterMedia(){disposals++;}
+    ${lifecycle}
+    return ()=>({activeConversation,loads,disposals});
+  `)($,window,previous);
+  callbacks.pagehide({persisted:true});
+  const after=status().activeConversation;
+  assert.equal(messages.cleared,true);
+  assert.equal(after.historyKey,null);
+  assert.equal(after.nodes.size,0);
+  assert.equal(after.pending,false);
+  assert.notEqual(after.req,previous.req);
+  assert.equal(after.history,previous.history);
+  assert.equal(after.expanded,true);
+  callbacks.pageshow({persisted:true});
+  assert.deepEqual([status().loads,status().disposals],[1,1]);
+});
 test('CRM Master mantém interface de quatro consultores e acesso separado',()=>{
   assert.match(html,/CRM MASTER · DIRETORIA/);
   for(const view of ['overview','consultants','conversations','followup','results'])assert.match(html,new RegExp('data-view="'+view+'"'));

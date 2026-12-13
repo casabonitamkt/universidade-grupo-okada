@@ -495,6 +495,33 @@ test('libera a mídia que sai da janela das 200 mensagens e preserva o vídeo ab
   assert.equal(h.mediaCalls.length,unchangedCalls+1);
 });
 
+test('ao voltar pelo histórico, recria o player sem perder as mensagens anteriores já abertas',async()=>{
+  const h=harness({mediaDownload:async()=>({ok:true,blob:async()=>({size:64,type:'video/mp4'})})});
+  const history=fixtureConversation(201);
+  history.at(-1).kind='video';
+  h.messages['lead-1']=history;
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('load-previous-messages').listeners.click();
+  await settle();
+  const messages=h.elements.get('messages');
+  assert.equal(messages.children.length,201);
+  const initialPlayer=messages.children.at(-1).children.at(-1).querySelector('video');
+  assert.equal(h.mediaCalls.length,1);
+
+  h.windowListeners.pagehide({persisted:true});
+  assert.equal(messages.children.length,0);
+  assert.deepEqual(h.revokedMediaUrls,[initialPlayer.src]);
+  h.windowListeners.pageshow({persisted:true});
+  await settle();
+
+  assert.equal(h.mediaCalls.length,2);
+  assert.equal(messages.children.length,201);
+  assert.equal(messages.children[0].dataset.messageId,history[0].id);
+  const restored=messages.children.at(-1).children.at(-1).querySelector('video');
+  assert.notEqual(restored.src,initialPlayer.src);
+});
+
 test('supervisão pagina o histórico pela API Master sem perda ou duplicação em horários iguais',async()=>{
   const history=fixtureConversation(405);
   const cursors=[];

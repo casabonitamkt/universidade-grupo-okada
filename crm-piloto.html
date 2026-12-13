@@ -1813,10 +1813,13 @@ const mediaUrls=new Map();
 const imageDialog=document.getElementById('media-image-dialog');
 const enlargedImage=imageDialog.querySelector('img');
 
-imageDialog.addEventListener('close',()=>{
+function releaseEnlargedImage(){
   const url=enlargedImage.getAttribute('src');
   enlargedImage.removeAttribute('src');
   if(url && !Array.from(mediaUrls.values()).some(media=>media.url===url))URL.revokeObjectURL(url);
+}
+imageDialog.addEventListener('close',()=>{
+  if(!imageDialog.open)releaseEnlargedImage();
 });
 const mediaQueue=[];
 let mediaActive=0,mediaGeneration=0;
@@ -1840,6 +1843,8 @@ function disposeMedia(){
   mediaQueue.length=0;
   mediaDownloadController.abort();
   mediaDownloadController=new AbortController();
+  if(imageDialog.open)imageDialog.close();
+  releaseEnlargedImage();
   releaseUnlistedMedia([]);
 }
 function releaseUnlistedMedia(rows){
@@ -2181,7 +2186,6 @@ function clearOpenConversation(){
   setConversationTools(false);
   el('crm-checklist-panel').hidden=true;
   el('crm-checklist').replaceChildren();
-  if(imageDialog.open)imageDialog.close();
   disposeMedia();
   resetEarlierHistory();
   resetReadAction();
@@ -2564,7 +2568,7 @@ async function refreshMessages(lead,manual=false){
       if(renderedMessages.length || container.textContent!==empty){
         container.textContent=empty;
       }
-    }else if(JSON.stringify(rows)!==JSON.stringify(renderedMessages)){
+    }else if(container.children.length!==rows.length||JSON.stringify(rows)!==JSON.stringify(renderedMessages)){
       // Preserve o player das mensagens que continuam visíveis quando a página avança.
       const previousRows=new Map(renderedMessages.map((row,index)=>[row.id,{row,element:container.children[index]}]));
       const wanted=rows.map(row=>{
@@ -3027,7 +3031,21 @@ async function load(){
     }
   }
 }
-window.addEventListener('pagehide',()=>{disposeMedia();musePanel?.dispose();});
+window.addEventListener('pagehide',event=>{
+  disposeMedia();
+  musePanel?.dispose();
+  if(!event.persisted||!selected)return;
+  inboxAccessVersion++;
+  messageRequest++;
+  loading=false;
+  if(earlierHistory?.loading){
+    earlierHistory={...earlierHistory,loading:false};
+    el('load-previous-messages').disabled=false;
+    el('previous-messages-status').textContent='';
+  }
+  el('messages').replaceChildren();
+});
+window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
 el('send-button').addEventListener('click',sendMessage);
 el('send-content').addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){

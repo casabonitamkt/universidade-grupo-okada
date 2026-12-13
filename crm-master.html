@@ -1344,6 +1344,7 @@ async function load(){
     if(view==='access')void accessPanel?.load();
     if(view==='consultants')void routingPanel?.load();
     if(view==='team-day'||view==='followup')void loadDayExecution();
+    if(view==='conversations'&&activeConversation?.historyKey===null)void refreshConversation(activeConversation);
     if(view==='global')void loadGlobalActivity();
     if(view==='global-listings')void loadListings();
     if(openGlobalOnEntry && !$('global-nav').hidden && view!==openGlobalOnEntry)setView(openGlobalOnEntry);
@@ -1359,7 +1360,18 @@ async function load(){
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
-window.addEventListener('pagehide',()=>{musePanel?.dispose();accessPanel?.dispose();routingPanel?.reset();assignmentPanel?.reset();disposeMasterMedia();});
+window.addEventListener('pagehide',event=>{
+  musePanel?.dispose();
+  accessPanel?.dispose();
+  routingPanel?.reset();
+  assignmentPanel?.reset();
+  disposeMasterMedia();
+  if(!event.persisted||!activeConversation)return;
+  masterSessionVersion++;
+  $('refresh').disabled=false;
+  activeConversation={...activeConversation,req:++requestCounter,pending:false,historyKey:null,nodes:new Map()};
+  $('messages').replaceChildren();
+});
 $('global-more').addEventListener('click',()=>loadGlobalActivity(true));
 $('global-group').addEventListener('change',()=>loadGlobalActivity());
 $('global-clear').addEventListener('click',()=>{globalContact=null;globalLabel='';void loadGlobalActivity()});
