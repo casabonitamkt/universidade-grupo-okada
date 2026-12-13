@@ -155,6 +155,7 @@ function runtime(options = {}) {
         if (options.patchEmpty) return json(200, []);
         return json(200, [{ ...media, ...state.uploadRows.at(-1), ...JSON.parse(args.body) }]);
       }
+      if (u.searchParams.has('lead_id')) options.onQualificationAttachmentsRead?.();
       return json(200, options.noAttachments ? [] : [{ ...media, ...options.media }]);
     }
     if (u.pathname.startsWith('/storage/v1/object/')) {
@@ -404,6 +405,27 @@ test('consultant cannot read another consultant lead details or photo', async ()
     assert.equal(image.code, 404); assert.equal(r.state.storageReads, 0);
     assert.equal(JSON.stringify(detail.body).includes('qualification_summary'), false);
   } finally { r.restore(); }
+});
+
+test('qualification checks the current assignee before returning the summary and attachment list', async () => {
+  for (const [user, expected] of [[OWNER, 404], [OTHER, 200], [MASTER, 200]]) {
+    const options = { user, leadOwner: user === OTHER ? OTHER : OWNER };
+    options.onQualificationAttachmentsRead = () => { options.leadOwner = OTHER; };
+    const r = runtime(options);
+    try {
+      const result = response();
+      await leads(humanRequest({ lead_id: LEAD }), result);
+      assert.ok(r.state.calls.some(call => call.path === '/rest/v1/crm_muse_uploads'));
+      assert.equal(result.code, expected);
+      if (expected === 404) assert.deepEqual(result.body, { error: 'lead_not_found' });
+      else {
+        assert.equal(result.body.qualification_summary, 'Demonstração fictícia');
+        assert.equal(result.body.attachments[0].upload_id, UPLOAD);
+      }
+      assert.equal(r.state.storageReads, 0);
+      assert.equal(r.state.storageWrites, 0);
+    } finally { r.restore(); }
+  }
 });
 
 test('owner receives only public-facing qualification and attachment metadata', async () => {

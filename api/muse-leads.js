@@ -17,6 +17,8 @@ module.exports=async function handler(req,res){
       const photos=await m.rest(config,m.query('crm_muse_uploads',{
         select:'id,filename,mime_type,byte_size',lead_id:'eq.'+leadId,status:'eq.ready',order:'created_at.asc',limit:'20'
       }));
+      // The responsible consultant can change while the qualification is being read.
+      await m.authorizeLead(config,userId,leadId);
       return m.reply(res,200,{...details[0],attachments:(photos||[]).map(p=>({upload_id:p.id,filename:p.filename,mime_type:p.mime_type,byte_size:p.byte_size}))});
     }
     m.authenticateMuse(req);
