@@ -721,9 +721,14 @@ function summarizeDayExecution(tasks){
   const pending=planned-done;
   return {planned,done,pending,percent:planned?Math.round(100*done/planned):null};
 }
+function dayExecutionStatus(records,ready=''){
+  if(!records)return dayExecutionNotice;
+  return dayExecutionLoading?'Atualizando os retornos. Os totais exibidos são da última consulta concluída.':ready;
+}
 let dayExecutionRecords=null;
 let dayExecutionDay=null;
 let dayExecutionRequest=0;
+let dayExecutionLoading=false;
 let dayExecutionNotice='Consultando os retornos do dia…';
 function renderActiveDayExecution(){
   if(view==='team-day')renderTeamDay();
@@ -731,6 +736,7 @@ function renderActiveDayExecution(){
 }
 async function loadDayExecution(){
   const request=++dayExecutionRequest;
+  dayExecutionLoading=true;
   dayExecutionNotice='Consultando os retornos do dia…';
   renderActiveDayExecution();
   try{
@@ -749,6 +755,7 @@ async function loadDayExecution(){
     dayExecutionRecords=null;
     dayExecutionNotice='Falha ao consultar os retornos. Clique em Atualizar para tentar novamente.';
   }
+  dayExecutionLoading=false;
   renderActiveDayExecution();
 }
 function renderDayExecutionDetails(owner,records){
@@ -798,9 +805,8 @@ function countPendingContacts(items,contacts){
 }
 function renderDayExecution(owner,records,pendingContacts,now){
   renderDayExecutionDetails(owner,records);
-  $('day-execution-status').textContent=records
-    ?'Selecione um consultor para abrir a fila do dia e os registros de retorno.'
-    :dayExecutionNotice;
+  $('day-execution-status').textContent=dayExecutionStatus(records,
+    'Selecione um consultor para abrir a fila do dia e os registros de retorno.');
   $('day-execution').replaceChildren(...consultants.map(consultant=>{
     const card=node('button',null,'day-execution-card');
     card.type='button';
@@ -964,10 +970,11 @@ function renderTeamReturns(){
   const owner=$('team-return-filter').value;
   const {overdue,due,upcoming,undated}=groupTeamReturns(businessLeads(),today,owner);
   const records=commercialDayExecution(today);
+  const executionStatus=dayExecutionStatus(records);
   $('team-day-heading').textContent='Retornos do dia · '+today.split('-').reverse().join('/');
   $('team-day-note').textContent=(partial?'Carteira parcial pelo limite da consulta. ':'')+
     'A agenda usa a data do próximo retorno de cada contato. A execução compara as conclusões com os retornos agendados para hoje.'+
-    (records?'':' '+dayExecutionNotice);
+    (executionStatus?' '+executionStatus:'');
   const rows=consultants.filter(consultant=>!owner||consultant.id===owner).map(consultant=>{
     const scheduled=groupTeamReturns(businessLeads(),today,consultant.id);
     const execution=summarizeDayExecution(records?.[consultant.id]);
@@ -1306,6 +1313,7 @@ function clearMasterData(){
   $('search').value=$('conversation-stage').value='';
   for(const id of ['day-execution-done','day-execution-pending','master-builder-list','global-filter','global-state'])$(id).replaceChildren();
   dayExecutionRecords=dayExecutionDay=null;
+  dayExecutionLoading=false;
   dayFolder='todos';
   $('day-execution-detail-title').textContent='Ver registros dos retornos';
   $('day-consultant-crm').removeAttribute('href');

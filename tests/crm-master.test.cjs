@@ -650,6 +650,18 @@ test('relatório do dia diferencia consulta em andamento, dados parciais, falha 
   assert.match(notice(),/Selecione um consultor/);
   assert.match(card(),/0 retornos previstos/);
   assert.match(card(),/Nenhum retorno agendado para hoje/);
+
+  const older=load();
+  const finishOlder=finish;
+  pending=load();
+  finishOlder.resolve({day:'2026-12-05',tasks:[],partial:false});
+  await older;
+  assert.match(notice(),/totais exibidos são da última consulta concluída/);
+  assert.match(card(),/0 retornos previstos/);
+  finish.resolve({day:'2026-12-05',tasks:[{owner_consultant_id:'consultant',completed_at:'2026-12-05T15:00:00Z'}],partial:false});
+  await pending;
+  assert.match(notice(),/Selecione um consultor/);
+  assert.match(card(),/1 retornos previstos · 1 feitos · 0 pendentes/);
 });
 
 test('agenda da equipe usa as conclusões do relatório completo do dia',()=>{
@@ -666,7 +678,7 @@ test('agenda da equipe usa as conclusões do relatório completo do dia',()=>{
   const node=(tag,text)=>({tag,text,children:[],append(...children){this.children.push(...children)},
     replaceChildren(...children){this.children=children}});
   const $=id=>{if(!maps.has(id))maps.set(id,node('div'));return maps.get(id)};
-  const render=new Function('$','leads','consultant','node','dayExecutionDay','dayExecutionRecords','dayExecutionNotice',`
+  const render=new Function('$','leads','consultant','node','dayExecutionDay','dayExecutionRecords','dayExecutionNotice','dayExecutionLoading',`
     const consultants=[{id:consultant,full_name:'Consultor fictício'}],partial=false;
     const td=text=>node('td',text),fillTable=(id,rows)=>$(id).replaceChildren(...rows);
     const clientName=lead=>lead.id,consultantName=()=>consultants[0].full_name;
@@ -685,6 +697,9 @@ test('agenda da equipe usa as conclusões do relatório completo do dia',()=>{
   ]};
   render($,leads,THIAGO,node,today,records,'');
   assert.deepEqual(columns(),['Consultor fictício',1,0,1,1,'50%']);
+  render($,leads,THIAGO,node,today,records,'Consultando os retornos do dia…',true);
+  assert.deepEqual(columns().slice(-2),[1,'50%']);
+  assert.match($('team-day-note').textContent,/totais exibidos são da última consulta concluída/);
   render($,leads,THIAGO,node,today,{[THIAGO]:[]},'');
   assert.deepEqual(columns().slice(-2),[0,'—']);
   render($,leads,THIAGO,node,today,null,'O relatório recebeu dados parciais.');
