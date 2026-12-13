@@ -22,6 +22,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const authListeners=[];
   const documentListeners={};
   const windowListeners={};
+  const workerListeners={};
   class Element {
     constructor(tag){this.isConnected=true;this.tagName=tag.toUpperCase();this.children=[];this.scrollTop=0;this.clientHeight=180;this.dataset={};this.attrs={};this.className='';this.onclick=null;this._text='';this.listeners={};this.hidden=false;this.value='';this.style={};this.classList={toggle(){},add(){},remove(){}}}
     set textContent(value){this._text=String(value);this.children=[]}
@@ -63,7 +64,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     addEventListener:(type,handler)=>{documentListeners[type]=handler}
   };
   const window={location:{search},addEventListener:(type,handler)=>{windowListeners[type]=handler}};
-  const navigator={onLine:true,clipboard};
+  const navigator={onLine:true,clipboard,serviceWorker:{addEventListener:(type,handler)=>{workerListeners[type]=handler}}};
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
   const supabase={createClient:()=>({
@@ -206,7 +207,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
   const museScript=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-muse.js'),'utf8');
   vm.runInNewContext(checklist+'\n'+museScript+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,authListeners,document,documentListeners,windowListeners,mediaCalls,revokedMediaUrls,aiCalls,museCalls,navigator};
+  return {elements,leads,messages,requests,intervals,authListeners,document,documentListeners,windowListeners,workerListeners,mediaCalls,revokedMediaUrls,aiCalls,museCalls,navigator};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -275,6 +276,28 @@ test('o link de um lead fora da carteira mantém o aviso e não consulta o hist�
   assert.match(h.elements.get('sync').textContent,/não está mais nesta carteira/);
   assert.doesNotMatch(h.elements.get('messages').textContent,/Mensagem original/);
   assert.equal(h.requests.some(request=>request.filter?.value===id),false);
+});
+
+test('um novo toque no mesmo aviso reabre a conversa do lead com a carteira da sessão atual',async()=>{
+  const id='11111111-1111-4111-8111-111111111111';
+  const h=harness({search:'?lead='+id});
+  h.leads[0].id=id;
+  h.leads.push({id:'another-lead',display_name:'Outra conversa fictícia',stage:'novo'});
+  h.messages[id]=h.messages['lead-1'];
+  h.messages['another-lead']=[];
+  await settle();
+  await h.elements.get('leads').children[1].onclick();
+  assert.equal(h.elements.get('title').textContent,'Outra conversa fictícia');
+  h.workerListeners.message({data:{type:'crm-notification-lead',leadId:id}});
+  await settle();
+  assert.equal(h.elements.get('title').textContent,'Cliente Um');
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+
+  const other='22222222-2222-4222-8222-222222222222';
+  h.workerListeners.message({data:{type:'crm-notification-lead',leadId:other}});
+  await settle();
+  assert.match(h.elements.get('sync').textContent,/não está mais nesta carteira/);
+  assert.equal(h.requests.some(request=>request.filter?.value===other),false);
 });
 
 test('CRM oculta carteira e conversa ao sair e descarta a consulta anterior',async()=>{

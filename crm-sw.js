@@ -31,7 +31,8 @@ self.addEventListener('notificationclick',event=>{
   event.notification.close();
   const target=crmNotificationUrl(event.notification.data?.url);
   event.waitUntil((async()=>{
-    const url=new URL(target,self.location.origin).href;
+    const destinationUrl=new URL(target,self.location.origin);
+    const url=destinationUrl.href;
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
     const crmWindows=windows.filter(client=>{
       try{
@@ -40,6 +41,11 @@ self.addEventListener('notificationclick',event=>{
       }catch{return false}
     });
     let destination=crmWindows.find(client=>client.url===url);
+    const leadId=destinationUrl.searchParams.get('lead');
+    if(destination&&leadId){
+      try{destination.postMessage({type:'crm-notification-lead',leadId});}
+      catch{destination=null;}
+    }
     if(!destination&&crmWindows.length)destination=await crmWindows[0].navigate(url).catch(()=>null);
     if(destination&&await destination.focus().catch(()=>null))return;
     await self.clients.openWindow(url);

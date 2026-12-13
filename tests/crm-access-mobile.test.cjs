@@ -109,13 +109,14 @@ test('logout removes this device subscription and does not send data to another 
   const payload=JSON.parse(h.calls.at(-1).request.body);assert.equal(payload.action,'unsubscribe');assert.equal(payload.endpoint,endpoint);
 });
 function workerHarness(paths=['/crm-piloto.html'],options={}){
-  const handlers={},notifications=[],navigated=[],opened=[],focused=[];
+  const handlers={},notifications=[],navigated=[],opened=[],focused=[],posted=[];
   const origin='https://crm.example.invalid';
   const windows=paths.map(path=>{
     const client={
       url:origin+path,
       async navigate(url){navigated.push({from:path,url});return options.closeOnNavigate?null:client;},
-      async focus(){focused.push(path);return client;}
+      async focus(){focused.push(path);return client;},
+      postMessage(message){posted.push({path,message});}
     };
     return client;
   });
@@ -123,7 +124,7 @@ function workerHarness(paths=['/crm-piloto.html'],options={}){
     registration:{showNotification:async(title,settings)=>{notifications.push({title,settings});}},
     clients:{claim:async()=>{},matchAll:async()=>windows,openWindow:async url=>opened.push(url)}};
   vm.runInNewContext(worker,{self,URL});
-  return {handlers,notifications,navigated,opened,focused};
+  return {handlers,notifications,navigated,opened,focused,posted};
 }
 test('service worker always displays generic push content and rejects external navigation',async()=>{
   const h=workerHarness();let work;
@@ -153,11 +154,12 @@ test('notification reuses the consultant CRM and ignores external links',async()
   assert.deepEqual(h.focused,['/crm-piloto.html?lead='+fixtureUser.id]);
   assert.deepEqual(h.opened,[]);
 });
-test('notification focuses the CRM tab already showing the target lead',async()=>{
+test('notification asks the matching CRM tab to reopen the lead even if the selected conversation changed',async()=>{
   const destination='/crm-piloto.html?lead='+fixtureUser.id;
   const h=workerHarness(['/crm-piloto.html','/crm-master.html',destination]);
   await openNotification(h,destination);
   assert.deepEqual(h.focused,[destination]);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.posted)),[{path:destination,message:{type:'crm-notification-lead',leadId:fixtureUser.id}}]);
   assert.deepEqual(h.navigated,[]);
   assert.deepEqual(h.opened,[]);
 });

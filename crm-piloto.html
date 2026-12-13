@@ -922,6 +922,7 @@ let leads=[],selected=null,leadSignature='',renderedMessages=[],loading=false,me
 let inboxAccessVersion=0,inboxAccountId=null;
 let earlierHistory=null;
 let openNotificationLead=/[?&]lead=([0-9a-f-]{36})(?:&|$)/i.exec(window.location?.search||'')?.[1]||null;
+let notificationLoadPending=false;
 const previewCache=new Map();
 const el=id=>document.getElementById(id);
 const musePanel=window.CrmMuse?.createPanel({
@@ -3004,7 +3005,10 @@ async function load(){
         return;
       }
       navigateCRM('conversas');
-      await openLead(target);
+      if(selected===target.id){
+        el('conversation-layout').dataset.mobileThread='true';
+        await refreshMessages(target);
+      }else await openLead(target);
     }else{
       const current=leads.find(lead=>lead.id===selected);
       if(current){
@@ -3028,6 +3032,10 @@ async function load(){
         prospectingRefreshPending=false;
         if(crmView==='prospeccao')void load();
       }
+      if(notificationLoadPending){
+        notificationLoadPending=false;
+        if(openNotificationLead)void load();
+      }
     }
   }
 }
@@ -3046,6 +3054,13 @@ window.addEventListener('pagehide',event=>{
   el('messages').replaceChildren();
 });
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
+navigator.serviceWorker?.addEventListener('message',event=>{
+  const {type,leadId}=event.data||{};
+  if(type!=='crm-notification-lead'||isSupervision||demoMode||typeof leadId!=='string'||!/^[0-9a-f-]{36}$/i.test(leadId))return;
+  openNotificationLead=leadId;
+  if(loading)notificationLoadPending=true;
+  else void load();
+});
 el('send-button').addEventListener('click',sendMessage);
 el('send-content').addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
