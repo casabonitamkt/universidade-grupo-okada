@@ -354,11 +354,16 @@ async function api(path,body,signal){
   if(!r.ok)throw Object.assign(Error('Não foi possível '+(body?'salvar':'consultar')+' os dados agora. Código '+r.status+'.'),{status:r.status});
   return r.json();
 }
-function masterMediaElement(kind,url,type,filename,onPlaybackError){
+function masterMediaElement(kind,url,type,filename,onPreviewError){
   const isPhoto=kind==='image'||(kind==='document'&&type==='image/png');
   const link=node('a',isPhoto?'Ampliar foto em nova aba':'Abrir arquivo em nova aba','media-link');
   link.href=url;
   const wrapper=node('div');
+  function markFailed(){
+    if(typeof onPreviewError!=='function')return;
+    wrapper.dataset.mediaPreviewFailed='true';
+    onPreviewError();
+  }
   if(kind==='document'&&type==='application/zip'){
     link.download=filename?.trim()||'documento.zip';
     link.textContent='Baixar arquivo ZIP';
@@ -370,7 +375,10 @@ function masterMediaElement(kind,url,type,filename,onPlaybackError){
     const img=node('img');img.alt='Mídia recebida';img.className='media-preview';img.loading='lazy';
     const notice=node('p','Não foi possível exibir esta imagem. Peça ao consultor que abra a mídia na conversa do WhatsApp.','media-error');
     notice.hidden=true;
-    img.addEventListener('error',()=>{img.hidden=true;link.hidden=true;notice.hidden=false});
+    img.addEventListener('error',()=>{
+      img.hidden=true;link.hidden=true;notice.hidden=false;
+      markFailed();
+    });
     img.src=url;
     wrapper.append(img,notice);
   }
@@ -382,10 +390,7 @@ function masterMediaElement(kind,url,type,filename,onPlaybackError){
     notice.hidden=true;
     media.addEventListener('error',()=>{
       notice.hidden=false;
-      if(typeof onPlaybackError==='function'){
-        wrapper.dataset.mediaPlaybackFailed='true';
-        onPlaybackError();
-      }
+      markFailed();
     });
     media.src=url;
     wrapper.append(media,notice);
@@ -404,7 +409,7 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId,filen
   if(!messageId||!['image','audio','video','document','sticker'].includes(kind)||selectedLead!==leadId||requestCounter!==requestId)return;
   const {signal}=mediaDownloadController;
   const previousPreview=button.nextElementSibling;
-  if(previousPreview?.dataset?.mediaPlaybackFailed){
+  if(previousPreview?.dataset?.mediaPreviewFailed){
     const failedUrl=mediaUrls.get(messageId);
     if(failedUrl)URL.revokeObjectURL(failedUrl);
     mediaUrls.delete(messageId);

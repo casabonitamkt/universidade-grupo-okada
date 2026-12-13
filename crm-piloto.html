@@ -1892,7 +1892,7 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
   if(!button.isConnected || !leadId || !messageId || selected!==leadId || generation!==mediaGeneration)return;
   const phone=leads.find(lead=>lead.id===leadId)?.phone;
   const previous=button.nextElementSibling;
-  if(previous?.dataset?.mediaPlaybackFailed){
+  if(previous?.dataset?.mediaPreviewFailed){
     const failed=mediaUrls.get(messageId);
     if(failed)URL.revokeObjectURL(failed.url);
     mediaUrls.delete(messageId);
@@ -1955,7 +1955,12 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     }
   }finally{button.disabled=false}
 }
-function createMediaElement(kind,url,type,filename,phone,onPlaybackError){
+function createMediaElement(kind,url,type,filename,phone,onPreviewError){
+  function markFailed(media){
+    if(!onPreviewError)return;
+    media.dataset.mediaPreviewFailed='true';
+    onPreviewError();
+  }
   if(kind==='image'||kind==='sticker'||(kind==='document'&&type==='image/png')){
     const img=document.createElement('img');
     img.alt=kind==='sticker'?'Figurinha recebida':'Imagem recebida';
@@ -1976,9 +1981,12 @@ function createMediaElement(kind,url,type,filename,phone,onPlaybackError){
     }
     const notice=mediaErrorNotice('Não foi possível exibir esta imagem. Abra a mídia na conversa do WhatsApp.',phone);
     notice.hidden=true;
-    img.addEventListener('error',()=>{thumbnail.hidden=true;notice.hidden=false});
-    img.src=url;
     const media=document.createElement('div');
+    img.addEventListener('error',()=>{
+      thumbnail.hidden=true;notice.hidden=false;
+      markFailed(media);
+    });
+    img.src=url;
     media.append(thumbnail,notice);
     return media;
   }
@@ -1994,10 +2002,7 @@ function createMediaElement(kind,url,type,filename,phone,onPlaybackError){
     const media=document.createElement('div');
     element.addEventListener('error',()=>{
       notice.hidden=false;
-      if(onPlaybackError){
-        media.dataset.mediaPlaybackFailed='true';
-        onPlaybackError();
-      }
+      markFailed(media);
     });
     element.src=url;
     media.append(element,notice,fallback);

@@ -314,7 +314,7 @@ test('falha de reprodução orienta a abrir a mídia na conversa do WhatsApp',()
  }
 });
 
-for(const viewer of mediaViewers)test(`${viewer.file} baixa novamente o vídeo que o player rejeitou`,async()=>{
+function mediaAfterDownload(viewer,type){
  const children=[],revoked=[],mediaUrls=new Map();
  let downloads=0;
  function node(tag,textContent='',className=''){
@@ -328,16 +328,21 @@ for(const viewer of mediaViewers)test(`${viewer.file} baixa novamente o vídeo q
  const context={node,document:{createElement:node},mediaUrls,mediaDownloadController:new AbortController(),
   selected:lead,selectedLead:lead,mediaGeneration:1,requestCounter:1,isSupervision:false,leads:[{id:lead,phone:'5500000000000'}],
   sessionToken:async()=> 'fixture-token',sb:{auth:{getSession:async()=>({data:{session:{access_token:'fixture-token'}}})}},
-  URL:{createObjectURL:()=> 'blob:video-'+downloads,revokeObjectURL:url=>revoked.push(url)},
-  fetch:async()=>{downloads++;return {ok:true,blob:async()=>({size:64,type:'video/mp4'})}}
+  URL:{createObjectURL:()=> 'blob:midia-'+downloads,revokeObjectURL:url=>revoked.push(url)},
+  fetch:async()=>{downloads++;return {ok:true,blob:async()=>({size:64,type})}}
  };
  const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
  const consultant=viewer.name==='viewMedia';
  const start=html.indexOf(consultant?'function whatsAppConversationLink':'function masterMediaElement');
  const end=html.indexOf(consultant?'function renderMessage':'function setView',start);
  const open=vm.runInNewContext(html.slice(start,end)+';'+viewer.name,context);
- const download=()=>open(mid,'video',button,container,...viewer.scope);
- await download();
+ return {button,children,revoked,downloads:()=>downloads,download:kind=>open(mid,kind,button,container,...viewer.scope)};
+}
+
+for(const viewer of mediaViewers)test(`${viewer.file} baixa novamente o vídeo que o player rejeitou`,async()=>{
+ const {button,children,revoked,downloads,download}=mediaAfterDownload(viewer,'video/mp4');
+ const reopen=()=>download('video');
+ await reopen();
  const player=children[0].children.find(item=>item.tag==='video');
  assert.equal(button.hidden,true);
  player.events.error();
@@ -346,14 +351,36 @@ for(const viewer of mediaViewers)test(`${viewer.file} baixa novamente o vídeo q
  const notice=children[0].children.find(item=>item.className==='media-error');
  assert.equal(notice.hidden,false);
  assert.match(notice.textContent,/WhatsApp/);
- assert.ok(children[0].children.some(item=>item.href==='blob:video-1'));
- await download();
- assert.equal(downloads,2);
- assert.deepEqual(revoked,['blob:video-1']);
+ assert.ok(children[0].children.some(item=>item.href==='blob:midia-1'));
+ await reopen();
+ assert.equal(downloads(),2);
+ assert.deepEqual(revoked,['blob:midia-1']);
  assert.equal(children.length,1);
- assert.equal(children[0].children.find(item=>item.tag==='video').src,'blob:video-2');
+ assert.equal(children[0].children.find(item=>item.tag==='video').src,'blob:midia-2');
  assert.equal(button.hidden,true);
 });
+
+for(const viewer of mediaViewers)for(const [kind,type] of [['image','image/jpeg'],['document','image/png'],['sticker','image/webp']]){
+ test(`${viewer.file} permite baixar novamente ${type} após falha da prévia`,async()=>{
+  const {button,children,revoked,downloads,download}=mediaAfterDownload(viewer,type);
+  const image=()=>{
+   const thumbnail=children[0].children.find(item=>item.tag==='img'||item.tag==='button');
+   return thumbnail.tag==='img'?thumbnail:thumbnail.children[0];
+  };
+  await download(kind);
+  assert.equal(button.hidden,true);
+  image().events.error();
+  assert.equal(button.hidden,false);
+  assert.equal(button.textContent,'Tentar abrir novamente');
+  assert.equal(children[0].children.find(item=>item.className==='media-error').hidden,false);
+  await download(kind);
+  assert.equal(downloads(),2);
+  assert.deepEqual(revoked,['blob:midia-1']);
+  assert.equal(children.length,1);
+  assert.equal(image().src,'blob:midia-2');
+  assert.equal(button.hidden,true);
+ });
+}
 
 test('se o navegador rejeitar a imagem, o CRM informa como abrir o arquivo e oculta o controle de ampliação',()=>{
  for(const renderer of previewRenderers){
