@@ -70,6 +70,11 @@
     if(page==='recovery'&&event==='SIGNED_OUT'){recoveryReady=false;$('recovery-update').hidden=true;}
   });
   if(page==='access'){
+    const lead=initialQuery.get('lead')||'';
+    const fromNotification=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lead);
+    const portfolioLink=$('access-open-portfolio');
+    portfolioLink.href=fromNotification?'/crm-piloto.html?lead='+lead:'/crm-piloto.html';
+    if(fromNotification)portfolioLink.textContent='Abrir atendimento do aviso';
     global.CrmMobile?.init({getToken:token});
     $('access-keep').checked=keep();
     $('access-show-password').onclick=()=>{const input=$('access-password'),show=input.type==='password';input.type=show?'text':'password';$('access-show-password').textContent=show?'Ocultar':'Mostrar';$('access-show-password').setAttribute('aria-pressed',String(show));$('access-show-password').setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha');};

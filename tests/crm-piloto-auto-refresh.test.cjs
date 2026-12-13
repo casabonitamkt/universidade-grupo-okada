@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload,beforeSessionRead,muse,returnTasks=[]}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload,beforeSessionRead,muse,returnTasks=[],signedOut=false}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -64,7 +64,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     addEventListener:(type,handler)=>{documentListeners[type]=handler}
   };
   const window={location:{search},addEventListener:(type,handler)=>{windowListeners[type]=handler}};
-  const navigator={onLine:true,clipboard,serviceWorker:{addEventListener:(type,handler)=>{workerListeners[type]=handler}}};
+  const navigator={onLine:true,clipboard,signedOut,serviceWorker:{addEventListener:(type,handler)=>{workerListeners[type]=handler}}};
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
   const supabase={createClient:()=>({
@@ -266,6 +266,25 @@ test('o link de notificação abre Conversas e carrega o lead atribuído à cont
   assert.equal(h.elements.get('page-title').textContent,'Conversas');
   assert.equal(h.elements.get('conversation-layout').dataset.mobileThread,'true');
   assert.equal(h.elements.get('title').textContent,'Cliente Um');
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+});
+
+test('o aviso sem sessão oferece acesso móvel com o destino da conversa preservado',async()=>{
+  const id='11111111-1111-4111-8111-111111111111';
+  const h=harness({search:'?lead='+id,signedOut:true});
+  h.leads[0].id=id;
+  h.messages[id]=h.messages['lead-1'];
+  await settle();
+  const signIn=h.elements.get('notification-sign-in');
+  assert.equal(signIn?.hidden,false);
+  assert.equal(signIn.href,'/crm-acesso.html?lead='+id);
+  assert.equal(h.requests.some(request=>request.filter?.value===id),false);
+  assert.match(h.elements.get('status').textContent,/atendimento do aviso/);
+
+  h.navigator.signedOut=false;
+  h.authListeners[0]('SIGNED_IN',{user:{id:'thiago-test'}});
+  await settle();
+  assert.equal(signIn.hidden,true);
   assert.match(h.elements.get('messages').textContent,/Mensagem original/);
 });
 

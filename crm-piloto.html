@@ -30,6 +30,7 @@
     main{max-width:1160px;margin:0 auto;padding:22px 24px 54px}
     .sync-panel{display:flex;align-items:flex-start;gap:12px;padding:14px 17px;border:1px solid var(--line);background:#FFFFFF;border-radius:14px;margin-bottom:18px}
     .sync-panel .sync-light{margin-top:7px}
+    #notification-sign-in{display:inline-block;margin-top:6px}
     #status{margin:0;font-weight:650}
     #sync{color:var(--muted);font-size:12px;margin:3px 0 0;line-height:1.55;overflow-wrap:anywhere}
     .layout{display:grid;grid-template-columns:minmax(285px,350px) minmax(0,1fr);gap:18px;align-items:stretch}
@@ -443,6 +444,7 @@
       <div>
         <p id="status" role="status">Verificando acesso...</p>
         <p id="sync" aria-live="off">Consulta automática da carteira a cada 15 segundos.</p>
+        <a id="notification-sign-in" class="workspace-button" href="/crm-acesso.html" hidden>Entrar para abrir o atendimento</a>
       </div>
     </section>
 
@@ -921,7 +923,9 @@ const STAGE_LABELS={
 let leads=[],selected=null,leadSignature='',renderedMessages=[],loading=false,messageRequest=0,selectedLeadId=null;
 let inboxAccessVersion=0,inboxAccountId=null;
 let earlierHistory=null;
-let openNotificationLead=/[?&]lead=([0-9a-f-]{36})(?:&|$)/i.exec(window.location?.search||'')?.[1]||null;
+const notificationLeadId=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const linkedLead=new URLSearchParams(window.location?.search||'').get('lead');
+let openNotificationLead=notificationLeadId.test(linkedLead||'')?linkedLead:null;
 let notificationLoadPending=false;
 const previewCache=new Map();
 const el=id=>document.getElementById(id);
@@ -2950,7 +2954,10 @@ let prospectingRefreshPending=false;
 function showSignedOutInbox(){
   inboxAccountId=null;
   clearInbox();
-  el('status').textContent='Entre na Universidade com sua conta e volte a esta página.';
+  const link=el('notification-sign-in');
+  link.hidden=!openNotificationLead;
+  link.href=openNotificationLead?'/crm-acesso.html?lead='+openNotificationLead:'/crm-acesso.html';
+  el('status').textContent=openNotificationLead?'Entre na sua conta para abrir o atendimento do aviso.':'Entre na Universidade com sua conta e volte a esta página.';
   setSync('Atualização automática pausada: entre na sua conta.');
 }
 function switchInboxAccount(accountId){
@@ -2977,6 +2984,7 @@ async function load(){
       showSignedOutInbox();
       return;
     }
+    el('notification-sign-in').hidden=true;
     if(switchInboxAccount(user.id)){
       accessAtStart=inboxAccessVersion;
       loading=true;
@@ -3056,7 +3064,7 @@ window.addEventListener('pagehide',event=>{
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
 navigator.serviceWorker?.addEventListener('message',event=>{
   const {type,leadId}=event.data||{};
-  if(type!=='crm-notification-lead'||isSupervision||demoMode||typeof leadId!=='string'||!/^[0-9a-f-]{36}$/i.test(leadId))return;
+  if(type!=='crm-notification-lead'||isSupervision||demoMode||typeof leadId!=='string'||!notificationLeadId.test(leadId))return;
   openNotificationLead=leadId;
   if(loading)notificationLoadPending=true;
   else void load();

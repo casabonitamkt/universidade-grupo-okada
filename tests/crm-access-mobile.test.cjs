@@ -230,6 +230,22 @@ test('mobile login keeps the existing account and does not call signup',async()=
   assert.equal(h.el('access-account').hidden,false);assert.equal(h.el('access-master-link').hidden,true);
   assert.equal(h.el('access-password').value,'');
 });
+test('mobile login resumes the specific lead from a notification through the portfolio link',async()=>{
+  const lead='11111111-1111-4111-8111-111111111111';
+  const h=accessHarness({page:'access',search:'?lead='+lead});
+  await settle();
+  h.el('access-email').value='consultora.ficticia@example.invalid';h.el('access-password').value='fictitious-pass';
+  await submit(h.el('access-login-form'));
+  assert.equal(h.el('access-account').hidden,false);
+  assert.equal(h.el('access-open-portfolio').href,'/crm-piloto.html?lead='+lead);
+  assert.equal(h.el('access-open-portfolio').textContent,'Abrir atendimento do aviso');
+  assert.deepEqual(h.redirects,[]);
+
+  const invalid=accessHarness({page:'access',session:fixtureSession,search:'?lead=https%3A%2F%2Fother.example.invalid%2F'});
+  await settle();
+  assert.equal(invalid.el('access-open-portfolio').href,'/crm-piloto.html');
+  assert.deepEqual(invalid.redirects,[]);
+});
 test('failed push revocation cannot prevent Auth logout on a shared device',async()=>{
   const h=accessHarness({page:'access',session:fixtureSession,pushLogoutError:true});await settle();
   await h.el('access-signout').onclick();await settle();
