@@ -228,7 +228,7 @@ async function checkLive(){
     $('live-status').textContent='Preparando sugestão para este contato…';
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const briefing=buildBriefing(contact,messages);
-    const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing}});
+    const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing},signal});
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const advice=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!advice)throw Error('Sugestão indisponível.');

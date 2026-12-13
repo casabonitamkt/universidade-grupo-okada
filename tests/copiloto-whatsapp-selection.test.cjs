@@ -43,6 +43,8 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   const timers = {};
   let holdAdvice;
   let finishAdvice;
+  let holdCancelableAdvice=false;
+  let heldAdviceSignal;
   let holdHistory=false;
   let heldHistorySignal;
   let priceObjection=false;
@@ -152,6 +154,13 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
         assert.match(briefing, /12 anos de mercado, família há 70 anos/);
         assert.match(briefing, /showroom de 2.000 m²/);
         assert.ok(briefing.length <= 4500);
+        if(holdCancelableAdvice){
+          holdCancelableAdvice=false;
+          heldAdviceSignal=options.signal;
+          return new Promise((_,reject)=>{
+            heldAdviceSignal.addEventListener('abort',()=>reject(heldAdviceSignal.reason),{once:true});
+          });
+        }
         if(holdAdvice){
           holdAdvice=false;
           return new Promise(resolve=>{finishAdvice=resolve;});
@@ -309,6 +318,21 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await timers[900]();
   await flush();
   assert.equal(heldHistorySignal.aborted,true,'A leitura da conversa anterior deve ser cancelada.');
+  assert.equal(element('contact').value,'bruno');
+  assert.match(element('live-advice').textContent,/combinar retorno/);
+
+  // Switching must free the live suggestion even when the previous response is still pending.
+  holdCancelableAdvice=true;
+  activeChat={source:'crm',leadId:'lucas'};
+  await timers[900]();
+  await flush();
+  assert.equal(heldAdviceSignal?.aborted,false);
+  const beforeSwitch=briefingCalls;
+  activeChat={privateId:'123456789@lid',label:'Bruno'};
+  await timers[900]();
+  await flush();
+  assert.equal(heldAdviceSignal.aborted,true,'A consulta da IA da conversa anterior deve ser cancelada.');
+  assert.equal(briefingCalls,beforeSwitch+1);
   assert.equal(element('contact').value,'bruno');
   assert.match(element('live-advice').textContent,/combinar retorno/);
 
