@@ -2694,7 +2694,7 @@ async function updateLeadFields(changes){
     leadSignature='';
     renderLeads(leads.slice());
     status.textContent=savingReturn?'Retorno atualizado.':'Alteração salva.';
-    if(savingReturn&&current)void showPendingReturnTasks(current);
+    if(current&&(savingReturn||Object.hasOwn(changes,'stage')))void showPendingReturnTasks(current);
     if(Object.hasOwn(changes,'is_builder')&&!el('builder-prospecting').hidden)await refreshBuilderReport();
     if(Object.hasOwn(changes,'stage')&&current)await refreshMessages(current);
   }catch(error){
@@ -2710,13 +2710,15 @@ async function showPendingReturnTasks(lead){
   el('return-task-buttons').replaceChildren();
   el('return-task-status').textContent='';
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const scheduledOn=lead.next_contact_on;
+  if(!scheduledOn||scheduledOn>today||['ganho','perdido'].includes(lead.stage))return;
   try{
     const {data,error}=await sb.from('crm_return_tasks').select('id,scheduled_on,action,completed_at')
-      .eq('lead_id',lead.id).order('scheduled_on',{ascending:false}).limit(50);
+      .eq('lead_id',lead.id).eq('scheduled_on',scheduledOn).limit(1);
     if(error||request!==returnTasksRequest||selected!==lead.id)return;
     for(const task of data||[]){
-      if(!task.scheduled_on||task.scheduled_on>today||task.completed_at)continue;
-      const button=node('button','Concluir retorno de '+task.scheduled_on.split('-').reverse().join('/')+' · '+task.action);
+      if(task.completed_at)continue;
+      const button=node('button','Concluir retorno de '+scheduledOn.split('-').reverse().join('/')+' · '+(lead.next_contact_action||task.action));
       button.type='button';
       button.className='workspace-button';
       button.onclick=async()=>{
@@ -2957,6 +2959,7 @@ async function load(){
     }
     const portfolio=await loadConsultantLeads(user.id);
     if(accessAtStart!==inboxAccessVersion)return;
+    const previousLead=leads.find(lead=>lead.id===selected);
     renderLeads(portfolio);
     const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
     el('prospecting-nav').hidden=false;
@@ -2981,7 +2984,11 @@ async function load(){
       await openLead(target);
     }else{
       const current=leads.find(lead=>lead.id===selected);
-      if(current&&!await refreshMessages(current))return;
+      if(current){
+        if(current.next_contact_on!==previousLead?.next_contact_on||current.stage!==previousLead?.stage||
+          current.next_contact_action!==previousLead?.next_contact_action)void showPendingReturnTasks(current);
+        if(!await refreshMessages(current))return;
+      }
     }
     if(accessAtStart===inboxAccessVersion)setSync('Última checagem da carteira às '+
       new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'})+

@@ -114,17 +114,24 @@ function harness(userId,view='summary',leadId,{
   return {calls,restore(){global.fetch=oldFetch;for(const [k,v] of Object.entries(oldEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v}},
     request:{method:'GET',headers:{authorization:'Bearer token-valid-12345'},query:{view,...(leadId?{lead_id:leadId}:{})}}};
 }
-test('Master preserva retornos concluídos e exclui pendências do responsável anterior',async()=>{
-  const previous={owner_consultant_id:THIAGO,lead:{owner_consultant_id:MARKETING}};
+test('Master preserva retornos concluídos e conta somente pendências da agenda atual',async()=>{
+  const scheduledOn='2026-12-12';
+  const active={owner_consultant_id:THIAGO,next_contact_on:scheduledOn,stage:'proposta'};
+  const pending={owner_consultant_id:THIAGO,scheduled_on:scheduledOn,completed_at:null};
+  const previous={...pending,lead:{...active,owner_consultant_id:MARKETING}};
   const h=harness(BRUNO,'return-execution',undefined,{returnRows:[
     {...previous,id:'pending-before-transfer',completed_at:null},
     {...previous,id:'completed-before-transfer',completed_at:'2026-12-12T13:00:00Z'},
-    {id:'pending-current-owner',owner_consultant_id:THIAGO,lead:{owner_consultant_id:THIAGO},completed_at:null}
+    {...pending,id:'rescheduled',lead:{...active,next_contact_on:'2026-12-13'}},
+    {...pending,id:'cancelled',lead:{...active,next_contact_on:null}},
+    {...pending,id:'closed',lead:{...active,stage:'ganho'}},
+    {...pending,id:'completed-then-rescheduled',completed_at:'2026-12-12T14:00:00Z',lead:{...active,next_contact_on:'2026-12-13'}},
+    {...pending,id:'pending-current-owner',lead:active}
   ]});
   try{
     const out=mockRes();await handler(h.request,out);
     assert.equal(out.statusCode,200);
-    assert.deepEqual(out.data.tasks.map(task=>task.id),['completed-before-transfer','pending-current-owner']);
+    assert.deepEqual(out.data.tasks.map(task=>task.id),['completed-before-transfer','completed-then-rescheduled','pending-current-owner']);
     assert.ok(out.data.tasks.every(task=>!Object.hasOwn(task,'lead')));
   }finally{h.restore()}
 });

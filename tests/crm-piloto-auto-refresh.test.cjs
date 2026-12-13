@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload,beforeSessionRead,muse}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload,beforeSessionRead,muse,returnTasks=[]}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -144,6 +144,10 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
             return this;
           }
           requests.push({table,filter:this.filter,embeddedFilters:this.embeddedFilters,embeddedExclusions:this.embeddedExclusions,embeddedOrder:this.embeddedOrder,embeddedLimit:this.embeddedLimit});
+          if(table==='crm_return_tasks'){
+            const tasks=returnTasks.filter(task=>[...this.matches].every(([key,value])=>task[key]===value));
+            return Promise.resolve({data:tasks.slice(0,max),error:null});
+          }
           if(table==='crm_pilot_leads'){
             const data=leads.map(l=>{
               const row={...l};
@@ -1248,6 +1252,35 @@ test('salva data e ação do retorno no contato e mostra o compromisso na agenda
   assert.equal(h.leads[0].next_contact_on,'2099-12-01');
   assert.match(h.elements.get('returns-upcoming').textContent,/Revisar a proposta/);
   assert.match(h.elements.get('contact-return-status').textContent,/Retorno agendado · 01\/12\/2099 · Revisar a proposta/);
+});
+
+test('a conversa exibe conclusão apenas para a data ativa e retira o botão quando a agenda muda',async()=>{
+  const h=harness({returnTasks:[
+    {id:'old',lead_id:'lead-1',scheduled_on:'2026-01-01',action:'Ação antiga',completed_at:null},
+    {id:'current',lead_id:'lead-1',scheduled_on:'2026-01-02',action:'Ação atual',completed_at:null}
+  ]});
+  Object.assign(h.leads[0],{stage:'proposta',next_contact_on:'2026-01-02',next_contact_action:'Ação atual'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const controls=h.elements.get('return-task-controls');
+  const buttons=h.elements.get('return-task-buttons');
+  assert.equal(controls.hidden,false);
+  assert.deepEqual(buttons.children.map(button=>button.textContent),['Concluir retorno de 02/01/2026 · Ação atual']);
+
+  h.leads[0].next_contact_on='2099-01-01';
+  await h.intervals[0].cb();await settle();
+  assert.equal(controls.hidden,true);
+  assert.equal(buttons.children.length,0);
+
+  Object.assign(h.leads[0],{next_contact_on:'2026-01-02',next_contact_action:'Ação editada'});
+  await h.intervals[0].cb();await settle();
+  assert.equal(controls.hidden,false);
+  assert.match(buttons.textContent,/Ação editada/);
+
+  h.leads[0].stage='perdido';
+  await h.intervals[0].cb();await settle();
+  assert.equal(controls.hidden,true);
+  assert.equal(buttons.children.length,0);
 });
 
 test('início alerta sobre atrasos, hoje e oportunidades sem data e exclui vendas encerradas',async()=>{

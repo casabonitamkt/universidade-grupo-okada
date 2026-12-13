@@ -121,12 +121,15 @@ module.exports=async function handler(req,res){
     if(view==='return-execution'){
       const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
       const tasks=ids.length?await rest(cfg,'crm_return_tasks',{
-        select:'id,lead_id,owner_consultant_id,scheduled_on,completed_at,lead:crm_pilot_leads(owner_consultant_id)',
+        select:'id,lead_id,owner_consultant_id,scheduled_on,completed_at,lead:crm_pilot_leads(owner_consultant_id,next_contact_on,stage)',
         owner_consultant_id:'in.('+ids.join(',')+')',scheduled_on:'eq.'+day,
         order:'id.asc',limit:'501'
       }):[];
       const report=tasks.slice(0,500)
-        .filter(task=>task.completed_at||task.lead?.owner_consultant_id===task.owner_consultant_id)
+        .filter(({completed_at,lead,owner_consultant_id,scheduled_on})=>completed_at||(lead&&
+          lead.owner_consultant_id===owner_consultant_id&&lead.next_contact_on===scheduled_on&&
+          !['ganho','perdido'].includes(lead.stage)
+        ))
         .map(({lead,...task})=>task);
       return reply(res,200,{day,tasks:report,partial:tasks.length>500});
     }
