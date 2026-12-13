@@ -43,6 +43,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   const timers = {};
   let holdAdvice;
   let finishAdvice;
+  let heldRequestSignal;
   let holdCancelableAdvice=false;
   let heldAdviceSignal;
   let holdHistory=false;
@@ -163,6 +164,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
         }
         if(holdAdvice){
           holdAdvice=false;
+          heldRequestSignal=options.signal;
           return new Promise(resolve=>{finishAdvice=resolve;});
         }
         if(briefing.includes('Achei caro'))return {analysis:'Próximo passo: revisar o que está incluído.'};
@@ -335,6 +337,35 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(briefingCalls,beforeSwitch+1);
   assert.equal(element('contact').value,'bruno');
   assert.match(element('live-advice').textContent,/combinar retorno/);
+
+  holdAdvice=true;
+  const firstManualRun=element('generate').events.click();
+  await flush();
+  const finishFirstManual=finishAdvice;
+  const firstManualSignal=heldRequestSignal;
+  assert.equal(element('generate').disabled,true);
+  activeChat={source:'crm',leadId:'lucas'};
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value,'lucas');
+  assert.equal(element('generate').disabled,false,'A orientação manual anterior não deve prender o botão do contato seguinte.');
+  assert.equal(firstManualSignal.aborted,true);
+
+  holdAdvice=true;
+  const secondManualRun=element('generate').events.click();
+  await flush();
+  assert.notEqual(finishAdvice,finishFirstManual);
+  finishFirstManual({analysis:'Mensagem para WhatsApp: Resposta atrasada da conversa anterior.'});
+  await firstManualRun;
+  assert.equal(element('generate').disabled,true,'A resposta anterior não deve liberar o botão da consulta em andamento.');
+  assert.equal(element('draft').value,'');
+  finishAdvice({analysis:'Mensagem para WhatsApp: Resposta da conversa atual.'});
+  await secondManualRun;
+  assert.equal(element('draft').value,'Resposta da conversa atual.');
+  assert.equal(element('generate').disabled,false);
+  activeChat={privateId:'123456789@lid',label:'Bruno'};
+  await timers[900]();
+  await flush();
 
   holdAdvice=true;
   const generating=element('generate').events.click();
