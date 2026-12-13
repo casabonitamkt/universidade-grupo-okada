@@ -21,6 +21,8 @@ module.exports=async function handler(req,res){
     const bytes=Buffer.from(await response.arrayBuffer());
     if(bytes.length!==photo.byte_size||m.sha256(bytes)!==photo.sha256)throw new m.ApiError(503,'photo_integrity_error');
     m.validateImage(bytes,photo.mime_type);
+    // The lead can change hands while Storage returns the image.
+    await m.authorizeLead(config,userId,photo.lead_id);
     res.setHeader('Cache-Control','private, no-store, max-age=0');
     res.setHeader('Vary','Authorization');
     res.setHeader('X-Content-Type-Options','nosniff');

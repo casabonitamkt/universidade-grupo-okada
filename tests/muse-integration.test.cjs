@@ -166,6 +166,7 @@ function runtime(options = {}) {
       }
       if (args.method === 'DELETE') return json(200, []);
       state.storageReads++;
+      options.onStorageRead?.();
       const bytes = options.storageReadBytes || PNG;
       return new Response(bytes, { status: 200, headers: { 'content-type': 'image/png', 'content-length': String(bytes.length) } });
     }
@@ -226,6 +227,22 @@ test('a move gives the new assignee access to the same private photo and removes
       assert.equal(r.state.storageReads,expected===200?1:0);
       if(expected===200)assert.deepEqual(picture.body,PNG);
     }finally{r.restore();}
+  }
+});
+
+test('private photo checks the current assignee after reading the image from Storage', async () => {
+  const options = { user: OWNER, leadOwner: OWNER };
+  options.onStorageRead = () => { options.leadOwner = OTHER; };
+  const r = runtime(options);
+  try {
+    const picture = response();
+    await photo(humanRequest({ upload_id: UPLOAD }), picture);
+    assert.equal(r.state.storageReads, 1);
+    assert.equal(picture.code, 404);
+    assert.deepEqual(picture.body, { error: 'lead_not_found' });
+    assert.equal(picture.headers['content-disposition'], undefined);
+  } finally {
+    r.restore();
   }
 });
 
