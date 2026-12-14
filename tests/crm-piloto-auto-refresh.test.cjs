@@ -2240,6 +2240,7 @@ test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela 
   assert.equal(buttons[0].dataset.leadId,'muse-ficticio');
   assert.match(buttons[0].textContent,/TESTE FICTÍCIO/);
   assert.equal(h.elements.get('result-total').textContent,'1','Teste permanece na carteira, fora dos resultados comerciais');
+  assert.match(h.elements.get('status').textContent,/1 contato comercial · 1 teste da Muse/);
   await buttons[0].onclick();await settle();
   const qualification=h.elements.get('muse-qualification');
   assert.equal(qualification.hidden,false);

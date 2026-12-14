@@ -203,7 +203,7 @@ test('o login pelo atalho retorna ao CRM Master só com sessão e perfil autoriz
   }
   assert.match(html,/href="\/\?voltar=crm-master"[^>]+id="master-login"/);
 });
-test('Master diferencia a consulta gerencial da última mensagem da Zappy, inclusive em carteira parcial',async()=>{
+test('Master distingue o total comercial, os testes Muse e a hora da última mensagem, inclusive em carteira parcial',async()=>{
   const source=html.slice(html.indexOf('async function load(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
   const elements=new Map();
   const select=id=>{
@@ -213,7 +213,9 @@ test('Master diferencia a consulta gerencial da última mensagem da Zappy, inclu
   const portfolio={consultants:[{}],leads:[
     {source:'zapi',latest_activity:[{event_at:'2026-12-09T16:40:00Z',direction:'saida'}]},
     {source:'zapi',latest_activity:[{event_at:'2026-12-09T13:54:00Z',direction:'entrada'}]},
-    {source:'manual',last_message_at:'2026-12-10T16:40:00Z',latest_activity:[]}
+    {source:'manual',last_message_at:'2026-12-10T16:40:00Z',latest_activity:[]},
+    {source:'muse',is_test:true},
+    {source:'muse',display_name:'[TESTE MUSE] Cadastro fictício anterior'}
   ]};
   const load=new Function('$','api',`${checklist}
     let masterSessionVersion=0,view='overview',openGlobalOnEntry=false,selectedLead=null,consultants,leads,partial;
@@ -223,12 +225,15 @@ test('Master diferencia a consulta gerencial da última mensagem da Zappy, inclu
     return load;
   `)(select,async()=>portfolio);
   await load();
+  assert.match(select('status').textContent,/3 leads comerciais · 2 testes da Muse/);
   assert.match(select('status').textContent,/consulta às .*Mensagem comercial mais recente da Zappy na carteira.*09\/12\/2026.*13:40/);
   portfolio.partial=true;
   await load();
   assert.match(select('status').textContent,/Mensagem comercial mais recente da Zappy no recorte consultado/);
   portfolio.leads=[];
   await load();
+  assert.match(select('status').textContent,/0 leads comerciais/);
+  assert.doesNotMatch(select('status').textContent,/testes? da Muse/);
   assert.match(select('status').textContent,/Horário da última mensagem comercial da Zappy indisponível para a carteira parcial/);
 });
 test('atualizar a carteira do Master concilia o retorno e a etapa da conversa aberta sem refazer o histórico',async()=>{

@@ -751,7 +751,7 @@
     <section id="results-panel" class="crm-workspace" hidden aria-label="Resultados de vendas">
       <div class="workspace-heading"><div><span class="eyebrow">DESEMPENHO COMERCIAL</span><h2>Resultados e conversão</h2><p>Indicadores calculados somente com etapas registradas no CRM.</p></div><button type="button" class="workspace-button" data-open-conversations>Ver atendimentos ↗</button></div>
       <div class="results-grid">
-        <article class="result-card"><span>Total de contatos</span><strong id="result-total">—</strong><small>Carteira atribuída</small></article>
+        <article class="result-card"><span>Total de contatos</span><strong id="result-total">—</strong><small>Carteira comercial</small></article>
         <article class="result-card"><span>Orçamentos a elaborar</span><strong id="result-quotes-pending">—</strong></article>
         <article class="result-card"><span>Orçamentos enviados</span><strong id="result-quotes-sent">—</strong><small>Contatos na etapa “Orçamento enviado”</small></article>
         <article class="result-card"><span>Retornos para hoje e atrasados</span><strong id="result-followups">—</strong><small>Contatos ativos com data de retorno cadastrada</small></article>
@@ -3027,7 +3027,13 @@ async function load(){
     }
     if(accessAtStart!==inboxAccessVersion)return;
     renderBusinessPanels();
-    el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.'+(user.email?' Conta do CRM · '+user.email:'');
+    const commercialCount=businessLeads().length;
+    const testCount=leads.length-commercialCount;
+    const portfolioLabel=testCount
+      ?commercialCount+(commercialCount===1?' contato comercial':' contatos comerciais')+
+        ' · '+testCount+(testCount===1?' teste da Muse.':' testes da Muse.')
+      :commercialCount+' contato(s) atribuído(s) à sua conta.';
+    el('status').textContent=portfolioLabel+(user.email?' Conta do CRM · '+user.email:'');
     if(openNotificationLead){
       // Uma consulta iniciada antes do aviso pode não incluir o novo lead.
       if(notificationLoadPending)return;

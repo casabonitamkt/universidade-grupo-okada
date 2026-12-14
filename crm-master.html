@@ -161,7 +161,7 @@ video.media-preview{width:min(100%,580px)}
 <section id="overview" class="section">
 <div class="cards">
 <article class="card"><span>Consultores cadastrados</span><strong id="kpi-consultants">—</strong><small>Até 4 posições comerciais</small></article>
-<article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos atribuídos</small></article>
+<article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos comerciais atribuídos</small></article>
 <article class="card"><span>Conversas não lidas</span><strong id="kpi-unread">—</strong><small>Última mensagem do cliente</small></article>
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
 <article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
@@ -1392,7 +1392,11 @@ async function load(){
     if(view==='global-listings')void loadListings();
     if(openGlobalOnEntry && !$('global-nav').hidden && view!==openGlobalOnEntry)setView(openGlobalOnEntry);
     openGlobalOnEntry=false;
-    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · consulta às '+
+    const commercialCount=businessLeads().length;
+    const testCount=leads.length-commercialCount;
+    const commercialLabel=commercialCount+(commercialCount===1?' lead comercial':' leads comerciais');
+    const testLabel=testCount?' · '+testCount+(testCount===1?' teste da Muse':' testes da Muse'):'';
+    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+commercialLabel+testLabel+' · consulta às '+
       new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial. ':'. ')+
       crmZappyActivityStatus(leads,partial);
   }catch(e){
