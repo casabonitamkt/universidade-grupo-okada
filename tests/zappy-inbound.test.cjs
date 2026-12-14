@@ -479,6 +479,25 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     ['zappy_inbound_persisted', 'cima', 'message.received', 'stored', undefined]
   ]);
 
+  await t.test('descarta eventos marcados como grupo no payload antes de consultar a carteira',async()=>{
+    const outbound={...device,payload:{...device.payload,message_id:'group-device-payload',is_group:true}};
+    const inbound={event:'message.received',payload:{instance_id:instance,is_group:true,message:{
+      id:'received-group-payload',is_group:false,sender_pn:phone,type:'text',text
+    }}};
+    const callsBefore=storage.mock.callCount();
+    for(const event of [outbound,inbound]){
+      assert.equal((await deliver(event)).code,204);
+      assert.equal(logs.at(-1).name,'zappy_inbound_ignored_message');
+      assert.equal(logs.at(-1).group,true);
+      assert.equal(logs.at(-1).level,'info');
+    }
+    assert.equal(storage.mock.callCount(),callsBefore);
+    const direct={...outbound,payload:{...outbound.payload,message_id:'fake-direct-payload',is_group:false}};
+    assert.equal((await deliver(direct)).body.status,'stored');
+    assert.equal((await deliver(direct)).body.status,'duplicate');
+    assert.equal(writes.filter(id=>id==='fake-direct-payload').length,1);
+  });
+
   await t.test('usa o metadado confirmado para completar o mesmo vídeo sem duplicar ou misturar direções', async () => {
     const incomplete = {event:'message.received',payload:{instance_id:instance,message:{
       id:'received-late-video',from:phone,type:'unknown',timestamp:'2026-12-12T18:00:00Z'

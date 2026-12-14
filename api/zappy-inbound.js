@@ -15,7 +15,8 @@ function verifySignature(raw, signature, secret) {
 function isGroupMessage(payload) {
   const message = payload.message || {};
   const chats = [message.from, message.to, message.chat, message.remote_jid, payload.to, payload.chat, payload.remote_jid];
-  return Boolean(message.is_group) || chats.some(chat => typeof chat === 'string' && chat.trim().endsWith('@g.us'));
+  return payload.is_group === true || Boolean(message.is_group) ||
+    chats.some(chat => typeof chat === 'string' && chat.trim().endsWith('@g.us'));
 }
 function eventTime(...candidates) {
   for (const value of candidates) {
