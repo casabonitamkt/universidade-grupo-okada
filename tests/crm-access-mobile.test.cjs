@@ -132,6 +132,32 @@ test('permission denial never creates a subscription or sends a test',async()=>{
   assert.equal(h.calls.some(x=>x.request.method==='POST'),false);
   assert.equal(h.button('Testar aviso neste aparelho').disabled,true);
 });
+test('returning twice during a pending device check queues one fresh permission check',async()=>{
+  let releaseLink;
+  const linkResponse=new Promise(resolve=>{releaseLink=resolve;});
+  const h=mobileHarness({ios:true,standalone:true,existing:true,permission:'granted',handler:async body=>
+    body?linkResponse:{ok:true,status:200,json:async()=>({public_key:fixtureKey})}
+  });
+  await settle();
+  assert.equal(h.calls.length,2);
+  assert.equal(JSON.parse(h.calls[1].request.body).action,'subscription_status');
+
+  h.changeVisibility(true);
+  h.setPermission('denied');
+  h.changeVisibility(false);
+  h.changeVisibility(true);
+  h.changeVisibility(false);
+  await settle();
+  assert.equal(h.calls.length,2);
+
+  releaseLink({ok:true,status:200,json:async()=>({subscribed:true})});
+  await settle();
+  assert.match(h.container.textContent,/avisos estão bloqueados/);
+  assert.equal(h.button('Testar aviso neste aparelho').disabled,true);
+  assert.deepEqual(h.calls.map(call=>call.request.method),['GET','POST','GET']);
+  assert.equal(h.steps.includes('request-permission'),false);
+  assert.equal(h.steps.includes('subscribe-device'),false);
+});
 test('failed backend subscription removes the new device subscription and never claims success',async()=>{
   const h=mobileHarness({handler:async body=>body?{ok:false,status:503,json:async()=>({error:'notifications_unavailable'})}:{ok:true,json:async()=>({public_key:fixtureKey})}});
   await settle();await h.button('Ativar avisos neste aparelho').onclick();

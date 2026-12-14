@@ -64,6 +64,7 @@
     if(!container||typeof getToken!=='function')throw new Error('mobile_panel_configuration');
     init();
     let disposed=false,busy=false,config=null,confirmed=false;
+    let checkingStatus=false,checkAgain=false;
     const heading=node('h2','Seu CRM no celular'),intro=node('p','Instale o atalho e autorize os avisos neste aparelho. As notificações podem chegar com a página fechada.');
     const installStatus=node('p',null,'crm-mobile-note');
     const installButton=node('button','Instalar CRM','crm-mobile-button');installButton.type='button';
@@ -102,12 +103,18 @@
       refreshInstall();
     };
     async function refresh(){
-      if(disposed||busy)return;
+      if(disposed)return;
+      if(busy){
+        if(checkingStatus)checkAgain=true;
+        return;
+      }
+      checkAgain=false;
       if(!supported()){
         setStatus(ios()&&!standalone()?'Primeiro adicione o CRM à tela inicial e abra pelo ícone para ativar os avisos.':'Este navegador não oferece notificações Web Push. Use um navegador atualizado e acesso HTTPS.');
         enable.disabled=true;test.disabled=true;disable.disabled=true;return;
       }
       confirmed=false;
+      checkingStatus=true;
       setBusy(true);
       try{
         config=await api(getToken);
@@ -126,7 +133,13 @@
         }
         else setStatus('Toque em Ativar avisos e aceite a permissão do celular.');
       }catch(error){config=null;setStatus(messageFor(error));}
-      finally{if(!disposed)setBusy(false);}
+      finally{
+        checkingStatus=false;
+        if(!disposed){
+          setBusy(false);
+          if(checkAgain&&!document.hidden)void refresh();
+        }
+      }
     }
     enable.onclick=async()=>{
       if(disposed||busy||!config||!supported()||(ios()&&!standalone()))return;
