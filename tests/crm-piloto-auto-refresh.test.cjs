@@ -827,6 +827,25 @@ test('etapa e observações são gravadas somente no contato selecionado',async(
   assert.equal(h.elements.get('contact-tools').hidden,false);
 });
 
+test('abrir contato pela caixa preservada usa as observações e o retorno da última consulta',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{notes:'Observação antiga',next_contact_on:'2026-01-10',next_contact_action:'Retorno anterior'});
+  await settle();
+  const card=h.elements.get('leads').children[0];
+  Object.assign(h.leads[0],{notes:'Observação atualizada',next_contact_on:'2099-12-14',next_contact_action:'Confirmar proposta fictícia'});
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(h.elements.get('leads').children[0],card);
+
+  const requestStart=h.requests.length;
+  await card.onclick();
+  assert.equal(h.elements.get('lead-notes').value,'Observação atualizada');
+  assert.equal(h.elements.get('next-contact-on').value,'2099-12-14');
+  assert.equal(h.elements.get('next-contact-action').value,'Confirmar proposta fictícia');
+  assert.match(h.elements.get('contact-return-status').textContent,/Retorno agendado/);
+  assert.ok(h.requests.slice(requestStart).every(request=>request.table!=='crm_return_tasks'&&!request.updated));
+});
+
 test('filtra por etapa sem perder a conversa selecionada',async()=>{
   const h=harness();await settle();
   h.leads.push({id:'lead-2',display_name:'Cliente Proposta',phone:'5544999992222',stage:'proposta'});

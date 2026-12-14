@@ -2792,7 +2792,9 @@ el('back-to-contact-list').addEventListener('click',()=>{
   setConversationTools(false);
   el('search').focus();
 });
-async function openLead(lead){
+async function openLead({id}){
+  const lead=leads.find(contact=>contact.id===id);
+  if(!lead)return;
   el('conversation-layout').dataset.mobileThread='true';
   if(window.matchMedia?.('(max-width:740px)').matches)el('back-to-contact-list').focus();
   if(selected!==lead.id){
