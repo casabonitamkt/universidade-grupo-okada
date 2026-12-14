@@ -53,6 +53,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let reactionArrived=false;
   let unknownArrived=false;
   let latestCustomerMessage='';
+  let brunoStage='novo';
   let briefingCalls=0;
   let lastBriefing;
   let includePhoneCollision = false;
@@ -112,7 +113,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           const contact=query.get('id')?.slice(3);
           if (emptyPortfolio) return [];
           return [
-            { id: 'bruno', display_name: 'Bruno' },
+            { id: 'bruno', display_name: 'Bruno', stage: brunoStage },
             { id: 'ana-1', display_name: 'Ana' },
             { id: 'ana-2', display_name: 'ANA' },
             { id: 'lucas', display_name: 'Lucas', phone: '554499992222' },
@@ -422,6 +423,25 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await element('generate').events.click();
   assert.match(lastBriefing,/Cliente: Achei caro/);
   assert.doesNotMatch(lastBriefing,/Mídia: (protocol|reaction|unknown)/);
+
+  latestCustomerMessage='Confirma o próximo passo do orçamento fictício?';
+  holdCancelableAdvice=true;
+  const staleLiveAdvice=timers[30000]();
+  await flush();
+  const oldStageSignal=heldAdviceSignal;
+  assert.equal(oldStageSignal.aborted,false);
+  assert.match(lastBriefing,/Etapa no CRM: novo/);
+  brunoStage='proposta';
+  await element('refresh-contacts').events.click();
+  assert.equal(oldStageSignal.aborted,true,'A orientação pendente perdeu a etapa e o contexto anteriores.');
+  await staleLiveAdvice;
+  await flush();
+  assert.equal(element('contact').value,'bruno');
+  assert.match(lastBriefing,/Etapa no CRM: proposta/);
+  const updatedBriefings=briefingCalls;
+  await element('refresh-contacts').events.click();
+  await flush();
+  assert.equal(briefingCalls,updatedBriefings,'Uma carteira idêntica não deve pedir outra orientação.');
 
   await element('unlink-chat').events.click();
   assert.equal(linked['okadaChatLink:pilot:123456789@lid'], undefined);

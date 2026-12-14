@@ -632,9 +632,13 @@ $('refresh-contacts').addEventListener('click',async()=>{
   try{
     const updated=await loadContacts(active);
     if(session!==active)return;
+    const selected=$('contact').value;
+    const previous=contacts.find(contact=>contact.id===selected);
     contacts=updated;
     filterContacts();
     clearResult();
+    const current=contacts.find(contact=>contact.id===$('contact').value);
+    if(current&&current.id===selected&&liveHistoryKey(previous,[])!==liveHistoryKey(current,[]))resetLive();
     $('status').textContent=contacts.length?'Carteira atualizada.':'Sua conta não tem contatos disponíveis para o Copiloto.';
   }catch(error){
     if(session!==active)return;
