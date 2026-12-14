@@ -521,12 +521,22 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
 });
 
 test('reads the selected CRM conversation after a change', () => {
-  let handler;
+  let handler,observe,visible=true;
   let leadId = 'bruno';
   let response;
+  const notifications=[];
+  const thread={getClientRects:()=>visible?[{}]:[]};
+  const layout={};
   const context = vm.createContext({
-    chrome: { runtime: { id: 'copilot', onMessage: { addListener(fn) { handler = fn; } } } },
+    chrome: { runtime: { id: 'copilot', onMessage: { addListener(fn) { handler = fn; } },
+      sendMessage:async message=>notifications.push(message.type) } },
+    MutationObserver:class {
+      constructor(callback){observe=callback;}
+      observe(node,options){assert.equal(node,layout);assert.equal(options.attributes,true);}
+    },
     document: { querySelector(selector) {
+      if(selector==='#conversation-layout')return layout;
+      if(selector==='#conversation-layout .conversation-box')return thread;
       assert.equal(selector, '#leads button[data-lead-id][aria-pressed="true"]');
       return leadId ? { dataset: { leadId } } : null;
     } },
@@ -544,6 +554,15 @@ test('reads the selected CRM conversation after a change', () => {
   assert.equal(read(), 'lucas');
   handler({ type: 'okada-verify-chat' }, { id: 'copilot' }, data => { response = data; });
   assert.equal(response.leadId,'lucas');
+  visible=false;
+  handler({ type: 'okada-verify-chat' }, { id: 'copilot' }, data => { response = data; });
+  assert.equal(response.leadId,null,'O botão pressionado não identifica uma conversa oculta');
+  observe();observe();
+  assert.deepEqual(notifications,['okada-selection-changing']);
+  handler({ type: 'okada-chat-diagnostic' }, { id: 'copilot' }, data => { response = data; });
+  assert.equal(response.status,'no-selection');
+  visible=true;observe();
+  assert.equal(read(),'lucas');
   leadId = null;
   assert.equal(read(), null);
   handler({ type: 'okada-chat-diagnostic' }, { id: 'copilot' }, data => { response = data; });

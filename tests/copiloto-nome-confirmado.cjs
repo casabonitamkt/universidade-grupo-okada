@@ -65,7 +65,7 @@ async function run() {
   });
   let crmLead = 'bia';
   const crm = createTab('active-crm.js', {
-    querySelector: () => ({ dataset: { leadId: crmLead } }),
+    querySelector: selector => selector.endsWith('.conversation-box')?{getClientRects:()=>[{}]}:{dataset:{leadId:crmLead}},
   });
 
   let activeTab = whatsapp;
