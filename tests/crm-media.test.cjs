@@ -270,9 +270,9 @@ const previewRenderers=[
   {file:'crm-master.html',name:'masterMediaElement',end:'async function openMasterMedia',help:/Peça ao consultor que abra a mídia na conversa do WhatsApp/}
 ];
 test('sair da conversa pausa a mídia no consultor e no Master sem descartar o player',()=>{
- for(const [file,nav,start,away,end] of [
-  ['crm-piloto.html','navigateCRM','conversas','resultados','function inactivityHours('],
-  ['crm-master.html','setView','conversations','overview','let globalRequest=']
+ for(const [file,nav,start,away,sourceStart,sourceEnd] of [
+  ['crm-piloto.html','navigateCRM','conversas','resultados','function pauseConversationMedia(','function inactivityHours('],
+  ['crm-master.html','setView','conversations','overview','function setView(','let globalRequest=']
  ]){
   const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
   const players=[1,2].map(currentTime=>({currentTime,paused:false,pause(){this.paused=true}}));
@@ -281,9 +281,10 @@ test('sair da conversa pausa a mídia no consultor e no Master sem descartar o p
   const get=id=>id==='messages'?messages:element;
   const noop=()=>{};
   const document={querySelectorAll:()=>[],querySelector:()=>element};
-  const source=html.slice(html.indexOf('function '+nav+'('),html.indexOf(end));
+  const source=html.slice(html.indexOf(sourceStart),html.indexOf(sourceEnd));
   const navigate=vm.runInNewContext(source+';'+nav,{
    $:get,el:get,document,view:start,crmView:start,
+   window:{matchMedia:()=>({matches:true})},
    viewTitles:{[start]:['Conversas',''],[away]:['Resultados','']},
    setConversationTools:noop,applyContactFilter:noop,renderBusinessPanels:noop,renderConversations:noop,
    musePanel:null,assignmentPanel:null,routingPanel:null,activeConversation:null,selectedLead:null,
@@ -295,6 +296,12 @@ test('sair da conversa pausa a mídia no consultor e no Master sem descartar o p
   assert.deepEqual(players.map(player=>player.paused),[true,true],file);
   navigate(start);
   assert.deepEqual(players.map(player=>[player.currentTime,player.paused]),[[1,true],[2,true]],file);
+  if(file==='crm-piloto.html'){
+   players.forEach(player=>{player.paused=false;});
+   element.dataset.mobileThread='true';
+   navigate(start);
+   assert.deepEqual(players.map(player=>player.paused),[true,true],'O menu de conversas recolhe a conversa aberta no celular');
+  }
  }
 });
 function previewRenderer({file,name,end}){

@@ -972,8 +972,13 @@ if(fullscreenToggle){
 /* Navegação e métricas do CRM: sempre derivadas dos dados reais da conta. */
 let crmView='inicio';
 const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Prospecção','Acompanhe a carteira de prospecção atribuída à sua conta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.'],videos:['Vídeos explicativos','Tutoriais do CRM Casa Bonita']};
+function pauseConversationMedia(){
+  el('messages').querySelectorAll('audio,video').forEach(media=>media.pause());
+}
 function navigateCRM(view){
-  el('conversation-layout').dataset.mobileThread='false';
+  const layout=el('conversation-layout');
+  const closesMobileThread=layout.dataset.mobileThread==='true'&&window.matchMedia?.('(max-width:740px)').matches;
+  layout.dataset.mobileThread='false';
   setConversationTools(false);
   if(!viewTitles[view])return;
   crmView=view;
@@ -992,11 +997,9 @@ function navigateCRM(view){
   el('training-panel').hidden=view!=='videos';
   if(view!=='videos')el('training-panel').querySelectorAll('video').forEach(video=>video.pause());
   const hideConversation=['followup','resultados','calendar','prospeccao','videos'].includes(view);
-  document.querySelector('.layout').hidden=hideConversation;
-  if(hideConversation){
-    el('messages').querySelectorAll('audio,video').forEach(media=>media.pause());
-    musePanel?.reset();
-  }
+  layout.hidden=hideConversation;
+  if(hideConversation||closesMobileThread)pauseConversationMedia();
+  if(hideConversation)musePanel?.reset();
   const stage=el('filter-stage');
   stage.value=view==='propostas'?'proposta':view==='leads'?'novo':'';
   applyContactFilter();
@@ -2790,6 +2793,7 @@ async function showPendingReturnTasks(lead){
 }
 el('back-to-contact-list').addEventListener('click',()=>{
   musePanel?.reset();
+  pauseConversationMedia();
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   el('search').focus();
