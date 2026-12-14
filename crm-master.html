@@ -1230,6 +1230,7 @@ async function refreshConversation(conversation){
       }
       renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage);
       $('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
+      conversation.recentHistory=history;
       conversation.recentKey=recentKey;
     }
     let displayed=history;
@@ -1362,7 +1363,21 @@ async function load(){
     if(sessionVersion!==masterSessionVersion)return;
     if(!Array.isArray(data?.consultants)||!Array.isArray(data.leads))throw new Error('O CRM não recebeu o resumo da equipe. Toque em Atualizar para tentar novamente.');
     consultants=data.consultants;leads=crmPortfolioActivity(data.leads).sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));partial=Boolean(data.partial);
-    if(selectedLead&&!leads.some(lead=>lead.id===selectedLead))clearMasterConversation();
+    if(selectedLead){
+      const latest=leads.find(lead=>lead.id===selectedLead);
+      if(!latest)clearMasterConversation();
+      else if(activeConversation?.lead.id===latest.id){
+        const {lead,recentHistory}=activeConversation;
+        lead.next_contact_on=latest.next_contact_on;
+        lead.next_contact_action=latest.next_contact_action;
+        if(lead.stage!==latest.stage){
+          lead.stage=latest.stage;
+          renderConversationIdentity(lead);
+          if(recentHistory)renderCrmChecklist($('crm-checklist'),recentHistory,$('crm-review-summary'),lead.stage);
+        }
+        renderCrmReturnStatus($('conversation-next-contact'),lead);
+      }
+    }
     $('global-nav').hidden=$('global-listings-nav').hidden=data.canViewGlobal!==true;
     if((view==='global'||view==='global-listings')&&$('global-nav').hidden){clearGlobalActivity();resetListings();setView('overview')}
     populateFilters();renderSummary();renderConversations();

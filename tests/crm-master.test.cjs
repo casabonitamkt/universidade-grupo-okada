@@ -231,6 +231,41 @@ test('Master diferencia a consulta gerencial da última mensagem da Zappy, inclu
   await load();
   assert.match(select('status').textContent,/Horário da última mensagem comercial da Zappy indisponível para a carteira parcial/);
 });
+test('atualizar a carteira do Master concilia o retorno e a etapa da conversa aberta sem refazer o histórico',async()=>{
+  const source=html.slice(html.indexOf('async function load(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
+  const elements=new Map();
+  const element=()=>({textContent:'',hidden:true,disabled:false,append(){},replaceChildren(){}});
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,element());
+    return elements.get(id);
+  };
+  const lead={id:LEAD,stage:'proposta',next_contact_on:'2026-12-11',next_contact_action:'Confirmar tecido'};
+  const card={id:'cartao-de-video-ficticio'};
+  const recentHistory=[{direction:'saida',kind:'text',body:'Posso retornar na quinta?'}];
+  const conversation={lead:{...lead},historyKey:'carregado',recentHistory,nodes:new Map([['video',card]])};
+  const loadedFields=[];
+  const load=new Function('$','api','activeConversation','document','loadedFields',`${checklist}
+    let masterSessionVersion=0,view='conversations',openGlobalOnEntry=false,selectedLead=activeConversation.lead.id,consultants,leads,partial;
+    const populateFilters=()=>{},renderSummary=()=>{},renderConversations=()=>{},clearDeniedMaster=()=>false;
+    const renderConversationIdentity=lead=>loadedFields.push(lead.stage);
+    const refreshConversation=()=>{throw Error('O histórico já está carregado');};
+    ${museLeadHelpers}
+    ${source}
+    renderCrmReturnStatus($('conversation-next-contact'),activeConversation.lead);
+    return load;
+  `)($,async()=>({consultants:[{}],leads:[{...lead}]}),conversation,{createElement:element},loadedFields);
+  assert.match($('conversation-next-contact').textContent,/Confirmar tecido/);
+  Object.assign(lead,{next_contact_on:'2026-12-22',next_contact_action:'Revisar medidas'});
+  await load();
+  assert.match($('conversation-next-contact').textContent,/22\/12\/2026.*Revisar medidas/);
+  assert.doesNotMatch($('conversation-next-contact').textContent,/Confirmar tecido/);
+  lead.stage='ganho';
+  await load();
+  assert.equal($('conversation-next-contact').hidden,true);
+  assert.match($('crm-review-summary').textContent,/Venda registrada como concluída/);
+  assert.deepEqual(loadedFields,['ganho']);
+  assert.equal(conversation.nodes.get('video'),card);
+});
 test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
   await handler({method:'POST',headers:{},query:{}},res);
