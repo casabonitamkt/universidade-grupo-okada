@@ -258,7 +258,7 @@ const unavailablePreviews=[
  {name:'documento de formato genérico',kind:'document',mime:'application/octet-stream',status:415},
  {name:'imagem aguardando dados de download',kind:'image',mime:'image/png',missingMetadata:true,status:404,retry:true,whatsAppFallback:true},
  {name:'imagem aguardando dados de download e telefone inválido',kind:'image',mime:'image/png',missingMetadata:true,status:404,retry:true,whatsAppFallback:true,phone:'123?text=fixture'},
- {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2},
+ {name:'MP4 recusado pela Zappy',kind:'video',mime:'video/mp4',providerStatus:400,status:502,downloads:2,retry:true,whatsAppFallback:true,hint:/A Zappy recusou a prévia/},
  {name:'vídeo vazio devolvido pela Zappy',kind:'video',mime:'video/mp4',status:502,downloads:1,retry:true,
   providerResponse:new Response(null,{status:204}),hint:/A Zappy devolveu um arquivo vazio/},
  {name:'falha temporária da Zappy',kind:'video',mime:'video/mp4',providerStatus:503,status:502,downloads:1,retry:true,hint:/A Zappy não disponibilizou/},

@@ -1932,7 +1932,7 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
       if(data.error==='media_format_not_supported')
         throw Object.assign(new Error('Prévia indisponível para este arquivo. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable'&&data.provider_status===400)
-        throw Object.assign(new Error('A Zappy recusou a prévia. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
+        throw Object.assign(new Error('A Zappy recusou a prévia. Tente abrir novamente ou abra o arquivo na conversa do WhatsApp.'),{whatsAppFallback:true});
       if(data.error==='provider_download_unavailable')throw new Error('A Zappy não disponibilizou esta mídia.');
       if(data.error==='provider_media_empty')throw Error('A Zappy devolveu um arquivo vazio. Tente abrir novamente.');
       if(data.error==='provider_response_unrecognized')throw new Error('Arquivo em formato inesperado.');
