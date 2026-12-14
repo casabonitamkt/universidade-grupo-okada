@@ -34,6 +34,19 @@ test('mensagem recebida com telefone padrão', () => {
   assert.equal(value.messageId, '3EB0C767D12345');
 });
 
+test('usa o primeiro horário válido da Zappy antes de recorrer à hora de recebimento', () => {
+  const event = clone();
+  event.payload.timestamp = Date.parse('2026-10-29T19:01:00Z') / 1000;
+  event.timestamp = Date.parse('2026-10-29T20:00:00Z');
+  assert.equal(normalizeEvent(event, instance).eventAt, '2026-10-29T19:00:00.000Z');
+
+  event.payload.message.timestamp = 'horário indisponível';
+  assert.equal(normalizeEvent(event, instance).eventAt, '2026-10-29T19:01:00.000Z');
+
+  event.payload.timestamp = '1';
+  assert.equal(normalizeEvent(event, instance).eventAt, '2026-10-29T20:00:00.000Z');
+});
+
 test('eventos protocol da Zappy não são mensagens comerciais',()=>{
   const incoming=clone();
   incoming.payload.message.type='protocol';

@@ -17,6 +17,18 @@ function isGroupMessage(payload) {
   const chats = [message.from, message.to, message.chat, message.remote_jid, payload.to, payload.chat, payload.remote_jid];
   return Boolean(message.is_group) || chats.some(chat => typeof chat === 'string' && chat.trim().endsWith('@g.us'));
 }
+function eventTime(...candidates) {
+  for (const value of candidates) {
+    if (!value || (typeof value !== 'string' && typeof value !== 'number')) continue;
+    const numeric = Number(value);
+    if (Number.isFinite(numeric) && numeric <= 1000000000) continue;
+    const timestamp = Number.isFinite(numeric)
+      ? new Date(numeric < 100000000000 ? numeric * 1000 : numeric).getTime()
+      : Date.parse(value);
+    if (Number.isFinite(timestamp)) return new Date(timestamp).toISOString();
+  }
+  return new Date().toISOString();
+}
 function normalizeEvent(event, expectedInstance) {
   if (!event || !['message.received','message.sent'].includes(event.event)) return null;
   const p = event.payload || {}, m = p.message || {};
@@ -62,11 +74,6 @@ function normalizeEvent(event, expectedInstance) {
       url:typeof m.url === 'string' ? m.url.slice(0,4096) : null
     };
   }
-  const rawTimestamp = m.timestamp || p.timestamp || event.timestamp;
-  const numericTimestamp = Number(rawTimestamp);
-  const timestamp = Number.isFinite(numericTimestamp) && numericTimestamp > 1000000000
-    ? new Date(numericTimestamp < 100000000000 ? numericTimestamp * 1000 : numericTimestamp).getTime()
-    : Date.parse(rawTimestamp || '');
   // For outbound events the push name belongs to the sender, not the lead.
   const customerName = !outbound && typeof m.push_name === 'string' ? m.push_name.trim().slice(0, 100) : '';
   return {
@@ -76,7 +83,7 @@ function normalizeEvent(event, expectedInstance) {
     mimeType:typeof (m.mimetype || p.mime_type) === 'string' ? (m.mimetype || p.mime_type).slice(0,128) : null,
     mediaLength:Number.isFinite(Number(m.file_length || p.file_length)) && Number(m.file_length || p.file_length) >= 0 && Number(m.file_length || p.file_length) <= 52428800
       ? Number(m.file_length || p.file_length) : null,
-    eventAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : new Date().toISOString()
+    eventAt: eventTime(m.timestamp, p.timestamp, event.timestamp)
   };
 }
 function phoneFormat(value) {
