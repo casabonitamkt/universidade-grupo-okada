@@ -44,6 +44,7 @@
         const result=await request(lead.id,undefined,controller.signal);
         if(version!==generation)return;
         render(result);
+        if(lead.owner_consultant_id!==result.owner_consultant_id)onUpdated(lead.id,result.owner_consultant_id);
         status.textContent=message||(controls.disabled?'Nenhuma outra pessoa está disponível para receber este lead.':'');
       }catch(error){
         if(version===generation)status.textContent=error.message;

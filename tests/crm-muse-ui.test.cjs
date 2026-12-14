@@ -155,3 +155,45 @@ test('Master exclui somente testes Muse dos indicadores e mantém seu timestamp 
   assert.equal(helpersResult.leadActivity(contacts[0]),contacts[0].created_at);
   assert.equal(helpersResult.leadActivity(contacts[2]),contacts[2].last_message_at);
 });
+
+test('Master sincroniza a carteira e o histórico quando outra sessão reatribui o lead',async()=>{
+  const script=fs.readFileSync(path.join(__dirname,'../assets/crm-muse-assignment.js'),'utf8');
+  const owner='55555555-5555-4555-8555-555555555555';
+  const revision='66666666-6666-4666-8666-666666666666';
+  const move='77777777-7777-4777-8777-777777777777';
+  const candidates=[{id:A,full_name:'Alfa'},{id:B,full_name:'Beta'},{id:owner,full_name:'Gama'}];
+  const form=new Element('form'),controls=new Element('fieldset'),select=new Element('select');
+  const status=new Element('p'),history=new Element('ul'),window={};
+  let submit;
+  form.querySelector=selector=>({fieldset:controls,select,'[role="status"]':status,ul:history})[selector];
+  form.addEventListener=(event,listener)=>{assert.equal(event,'submit');submit=listener;};
+  function Option(text,value){this.textContent=text;this.value=value;}
+  const calls=[],updates=[];
+  const current={...lead(PHOTO),owner_consultant_id:A};
+  let result={owner_consultant_id:A,candidates,revision:null,history:[]};
+  vm.runInNewContext(script,{window,AbortController,Option,document:{createElement:tag=>new Element(tag)},crypto:{randomUUID:()=>move}});
+  const panel=window.CrmMuseAssignment.create({
+    form,
+    request:async(id,body)=>{
+      calls.push({id,body});
+      if(body)throw Object.assign(new Error('Conflito'),{status:409});
+      return result;
+    },
+    onUpdated(id,ownerId){updates.push({id,ownerId});current.owner_consultant_id=ownerId;}
+  });
+  await panel.load(current);
+  assert.deepEqual(updates,[]);
+  result={owner_consultant_id:owner,candidates,revision,history:[{
+    changed_at:'2026-12-14T00:59:00Z',actor_name:'Diretora fictícia',prior_owner_name:'Alfa',new_owner_name:'Gama'
+  }]};
+  select.value=B;
+  await submit({preventDefault(){}});
+  assert.deepEqual(updates,[{id:PHOTO,ownerId:owner}]);
+  assert.equal(calls.length,3);
+  assert.equal(calls[1].body.expected_owner,A);
+  assert.equal(calls[2].body,undefined);
+  assert.deepEqual(select.children.map(option=>option.value),['',A,B]);
+  assert.match(history.textContent,/Diretora fictícia moveu de Alfa para Gama/);
+  assert.match(status.textContent,/A atribuição mudou/);
+  assert.equal(controls.disabled,false);
+});
