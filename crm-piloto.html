@@ -991,8 +991,12 @@ function navigateCRM(view){
   el('results-panel').hidden=view!=='resultados';
   el('training-panel').hidden=view!=='videos';
   if(view!=='videos')el('training-panel').querySelectorAll('video').forEach(video=>video.pause());
-  document.querySelector('.layout').hidden=['followup','resultados','calendar','prospeccao','videos'].includes(view);
-  if(document.querySelector('.layout').hidden)musePanel?.reset();
+  const hideConversation=['followup','resultados','calendar','prospeccao','videos'].includes(view);
+  document.querySelector('.layout').hidden=hideConversation;
+  if(hideConversation){
+    el('messages').querySelectorAll('audio,video').forEach(media=>media.pause());
+    musePanel?.reset();
+  }
   const stage=el('filter-stage');
   stage.value=view==='propostas'?'proposta':view==='leads'?'novo':'';
   applyContactFilter();

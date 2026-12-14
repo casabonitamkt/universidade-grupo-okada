@@ -477,6 +477,7 @@ function setView(next){
   if(globalView && $('global-nav').hidden)return;
   if(next!=='global-listings')listingRequest++;
   if(next!=='global')globalRequest++;
+  if(view==='conversations'&&next!=='conversations')$('messages').querySelectorAll('audio,video').forEach(media=>media.pause());
   if(next!=='conversations'){musePanel?.reset();assignmentPanel?.reset();}
   if(next!=='consultants')routingPanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}

@@ -269,6 +269,34 @@ const previewRenderers=[
   {file:'crm-piloto.html',name:'createMediaElement',end:'function renderMessage',help:/Abra a mídia na conversa do WhatsApp/},
   {file:'crm-master.html',name:'masterMediaElement',end:'async function openMasterMedia',help:/Peça ao consultor que abra a mídia na conversa do WhatsApp/}
 ];
+test('sair da conversa pausa a mídia no consultor e no Master sem descartar o player',()=>{
+ for(const [file,nav,start,away,end] of [
+  ['crm-piloto.html','navigateCRM','conversas','resultados','function inactivityHours('],
+  ['crm-master.html','setView','conversations','overview','let globalRequest=']
+ ]){
+  const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+  const players=[1,2].map(currentTime=>({currentTime,paused:false,pause(){this.paused=true}}));
+  const element={dataset:{},querySelectorAll:()=>[]};
+  const messages={querySelectorAll:selector=>{assert.equal(selector,'audio,video');return players}};
+  const get=id=>id==='messages'?messages:element;
+  const noop=()=>{};
+  const document={querySelectorAll:()=>[],querySelector:()=>element};
+  const source=html.slice(html.indexOf('function '+nav+'('),html.indexOf(end));
+  const navigate=vm.runInNewContext(source+';'+nav,{
+   $:get,el:get,document,view:start,crmView:start,
+   viewTitles:{[start]:['Conversas',''],[away]:['Resultados','']},
+   setConversationTools:noop,applyContactFilter:noop,renderBusinessPanels:noop,renderConversations:noop,
+   musePanel:null,assignmentPanel:null,routingPanel:null,activeConversation:null,selectedLead:null,
+   listingRequest:0,globalRequest:0
+  });
+  navigate(start);
+  assert.deepEqual(players.map(player=>player.paused),[false,false],file);
+  navigate(away);
+  assert.deepEqual(players.map(player=>player.paused),[true,true],file);
+  navigate(start);
+  assert.deepEqual(players.map(player=>[player.currentTime,player.paused]),[[1,true],[2,true]],file);
+ }
+});
 function previewRenderer({file,name,end}){
  function node(tag,textContent='',className=''){
   return {tag,textContent,className,children:[],events:{},append(...children){this.children.push(...children)},
