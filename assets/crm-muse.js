@@ -72,13 +72,20 @@
         if(!current()){URL.revokeObjectURL(url);url=null;return;}
         photos.set(attachment.upload_id,url);
         const figure=label('figure',null,'crm-muse-photo');
-        const image=label('img');image.src=url;image.alt='Foto do ambiente encaminhada pela Muse';
+        const image=label('img');image.alt='Foto do ambiente encaminhada pela Muse';
         const caption=label('figcaption',attachment.filename||'Foto do ambiente');
         const close=label('button','Fechar foto','crm-muse-button');close.type='button';
-        close.onclick=()=>{
-          if(photos.get(attachment.upload_id)===url){URL.revokeObjectURL(url);photos.delete(attachment.upload_id);}
+        function closePhoto(){
+          if(!current()||photos.get(attachment.upload_id)!==url)return false;
+          URL.revokeObjectURL(url);photos.delete(attachment.upload_id);
           slot.replaceChildren();button.hidden=false;button.disabled=false;button.textContent='Abrir foto privada';
+          return true;
+        }
+        close.onclick=closePhoto;
+        image.onerror=()=>{
+          if(closePhoto())slot.append(label('p','O navegador não conseguiu exibir esta foto. Tente abrir novamente.','crm-muse-status'));
         };
+        image.src=url;
         figure.append(image,caption,close);slot.replaceChildren(figure);button.hidden=true;
       }catch(error){
         if(current()&&error.name!=='AbortError'){

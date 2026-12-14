@@ -132,6 +132,33 @@ test('a falta de um anexo mantém a qualificação acessível',async()=>{
   assert.equal(h.findButton('Abrir foto privada').disabled,false);
 });
 
+test('foto que o navegador não consegue exibir libera a URL e permite nova tentativa',async()=>{
+  const data=details();
+  const pngHeader=Uint8Array.of(0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a);
+  const h=harness(url=>url.endsWith(PHOTO)
+    ?{ok:true,status:200,blob:async()=>new Blob([pngHeader],{type:'image/png'})}:response(data));
+  await h.panel.load(lead(A));
+  await h.findButton('Abrir foto privada').onclick();
+  const failedImage=all(h.container,item=>item.tagName==='IMG')[0];
+  failedImage.onerror?.();
+
+  assert.deepEqual(h.revoked,['blob:muse-test-1']);
+  assert.equal(all(h.container,item=>item.tagName==='IMG').length,0);
+  assert.match(h.container.textContent,/Resumo do pré-atendimento/);
+  assert.match(h.container.textContent,/O navegador não conseguiu exibir esta foto/);
+  const retry=h.findButton('Abrir foto privada');
+  assert.equal(retry.hidden,false);
+  assert.equal(retry.disabled,false);
+
+  await retry.onclick();
+  failedImage.onerror?.();
+  assert.equal(all(h.container,item=>item.tagName==='IMG')[0].src,'blob:muse-test-2');
+  assert.deepEqual(h.revoked,['blob:muse-test-1'],'Erro atrasado da primeira abertura não fecha uma foto reaberta');
+  assert.equal(h.calls.filter(call=>call.url.endsWith(PHOTO)).length,2);
+  h.findButton('Fechar foto').onclick();
+  assert.deepEqual(h.revoked,['blob:muse-test-1','blob:muse-test-2']);
+});
+
 test('resposta com outro lead ou foto de tipo inválido não é apresentada',async()=>{
   const wrong=harness(()=>response(details(B)));
   await wrong.panel.load(lead(A));
