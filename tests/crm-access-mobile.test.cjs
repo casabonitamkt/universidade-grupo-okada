@@ -75,6 +75,28 @@ test('an existing device still requires consent when it is not linked to this ac
   assert.equal(h.steps.includes('subscribe-device'),false);
   assert.equal(JSON.parse(h.calls.at(-1).request.body).action,'subscribe');
 });
+test('a rejected test clears a previously confirmed device link until the user links it again',async()=>{
+  let linked=true;
+  const h=mobileHarness({existing:true,permission:'granted',handler:async body=>{
+    if(body?.action==='test'&&!linked)return {ok:false,status:409,json:async()=>({error:'device_not_subscribed'})};
+    if(body?.action==='subscribe')linked=true;
+    return {ok:true,status:200,json:async()=>body?{subscribed:linked}:{public_key:fixtureKey}};
+  }});
+  await settle();
+  const testButton=h.button('Testar aviso neste aparelho');
+  assert.equal(testButton.disabled,false);
+  linked=false;
+  await testButton.onclick();
+  assert.equal(testButton.disabled,true);
+  assert.match(h.container.textContent,/vínculo deste aparelho não está ativo/);
+  assert.deepEqual(h.calls.filter(call=>call.request.body).map(call=>JSON.parse(call.request.body).action),['subscription_status','test']);
+
+  await h.button('Ativar avisos neste aparelho').onclick();
+  assert.equal(testButton.disabled,false);
+  assert.equal(h.steps.includes('request-permission'),false);
+  assert.equal(h.steps.includes('subscribe-device'),false);
+  assert.equal(JSON.parse(h.calls.at(-1).request.body).action,'subscribe');
+});
 test('reopening the CRM recognizes an active link without activating or sending a test',async()=>{
   let subscribed=true;
   const h=mobileHarness({existing:true,permission:'granted',handler:async body=>({

@@ -168,7 +168,12 @@
         if(!subscription)throw new Error('subscription_required');
         await api(getToken,{action:'test',endpoint:subscription.endpoint});
         setStatus('Teste solicitado. Confira a notificação no celular. Entrega, som e exibição dependem das permissões, conexão e modo Foco/Não Perturbe do aparelho.');
-      }catch(error){setStatus(messageFor(error));}finally{setBusy(false);}
+      }catch(error){
+        if(error?.message==='device_not_subscribed'||error?.message==='subscription_required'){
+          confirmed=false;
+          setStatus('O vínculo deste aparelho não está ativo. Toque em Ativar avisos neste aparelho para vinculá-lo novamente.');
+        }else setStatus(messageFor(error));
+      }finally{setBusy(false);}
     };
     disable.onclick=async()=>{
       if(disposed||busy)return;setBusy(true);
