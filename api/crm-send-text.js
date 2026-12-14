@@ -29,11 +29,12 @@ async function hasRecordedText(config,leadId,externalId){
   }));
   return typeof message?.body==='string'&&Boolean(message.body.trim());
 }
-async function validateUser(token,config){
+async function validateUser(token,config,{reportUnavailable=false}={}){
   const response=await fetch(config.db+'/auth/v1/user',{
     headers:{apikey:config.service,Authorization:'Bearer '+token},
     signal:AbortSignal.timeout(7000)
   });
+  if(reportUnavailable&&(response.status===429||response.status>=500))throw Error('authentication_unavailable');
   if(!response.ok)return null;
   const user=await response.json();
   return UUID.test(user.id||'')?user.id:null;
@@ -42,6 +43,19 @@ function enabled(env){
   return env.VERCEL_ENV==='production' && env.ZAPPY_SEND_ENABLED==='true'
     && Boolean(env.ZAPPY_API_KEY && env.ZAPPY_INSTANCE_ID && env.SUPABASE_URL
       && env.SUPABASE_SERVICE_ROLE_KEY && env.CRM_THIAGO_USER_ID);
+}
+async function readAvailability(req,res,env){
+  const available=enabled(env);
+  const authorization=req.headers?.authorization;
+  if(!available||!authorization)return res.status(200).json({enabled:available});
+  const token=/^Bearer (.{1,6000})$/.exec(authorization)?.[1];
+  if(!token)return res.status(200).json({enabled:false});
+  try{
+    const userId=await validateUser(token,{db:env.SUPABASE_URL.replace(/\/$/,''),service:env.SUPABASE_SERVICE_ROLE_KEY},{reportUnavailable:true});
+    return res.status(200).json({enabled:userId===env.CRM_THIAGO_USER_ID});
+  }catch{
+    return res.status(503).json({enabled:false,error:'authentication_unavailable'});
+  }
 }
 function rejectedSend(res,rateLimited){
   return res.status(rateLimited?429:502).json({
@@ -54,7 +68,7 @@ function uncertainSend(res){
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
-  if(req.method==='GET')return res.status(200).json({enabled:enabled(process.env)});
+  if(req.method==='GET')return readAvailability(req,res,process.env);
   if(req.method!=='POST')return res.status(405).json({error:'method_not_allowed'});
   const origin=req.headers.origin;
   if(origin&&!ALLOWED_ORIGINS.has(origin))return res.status(403).json({error:'origin_not_allowed'});

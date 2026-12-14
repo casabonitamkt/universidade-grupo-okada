@@ -2083,14 +2083,26 @@ function syncSelection(){
   }
 }
 let sendingEnabled=false,sending=false,composerLeadId=null;
+let sendingAccessVersion=-1;
 const unresolvedSends=new Map();
 async function checkSending(){
-  if(isSupervision)return;
+  const accessAtStart=inboxAccessVersion;
+  if(isSupervision||sendingAccessVersion===accessAtStart)return;
+  sendingAccessVersion=accessAtStart;
   try{
-    const r=await fetch('/api/crm-send-text',{cache:'no-store'});
+    const {data:{session},error}=await sb.auth.getSession();
+    if(accessAtStart!==inboxAccessVersion)return;
+    if(error||!session?.access_token||(session.user?.id&&session.user.id!==inboxAccountId))throw Error('Sessão indisponível.');
+    const r=await fetch('/api/crm-send-text',{cache:'no-store',headers:{Authorization:'Bearer '+session.access_token}});
+    if(!r.ok)throw Error('Disponibilidade de envio indisponível.');
     const d=await r.json();
-    sendingEnabled=Boolean(d.enabled);
-  }catch{sendingEnabled=false}
+    if(accessAtStart!==inboxAccessVersion)return;
+    sendingEnabled=d.enabled===true;
+  }catch{
+    if(accessAtStart!==inboxAccessVersion)return;
+    sendingEnabled=false;
+    sendingAccessVersion=-1;
+  }
   el('send-panel').hidden=!(sendingEnabled&&selected&&!isMuseSelection());
   el('suggestion-use').disabled=!canUseSuggestion();
 }
@@ -2220,6 +2232,7 @@ function clearInbox(){
   inboxAccessVersion++;
   loading=false;
   prospectingRefreshPending=false;
+  sendingEnabled=false;
   leads=[];leadSignature='';
   clearOpenConversation();
   el('architect-portfolio').hidden=true;
@@ -3012,6 +3025,7 @@ async function load(){
       accessAtStart=inboxAccessVersion;
       loading=true;
     }
+    void checkSending();
     const portfolio=await loadConsultantLeads(user.id);
     if(accessAtStart!==inboxAccessVersion)return;
     const previousLead=leads.find(lead=>lead.id===selected);
@@ -3144,6 +3158,5 @@ if(demoMode){
     if(switchInboxAccount(accountId)||(!previous&&event==='SIGNED_IN'))setTimeout(load,0);
   });
   load();
-  checkSending();
 }
 </script></body></html>

@@ -83,6 +83,34 @@ test('desabilitado por padrão sem chave ou flag: não envia mensagens',async()=
     assert.equal(s.counts.apiPosts,0);
   }finally{s.restore()}
 });
+test('status do envio com sessão indica a disponibilidade da própria conta sem acionar o provedor',async()=>{
+  const s=setup();
+  let checks=0;
+  try{
+    s.setFetch(async(url,options)=>{
+      assert.ok(String(url).endsWith('/auth/v1/user'));
+      checks++;
+      const auth=options.headers.Authorization;
+      if(auth==='Bearer sessao-expirada')return response(401,{});
+      if(auth==='Bearer sessao-temporariamente-indisponivel')return response(503,{});
+      return response(200,{id:auth==='Bearer sessao-carteira-piloto'?owner:other});
+    });
+    const x=res();await handler({method:'GET',headers:{}},x);
+    assert.deepEqual(x.body,{enabled:true});
+    assert.equal(checks,0);
+    for(const [token,enabled] of [['sessao-carteira-piloto',true],['sessao-consultora',false],['sessao-expirada',false]]){
+      const result=res();
+      await handler({method:'GET',headers:{authorization:'Bearer '+token}},result);
+      assert.equal(result.code,200);
+      assert.deepEqual(result.body,{enabled});
+    }
+    const unavailable=res();
+    await handler({method:'GET',headers:{authorization:'Bearer sessao-temporariamente-indisponivel'}},unavailable);
+    assert.equal(unavailable.code,503);
+    assert.deepEqual(unavailable.body,{enabled:false,error:'authentication_unavailable'});
+    assert.equal(checks,4);
+  }finally{s.restore()}
+});
 test('bloqueia requisições de outra origem antes de consultar dados',async()=>{
   const s=setup();try{
     const req=s.makeReq();req.headers.origin='https://site-malicioso.invalid';

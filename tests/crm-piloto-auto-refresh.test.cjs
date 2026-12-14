@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload,beforeSessionRead,muse,returnTasks=[],signedOut=false}={}){
+function harness({send,sendAvailability,generate,clipboard,userId='thiago-test',builders=[],beforeLeadsRead,beforeMessageRead,beforeMarkRead,supervision,search='',mediaDownload,beforeSessionRead,muse,returnTasks=[],signedOut=false}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -200,7 +200,8 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
         museCalls.push({path,options});return {ok:true,json:async()=>muse?muse(new URL(path,'https://crm.test').searchParams.get('lead_id')):{}};
       }
       if(path==='/api/crm-send-text'&&options?.method==='POST')return send(JSON.parse(options.body));
-      return {json:async()=>({enabled:Boolean(send)})};
+      if(path==='/api/crm-send-text'&&sendAvailability)return sendAvailability(navigator.accountId??userId,options);
+      return {ok:true,json:async()=>({enabled:Boolean(send)})};
     },
     setInterval:(cb,ms)=>{intervals.push({cb,ms});return 1},
     console,Date,setTimeout:(cb)=>{cb();return 1}};
@@ -393,15 +394,17 @@ test('trocar a conta sem sair limpa carteira, histórico e rascunho enquanto a c
 });
 
 test('troca de conta antes de obter a sessão cancela a intenção de envio antiga',async()=>{
-  let releaseSession;
+  let releaseSession,delay=false;
   const sends=[];
-  const h=harness({beforeSessionRead:()=>new Promise(resolve=>{releaseSession=resolve}),
+  const h=harness({beforeSessionRead:()=>delay?new Promise(resolve=>{releaseSession=resolve}):undefined,
     send:async body=>{sends.push(body);return {ok:true,json:async()=>({status:'sent'})}}});
   await settle();
   await h.elements.get('leads').children[0].onclick();
   h.elements.get('send-content').value='Rascunho da conta original';
+  delay=true;
   const pending=h.elements.get('send-button').listeners.click();
   await settle();
+  delay=false;
   h.navigator.accountId='outra-conta';
   h.leads.length=0;
   h.authListeners[0]('SIGNED_IN',{user:{id:'outra-conta'}});
@@ -410,6 +413,28 @@ test('troca de conta antes de obter a sessão cancela a intenção de envio anti
   assert.deepEqual(sends,[]);
   assert.equal(h.elements.get('send-content').value,'');
   assert.equal(h.elements.get('send-status').textContent,'');
+});
+
+test('compartilhamento do navegador não herda a disponibilidade de envio da conta anterior',async()=>{
+  let finishPilot;
+  const checked=[];
+  const h=harness({send:()=>{throw Error('O teste consulta somente a disponibilidade');},
+    sendAvailability:(account,options)=>{
+      checked.push([account,options?.headers?.Authorization]);
+      if(account==='thiago-test')return new Promise(resolve=>{finishPilot=()=>resolve({ok:true,json:async()=>({enabled:true})});});
+      return {ok:true,json:async()=>({enabled:false})};
+    }});
+  await settle();
+  assert.equal(typeof finishPilot,'function');
+  h.navigator.accountId='consultora-test';
+  h.authListeners[0]('SIGNED_IN',{user:{id:'consultora-test'}});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.equal(h.elements.get('send-panel').hidden,true);
+  finishPilot();
+  await settle();
+  assert.equal(h.elements.get('send-panel').hidden,true);
+  assert.deepEqual(checked,[['thiago-test','Bearer unit-token'],['consultora-test','Bearer unit-token']]);
 });
 
 test('retirar o contato aberto da carteira limpa o Copiloto e mantém os outros contatos',async()=>{
