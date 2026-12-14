@@ -6,7 +6,7 @@
     const select=form.querySelector('select');
     const status=form.querySelector('[role="status"]');
     const history=form.querySelector('ul');
-    let current=null,state=null,pending=null,version=0;
+    let current=null,state=null,pending=null,loading=false,version=0;
     let controller=new AbortController();
 
     function reset(){
@@ -14,6 +14,7 @@
       controller.abort();
       controller=new AbortController();
       current=state=pending=null;
+      loading=false;
       form.hidden=true;
       controls.disabled=true;
       history.replaceChildren();
@@ -33,10 +34,11 @@
       }));
       controls.disabled=candidates.length===0;
     }
-    async function load(lead,message=''){
+    async function load(lead,message='',observedOwner=lead?.owner_consultant_id){
       reset();
       if(lead?.source!=='muse')return;
       current=lead;
+      loading=true;
       form.hidden=false;
       status.textContent='Consultando a atribuição…';
       const generation=version;
@@ -44,11 +46,18 @@
         const result=await request(lead.id,undefined,controller.signal);
         if(version!==generation)return;
         render(result);
-        if(lead.owner_consultant_id!==result.owner_consultant_id)onUpdated(lead.id,result.owner_consultant_id);
+        if(lead.owner_consultant_id!==result.owner_consultant_id||observedOwner!==result.owner_consultant_id)
+          onUpdated(lead.id,result.owner_consultant_id);
         status.textContent=message||(controls.disabled?'Nenhuma outra pessoa está disponível para receber este lead.':'');
       }catch(error){
         if(version===generation)status.textContent=error.message;
+      }finally{
+        if(version===generation)loading=false;
       }
+    }
+    function refresh(lead,observedOwner){
+      if(current!==lead||loading||pending||lead.owner_consultant_id===observedOwner)return;
+      return load(lead,'',observedOwner);
     }
     form.addEventListener('submit',async event=>{
       event.preventDefault();
@@ -76,7 +85,7 @@
         }
       }
     });
-    return {load,reset};
+    return {load,refresh,reset};
   }
   global.CrmMuseAssignment={create};
 })(window);

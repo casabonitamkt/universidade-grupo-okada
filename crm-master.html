@@ -1376,6 +1376,7 @@ async function load(){
           if(recentHistory)renderCrmChecklist($('crm-checklist'),recentHistory,$('crm-review-summary'),lead.stage);
         }
         renderCrmReturnStatus($('conversation-next-contact'),lead);
+        if(view==='conversations'&&lead.source==='muse')void assignmentPanel?.refresh(lead,latest.owner_consultant_id);
       }
     }
     $('global-nav').hidden=$('global-listings-nav').hidden=data.canViewGlobal!==true;

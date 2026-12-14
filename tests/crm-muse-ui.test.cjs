@@ -156,7 +156,7 @@ test('Master exclui somente testes Muse dos indicadores e mantém seu timestamp 
   assert.equal(helpersResult.leadActivity(contacts[2]),contacts[2].last_message_at);
 });
 
-test('Master sincroniza a carteira e o histórico quando outra sessão reatribui o lead',async()=>{
+function assignmentHarness(request){
   const script=fs.readFileSync(path.join(__dirname,'../assets/crm-muse-assignment.js'),'utf8');
   const owner='55555555-5555-4555-8555-555555555555';
   const revision='66666666-6666-4666-8666-666666666666';
@@ -176,18 +176,26 @@ test('Master sincroniza a carteira e o histórico quando outra sessão reatribui
     form,
     request:async(id,body)=>{
       calls.push({id,body});
-      if(body)throw Object.assign(new Error('Conflito'),{status:409});
-      return result;
+      return request(id,body,result);
     },
     onUpdated(id,ownerId){updates.push({id,ownerId});current.owner_consultant_id=ownerId;}
   });
+  return {panel,current,calls,updates,select,status,history,controls,owner,candidates,revision,
+    submit:()=>submit({preventDefault(){}}),setResult:next=>{result=next;}};
+}
+
+test('Master sincroniza a carteira e o histórico quando outra sessão reatribui o lead durante uma gravação',async()=>{
+  const {panel,current,calls,updates,select,status,history,controls,owner,candidates,revision,submit,setResult}=assignmentHarness(async(id,body,result)=>{
+    if(body)throw Object.assign(new Error('Conflito'),{status:409});
+    return result;
+  });
   await panel.load(current);
   assert.deepEqual(updates,[]);
-  result={owner_consultant_id:owner,candidates,revision,history:[{
+  setResult({owner_consultant_id:owner,candidates,revision,history:[{
     changed_at:'2026-12-14T00:59:00Z',actor_name:'Diretora fictícia',prior_owner_name:'Alfa',new_owner_name:'Gama'
-  }]};
+  }]});
   select.value=B;
-  await submit({preventDefault(){}});
+  await submit();
   assert.deepEqual(updates,[{id:PHOTO,ownerId:owner}]);
   assert.equal(calls.length,3);
   assert.equal(calls[1].body.expected_owner,A);
@@ -196,4 +204,44 @@ test('Master sincroniza a carteira e o histórico quando outra sessão reatribui
   assert.match(history.textContent,/Diretora fictícia moveu de Alfa para Gama/);
   assert.match(status.textContent,/A atribuição mudou/);
   assert.equal(controls.disabled,false);
+});
+
+test('Master relê uma reatribuição observada e preserva a gravação em andamento',async()=>{
+  let delayedRead,delayedWrite;
+  const {panel,current,calls,updates,select,history,owner,candidates,revision,submit,setResult}=assignmentHarness(async(id,body,result)=>{
+    if(body)return delayedWrite.promise;
+    return delayedRead?.promise??result;
+  });
+  await panel.load(current);
+  select.value=B;
+  await panel.refresh(current,A);
+  assert.equal(select.value,B);
+  assert.equal(calls.length,1);
+
+  delayedRead=defer();
+  const refresh=panel.refresh(current,owner);
+  await panel.refresh(current,owner);
+  assert.equal(calls.length,2,'Agrupa leituras simultâneas da mesma conversa');
+  delayedRead.resolve({owner_consultant_id:owner,candidates,revision,history:[{
+    changed_at:'2026-12-14T00:59:00Z',actor_name:'Diretora fictícia',prior_owner_name:'Alfa',new_owner_name:'Gama'
+  }]});
+  await refresh;
+  assert.deepEqual(updates,[{id:PHOTO,ownerId:owner}]);
+  assert.match(history.textContent,/Diretora fictícia moveu de Alfa para Gama/);
+  assert.deepEqual(select.children.map(option=>option.value),['',A,B]);
+
+  delayedRead=null;
+  delayedWrite=defer();
+  select.value=B;
+  const saving=submit();
+  await panel.refresh(current,A);
+  assert.equal(calls.length,3,'Uma leitura antiga da carteira não cancela a gravação em andamento');
+  assert.equal(calls[2].body.expected_owner,owner);
+  const confirmed={owner_consultant_id:B,candidates,revision:'nova-revisao',history:[]};
+  setResult(confirmed);delayedWrite.resolve(confirmed);
+  await saving;
+  await panel.refresh(current,owner);
+  assert.equal(calls.length,4);
+  assert.equal(calls[3].body,undefined);
+  assert.equal(current.owner_consultant_id,B,'Uma carteira atrasada não desfaz a atribuição confirmada');
 });

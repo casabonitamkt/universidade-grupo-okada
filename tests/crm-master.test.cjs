@@ -266,6 +266,28 @@ test('atualizar a carteira do Master concilia o retorno e a etapa da conversa ab
   assert.deepEqual(loadedFields,['ganho']);
   assert.equal(conversation.nodes.get('video'),card);
 });
+test('atualizar o Master confirma quem recebeu o lead Muse em outra sessão',async()=>{
+  const source=html.slice(html.indexOf('async function load(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{textContent:'',hidden:true,disabled:false});
+    return elements.get(id);
+  };
+  const lead={id:LEAD,source:'muse',stage:'novo',owner_consultant_id:THIAGO};
+  const refreshed=[];
+  const load=new Function('$','api','lead','assignmentPanel',`${checklist}
+    let masterSessionVersion=0,view='conversations',openGlobalOnEntry=false,selectedLead=lead.id,consultants,leads,partial;
+    const activeConversation={lead,historyKey:'carregado'};
+    const populateFilters=()=>{},renderSummary=()=>{},renderConversations=()=>{},clearDeniedMaster=()=>false;
+    ${museLeadHelpers}
+    ${source}
+    return load;
+  `)($,async()=>({consultants:[],leads:[{...lead,owner_consultant_id:'nova-responsavel'}]}),lead,
+    {refresh:(selected,observedOwner)=>refreshed.push([selected,observedOwner])});
+  await load();
+  assert.deepEqual(refreshed,[[lead,'nova-responsavel']]);
+  assert.equal(lead.owner_consultant_id,THIAGO,'O painel confirma a atribuição antes de atualizar o responsável da conversa');
+});
 test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
   await handler({method:'POST',headers:{},query:{}},res);
