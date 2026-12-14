@@ -246,7 +246,10 @@ function accessHarness(options={}){
     async signOut(input){calls.push({method:'signOut',input});authListener?.('SIGNED_OUT',null);return {error:null};},
     async signInWithPassword(input){calls.push({method:'signInWithPassword',input});return {error:null,data:{session:fixtureSession}};}
   };
-  const client={auth,from(){return {select(){return this;},eq(){return this;},async single(){return {data:{id:fixtureUser.id,full_name:'Consultora Fictícia',role:'consultant',store:'Loja de teste'},error:null};}};}};
+  const client={auth,from(){return {
+    select(){return this;},eq(_column,id){this.userId=id;return this;},
+    async single(){return options.profile?options.profile(this.userId):{data:{id:fixtureUser.id,full_name:'Consultora Fictícia',role:'consultant',store:'Loja de teste'},error:null};}
+  };}};
   const window={location,history:{replaceState:(_a,_b,url)=>historyCalls.push(url)},supabase:{createClient:()=>client},CrmMobile:{init(){},mount(){return {dispose(){}}},beforeSignOut:async()=>{if(options.pushLogoutError)throw new Error('fictitious_revocation_failure');}}};
   const context={window,document:{body:{dataset:{page:options.page||'recovery'}},getElementById:el},localStorage:storage,sessionStorage:storage,URLSearchParams,setTimeout:(fn,delay)=>{if(delay===0)queueMicrotask(fn);else timers.push({fn,delay});return 1;}};
   vm.runInNewContext(access,context);
@@ -292,6 +295,37 @@ test('mobile login keeps the existing account and does not call signup',async()=
   assert.equal(h.calls.filter(x=>x.method==='signInWithPassword').length,1);
   assert.equal(h.el('access-account').hidden,false);assert.equal(h.el('access-master-link').hidden,true);
   assert.equal(h.el('access-password').value,'');
+});
+test('first mobile login reports an unavailable profile after Auth accepts the password',async()=>{
+  const h=accessHarness({page:'access',profile:()=>({data:null,error:{code:'PGRST116'}})});
+  await settle();
+  h.el('access-email').value=fixtureUser.email;
+  h.el('access-password').value='fictitious-pass';
+  await submit(h.el('access-login-form'));
+  assert.match(h.el('access-login-status').textContent,/login foi reconhecido.*perfil não está disponível/);
+  assert.equal(h.el('access-login').hidden,false);
+  assert.equal(h.el('access-account').hidden,true);
+  assert.equal(h.el('access-mobile').hidden,true);
+  assert.equal(h.el('access-login-button').disabled,false);
+});
+test('switching mobile accounts removes the previous identity before the new profile arrives',async()=>{
+  const director={id:'4215da90-7c48-4c6b-bd96-af504c9557b5',email:'diretoria.ficticia@example.invalid'};
+  let finishProfile;
+  const pending=new Promise(resolve=>{finishProfile=resolve;});
+  const h=accessHarness({page:'access',session:{...fixtureSession,user:director},profile:id=>id===director.id
+    ?{data:{id,full_name:'Diretoria fictícia',role:'admin'},error:null}:pending});
+  await settle();
+  assert.equal(h.el('access-master-link').hidden,false);
+  h.emit('SIGNED_IN',fixtureSession);
+  await settle();
+  assert.equal(h.el('access-account').hidden,true);
+  assert.equal(h.el('access-account-name').textContent,'');
+  assert.equal(h.el('access-account-details').textContent,'');
+  assert.equal(h.el('access-master-link').hidden,true);
+  finishProfile({data:null,error:{code:'PGRST116'}});
+  await settle();
+  assert.equal(h.el('access-login').hidden,false);
+  assert.match(h.el('access-login-status').textContent,/perfil não está disponível/);
 });
 test('mobile login resumes the specific lead from a notification through the portfolio link',async()=>{
   const lead='11111111-1111-4111-8111-111111111111';

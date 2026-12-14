@@ -36,12 +36,24 @@
     const generation=++sessionGeneration;
     mobilePanel?.dispose();mobilePanel=null;
     $('access-mobile').hidden=true;
+    $('access-mobile-login-note').hidden=false;
+    $('access-account').hidden=true;
+    $('access-account-name').textContent='';
+    $('access-account-details').textContent='';
+    $('access-master-link').hidden=true;
+    status('access-account-status','');
     if(!session){
-      $('access-login').hidden=false;$('access-account').hidden=true;$('access-mobile-login-note').hidden=false;return;
+      $('access-login').hidden=false;
+      return;
     }
     const {data:profile,error}=await client.from('profiles').select('id,full_name,role,store').eq('id',session.user.id).single();
     if(generation!==sessionGeneration)return;
-    if(error||!profile){status('access-login-status','Seu login foi reconhecido, mas o perfil não está disponível. Peça à administração para conferir seu cadastro.',true);return;}
+    if(error||!profile){
+      $('access-login').hidden=false;
+      status('access-login-status','Seu login foi reconhecido, mas o perfil não está disponível. Peça à administração para conferir seu cadastro.',true);
+      return;
+    }
+    status('access-login-status','');
     $('access-login').hidden=true;$('access-account').hidden=false;$('access-mobile').hidden=false;$('access-mobile-login-note').hidden=true;
     $('access-account-name').textContent=profile.full_name||'Sua conta';
     $('access-account-details').textContent=[profile.store,session.user.email].filter(Boolean).join(' · ');
@@ -84,7 +96,12 @@
       if(!email||password.length<8){status('access-login-status','Informe seu e-mail e a senha cadastrada.',true);return;}
       try{localStorage.setItem(KEEP_KEY,String($('access-keep').checked))}catch{}
       button.disabled=true;status('access-login-status','Entrando…');
-      try{const {data,error}=await client.auth.signInWithPassword({email,password});if(error)throw error;$('access-password').value='';await renderAccount(data.session);status('access-login-status','');}
+      try{
+        const {data,error}=await client.auth.signInWithPassword({email,password});
+        if(error)throw error;
+        $('access-password').value='';
+        await renderAccount(data.session);
+      }
       catch(error){status('access-login-status',loginError(error),true);}finally{button.disabled=false;}
     });
     $('access-signout').onclick=async()=>{
