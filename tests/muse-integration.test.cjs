@@ -134,12 +134,14 @@ function runtime(options = {}) {
     }
     if (u.pathname === '/rest/v1/rpc/crm_muse_master_routing') {
       state.rpcBodies.push(JSON.parse(args.body));
+      if (options.managementRpcError) return json(404, options.managementRpcError);
       if (options.staleRouting) return json(400, { message: 'routing_changed' });
       return json(200, [{ slug: 'aline', full_name: 'Consultora fictícia', round_robin_enabled: true }]);
     }
     if (u.pathname === '/rest/v1/rpc/crm_muse_master_assignment') {
       const rpcArgs = JSON.parse(args.body);
       state.rpcBodies.push(rpcArgs);
+      if (options.managementRpcError) return json(404, options.managementRpcError);
       return options.assignmentError
         ? json(400, {message:options.assignmentError})
         : json(200, {owner_consultant_id:rpcArgs.p_target||OWNER,revision:null,candidates:[],history:[]});
@@ -673,4 +675,28 @@ test('empty readiness update never reports a confirmed usable upload', async () 
     assert.equal(r.state.storageWrites, 1);
     assert.equal(r.state.calls.some(c => c.method === 'DELETE'), false);
   } finally { r.restore(); }
+});
+
+test('Master distinguishes Muse schema readiness from generic database failures', async () => {
+  const missingFunction = {code:'PGRST202',message:'Supabase schema cache fixture',details:'fixture internal details'};
+  const r = runtime({user:MASTER,managementRpcError:missingFunction,rpcFailure:{status:404,body:missingFunction}});
+  try {
+    for (const handler of [routing,assignment]) {
+      const res = response();
+      await handler(humanRequest({lead_id:LEAD}),res);
+      assert.equal(res.code,503);
+      assert.deepEqual(res.body,{error:'muse_management_schema_unavailable'});
+    }
+    const intake = response();
+    await leads(request(),intake);
+    assert.equal(intake.code,503);
+    assert.deepEqual(intake.body,{error:'temporarily_unavailable'});
+  } finally { r.restore(); }
+  const generic = runtime({user:MASTER,managementRpcError:{code:'fixture_OTHER',message:'Fixture service failure'}});
+  try {
+    const res = response();
+    await routing(humanRequest({}),res);
+    assert.equal(res.code,503);
+    assert.deepEqual(res.body,{error:'temporarily_unavailable'});
+  } finally { generic.restore(); }
 });

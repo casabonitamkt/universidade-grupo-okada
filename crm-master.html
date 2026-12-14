@@ -351,6 +351,11 @@ async function api(path,body,signal){
   });
   if(r.status===403)throw Object.assign(new Error('Acesso Master restrito à diretoria autorizada.'),{status:403});
   if(r.status===401)throw Object.assign(new Error('Sua sessão expirou. Entre novamente na Universidade.'),{status:r.status});
+  if(r.status===503){
+    const failure=await r.json().catch(()=>null);
+    if(failure?.error==='muse_management_schema_unavailable')
+      throw Object.assign(new Error('O banco deste ambiente ainda não oferece esta função da Muse.'),{status:r.status});
+  }
   if(!r.ok)throw Object.assign(Error('Não foi possível '+(body?'salvar':'consultar')+' os dados agora. Código '+r.status+'.'),{status:r.status});
   return r.json();
 }
