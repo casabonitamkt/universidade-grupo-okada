@@ -85,7 +85,7 @@ test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
   }finally{h.restore()}
 });
 function harness(userId,view='summary',leadId,{
-  globalRows=[],listingRows=[],returnRows=[],messageRows=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}]
+  globalRows=[],listingRows=[],returnRows=[],messageRows=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}],authStatus=200
 }={}){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
@@ -94,7 +94,7 @@ function harness(userId,view='summary',leadId,{
     calls.push({url:String(url),method:opts?.method||'GET'});
     const u=new URL(url);
     let data=[];
-    if(u.pathname==='/auth/v1/user')data={id:userId};
+    if(u.pathname==='/auth/v1/user')return {ok:authStatus===200,status:authStatus,json:async()=>({id:userId})};
     else if(u.pathname==='/rest/v1/profiles'&&u.searchParams.get('id')?.startsWith('eq.'))data=[{id:userId,role:userId===BRUNO||userId===FERNANDA?'admin':'consultant'}];
     else if(u.pathname==='/rest/v1/profiles'){
       assert.equal(u.searchParams.get('id'),'neq.e83b95a9-49be-4577-b56e-1a57232df7ec');
@@ -235,6 +235,18 @@ test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
   await handler({method:'POST',headers:{},query:{}},res);
   assert.equal(res.statusCode,405);
+});
+test('Master diferencia indisponibilidade de autenticação de sessão recusada',async()=>{
+  for(const [authStatus,status,error] of [[429,503,'authentication_unavailable'],[503,503,'authentication_unavailable'],[401,403,'forbidden']]){
+    const h=harness(BRUNO,'messages',LEAD,{authStatus});
+    try{
+      const res=mockRes();
+      await handler(h.request,res);
+      assert.equal(res.statusCode,status);
+      assert.deepEqual(res.data,{error});
+      assert.deepEqual(h.calls.map(call=>new URL(call.url).pathname),['/auth/v1/user']);
+    }finally{h.restore()}
+  }
 });
 test('Master rejeita usuários que não são Bruno ou Fernanda, inclusive administrador do marketing',async()=>{
   for(const id of [THIAGO,MARKETING]){

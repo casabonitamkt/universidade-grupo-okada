@@ -53,6 +53,7 @@ async function verifyMaster(cfg,token){
   const response=await fetch(cfg.url+'/auth/v1/user',{
     headers:{apikey:cfg.service,Authorization:'Bearer '+token},signal:AbortSignal.timeout(7000)
   });
+  if(response.status===429||response.status>=500)throw Error('authentication_unavailable');
   if(!response.ok)return false;
   const user=await response.json();
   if(!UUID.test(user?.id||'')||!MASTER_IDS.has(user.id))return false;
