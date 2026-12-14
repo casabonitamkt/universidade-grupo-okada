@@ -41,7 +41,7 @@ async function run() {
   }));
   let messages = opaqueMessages('opaque-A-');
   const title = { getAttribute: () => name, click() { clicks++; } };
-  let row = { getAttribute: () => null, querySelectorAll: selector => selector === '[title]' ? [title] : [] };
+  let row = { getAttribute: () => null, querySelectorAll: selector => selector === '[title]' ? [title] : [], contains: () => false };
   const header = {
     querySelector: () => title,
     querySelectorAll: selector => selector === '[title], [dir="auto"]' ? [title, {}] : [],
@@ -216,9 +216,14 @@ async function run() {
   await flush();
   gestures.get('pointerdown')({target:{closest:()=>row}});
   await follow();
+  assert.equal(element('contact').value, 'bia');
+  assert.equal(element('live-copy').dataset.draft, 'Resposta para bia');
+  const otherRow={contains:()=>false};
+  gestures.get('pointerdown')({target:{closest:()=>otherRow}});
+  await follow();
   assert.equal(element('contact').value, '');
   assert.equal(element('live-copy').dataset.draft, '');
-  console.log('PASS troca de contexto e interação na lista limpam a confirmação mesmo com nome igual');
+  console.log('PASS conserva a confirmação na mesma conversa e limpa ao interagir com outra linha');
 
   name='Nome igual';
   messages=opaqueMessages('opaque-homonyms-');

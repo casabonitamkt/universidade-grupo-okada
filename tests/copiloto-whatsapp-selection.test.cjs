@@ -7,6 +7,43 @@ const verifyNameConfirmation = require('./copiloto-nome-confirmado.cjs');
 
 const folder = path.join(__dirname, '../extensions/copiloto-whatsapp');
 
+test('clicar na conversa já selecionada não invalida o rascunho ou a confirmação pelo nome',()=>{
+  const events=new Map(),notifications=[];
+  let value='true',observe,options;
+  const title={getAttribute:()=> 'Contato fictício'};
+  const selected={querySelectorAll:()=>[title],contains:()=>false,getAttribute:()=>value,closest:()=>selected};
+  const other={contains:()=>false};
+  const anchor={getAttribute:()=> 'mensagem-ficticia'};
+  const main={contains:node=>node===anchor,querySelector:()=>anchor};
+  const context=vm.createContext({
+    crypto:{randomUUID:(()=>{let index=0;return ()=>String(++index);})()},
+    chrome:{runtime:{onMessage:{addListener(){}},sendMessage:async message=>notifications.push(message.type)}},
+    MutationObserver:class {
+      constructor(callback){observe=callback;}
+      observe(_node,configuration){options=configuration;}
+    },
+    document:{documentElement:{},querySelector:()=>main,querySelectorAll:()=>[selected],
+      addEventListener:(event,callback)=>events.set(event,callback)}
+  });
+  vm.runInContext(fs.readFileSync(path.join(folder,'active-chat.js'),'utf8').replace(/\}\)\(\);\s*$/,
+    'globalThis.confirmSelection=()=>scopeNameConfirmation({reason:"no-phone",label:"Contato fictício"});})();'),context);
+  const key=context.confirmSelection().contextKey;
+  assert.ok(key);
+  events.get('pointerdown')({target:{closest:()=>selected}});
+  events.get('click')({target:{closest:()=>selected}});
+  observe([{target:selected,oldValue:'true'}]);
+  assert.deepEqual(notifications,[]);
+  assert.equal(context.confirmSelection().contextKey,key);
+  assert.equal(options.attributeOldValue,true);
+
+  events.get('pointerdown')({target:{closest:()=>other}});
+  events.get('click')({target:{closest:()=>other}});
+  assert.deepEqual(notifications,['okada-selection-changing']);
+  assert.notEqual(context.confirmSelection().contextKey,key);
+  value='false';observe([{target:selected,oldValue:'true'}]);
+  assert.equal(notifications.length,2);
+});
+
 test('reads a single private chat ID without treating it as a phone', () => {
   let ids = ['true_123456789@lid_A'];
   const title = { getAttribute: () => 'Bruno' };

@@ -257,15 +257,25 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
 function notifyChatChange(){
   if(!document.hidden)chrome.runtime.sendMessage?.({type:'okada-selection-changing'})?.catch(()=>{});
 }
+const chatRowSelector='#pane-side [role="row"], #pane-side [role="listitem"]';
+function isSelectedRow(row){
+  const selected=selectedChatRow();
+  return selected&&(selected===row||selected.contains(row)||row.contains(selected));
+}
 document.addEventListener('click',event=>{
-  if(event.target?.closest?.('#pane-side [role="row"], #pane-side [role="listitem"]'))notifyChatChange();
+  const row=event.target?.closest?.(chatRowSelector);
+  if(row&&!isSelectedRow(row))notifyChatChange();
 },true);
 if(typeof MutationObserver==='function'){
   new MutationObserver(records=>{
-    if(records.some(record=>record.target.closest?.('#pane-side')))notifyChatChange();
-  }).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['aria-selected']});
+    if(records.some(record=>record.target.closest?.('#pane-side')&&
+      record.oldValue!==record.target.getAttribute('aria-selected')))notifyChatChange();
+  }).observe(document.documentElement,{subtree:true,attributes:true,attributeOldValue:true,attributeFilter:['aria-selected']});
 }
-document.addEventListener('pointerdown',resetNameConfirmation,true);
+document.addEventListener('pointerdown',event=>{
+  const row=event.target?.closest?.(chatRowSelector);
+  if(!row||!isSelectedRow(row))resetNameConfirmation(event);
+},true);
 document.addEventListener('keydown',resetNameConfirmation,true);
 
   globalThis.okadaCopilotListenerInstalled = true;
