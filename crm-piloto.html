@@ -2144,10 +2144,8 @@ async function sendMessage(){
     if(accessAtStart!==inboxAccessVersion||!leads.some(lead=>lead.id===leadId))return;
     if(error||!session?.access_token)throw Error('Sessão expirada. Faça login novamente.');
     const previous=unresolvedSends.get(leadId);
-    if(previous && previous.content!==content){
-      el('send-status').textContent='Há um envio sem confirmação. Confira no WhatsApp e reapresente o texto original para consultar o mesmo envio.';
-      return;
-    }
+    if(previous&&previous.content!==content)
+      throw Error('Há um envio sem confirmação. Confira no WhatsApp e reapresente o texto original para consultar o mesmo envio.');
     const requestId=previous?.requestId??crypto.randomUUID();
     unresolvedSends.set(leadId,{requestId,content});
     const response=await fetch('/api/crm-send-text',{

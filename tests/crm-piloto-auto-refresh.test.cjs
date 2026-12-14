@@ -1132,6 +1132,52 @@ test('nova tentativa explícita após falha de rede conserva a identidade do env
   assert.equal(field.value,'');
 });
 
+test('aviso de envio pendente acompanha a conversa original durante a troca de contato',async()=>{
+  const requests=[];
+  let delaySession=false,releaseSession;
+  const h=harness({
+    beforeSessionRead:()=>delaySession?new Promise(resolve=>{releaseSession=resolve;}):undefined,
+    send:async request=>{
+      requests.push(request);
+      if(requests.length===1)throw Error('Conexão perdida');
+      return {ok:true,json:async()=>({status:'already_sent'})};
+    }
+  });
+  h.leads.push({id:'lead-2',display_name:'Contato fictício dois',stage:'novo'});
+  await settle();
+  const [first,second]=h.elements.get('leads').children;
+  const field=h.elements.get('send-content');
+  const status=h.elements.get('send-status');
+  const send=h.elements.get('send-button').listeners.click;
+  await first.onclick();
+  field.value='Resposta fictícia original';
+  await send();
+  field.value='Outro texto fictício';
+  delaySession=true;
+  const pending=send();
+  await settle();
+  await second.onclick();
+  field.value='Rascunho fictício da segunda conversa';
+  const secondStatus=status.textContent;
+  releaseSession();
+  await pending;
+  assert.equal(status.textContent,secondStatus);
+  assert.equal(field.value,'Rascunho fictício da segunda conversa');
+  assert.equal(requests.length,1);
+
+  delaySession=false;
+  await first.onclick();
+  field.value='Outro texto fictício';
+  await send();
+  assert.match(status.textContent,/envio sem confirmação/);
+  assert.equal(requests.length,1);
+  field.value='Resposta fictícia original';
+  await send();
+  assert.equal(requests.length,2);
+  assert.equal(requests[0].request_id,requests[1].request_id);
+  assert.match(status.textContent,/Mensagem enviada com sucesso/);
+});
+
 test('descarta resposta da IA quando chega mensagem durante a geração',async()=>{
   let finish;
   const h=harness({generate:()=>new Promise(resolve=>{finish=resolve})});
