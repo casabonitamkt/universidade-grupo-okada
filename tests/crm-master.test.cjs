@@ -738,6 +738,24 @@ test('relatório do dia diferencia consulta em andamento, dados parciais, falha 
   assert.match(card(),/1 retornos previstos · 1 feitos · 0 pendentes/);
 });
 
+test('abrir a fila de retornos atualiza a carteira antes de comparar agenda e execução',()=>{
+  const source=html.slice(html.indexOf('function setView('),html.indexOf('let globalRequest='));
+  const calls=[];
+  const element={hidden:false,textContent:''};
+  const open=new Function('$','document','calls',`
+    let view='overview',listingRequest=0,globalRequest=0;
+    const musePanel=null,assignmentPanel=null,routingPanel=null;
+    function load(){calls.push('carteira');}
+    function loadDayExecution(){calls.push('execução');}
+    function loadBuilderProspecting(){}
+    ${source}
+    return setView;
+  `)(()=>element,{querySelectorAll:()=>[]},calls);
+  open('followup');
+  open('team-day');
+  assert.deepEqual(calls,['carteira','carteira']);
+});
+
 test('agenda da equipe usa as conclusões do relatório completo do dia',()=>{
   const grouping=html.slice(html.indexOf('function groupTeamReturns('),html.indexOf('const dayFolders='));
   const summary=html.slice(html.indexOf('function summarizeDayExecution('),html.indexOf('let dayExecutionRecords='));

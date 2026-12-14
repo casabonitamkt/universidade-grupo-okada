@@ -497,7 +497,7 @@ function setView(next){
   }
   if(next==='access')void accessPanel?.load();
   if(next==='consultants')void routingPanel?.load();
-  if(next==='team-day'||next==='followup')void loadDayExecution();
+  if(next==='team-day'||next==='followup')void load();
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
 }
