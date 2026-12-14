@@ -380,6 +380,27 @@ test('idempotency key must match the supplied event ID', async () => {
   } finally { r.restore(); }
 });
 
+test('a full fictitious identity must explicitly opt in to test intake before reaching the database',async()=>{
+  const r=runtime();
+  try{
+    for(const testFlag of [undefined,false]){
+      const p=payload();
+      if(testFlag===undefined)delete p.is_test;
+      else p.is_test=testFlag;
+      const res=response();
+      await leads(request(p),res);
+      assert.equal(res.code,422);
+      assert.deepEqual(res.body,{error:'invalid_test_contact',field:'is_test'});
+    }
+    assert.equal(r.state.calls.length,0);
+  }finally{r.restore()}
+
+  const {normalizePayload}=require('../lib/muse-integration.cjs');
+  const commercial={...payload(),external_event_id:'event-ordinary',external_contact_id:'contact-ordinary',contact:{name:'Nome fictício sem marca de teste'}};
+  delete commercial.is_test;
+  assert.equal(normalizePayload(commercial,commercial.external_event_id).is_test,false);
+});
+
 test('valid fictitious lead is assigned by one atomic RPC without messaging', async () => {
   const r = runtime();
   try {

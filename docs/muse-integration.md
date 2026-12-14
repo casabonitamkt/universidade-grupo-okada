@@ -141,6 +141,8 @@ Cidade, produto e ambiente devem ser enviados sempre que a Muse os tiver apurado
 
 Com `is_test: true`, o telefone fica sem valor e `external_event_id`, `channel_account_id`, `external_contact_id` e, se presente, `external_conversation_id` começam com `test-`. O banco acrescenta o prefixo `[TESTE MUSE]` ao nome caso ele não esteja presente. Use uma identidade fictícia nova para uma nova demonstração, preservando a identidade quando estiver testando a atualização do mesmo lead.
 
+Quando todos esses identificadores começam com `test-`, a API exige `is_test: true`. Com a marcação ausente ou falsa, o retorno é HTTP `422` com `invalid_test_contact` e `field: is_test` antes de registrar o lead.
+
 O lead de teste é persistido e pode ser conferido na carteira. Seu rodízio é separado do rodízio de clientes reais. Não usar número de um cliente, de um funcionário ou um número aleatório como telefone de teste.
 
 ### Resposta de criação: HTTP `201`
