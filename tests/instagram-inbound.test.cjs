@@ -4,8 +4,10 @@ const assert = require('node:assert/strict');
 const { createHmac } = require('node:crypto');
 const { Readable } = require('node:stream');
 const handler = require('../api/instagram-inbound.js');
+const bridge = require('../lib/muse-bridge.cjs');
 
 const vars = {
+  BRIDGE_INSTAGRAM_ENABLED:'false',
   INSTAGRAM_WEBHOOK_ENABLED:'true',
   INSTAGRAM_WEBHOOK_VERIFY_TOKEN:'test-token',
   INSTAGRAM_PILOT_ACCOUNT_ID:'100',
@@ -17,11 +19,12 @@ const vars = {
   INSTAGRAM_APP_SECRET:'test-secret',
 };
 async function request(options) {
-  const saved = Object.fromEntries(Object.keys(vars).map(key => [key,process.env[key]]));
+  const env = {...vars,...options.env};
+  const saved = Object.fromEntries(Object.keys(env).map(key => [key,process.env[key]]));
   const originalLog = console.info;
   const logs = [];
   console.info = (...args) => logs.push(args);
-  Object.assign(process.env,vars,options.env);
+  Object.assign(process.env,env);
   const raw = options.raw ?? JSON.stringify(options.body ?? {});
   const req = Readable.from([Buffer.from(raw)]);
   req.method = options.method ?? 'POST';
@@ -60,14 +63,18 @@ test('rejects unsigned, oversized and invalid events',async()=>{
   assert.equal((await request({raw:'{'})).code,400);
   assert.equal((await request({raw:' '.repeat(256*1024+1)})).code,413);
 });
-test('acknowledges signed events and logs only a test receipt without identifiers or text',async()=>{
-  assert.deepEqual((await request({body:payload('200')})).logs,[['instagram_internal_direct_received','casa_bonita']]);
+test('acknowledges signed events and logs only fixed categories without identifiers or text',async()=>{
+  assert.deepEqual((await request({body:payload('200')})).logs,[
+    ['instagram_internal_direct_received','casa_bonita'], ['instagram_bridge_result','disabled']
+  ]);
   assert.deepEqual((await request({body:payload('201')})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
   assert.deepEqual((await request({body:payload('200',{is_echo:true})})).logs,[['instagram_webhook_delivery','signed_unsupported_message']]);
 });
 
 test('confirms Sierra independently and ignores swapped senders and Outlet as a receiver',async()=>{
-  assert.deepEqual((await request({body:payload('400',{},'300')})).logs,[['instagram_internal_direct_received','sierra']]);
+  assert.deepEqual((await request({body:payload('400',{},'300')})).logs,[
+    ['instagram_internal_direct_received','sierra'], ['instagram_bridge_result','disabled']
+  ]);
   assert.deepEqual((await request({body:payload('200',{},'300')})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
   assert.deepEqual((await request({body:payload('400',{},'500')})).logs,[['instagram_webhook_delivery','signed_unknown_account']]);
 });
@@ -96,12 +103,50 @@ test('diagnostic logs contain only fixed categories and preserve rejection statu
 
 test('Outlet optional pilot remains isolated from Casa Bonita and Sierra',async()=>{
   const env={INSTAGRAM_PILOT_OUTLET_ACCOUNT_ID:'500',INSTAGRAM_PILOT_OUTLET_TEST_SENDER_ID:'600'};
-  assert.deepEqual(await request({body:payload('600',{},'500'),env}),{code:204,body:undefined,logs:[['instagram_internal_direct_received','outlet']]});
+  assert.deepEqual(await request({body:payload('600',{},'500'),env}),{code:204,body:undefined,logs:[
+    ['instagram_internal_direct_received','outlet'], ['instagram_bridge_result','disabled']
+  ]});
   assert.deepEqual((await request({body:payload('200',{},'500'),env})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
   assert.deepEqual((await request({body:payload('600',{},'100'),env})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
   assert.deepEqual((await request({body:payload('600',{},'300'),env})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
-  assert.deepEqual((await request({body:payload('200'),env})).logs,[['instagram_internal_direct_received','casa_bonita']]);
-  assert.deepEqual((await request({body:payload('400',{},'300'),env})).logs,[['instagram_internal_direct_received','sierra']]);
+  assert.deepEqual((await request({body:payload('200'),env})).logs,[
+    ['instagram_internal_direct_received','casa_bonita'], ['instagram_bridge_result','disabled']
+  ]);
+  assert.deepEqual((await request({body:payload('400',{},'300'),env})).logs,[
+    ['instagram_internal_direct_received','sierra'], ['instagram_bridge_result','disabled']
+  ]);
   assert.equal((await request({body:payload('600',{},'500'),env,signature:'invalid'})).code,401);
   assert.equal((await request({body:payload('600',{},'500'),env:{...env,INSTAGRAM_PILOT_OUTLET_TEST_SENDER_ID:''}})).code,503);
+});
+
+test('Outlet entrega o Direct assinado à ponte e responde pelo perfil do próprio Outlet',async t=>{
+  const events = [], replies = [];
+  t.mock.method(bridge,'processEvent',async (_config,event)=>{
+    events.push(event);
+    return {reply:'Resposta de homologação.',ready:true};
+  });
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    replies.push({url,body:JSON.parse(options.body)});
+    return new Response('{}',{status:200});
+  });
+  const env={BRIDGE_INSTAGRAM_ENABLED:'true',INSTAGRAM_ACCESS_TOKEN:'test-only',
+    INSTAGRAM_PILOT_OUTLET_ACCOUNT_ID:'500',INSTAGRAM_PILOT_OUTLET_TEST_SENDER_ID:'600',
+    SUPABASE_URL:'https://mjtphztvjnfjlhtxtwjz.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test-only'};
+
+  await request({body:payload('400',{},'500'),env});
+  await request({body:payload('600',{is_echo:true},'500'),env});
+  await request({body:payload('600',{},'500'),env,signature:'invalid'});
+  assert.deepEqual([events.length,replies.length],[0,0]);
+
+  const update=await request({body:payload('600',{attachments:[{type:'image'}]},'500'),env});
+  assert.equal(update.code,204);
+  assert.deepEqual(update.logs,[['instagram_internal_direct_received','outlet'],['instagram_bridge_result','replied_ready']]);
+  assert.equal(events.length,1);
+  assert.equal(events[0].is_test,true);
+  assert.equal(events[0].channel_account_id,'500');
+  assert.equal(events[0].external_contact_id,'600');
+  assert.equal(events[0].has_media,true);
+  assert.equal(replies.length,1);
+  assert.match(replies[0].url,/^https:\/\/graph\.facebook\.com\/v\d+\.\d+\/500\/messages$/);
+  assert.equal(replies[0].body.recipient.id,'600');
 });

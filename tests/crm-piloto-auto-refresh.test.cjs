@@ -9,12 +9,13 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,muse}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
   const mediaCalls=[];
   const aiCalls=[];
+  const museCalls=[];
   const intervals=[];
   const documentListeners={};
   const windowListeners={};
@@ -50,7 +51,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
   const supabase={createClient:()=>({
-    auth:{getUser:async()=>({data:{user:{id:userId}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null})},
+    auth:{getUser:async()=>({data:{user:navigator.signedOut?null:{id:userId}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null})},
     functions:{invoke:async(name,options)=>{
       aiCalls.push({name,options});
       if(generate)return generate();
@@ -97,20 +98,24 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       return q;
     }
   })};
-  const context={supabase,document,window,navigator,localStorage,sessionStorage,
+  const context={supabase,document,window,navigator,localStorage,sessionStorage,AbortController,
     URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
     fetch:async(path,options)=>{if(String(path).startsWith('/api/crm-media?')){
       mediaCalls.push(String(path));return {ok:true,blob:async()=>({size:64})};
     }
+      if(String(path).startsWith('/api/muse-leads?')){
+        museCalls.push({path,options});return {ok:true,json:async()=>muse?muse(new URL(path,'https://crm.test').searchParams.get('lead_id')):{}};
+      }
       if(path==='/api/crm-send-text'&&options?.method==='POST')return send(JSON.parse(options.body));
       return {json:async()=>({enabled:Boolean(send)})};
     },
     setInterval:(cb,ms)=>{intervals.push({cb,ms});return 1},
     console,Date,setTimeout:(cb)=>{cb();return 1}};
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
-  vm.runInNewContext(checklist+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls};
+  const museScript=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-muse.js'),'utf8');
+  vm.runInNewContext(checklist+'\n'+museScript+'\n'+js,context,{filename:'crm-piloto.html'});
+  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,museCalls,navigator};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -239,6 +244,37 @@ test('filtra por etapa sem perder a conversa selecionada',async()=>{
   assert.equal(h.elements.get('leads').children[0].hidden,true);
   assert.equal(h.elements.get('leads').children[1].hidden,false);
   assert.equal(h.elements.get('contact-tools').hidden,false);
+});
+
+test('as nove etapas do funil podem ser registradas e filtradas no CRM do consultor',async()=>{
+  const expected=['novo','em_atendimento','levantamento','orcamento_a_elaborar','proposta',
+    'followup','negociacao','ganho','perdido'];
+  for(const id of ['lead-stage','filter-stage']){
+    const options=html.match(new RegExp('<select id="'+id+'"[^>]*>([\\s\\S]*?)</select>'))?.[1]||'';
+    const values=[...options.matchAll(/<option value="([^"]+)"/g)].map(match=>match[1]);
+    assert.deepEqual(values,expected,id);
+  }
+
+  const h=harness();await settle();
+  h.leads.push({id:'lead-2',display_name:'Outro contato',stage:'novo'});
+  await h.intervals[0].cb();await settle();
+  h.elements.get('leads').children[0].onclick();await settle();
+  const stage=h.elements.get('lead-stage');
+  const filter=h.elements.get('filter-stage');
+  const queueFilter=h.elements.get('today-queue-filter');
+  queueFilter.value='orcamento';queueFilter.listeners.change();
+  for(const next of ['levantamento','orcamento_a_elaborar','followup']){
+    stage.value=next;
+    await stage.listeners.change();await settle();
+    assert.equal(h.leads[0].stage,next);
+    assert.equal(h.leads[1].stage,'novo');
+    assert.equal(h.elements.get('result-quotes-pending').textContent,next==='orcamento_a_elaborar'?'1':'0');
+    assert.equal(h.elements.get('today-queue').textContent.includes('Cliente Um'),next==='orcamento_a_elaborar');
+    filter.value=next;filter.listeners.change();
+    const [first,second]=h.elements.get('leads').children;
+    assert.equal(first.hidden,false);
+    assert.equal(second.hidden,true);
+  }
 });
 
 test('legendas de mídia são apresentadas sem chaves de mídia no navegador',async()=>{
@@ -800,9 +836,9 @@ test('fila de amanhã mostra somente os retornos do próximo dia em Umuarama',as
     {id:'closed-tomorrow',display_name:'Venda encerrada',stage:'ganho',next_contact_on:tomorrow},
   );
   await settle();
-  const filter=h.elements.get('today-queue-filter');
-  filter.value='amanha';
-  filter.listeners.change();
+  const card=h.elements.get('today-priorities').children.find(item=>item.dataset.folder==='amanha');
+  assert.equal(card.children[1].textContent,'1');
+  card.onclick();
   const queue=h.elements.get('today-queue');
   assert.equal(queue.children.length,1);
   assert.match(queue.textContent,/Compromisso de amanhã.*Retorno amanhã.*Passar o orçamento/);
@@ -894,7 +930,7 @@ test('lista de conversas mostra a data e hora de Umuarama perto da meia-noite UT
   h.leads[0].last_message_at='2026-12-04T01:30:00Z';
   await settle();
   const row=h.elements.get('leads').children[0];
-  const clock=row.children[0].children[1];
+  const clock=row.children[1].children[0].children[1];
   assert.equal(clock.textContent,'03/12, 22:30');
 });
 
@@ -970,6 +1006,11 @@ test('atalho de retornos vencidos mostra apenas compromissos anteriores a hoje',
   const queue=h.elements.get('today-queue').textContent;
   assert.match(queue,/Cliente atrasado.*Retorno atrasado/);
   assert.doesNotMatch(queue,/Cliente de hoje/);
+  const todayCard=h.elements.get('today-priorities').children.find(item=>item.dataset.folder==='retorno-hoje');
+  assert.equal(todayCard.children[1].textContent,'1');
+  todayCard.onclick();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente de hoje.*Retorno hoje/);
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Cliente atrasado/);
 });
 
 test('proposta sem resposta sai do aviso ao receber mensagem ou agendar retorno',async()=>{
@@ -990,4 +1031,93 @@ test('proposta sem resposta sai do aviso ao receber mensagem ou agendar retorno'
   await settle();
   assert.equal(card.children[1].textContent,'0');
   assert.doesNotMatch(h.elements.get('today-queue').textContent,/Proposta Ana|Proposta Bia/);
+});
+
+test('fila de compromissos mostra o nome confirmado pela conversa',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{display_name:'Cliente',stage:'orcamento_a_elaborar'});
+  h.messages['lead-1'][0].body='Meu nome é Ana.';
+  await settle();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente/);
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  assert.match(h.elements.get('today-queue').textContent,/Ana.*Orçamento a elaborar/);
+});
+
+test('nome inferido no histórico não é reutilizado após perder a sessão',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{display_name:'Cliente',stage:'orcamento_a_elaborar'});
+  h.messages['lead-1'][0].body='Meu nome é Ana.';
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('today-queue').textContent,/Ana/);
+  h.navigator.signedOut=true;
+  h.intervals[0].cb();
+  await settle();
+  h.navigator.signedOut=false;
+  h.intervals[0].cb();
+  await settle();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente/);
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Ana/);
+});
+
+test('fila principal inclui follow-up sugerido sem repetir a conversa',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{
+    stage:'negociacao',
+    crm_last_message_direction:'saida',
+    last_message_at:new Date(Date.now()-49*3600000).toISOString()
+  });
+  await settle();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,1);
+  assert.match(queue.textContent,/Cliente Um.*Sem resposta registrada há pelo menos 48 horas/);
+});
+
+test('abrir proposta com resposta pendente prepara o Copiloto para responder',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{stage:'proposta',crm_last_message_direction:'entrada'});
+  await settle();
+  h.elements.get('today-queue').children[0].listeners.click();
+  await settle();
+  assert.equal(h.elements.get('ai-purpose').value,'resposta');
+  assert.equal(h.aiCalls.length,0);
+  await h.elements.get('ai-generate').listeners.click();
+  assert.match(h.aiCalls[0].options.body.briefing,/Responda primeiro à última pergunta ou solicitação pendente/);
+});
+
+test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela entrada e bloqueia envios',async()=>{
+  let sent=0;
+  const h=harness({send:async()=>{sent++;return {ok:true,json:async()=>({})};},muse:lead_id=>({
+    lead_id,channel:'instagram',city:'Cidade de teste',state:'PR',product_interest:'Sofá de teste',room:'Sala fictícia',
+    qualification_summary:'Lead fictício para homologação da Muse.',is_test:true,attachments:[]
+  })});
+  Object.assign(h.leads[0],{source:'zapi',last_message_at:'2026-12-10T12:00:00Z'});
+  h.leads.push({id:'muse-ficticio',display_name:'[TESTE MUSE] Exemplo',phone:null,source:'muse',stage:'novo',created_at:'2026-12-12T12:00:00Z'});
+  h.messages['muse-ficticio']=[];
+  await settle();
+  const buttons=h.elements.get('leads').children;
+  assert.equal(buttons[0].dataset.leadId,'muse-ficticio');
+  assert.match(buttons[0].textContent,/TESTE FICTÍCIO/);
+  assert.equal(h.elements.get('result-total').textContent,'1','Teste permanece na carteira, fora dos resultados comerciais');
+  await buttons[0].onclick();await settle();
+  const qualification=h.elements.get('muse-qualification');
+  assert.equal(qualification.hidden,false);
+  assert.match(qualification.textContent,/Cidade de teste.*Sofá de teste.*Sala fictícia/);
+  assert.match(h.elements.get('messages').textContent,/histórico do canal ainda não está conectado/);
+  assert.doesNotMatch(h.elements.get('contact-summary').textContent,/null|WhatsApp:/);
+  assert.equal(h.elements.get('contact-summary').querySelectorAll('a').length,0);
+  assert.equal(h.elements.get('send-panel').hidden,true);
+  assert.equal(h.elements.get('ai-assist-panel').hidden,true);
+  h.elements.get('send-content').value='Texto fictício que não deve ser enviado';
+  await h.elements.get('send-button').listeners.click();
+  await h.elements.get('ai-generate').listeners.click();
+  assert.equal(sent,0);assert.equal(h.aiCalls.length,0);
+  const previousReads=h.museCalls.length;
+  h.intervals[0].cb();await settle();
+  assert.equal(h.museCalls.length,previousReads+1,'Qualificação acompanha o refresh existente mesmo sem crm_messages');
+  assert.equal(h.museCalls.at(-1).options.headers.Authorization,'Bearer unit-token');
+  await h.elements.get('leads').children[1].onclick();await settle();
+  assert.equal(qualification.hidden,true);
+  assert.equal(h.elements.get('send-panel').hidden,false,'Envio legado conserva o comportamento');
 });

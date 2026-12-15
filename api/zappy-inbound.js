@@ -2,6 +2,7 @@
 // Recepção unilateral Zappy -> CRM piloto. Nunca envia WhatsApp nem altera esquema/RLS.
 // ATIVAÇÃO: somente Vercel, flag explícita e segredos reais configurados no servidor.
 const { createHmac, timingSafeEqual } = require('node:crypto');
+const { maybeBridgeReply } = require('../lib/zappy-bridge.cjs');
 
 const MAX_BODY = 256 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -255,15 +256,28 @@ module.exports = async function handler(req, res) {
     console.info('zappy_inbound_ignored_event', { webhook_origin, event_type: typeof event.event === 'string' && /^[a-z.]{1,40}$/.test(event.event) ? event.event : 'other', is_from_me: event.payload?.message?.is_from_me === true });
     return res.status(204).end();
   }
+  const logContext = { webhook_origin, event_type: event.event };
+  if (event.event === 'message.sent') {
+    // Classify only the source reported by Zappy in the authenticated message.sent event.
+    const source = event.payload.source;
+    logContext.send_source = source === 'api' || source === 'device' ? source : 'unknown';
+  }
   const message = normalizeEvent(event, config.instance);
   if (!message) {
-    console.warn('zappy_inbound_ignored_message', { webhook_origin, event_type: event.event, group: Boolean(event.payload?.message?.is_group), outbound: event.payload?.message?.is_from_me === true || event.event === 'message.sent', has_sender_pn: Boolean(event.payload?.message?.sender_pn), has_recipient_pn: Boolean(event.payload?.message?.recipient_pn), from_format: phoneFormat(event.payload?.message?.from), to_format: phoneFormat(event.payload?.message?.to), chat_format: phoneFormat(event.payload?.message?.chat) });
+    console.warn('zappy_inbound_ignored_message', { ...logContext, group: Boolean(event.payload?.message?.is_group), outbound: event.payload?.message?.is_from_me === true || event.event === 'message.sent', has_sender_pn: Boolean(event.payload?.message?.sender_pn), has_recipient_pn: Boolean(event.payload?.message?.recipient_pn), from_format: phoneFormat(event.payload?.message?.from), to_format: phoneFormat(event.payload?.message?.to), chat_format: phoneFormat(event.payload?.message?.chat) });
     return res.status(204).end();
   }
   try {
     const result = await persist(message, config);
     await persistMediaMetadata(message, config);
-    console.info('zappy_inbound_persisted', { webhook_origin, status: result, event_type: event.event, direction: message.direction, kind: message.kind });
+    console.info('zappy_inbound_persisted', { ...logContext, status: result, direction: message.direction, kind: message.kind });
+    // Ponte do pré-atendimento: só age em mensagem nova gravada, com a flag
+    // ligada e o número na lista de teste (ver lib/zappy-bridge.cjs).
+    // Nunca derruba a resposta do webhook.
+    if (result === 'stored') {
+      const bridgeStatus = await maybeBridgeReply(message);
+      if (bridgeStatus !== 'disabled') console.info('zappy_bridge_result', { status: bridgeStatus });
+    }
     return res.status(200).json({ received: true, status: result });
   } catch (error) {
     // Sem log de mensagens, telefones ou credenciais. 503 permite retry pelo provedor.

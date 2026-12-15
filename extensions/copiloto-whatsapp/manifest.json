@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Copiloto CRM | Casa Bonita",
+  "version": "0.3.23",
+  "minimum_chrome_version": "116",
+  "description": "Painel lateral do CRM para consulta e sugestões durante o atendimento.",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://mjtphztvjnfjlhtxtwjz.supabase.co/*",
+    "https://web.whatsapp.com/*",
+    "https://universidade-grupo-okada.vercel.app/*",
+    "https://universidade.lojacasabonitamoveis.com.br/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Abrir Copiloto Casa Bonita"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "active-chat.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://universidade-grupo-okada.vercel.app/crm-piloto.html",
+        "https://universidade.lojacasabonitamoveis.com.br/crm-piloto.html"
+      ],
+      "js": [
+        "active-crm.js"
+      ]
+    }
+  ]
+}

@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#11131b">
   <title>CRM | Casa Bonita — Caixa de entrada</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#486247">
+  <link rel="icon" type="image/jpeg" sizes="220x220" href="/assets/casa-bonita-logo.jpg">
+  <link rel="stylesheet" href="/assets/crm-muse.css?v=1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root{color-scheme:light;--background:#F7F5EF;--surface:#FFFFFF;--surface-2:#F0F2EB;--line:#CED5C8;--text:#202A22;--muted:#535E53;--brand:#486247;--brand-dark:#E6EEDC;--positive:#34714A}
@@ -157,7 +161,7 @@
     body{background:#F7F5EF;color:#273328}
     .crm-sidebar{position:fixed;z-index:10;left:0;top:0;bottom:0;width:228px;background:#F7F5EF;border-right:1px solid #CED5C8;display:flex;flex-direction:column;padding:22px 13px 17px}
     .sidebar-brand{display:flex;align-items:center;gap:11px;padding:7px 10px 27px;border-bottom:1px solid #CED5C8}
-    .sidebar-monogram{display:grid;place-items:center;width:43px;height:43px;flex-shrink:0;border:1px solid #839780;border-radius:12px;color:#273328;font:700 18px Georgia,serif}
+    .sidebar-logo{display:block;flex:none;object-fit:cover;border-radius:9px;background:#000}
     .sidebar-brand strong{display:block;letter-spacing:.12em;font-size:13px;color:#273328}
     .sidebar-brand small{display:block;font-size:9px;letter-spacing:.14em;color:#4C594D;margin-top:3px}
     .sidebar-caption{padding:23px 12px 11px;color:#4C594D;font-size:10px;letter-spacing:.14em;font-weight:750}
@@ -333,12 +337,76 @@
 .calendar-grid button[aria-current="date"]{font-weight:750}
 .calendar-grid small,.calendar-grid strong{display:block}
 .calendar-grid small{color:var(--brand)}
+    /* Central de conversas Casa Bonita */
+    .layout:not([hidden]){gap:0;border:1px solid #d7dccf;border-radius:18px;overflow:hidden;background:white;grid-template-columns:clamp(248px,29%,340px) minmax(0,1fr)}
+    .layout>.box{border:0;border-radius:0;padding:0;background:#fff}
+    .layout>.contacts-box{border-right:1px solid #e2e6dd;overflow:hidden}
+    .inbox-head{padding:20px 18px 13px;border-bottom:1px solid #e9ebe4}
+    .inbox-head .box-head{margin:0 0 12px}
+    .inbox-head h2{font-size:1.35rem;letter-spacing:-.03em}
+    .inbox-head .small-note{font-size:.8rem;color:#566154}
+    .inbox-head #search{margin:0 0 8px;background:#f3f5ee;border-color:#dce1d5;padding:10px 12px;font-size:15px}
+    .inbox-options{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+    .inbox-options #filter-stage{width:auto;max-width:100%;margin:0;padding:5px 8px;font-size:13px}
+    .inbox-head #product-recovery{margin:0;border:0;background:transparent;padding:0;font-size:13px}
+    .inbox-head #product-recovery[open]{flex:1 0 100%;max-height:26vh;overflow:auto}
+    .inbox-head #product-recovery summary{cursor:pointer}
+    .layout #leads{display:block;padding:3px 0;gap:0}
+    .layout .lead{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:10px;width:100%;margin:0;padding:11px 13px;border:0;border-bottom:1px solid #edf0e9;border-radius:0;background:#fff}
+    .layout .lead[hidden]{display:none}
+    .layout .lead:hover{background:#f5f7f1}
+    .layout .lead[aria-pressed="true"]{background:#e8eee2;box-shadow:inset 4px 0 #597758}
+    .layout .lead:focus-visible{outline:2px solid #486247;outline-offset:-3px}
+    .inbox-avatar{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:12px;background:#dce7d9;color:#314c37;font-weight:750;font-size:13px}
+    .lead:nth-child(3n+2) .inbox-avatar{background:#f1e6d3;color:#624a30}
+    .lead:nth-child(3n+3) .inbox-avatar{background:#e5e8ee;color:#414f65}
+    .inbox-row{display:grid;gap:3px;min-width:0}
+    .layout .lead-name{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .layout .lead-time{flex-shrink:0;font-size:11px;color:#526152}
+    .layout .lead-preview{font-size:12px;color:#505c50;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .layout .lead-stage{margin:0;font-size:11px}
+    #empty-search{padding:16px}
+    .conversation-box>.box-head{background:#fff;padding:12px 17px;margin:0;min-height:62px;border-bottom:1px solid #e4e8dd;gap:10px}
+    .conversation-identity{display:flex;align-items:center;gap:10px;min-width:0}
+    .conversation-identity h2{font-size:1.08rem;margin:0}
+    .conversation-identity #thread-context{display:block;color:#526152;font-size:12px}
+    .conversation-box #messages{margin:0;border:0;border-radius:0;background:#f3f5ef;padding:clamp(14px,3vw,35px)}
+    .conversation-box .message{box-shadow:0 2px 6px #1d2e2012;border-color:#dde3d9}
+    .conversation-box .message.out,.conversation-box .message.from-consultant{background:#e0ebdf}
+    .layout #conversation-tools-panel{padding:14px;border-left:1px solid #e4e8dd}
+    .conversation-box .conversation-return{padding:8px 16px}
+    .conversation-box .composer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;margin:0;padding:10px 16px;background:white}
+    .conversation-box .composer[hidden]{display:none}
+    .conversation-box .composer label,.conversation-box #send-status,.conversation-box #return-message-template{grid-column:1/-1}
+    .conversation-box .composer textarea{min-height:47px;resize:vertical;margin:0;background:#f5f7f2}
+    .conversation-box #send-button{margin:0;min-height:44px;background:#46674c;color:white;border-radius:9px;padding:8px 13px}
+    .conversation-box #send-status{font-size:12px;margin:4px 0}
+    @media(max-width:740px){
+      .layout>.contacts-box{border-right:0}
+      .conversation-box>.box-head{padding:11px}
+      .layout #conversation-tools-panel{border-left:0;border-top:1px solid #e4e8dd}
+      .conversation-box #back-to-contact-list{margin:8px 10px 0;align-self:flex-start}
+      .conversation-box .composer{padding-inline:10px}
+    }
+    .crm-sidebar{overflow-y:auto}
+    .training-description{color:var(--muted);margin:0 0 18px;font-size:15px}
+    .training-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;align-items:start}
+    .training-card{min-width:0;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+    .training-card video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#263c30}
+    .training-copy{padding:14px 16px 16px}
+    .training-copy h2{font-size:1.08rem;margin:0 0 5px}
+    .training-copy p{font-size:.91rem;color:var(--muted);margin:0 0 10px}
+    .training-copy details{border-top:1px solid #e3e8dc;padding-top:9px;font-size:.9rem}
+    .training-copy summary{color:var(--brand);font-weight:700;cursor:pointer}
+    .training-copy ol{padding-left:20px;margin:9px 0 0}
+    .training-copy li+li{margin-top:8px}
+    .training-copy li strong{display:block}
 </style>
 </head>
 <body>
 
   <aside class="crm-sidebar" aria-label="Navegação do CRM">
-    <div class="sidebar-brand"><span class="sidebar-monogram">CB</span><span><strong>CASA BONITA</strong><small>SIERRA · CRM DE VENDAS</small></span></div>
+    <div class="sidebar-brand"><img class="sidebar-logo" src="/assets/casa-bonita-logo.jpg" width="52" height="43" alt=""><span><strong>CASA BONITA</strong><small>SIERRA · CRM DE VENDAS</small></span></div>
     <div class="sidebar-caption">ESPAÇO DO CONSULTOR</div>
     <nav class="crm-nav" id="crm-nav" aria-label="Seções do CRM">
       <button type="button" class="crm-nav-link active" data-crm-view="inicio" aria-current="page"><span>◫</span> Início</button>
@@ -350,6 +418,7 @@
       <button type="button" class="crm-nav-link" data-crm-view="calendar">Calendário</button>
       <button type="button" class="crm-nav-link" data-crm-view="followup"><span>◷</span> Follow-up</button>
       <button type="button" class="crm-nav-link" data-crm-view="resultados"><span>▥</span> Resultados</button>
+      <button type="button" class="crm-nav-link" data-crm-view="videos"><span aria-hidden="true">▷</span> Vídeos explicativos</button>
     </nav>
     <div class="sidebar-bottom"><a href="/">↗ Universidade</a><span>Casa Bonita · Atendimento consultivo</span></div>
   </aside>
@@ -357,6 +426,7 @@
     <div class="header-inner">
       <a class="back" href="/">← Voltar à Universidade</a>
       <a class="back" href="/crm-ajuda.html">Ajuda do CRM</a>
+      <a class="back" href="/crm-acesso.html">Acesso e notificações no celular</a>
       <div class="head-row">
         <div>
           <div class="brand">CASA BONITA | SIERRA</div>
@@ -393,7 +463,8 @@
               <option value="proposta-sem-resposta">Propostas sem resposta há 48 horas</option>
               <option value="sugerido">Follow-up sugerido</option>
               <option value="aguardando">Aguardando resposta do cliente</option>
-              <option value="retorno">Follow-up de hoje e atrasado</option>
+              <option value="retorno">Retornos de hoje e vencidos</option>
+              <option value="retorno-hoje">Retornos de hoje</option>
               <option value="atrasado">Retornos vencidos</option>
               <option value="amanha">Retornos de amanhã</option>
               <option value="orcamento">Orçamentos a elaborar</option>
@@ -437,14 +508,18 @@
     </section>
     <div class="layout" id="conversation-layout">
       <section class="box contacts-box" aria-label="Lista de contatos">
-        <div class="box-head"><h2>Conversas</h2><span class="small-note" id="conversation-count">0</span></div>
+        <div class="inbox-head">
+        <div class="box-head"><h2>Conversas</h2><span class="small-note" id="conversation-count" aria-live="polite">0</span></div>
         <label for="search" class="small-note" style="margin:0 0 6px">Buscar contato</label>
-        <input id="search" class="contact-search" type="search" placeholder="Nome ou telefone" autocomplete="off">
-        <label for="filter-stage" class="small-note" style="display:block;margin:0 0 6px">Filtrar etapa</label>
+        <input id="search" class="contact-search" type="search" placeholder="Nome ou número de telefone" autocomplete="off">
+        <div class="inbox-options">
         <select id="filter-stage" class="contact-search" aria-label="Filtrar contatos por etapa">
           <option value="">Todas as etapas</option>
           <option value="novo">Novo contato</option><option value="em_atendimento">Em atendimento</option>
-          <option value="proposta">Proposta enviada</option><option value="negociacao">Negociação</option>
+          <option value="levantamento">Levantamento de necessidades</option>
+          <option value="orcamento_a_elaborar">Orçamento a elaborar</option>
+          <option value="proposta">Proposta enviada</option><option value="followup">Follow-up</option>
+          <option value="negociacao">Negociação</option>
           <option value="ganho">Venda concluída</option><option value="perdido">Não convertido</option>
         </select>
         <details id="product-recovery">
@@ -459,15 +534,21 @@
           <p id="product-status" class="small-note" role="status"></p>
           <div id="product-results"></div>
         </details>
+        </div>
+        </div>
         <div id="leads"></div>
         <p id="empty-search" class="small-note" hidden>Nenhum contato encontrado.</p>
       </section>
       <section class="box conversation-box">
         <button id="back-to-contact-list" type="button" class="workspace-button">← Voltar à lista</button>
         <div class="box-head">
-          <h2 id="title">Conversa</h2>
+          <div class="conversation-identity">
+            <span id="thread-avatar" class="inbox-avatar" aria-hidden="true">CB</span>
+            <div><h2 id="title">Conversa</h2><span id="thread-context">Selecione um contato</span></div>
+          </div>
           <button id="open-conversation-tools" type="button" class="workspace-button" aria-controls="conversation-tools-panel" aria-expanded="false">Dados e Copiloto</button>
         </div>
+        <section id="muse-qualification" class="crm-muse-panel" aria-label="Qualificação recebida da Muse" hidden></section>
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
         <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
           <div><strong>Próximo passo</strong><p id="conversation-return-summary" role="status"></p></div>
@@ -487,7 +568,7 @@
         <section id="send-panel" class="composer" hidden aria-label="Enviar resposta pelo CRM">
           <label for="send-content" class="small-note" style="display:block;margin-bottom:6px">Responder ao contato selecionado</label>
           <textarea id="send-content" maxlength="4000" placeholder="Digite a resposta ao cliente..."></textarea>
-          <button type="button" id="send-button">Enviar mensagem ↗</button>
+          <button type="button" id="send-button">Enviar</button>
           <p id="send-status" role="status">Envio direto pelo CRM — somente para o contato selecionado.</p>
           <details id="return-message-template">
             <summary>Propor retorno ao cliente</summary>
@@ -515,7 +596,10 @@
             <label for="lead-stage">Etapa de atendimento</label>
             <select id="lead-stage">
               <option value="novo">Novo contato</option><option value="em_atendimento">Em atendimento</option>
-              <option value="proposta">Proposta enviada</option><option value="negociacao">Negociação</option>
+              <option value="levantamento">Levantamento de necessidades</option>
+              <option value="orcamento_a_elaborar">Orçamento a elaborar</option>
+              <option value="proposta">Proposta enviada</option><option value="followup">Follow-up</option>
+              <option value="negociacao">Negociação</option>
               <option value="ganho">Venda concluída</option><option value="perdido">Não convertido</option>
             </select>
           </div>
@@ -538,7 +622,7 @@
             <p class="small-note">Menções nas mensagens de texto do consultor no histórico exibido.</p>
             <ul id="crm-checklist"></ul>
           </details>
-          <section class="assist-panel" aria-label="Copiloto comercial com inteligência artificial">
+        <section id="ai-assist-panel" class="assist-panel" aria-label="Copiloto comercial com inteligência artificial">
             <div class="assist-head"><span>✧ COPILOTO COM IA</span><small>Teste assistido · revisão humana</small></div>
             <div class="field">
               <strong>Próximo passo sugerido</strong>
@@ -667,12 +751,145 @@
       <div class="pipeline-card"><h3>Funil dos atendimentos</h3><div id="pipeline-rows" class="pipeline-rows"></div></div>
       <p class="data-note">Os valores de orçamentos, ticket médio e faturamento não são calculados até existir uma fonte validada de propostas e vendas. Não exibimos estimativas como vendas reais.</p>
     </section>
+    <section id="training-panel" class="crm-workspace" hidden aria-label="Vídeos explicativos">
+      <p class="training-description">Aprenda com demonstrações do CRM em português. Os vídeos têm instruções na tela e cada aula tem um roteiro para consulta.</p>
+      <div class="training-grid">
+        <article class="training-card">
+          <video controls playsinline preload="none" width="1280" height="720" poster="/assets/crm-aulas/meu-dia.webp" aria-labelledby="aula-meu-dia">
+            <source src="/assets/crm-aulas/meu-dia.mp4" type="video/mp4">
+            <a href="/assets/crm-aulas/meu-dia.mp4">Abrir o vídeo</a>
+          </video>
+          <div class="training-copy">
+            <h2 id="aula-meu-dia">Início e Meu Dia</h2>
+            <p>Organize as respostas pendentes, os retornos e os orçamentos do dia.</p>
+            <details>
+              <summary>Ler o roteiro</summary>
+              <ol>
+                <li><strong>Abra o Início</strong> Em Meus compromissos para hoje, veja quem precisa de resposta e quem tem retorno marcado ou vencido.</li>
+                <li><strong>Escolha a pendência</strong> Use Filtrar pendências para separar respostas, retornos de hoje, atrasos e orçamentos. Confira também as propostas sem retorno.</li>
+                <li><strong>Abra o atendimento</strong> Clique no cliente da fila. Leia a última mensagem antes de responder e registre o próximo passo quando combinar um retorno.</li>
+              </ol>
+            </details>
+          </div>
+        </article>
+        <article class="training-card">
+          <video controls playsinline preload="none" width="1280" height="720" poster="/assets/crm-aulas/conversas.webp" aria-labelledby="aula-conversas">
+            <source src="/assets/crm-aulas/conversas.mp4" type="video/mp4">
+            <a href="/assets/crm-aulas/conversas.mp4">Abrir o vídeo</a>
+          </video>
+          <div class="training-copy">
+            <h2 id="aula-conversas">Conversas</h2>
+            <p>Encontre o cliente pelo nome ou número e responda no atendimento certo.</p>
+            <details>
+              <summary>Ler o roteiro</summary>
+              <ol>
+                <li><strong>Encontre o contato</strong> Abra Conversas. Digite o nome ou parte do telefone. Confira o número antes de escolher entre nomes parecidos.</li>
+                <li><strong>Leia o histórico</strong> Abra a conversa e verifique o nome, o número, a etapa e a última mensagem. Abra a mídia do histórico quando estiver disponível.</li>
+                <li><strong>Envie e confira</strong> Revise o texto e clique em Enviar se estiver habilitado na sua conta. Confirme o registro no histórico. Em caso de envio incerto, confira no WhatsApp antes de repetir.</li>
+              </ol>
+            </details>
+          </div>
+        </article>
+        <article class="training-card">
+          <video controls playsinline preload="none" width="1280" height="720" poster="/assets/crm-aulas/copiloto.webp" aria-labelledby="aula-copiloto">
+            <source src="/assets/crm-aulas/copiloto.mp4" type="video/mp4">
+            <a href="/assets/crm-aulas/copiloto.mp4">Abrir o vídeo</a>
+          </video>
+          <div class="training-copy">
+            <h2 id="aula-copiloto">Copiloto</h2>
+            <p>Gere uma sugestão para a conversa aberta, revise e leve o texto para a resposta.</p>
+            <details>
+              <summary>Ler o roteiro</summary>
+              <ol>
+                <li><strong>Abra Dados e Copiloto</strong> Com a conversa certa aberta, clique em Dados e Copiloto. Veja o próximo passo sugerido e a mensagem que explica a dica, quando disponível.</li>
+                <li><strong>Defina o objetivo</strong> Escolha o objetivo, como Responder à conversa ou Follow-up de proposta. Revise o contexto, retire informações pessoais desnecessárias e clique em Gerar com IA.</li>
+                <li><strong>Revise antes de enviar</strong> Confira medidas, preços, estoque e prazo. Usar resposta da IA coloca o rascunho no campo de mensagem. Só clique em Enviar depois de conferir o texto.</li>
+              </ol>
+            </details>
+          </div>
+        </article>
+        <article class="training-card">
+          <video controls playsinline preload="none" width="1280" height="720" poster="/assets/crm-aulas/leads.webp" aria-labelledby="aula-leads">
+            <source src="/assets/crm-aulas/leads.mp4" type="video/mp4">
+            <a href="/assets/crm-aulas/leads.mp4">Abrir o vídeo</a>
+          </video>
+          <div class="training-copy">
+            <h2 id="aula-leads">Leads e Clientes</h2>
+            <p>Identifique novos contatos, encontre sua carteira e mantenha a etapa atualizada.</p>
+            <details>
+              <summary>Ler o roteiro</summary>
+              <ol>
+                <li><strong>Veja quem está chegando</strong> Lead é uma oportunidade ainda em atendimento. Em Leads, veja os contatos na etapa inicial e identifique quem precisa de primeiro atendimento.</li>
+                <li><strong>Localize um cliente</strong> Em Clientes, encontre os contatos atribuídos à sua carteira. Use nome, telefone ou etapa para localizar o relacionamento.</li>
+                <li><strong>Registre a etapa real</strong> Na conversa, abra Dados e Copiloto. Selecione a etapa correspondente e salve uma observação com medidas, preferência ou decisão que precise ser retomada.</li>
+              </ol>
+            </details>
+          </div>
+        </article>
+        <article class="training-card">
+          <video controls playsinline preload="none" width="1280" height="720" poster="/assets/crm-aulas/propostas.webp" aria-labelledby="aula-propostas">
+            <source src="/assets/crm-aulas/propostas.mp4" type="video/mp4">
+            <a href="/assets/crm-aulas/propostas.mp4">Abrir o vídeo</a>
+          </video>
+          <div class="training-copy">
+            <h2 id="aula-propostas">Propostas</h2>
+            <p>Acompanhe orçamentos enviados e deixe o retorno combinado no histórico.</p>
+            <details>
+              <summary>Ler o roteiro</summary>
+              <ol>
+                <li><strong>Veja os orçamentos enviados</strong> Abra Propostas. A lista parte da etapa Proposta enviada. Abra o cliente e confira no histórico o que foi apresentado.</li>
+                <li><strong>Atualize após apresentar</strong> Depois de enviar o orçamento, registre a etapa Proposta enviada. Se a conversa avançar, ajuste para a etapa correspondente.</li>
+                <li><strong>Combine o próximo passo</strong> Clique em Agendar retorno. Preencha a data e uma ação concreta, como ligar para revisar a proposta, e salve.</li>
+              </ol>
+            </details>
+          </div>
+        </article>
+        <article class="training-card">
+          <video controls playsinline preload="none" width="1280" height="720" poster="/assets/crm-aulas/retornos.webp" aria-labelledby="aula-retornos">
+            <source src="/assets/crm-aulas/retornos.mp4" type="video/mp4">
+            <a href="/assets/crm-aulas/retornos.mp4">Abrir o vídeo</a>
+          </video>
+          <div class="training-copy">
+            <h2 id="aula-retornos">Calendário e Follow-up</h2>
+            <p>Veja os compromissos marcados e acompanhe as conversas sem movimentação.</p>
+            <details>
+              <summary>Ler o roteiro</summary>
+              <ol>
+                <li><strong>Consulte o Calendário</strong> Abra Calendário e selecione uma data. Veja quais compromissos estão cadastrados para aquele dia na sua carteira.</li>
+                <li><strong>Priorize os retornos</strong> Em Follow-up, comece por Atrasados e Hoje. Confira também Próximos dias e Sem data combinada para planejar os próximos contatos.</li>
+                <li><strong>Confira antes de retomar</strong> Nas conversas sem movimentação, abra o histórico e veja quem falou por último. Conclua o retorno na conversa depois de executar o combinado.</li>
+              </ol>
+            </details>
+          </div>
+        </article>
+        <article class="training-card">
+          <video controls playsinline preload="none" width="1280" height="720" poster="/assets/crm-aulas/resultados.webp" aria-labelledby="aula-resultados">
+            <source src="/assets/crm-aulas/resultados.mp4" type="video/mp4">
+            <a href="/assets/crm-aulas/resultados.mp4">Abrir o vídeo</a>
+          </video>
+          <div class="training-copy">
+            <h2 id="aula-resultados">Resultados</h2>
+            <p>Leia as vendas registradas, os retornos e o funil da sua carteira.</p>
+            <details>
+              <summary>Ler o roteiro</summary>
+              <ol>
+                <li><strong>Leia os indicadores</strong> Em Resultados, veja contatos, orçamentos a elaborar ou enviados, retornos e vendas registradas.</li>
+                <li><strong>Identifique o acúmulo</strong> No Funil dos atendimentos, veja onde estão as oportunidades. Se houver acúmulo em propostas, volte à carteira e confira quem precisa de retorno.</li>
+                <li><strong>Registre o fechamento</strong> Marque Venda concluída na conversa somente depois do fechamento. O indicador usa essa etapa e a conversão é calculada pela quantidade de contatos cadastrados.</li>
+              </ol>
+            </details>
+          </div>
+        </article>
+      </div>
+    </section>
   </main>
   <dialog id="media-image-dialog" class="media-image-dialog" aria-label="Foto ampliada">
     <form method="dialog"><button type="submit" autofocus>Fechar</button></form>
     <img alt="Imagem recebida">
   </dialog>
   <script src="/assets/crm-checklist.js?v=retornos"></script>
+  <script src="/assets/crm-muse.js?v=1"></script>
+  <script src="/assets/crm-mobile.js?v=1"></script>
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co', KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
@@ -693,8 +910,30 @@ const STAGE_LABELS={
   perdido:'Venda perdida'
 };
 let leads=[],selected=null,leadSignature='',renderedMessages=[],loading=false,messageRequest=0,selectedLeadId=null;
+let openNotificationLead=/[?&]lead=([0-9a-f-]{36})(?:&|$)/i.exec(window.location?.search||'')?.[1]||null;
 const previewCache=new Map();
 const el=id=>document.getElementById(id);
+const musePanel=window.CrmMuse?.createPanel({
+  container:el('muse-qualification'),demoMode,
+  getToken:async()=>{
+    const {data,error}=await sb.auth.getSession();
+    if(error||!data?.session?.access_token)throw new Error('session_required');
+    return data.session.access_token;
+  }
+});
+if(!demoMode)window.CrmMobile?.init({getToken:async()=>{
+  const {data,error}=await sb.auth.getSession();return error?null:data?.session?.access_token||null;
+}});
+const isMuseSelection=()=>leads.some(lead=>lead.id===selected&&lead.source==='muse');
+const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
+const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
+const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
+let museSessionUser=null;
+sb.auth.onAuthStateChange?.((event,session)=>{
+  const user=session?.user?.id||null;
+  if(event==='SIGNED_OUT'||(museSessionUser&&museSessionUser!==user))musePanel?.reset();
+  museSessionUser=user;
+});
 const fullscreenToggle=el('fullscreen-toggle');
 if(fullscreenToggle){
   fullscreenToggle.addEventListener('click',async()=>{
@@ -722,7 +961,7 @@ if(fullscreenToggle){
 
 /* Navegação e métricas do CRM: sempre derivadas dos dados reais da conta. */
 let crmView='inicio';
-const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Prospecção','Acompanhe a carteira de prospecção atribuída à sua conta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.']};
+const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Prospecção','Acompanhe a carteira de prospecção atribuída à sua conta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.'],videos:['Vídeos explicativos','Tutoriais do CRM Casa Bonita']};
 function navigateCRM(view){
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
@@ -740,7 +979,10 @@ function navigateCRM(view){
   el('prospecting-panel').hidden=view!=='prospeccao';
   el('calendar-panel').hidden=view!=='calendar';
   el('results-panel').hidden=view!=='resultados';
-  document.querySelector('.layout').hidden=['followup','resultados','calendar','prospeccao'].includes(view);
+  el('training-panel').hidden=view!=='videos';
+  if(view!=='videos')el('training-panel').querySelectorAll('video').forEach(video=>video.pause());
+  document.querySelector('.layout').hidden=['followup','resultados','calendar','prospeccao','videos'].includes(view);
+  if(document.querySelector('.layout').hidden)musePanel?.reset();
   const stage=el('filter-stage');
   stage.value=view==='propostas'?'proposta':view==='leads'?'novo':'';
   applyContactFilter();
@@ -750,11 +992,11 @@ function navigateCRM(view){
     else void load();
   }
 }
-function inactivityHours(lead){return lead.last_message_at?Math.max(0,(Date.now()-Date.parse(lead.last_message_at))/3600000):Infinity}
+function inactivityHours(lead){return leadActivity(lead)?Math.max(0,(Date.now()-Date.parse(leadActivity(lead)))/3600000):Infinity}
 function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
 
 function followupAlertGroups(){
-  const active=leads.filter(l=>!['ganho','perdido'].includes(l.stage)&&l.last_message_at&&Number.isFinite(Date.parse(l.last_message_at)));
+  const active=businessLeads().filter(l=>!['ganho','perdido'].includes(l.stage)&&leadActivity(l)&&Number.isFinite(Date.parse(leadActivity(l))));
   const groups={24:[],72:[],168:[]};
   for(const lead of active){
     const hours=inactivityHours(lead);
@@ -799,14 +1041,15 @@ const FOLLOWUP_ACTIONS={
 function openFollowupLead(lead){
   navigateCRM('conversas');
   openLead(lead);
-  el('ai-purpose').value=['proposta','negociacao'].includes(lead.stage)?'followup':'retomada';
+  if(lead.crm_last_message_direction==='entrada')el('ai-purpose').value='resposta';
+  else el('ai-purpose').value=['proposta','negociacao'].includes(lead.stage)?'followup':'retomada';
   checkCopilotContext();
 }
 const RESPONSE_PRIORITY_MS=15*60*1000;
 let todayQueueSignature;
 el('today-queue-filter').addEventListener('change',renderReturnAgenda);
 function renderTodayQueue(today){
-  const active=leads.filter(lead=>!['ganho','perdido'].includes(lead.stage));
+  const active=businessLeads().filter(lead=>!['ganho','perdido'].includes(lead.stage));
   const now=Date.now();
   const filter=el('today-queue-filter').value;
   const nextDay=new Date(today+'T00:00:00Z');
@@ -815,12 +1058,14 @@ function renderTodayQueue(today){
   const folderSelect=el('today-queue-filter');
   const suggestions=active.filter(lead=>lead.crm_last_message_direction==='saida'&&
     !lead.next_contact_on&&now-Date.parse(lead.last_message_at)>=48*60*60*1000);
+  const suggestedIds=new Set(suggestions.map(lead=>lead.id));
+  const suggestionReason='Sem resposta registrada há pelo menos 48 horas e sem retorno agendado';
   const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
   const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
-  const needsProspecting=lead=>lead.stage==='novo'&&!lead.last_message_at;
+  const needsProspecting=lead=>lead.source!=='muse'&&lead.stage==='novo'&&!lead.last_message_at;
   const priorities=el('today-priorities');
   if(!priorities.children.length){
-    for(const [key,label] of [['resposta','Responder clientes'],['retorno','Retornos devidos'],['atrasado','Retornos vencidos'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
+    for(const [key,label] of [['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
       const button=node('button','');
       button.type='button';
       button.className='today-priority';
@@ -832,7 +1077,8 @@ function renderTodayQueue(today){
   }
   const priorityCounts={
     resposta:active.filter(lead=>lead.crm_last_message_direction==='entrada').length,
-    retorno:active.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today).length,
+    'retorno-hoje':active.filter(lead=>lead.next_contact_on===today).length,
+    amanha:active.filter(lead=>lead.next_contact_on===tomorrow).length,
     atrasado:active.filter(lead=>lead.next_contact_on&&lead.next_contact_on<today).length,
     'proposta-sem-resposta':unansweredProposals.length,
     proposta:active.filter(needsProposalReturn).length,
@@ -864,7 +1110,8 @@ function renderTodayQueue(today){
   for(const lead of due){
     const date=lead.next_contact_on.split('-').reverse().join('/');
     const label=filter==='amanha'?'Retorno amanhã':lead.next_contact_on<today?'Retorno atrasado':'Retorno hoje';
-    const category=filter==='amanha'?'amanha':filter==='atrasado'&&lead.next_contact_on<today?'atrasado':'retorno';
+    const category=filter==='amanha'?'amanha':filter==='atrasado'&&lead.next_contact_on<today?'atrasado':
+      filter==='retorno-hoje'&&lead.next_contact_on===today?'retorno-hoje':'retorno';
     items.set(lead.id,{lead,reasons:[[category,label+' · '+date]]});
   }
   for(const lead of filter==='amanha'?[]:active){
@@ -883,6 +1130,7 @@ function renderTodayQueue(today){
     }
     if(needsProposalReturn(lead))
       reasons.push(['proposta','Proposta sem retorno definido']);
+    if(suggestedIds.has(lead.id))reasons.push(['sugerido',suggestionReason]);
     if(isUnread(lead))reasons.push(['nao-lida','Conversa não lida']);
     if(!reasons.length||(!filter&&!items.has(lead.id)&&reasons.every(([category])=>category==='nao-lida')))continue;
     if(items.has(lead.id))items.get(lead.id).reasons.push(...reasons);
@@ -891,7 +1139,7 @@ function renderTodayQueue(today){
   if(filter==='atendidos'){
     items.clear();
     const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
-    for(const lead of leads){
+    for(const lead of businessLeads()){
       const sent=Date.parse(lead.last_message_at);
       if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today)
         items.set(lead.id,{lead,reasons:[['atendidos','Última mensagem enviada hoje']]});
@@ -911,14 +1159,14 @@ function renderTodayQueue(today){
   }
   if(filter==='sugerido'){
     items.clear();
-    for(const lead of suggestions)items.set(lead.id,{lead,reasons:[['sugerido','Sem resposta registrada há pelo menos 48 horas e sem retorno agendado']]});
+    for(const lead of suggestions)items.set(lead.id,{lead,reasons:[['sugerido',suggestionReason]]});
   }
   const isPriority=({reasons})=>reasons.some(([category])=>category==='prioridade-resposta');
   const visible=[...items.values()].filter(({reasons})=>!filter||reasons.some(([category])=>category===filter))
     .sort((a,b)=>Number(isPriority(b))-Number(isPriority(a))||
       (isPriority(a)?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
   const signature=JSON.stringify([filter,items.size,visible.map(({lead,reasons})=>
-    [lead.id,lead.display_name,lead.stage,lead.next_contact_action,reasons])]);
+    [lead.id,clientName(lead),lead.stage,lead.next_contact_action,reasons])]);
   if(signature===todayQueueSignature)return;
   todayQueueSignature=signature;
   el('today-queue-status').textContent=filter&&filter!=='amanha'&&filter!=='atendidos'?visible.length+' de '+items.size+' contatos':items.size+' '+(items.size===1?'contato':'contatos');
@@ -943,7 +1191,7 @@ function renderTodayQueue(today){
 function renderReturnAgenda(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   renderTodayQueue(today);
-  const active=leads.filter(lead=>!['novo','ganho','perdido'].includes(lead.stage)||(
+  const active=businessLeads().filter(lead=>!['novo','ganho','perdido'].includes(lead.stage)||(
     lead.stage==='novo'&&lead.next_contact_on));
   const scheduled=active.filter(lead=>lead.next_contact_on)
     .sort((a,b)=>a.next_contact_on.localeCompare(b.next_contact_on));
@@ -999,7 +1247,7 @@ function renderCalendar(){
   const first=calendarMonthDate(calendarDay),month=calendarDay.slice(0,7);
   const days=new Date(calendarMonthDate(calendarDay,1).getTime()-86400000).getUTCDate();
   const today=calendarToday();
-  const byDay=calendarCommitments(leads,month);
+  const byDay=calendarCommitments(businessLeads(),month);
   el('calendar-month').textContent=calendarLabel.format(first);
   el('calendar-note').textContent='Reuniões e retornos cadastrados como próximo passo de cada cliente.';
   const cells=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=>node('strong',String(day)));
@@ -1032,11 +1280,12 @@ function renderCalendar(){
 function renderBusinessPanels(){
   if(crmView==='calendar')renderCalendar();
   renderReturnAgenda();
-  const total=leads.length;
-  const stageCount=stage=>leads.filter(l=>l.stage===stage).length;
+  const commercial=businessLeads();
+  const total=commercial.length;
+  const stageCount=stage=>commercial.filter(l=>l.stage===stage).length;
   const won=stageCount('ganho'),proposals=stageCount('proposta'),negotiations=stageCount('negociacao');
-  el('kpi-active').textContent=leads.filter(l=>!['ganho','perdido'].includes(l.stage)).length;
-  el('kpi-unread').textContent=leads.filter(isUnread).length;
+  el('kpi-active').textContent=commercial.filter(l=>!['ganho','perdido'].includes(l.stage)).length;
+  el('kpi-unread').textContent=commercial.filter(isUnread).length;
   el('kpi-proposals').textContent=proposals;
   el('kpi-negotiations').textContent=negotiations;
   el('kpi-won').textContent=won;
@@ -1044,7 +1293,7 @@ function renderBusinessPanels(){
   el('result-quotes-pending').textContent=stageCount('orcamento_a_elaborar');
   el('result-quotes-sent').textContent=proposals;
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
-  el('result-followups').textContent=leads.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today&&
+  el('result-followups').textContent=commercial.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today&&
     !['ganho','perdido'].includes(lead.stage)).length;
   el('result-won').textContent=won;
   el('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
@@ -1139,7 +1388,7 @@ function buildCopilotBriefing(lead){
   return lines.concat(messages).join('\n');
 }
 function canUseSuggestion(){
-  return sendingEnabled && selected && copilotForLead===selected && copilotLastMessage &&
+  return !isMuseSelection() && sendingEnabled && selected && copilotForLead===selected && copilotLastMessage &&
     copilotLastContext===getCopilotContext() && copilotLastHistory===getCopilotHistory();
 }
 function getCopilotHistory(){
@@ -1167,6 +1416,7 @@ function checkCopilotContext(){
   }
 }
 const COPILOT_PURPOSE={
+  resposta:'Responda primeiro à última pergunta ou solicitação pendente do cliente, com base no histórico. Se faltar uma informação, diga o que precisa confirmar. Se houver um retorno combinado, preserve a ação e a data registradas, salvo se uma mensagem posterior alterar o combinado.',
   rascunho_proposta:'Prepare um rascunho comercial para revisão. Na análise, liste produto, medidas, acabamento, local de entrega e investimento somente se constarem no histórico. Separe os dados a confirmar. Na mensagem de WhatsApp, resuma a solução e proponha o próximo passo. Nunca invente preço, estoque, desconto, frete ou prazo, nem trate o interesse do cliente como pedido confirmado.',
   pre_atendimento:'Prepare a abertura conforme o roteiro da Casa Bonita. Faça a pergunta mais útil ainda sem resposta. Se o consultor já se apresentou, continue a conversa.',
   objecao:'Identifique a objeção real e proponha uma resposta consultiva. Se houver receio de comprar de outra cidade, acolha a preocupação, use os fatos da Casa Bonita quando forem pertinentes e ofereça vídeo da peça ou confirmação da entrega. Só mencione frete, prazo ou pós-venda quando confirmados. Se a objeção estiver incerta, pergunte com naturalidade.',
@@ -1297,7 +1547,7 @@ function updateLiveTip(lead){
 async function askCopilot(event){
   if(isSupervision){event?.preventDefault();return;}
   event.preventDefault();
-  if(!selected||questionInFlight)return;
+  if(!selected||questionInFlight||isMuseSelection())return;
   const question=redactCrmContext(el('ai-question').value.trim());
   if(!question)return;
   const leadId=selected, generation=questionView, history=getCopilotHistory();
@@ -1337,6 +1587,7 @@ async function askCopilot(event){
 }
 function updateSuggestion(){
   const lead=leads.find(l=>l.id===selected);
+  el('ai-assist-panel').hidden=lead?.source==='muse';
   if(copilotForLead!==selected){
     copilotForLead=selected;copilotGeneration++;copilotDirty=false;
     copilotBusy=false;questionInFlight=false;
@@ -1353,6 +1604,10 @@ function updateSuggestion(){
     el('suggestion-copy').disabled=true;
     el('ai-analysis').textContent='';el('ai-analysis-details').hidden=true;
     el('ai-status').textContent=lead?'Aguardando sua confirmação para consultar a IA.':'Selecione uma conversa para começar.';
+  }
+  if(lead?.source==='muse'){
+    for(const id of ['ai-briefing','ai-purpose','ai-question','ai-ask','ai-generate','suggestion-use'])el(id).disabled=true;
+    return;
   }
   if(!copilotDirty)el('ai-briefing').value=buildCopilotBriefing(lead);
   el('ai-briefing').disabled=!lead;
@@ -1410,7 +1665,7 @@ el('ai-briefing').addEventListener('input',()=>{
 el('ai-purpose').addEventListener('change',checkCopilotContext);
 el('ai-generate').addEventListener('click',async()=>{
   if(isSupervision)return;
-  if(!selected||copilotBusy)return;
+  if(!selected||copilotBusy||isMuseSelection())return;
   const leadId=selected,request=++copilotGeneration;
   const briefing=getCopilotContext();
   const lastMessage=renderedMessages.at(-1);
@@ -1646,7 +1901,18 @@ function renderMessage(row){
     const generation=mediaGeneration,leadId=selected;
     button.onclick=()=>viewMedia(row.id,kind,button,div,generation,leadId);
     div.append(button);
-    if(autoDisplay){
+    if(kind==='video'){
+      button.textContent='Abrir vídeo recebido';
+      let started=false;
+      const load=()=>{
+        if(started||button.hidden||!button.isConnected)return;
+        started=true;
+        return viewMedia(row.id,kind,button,div,generation,leadId).finally(()=>{started=false});
+      };
+      button.onclick=()=>{mediaObserver?.unobserve(div);pendingMedia.delete(div);void load()};
+      if(mediaObserver){pendingMedia.set(div,load);mediaObserver.observe(div)}
+      else queueMedia(load);
+    }else if(autoDisplay){
       button.disabled=true;
       const load=()=>viewMedia(row.id,kind,button,div,generation,leadId);
       if(mediaObserver){
@@ -1673,7 +1939,7 @@ async function checkSending(){
     const d=await r.json();
     sendingEnabled=Boolean(d.enabled);
   }catch{sendingEnabled=false}
-  el('send-panel').hidden=!(sendingEnabled&&selected);
+  el('send-panel').hidden=!(sendingEnabled&&selected&&!isMuseSelection());
   el('suggestion-use').disabled=!canUseSuggestion();
 }
 function prepareComposer(lead){
@@ -1687,7 +1953,7 @@ function prepareComposer(lead){
     el('return-template-status').textContent='';
     el('send-status').textContent='Envio direto pelo CRM — somente para o contato selecionado.';
   }
-  el('send-panel').hidden=!sendingEnabled;
+  el('send-panel').hidden=!sendingEnabled||lead.source==='muse';
 }
 const RETURN_TEMPLATE_ACTIONS={
   ligar:'te ligar',
@@ -1696,7 +1962,7 @@ const RETURN_TEMPLATE_ACTIONS={
   proposta:'te enviar a proposta',
 };
 el('use-return-template').addEventListener('click',()=>{
-  if(!selected||composerLeadId!==selected||!sendingEnabled)return;
+  if(!selected||composerLeadId!==selected||!sendingEnabled||isMuseSelection())return;
   const status=el('return-template-status');
   const date=el('return-template-date').value;
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -1716,7 +1982,7 @@ el('use-return-template').addEventListener('click',()=>{
 });
 async function sendMessage(){
   if(isSupervision)return;
-  if(sending||!sendingEnabled||!selected)return;
+  if(sending||!sendingEnabled||!selected||isMuseSelection())return;
   const leadId=selected;
   const field=el('send-content');
   const submittedDraft=field.value;
@@ -1773,6 +2039,7 @@ async function sendMessage(){
   }
 }
 function clearInbox(){
+  musePanel?.reset();
   el('architect-portfolio').hidden=true;
   el('prospecting-nav').hidden=true;
   el('architect-list').replaceChildren();
@@ -1793,9 +2060,10 @@ function clearInbox(){
   el('send-panel').hidden=true;
   selectedLeadId=null;
   el('empty-search').hidden=true;
-  el('title').textContent='Conversa';
+  renderThreadIdentity(null);
   el('messages').textContent='Selecione um contato.';
   previewCache.clear();
+  conversationNames.clear();
   renderBusinessPanels();updateSuggestion();
   const summary=el('contact-summary');if(summary)summary.textContent='Selecione um contato para ver seus dados.';
 }
@@ -1930,8 +2198,20 @@ function findConversationName(history){
   }
   return names.size===1?[...names.values()][0]:null;
 }
+function contactInitials(name){
+  return name.trim().split(/\s+/).slice(0,2).map(part=>[...part][0]).join('').toLocaleUpperCase('pt-BR')||'CB';
+}
+function renderThreadIdentity(lead){
+  const name=lead?clientName(lead):'Conversa';
+  el('title').textContent=name;
+  el('thread-avatar').textContent=lead?contactInitials(name):'CB';
+  el('thread-context').textContent=lead
+    ?[lead.source==='muse'?'Qualificado pela Muse':null,lead.phone,STAGE_LABELS[lead.stage]||'Novo contato'].filter(Boolean).join(' · ')
+    :'Selecione um contato';
+}
 function renderLeads(next){
-  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.last_message_at,l.last_read_at]));
+  next=next.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.source,leadActivity(l),l.last_read_at]));
   leads=next;
   renderBusinessPanels();updateSuggestion();
   const total=el('conversation-count');if(total)total.textContent=next.length+' conversas';
@@ -1944,13 +2224,17 @@ function renderLeads(next){
     const b=document.createElement('button');b.className='lead';
     const top=document.createElement('span');top.className='lead-top';
     const name=node('span',clientName(l));name.className='lead-name';
-    const time=node('span',l.last_message_at?new Date(l.last_message_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
+    const time=node('span',leadActivity(l)?new Date(leadActivity(l)).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');
     time.className='lead-time';top.append(name,time);
-    const preview=node('span',previewCache.get(l.id)||('WhatsApp • '+l.phone));preview.className='lead-preview';
+    const preview=node('span',previewCache.get(l.id)||(l.source==='muse'?'Lead qualificado pela Muse':l.phone?'WhatsApp • '+l.phone:'Sem telefone informado'));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
+    if(isMuseTest(l)){const test=node('span','TESTE FICTÍCIO');test.className='crm-muse-test';stage.append(' ',test);}
     const active=l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at));
     if(active){const badge=node('span','Nova atividade');badge.className='lead-new';stage.append(' ',badge)}
-    b.append(top,preview,stage);
+    const avatar=node('span',contactInitials(clientName(l)));avatar.className='inbox-avatar';
+    avatar.setAttribute('aria-hidden','true');
+    const row=document.createElement('span');row.className='inbox-row';row.append(top,preview,stage);
+    b.append(avatar,row);
     b.dataset.leadId=l.id;
     b.setAttribute('aria-pressed',String(selected===l.id));
     b.onclick=()=>openLead(l);
@@ -1961,6 +2245,7 @@ function renderLeads(next){
 }
 const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 async function refreshMessages(lead,manual=false){
+  void musePanel?.load(lead);
   const request=++messageRequest;
   try{
     const {data,error}=isSupervision
@@ -1980,13 +2265,13 @@ async function refreshMessages(lead,manual=false){
         if(suggested)conversationNames.set(lead.id,suggested);
         else conversationNames.delete(lead.id);
         renderLeads(leads.slice());
-        el('title').textContent=clientName(lead);
+        renderThreadIdentity(lead);
       }
     }
     renderCrmChecklist(el('crm-checklist'),history,el('crm-review-summary'),lead.stage);
     renderCrmReturnStatus(el('contact-return-status'),lead);
   renderConversationReturn(lead);
-    el('crm-checklist-panel').hidden=false;
+    el('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
     const rows=history.map(m=>{
       const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
         (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
@@ -2011,8 +2296,9 @@ async function refreshMessages(lead,manual=false){
     const container=el('messages');
     const wasNearBottom=container.scrollHeight-container.scrollTop-container.clientHeight<110;
     if(!rows.length){
-      if(renderedMessages.length || el('messages').textContent!=='Nenhuma mensagem registrada.'){
-        el('messages').textContent='Nenhuma mensagem registrada.';
+      const empty=lead.source==='muse'?'Qualificação recebida da Muse. O histórico do canal ainda não está conectado.':'Nenhuma mensagem registrada.';
+      if(renderedMessages.length || el('messages').textContent!==empty){
+        el('messages').textContent=empty;
       }
     }else{
       // Mensagens idênticas não são redesenhadas. Mensagens novas são apenas acrescentadas,
@@ -2028,7 +2314,7 @@ async function refreshMessages(lead,manual=false){
       }
     }
     renderedMessages=rows;
-    if(!isSupervision&&selected===lead.id){
+    if(!isSupervision&&selected===lead.id&&lead.source!=='muse'){
       const freshContext=buildCopilotBriefing(lead);
       if(!copilotDirty)el('ai-briefing').value=freshContext;
       checkCopilotContext();
@@ -2117,9 +2403,9 @@ function showLeadTools(lead){
   const summary=el('contact-summary');
   if(summary){
     summary.replaceChildren();
-    summary.append(node('strong',clientName(lead)),node('span','WhatsApp: '+lead.phone),
+    summary.append(node('strong',clientName(lead)),node('span',lead.source==='muse'?'Qualificado pela Muse'+(lead.phone?' · Telefone: '+lead.phone:' · Sem telefone informado'):'WhatsApp: '+(lead.phone||'Não informado')),
       node('span','Etapa: '+(STAGE_LABELS[lead.stage]||'Novo contato')));
-    if(/^[0-9]{10,15}$/.test(lead.phone||'')){
+    if(lead.source!=='muse'&&/^[0-9]{10,15}$/.test(lead.phone||'')){
       const whatsapp=node('a','Abrir conversa no WhatsApp');
       whatsapp.className='media-link';whatsapp.href='https://wa.me/'+lead.phone;
       whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
@@ -2153,6 +2439,7 @@ async function updateLeadFields(changes){
     const current=leads.find(l=>l.id===id);
     if(current){
       Object.assign(current,data);
+      renderThreadIdentity(current);
       showBuilderLabel(current);
       renderCrmReturnStatus(el('contact-return-status'),current);
       renderConversationReturn(current);
@@ -2208,6 +2495,7 @@ async function showPendingReturnTasks(lead){
   }
 }
 el('back-to-contact-list').addEventListener('click',()=>{
+  musePanel?.reset();
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   el('search').focus();
@@ -2217,11 +2505,12 @@ async function openLead(lead){
   if(window.matchMedia?.('(max-width:740px)').matches)el('back-to-contact-list').focus();
   if(selected!==lead.id){
     disposeMedia();
+    musePanel?.reset();
     selected=lead.id;renderedMessages=[];
     setReturnEditor(false);
     el('return-editor-status').textContent='';
     el('crm-checklist-panel').hidden=true;
-    el('title').textContent=clientName(lead);
+    renderThreadIdentity(lead);
     el('messages').textContent='Carregando...';
     syncSelection();
     if(!isSupervision){showLeadTools(lead);updateSuggestion();}
@@ -2252,7 +2541,8 @@ async function loadSupervision(){
   renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
   el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
   el('supervision-execution').hidden=false;
-  const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks:null;
+  const testLeadIds=new Set(leads.filter(isMuseTest).map(lead=>lead.id));
+  const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks.filter(task=>!testLeadIds.has(task.lead_id)):null;
   const done=tasks?.filter(task=>task.completed_at).length;
   el('supervision-execution-status').textContent=tasks?
     tasks.length+' previstos · '+done+' concluídos · '+(tasks.length-done)+' pendentes'+
@@ -2260,7 +2550,7 @@ async function loadSupervision(){
     'Execução dos retornos indisponível.';
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
-  else if(selected){selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];el('title').textContent='Conversa';el('messages').textContent='Selecione um contato.';}
+  else if(selected){musePanel?.reset();selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];renderThreadIdentity(null);el('messages').textContent='Selecione um contato.';}
   setSync('Supervisão · atualização a cada 15 segundos');
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -2338,7 +2628,7 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction')
+      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction')
       .eq('owner_consultant_id',owner)
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
@@ -2366,6 +2656,7 @@ async function load(){
       return;
     }
     renderLeads(await loadConsultantLeads(user.id));
+    if(openNotificationLead){const target=leads.find(l=>l.id===openNotificationLead);openNotificationLead=null;if(target)await openLead(target);else setSync('O lead da notificação não está mais nesta carteira.');}
     const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
     el('prospecting-nav').hidden=false;
     el('prospecting-nav').textContent=builderPortfolio?'Construtoras':'Arquitetos';
@@ -2376,7 +2667,7 @@ async function load(){
       else await refreshArchitectPortfolio(user.id);
     }
     renderBusinessPanels();
-    el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.';
+    el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.'+(user.email?' Conta do CRM · '+user.email:'');
     if(selected){
       const current=leads.find(l=>l.id===selected);
       if(current){
@@ -2385,13 +2676,14 @@ async function load(){
       }
       else{
         disposeMedia();
+        musePanel?.reset();
         selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];
         el('crm-checklist-panel').hidden=true;
         el('crm-checklist').replaceChildren();
         el('contact-tools').hidden=true;
         el('conversation-return').hidden=true;
         el('send-panel').hidden=true;
-        el('title').textContent='Conversa';
+        renderThreadIdentity(null);
         el('messages').textContent='Selecione um contato.';
       }
     }
@@ -2408,7 +2700,7 @@ async function load(){
     }
   }
 }
-window.addEventListener('pagehide',disposeMedia);
+window.addEventListener('pagehide',()=>{disposeMedia();musePanel?.dispose();});
 el('send-button').addEventListener('click',sendMessage);
 el('send-content').addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
@@ -2436,6 +2728,7 @@ setInterval(()=>{if(!document.hidden)load()},REFRESH_MS);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 window.addEventListener('focus',()=>{if(!document.hidden)load()});
 window.addEventListener('online',()=>load());
+if(window.location?.hash==='#videos')navigateCRM('videos');
 if(demoMode){
   loadConsultantDemo().catch(()=>{el('status').textContent='Não foi possível abrir a demonstração agora.';});
 }else{

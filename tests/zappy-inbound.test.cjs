@@ -266,3 +266,109 @@ test('envio pelo dispositivo usa o mesmo identificador no reenvio e no eco', () 
   assert.deepEqual(identity(normalizeEvent(JSON.parse(JSON.stringify(sent)), instance)), identity(first));
   assert.deepEqual(identity(normalizeEvent(echo, instance)), identity(first));
 });
+
+test('distingue a origem de envios assinados e grava cada mensagem uma vez', async t => {
+  const handler = require('../api/zappy-inbound.js');
+  const owner = 'ff819b24-a03e-4e24-a37b-8369db465fd9';
+  const lead = 'a00fba56-2c7e-4748-bd5d-87f6e3643756';
+  const secret = 'fictitious-webhook-secret';
+  const phone = '5544777777777';
+  const text = 'Mensagem fictícia que não deve ir ao log';
+  const updates = {
+    VERCEL_ENV: 'preview', ZAPPY_INBOUND_ENABLED: 'true',
+    SUPABASE_URL: 'https://unit-test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fake-unit-key',
+    CRM_THIAGO_USER_ID: owner, ZAPPY_INSTANCE_ID: instance, ZAPPY_WEBHOOK_SECRET: secret
+  };
+  const previous = Object.fromEntries(Object.keys(updates).map(key => [key, process.env[key]]));
+  Object.assign(process.env, updates);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  const saved = new Map();
+  const logs = [];
+  const writes = [];
+  t.mock.method(console, 'info', (name, details) => logs.push({ name, ...details }));
+  t.mock.method(console, 'warn', (name, details) => logs.push({ name, ...details }));
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    assert.equal(url.origin, 'https://unit-test.invalid');
+    if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'GET') {
+      assert.equal(url.searchParams.get('phone'), 'eq.' + phone);
+      return Response.json([{ id: lead, owner_consultant_id: owner }]);
+    }
+    assert.equal(url.pathname, '/rest/v1/crm_pilot_messages');
+    if (options.method === 'GET') {
+      assert.equal(url.searchParams.get('instance_id'), 'eq.' + instance);
+      const id = url.searchParams.get('external_message_id').slice(3);
+      return Response.json(saved.has(id) ? [saved.get(id)] : []);
+    }
+    assert.equal(options.method, 'POST');
+    const row = JSON.parse(options.body);
+    assert.equal(row.instance_id, instance);
+    assert.equal(row.lead_id, lead);
+    assert.equal(row.direction, 'saida');
+    writes.push(row.external_message_id);
+    saved.set(row.external_message_id, row);
+    return new Response(null, { status: 201 });
+  });
+
+  async function deliver(event) {
+    const raw = Buffer.from(JSON.stringify(event));
+    const signature = 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex');
+    const req = {
+      method: 'POST',
+      url: '/api/zappy-inbound?origem=cima',
+      headers: { 'x-webhook-signature': signature },
+      async *[Symbol.asyncIterator]() { yield raw; }
+    };
+    const res = {
+      setHeader() {},
+      status(code) { this.code = code; return this; },
+      json(body) { this.body = body; return this; },
+      end() { return this; }
+    };
+    await handler(req, res);
+    return res;
+  }
+
+  const device = {
+    event: 'message.sent',
+    payload: {
+      instance_id: instance, message_id: 'fake-device-id', source: 'device', to: phone, type: 'text',
+      message: { id: 'fake-device-id', chat: phone, is_from_me: true, type: 'text', text }
+    }
+  };
+  const api = {
+    event: 'message.sent',
+    payload: { instance_id: instance, message_id: 'fake-api-id', source: 'api', to: phone, type: 'text', content: text }
+  };
+  const unknown = { ...api, payload: { ...api.payload, message_id: 'fake-unknown-id', source: undefined } };
+  const echo = { ...device, event: 'message.received' };
+  const ignored = { ...api, payload: { ...api.payload, source: 'valor arbitrário privado', to: '1@lid' } };
+
+  assert.equal((await deliver(device)).body.status, 'stored');
+  assert.equal((await deliver(device)).body.status, 'duplicate');
+  assert.equal((await deliver(echo)).body.status, 'duplicate');
+  assert.equal((await deliver(api)).body.status, 'stored');
+  assert.equal((await deliver(unknown)).body.status, 'stored');
+  assert.equal((await deliver(ignored)).code, 204);
+
+  assert.deepEqual(writes, ['fake-device-id', 'fake-api-id', 'fake-unknown-id']);
+  assert.deepEqual(logs.map(({ name, webhook_origin, event_type, status, send_source }) =>
+    [name, webhook_origin, event_type, status, send_source]), [
+    ['zappy_inbound_persisted', 'cima', 'message.sent', 'stored', 'device'],
+    ['zappy_inbound_persisted', 'cima', 'message.sent', 'duplicate', 'device'],
+    ['zappy_inbound_persisted', 'cima', 'message.received', 'duplicate', undefined],
+    ['zappy_inbound_persisted', 'cima', 'message.sent', 'stored', 'api'],
+    ['zappy_inbound_persisted', 'cima', 'message.sent', 'stored', 'unknown'],
+    ['zappy_inbound_ignored_message', 'cima', 'message.sent', undefined, 'unknown']
+  ]);
+  const serialized = JSON.stringify(logs);
+  for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'valor arbitrário privado']) {
+    assert.equal(serialized.includes(value), false);
+  }
+});

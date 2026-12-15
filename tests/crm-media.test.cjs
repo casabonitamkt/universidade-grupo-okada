@@ -36,10 +36,11 @@ function setup(options={}){
   }]);
   if(u.includes('/media/download')){
    downloads++;
+   if(options.downloadError)throw options.downloadError;
    assert.equal(args.headers.Authorization,'Bearer unit-api-key');
    const request=JSON.parse(args.body);
    assert.equal(request.media_key,'private-unit-key');
-   assert.equal(request.type,options.kind||'image');
+   assert.equal(options.failFirst && downloads===2 ? request.media_type : request.type,options.kind||'image');
    assert.equal(request.file_length,options.fileLength||9);
    assert.equal(request.file_sha256,'hash');
    if(options.failFirst&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
@@ -109,4 +110,19 @@ test('vídeo maior que 4MB é transmitido em partes sem limite de resposta conve
  assert.deepEqual(x.body,bytes);
  assert.equal(h.downloads,1);
  }finally{h.restore()}
+});
+
+
+test('falha no download registra categoria fixa sem expor detalhes da exceção',async()=>{
+ const failure=new Error('dado interno simulado');
+ failure.name='TimeoutError';
+ const h=setup({downloadError:failure});
+ const original=console.error, logs=[];
+ console.error=(...args)=>logs.push(args);
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,503);
+  assert.equal(h.downloads,1);
+  assert.deepEqual(logs,[['crm_media_proxy_failure',{reason:'timeout'}]]);
+ }finally{console.error=original;h.restore()}
 });

@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'api/instagram-inbound.js'
+      - 'lib/instagram-bridge.cjs'
+      - 'lib/instagram-pilot.cjs'
       - 'tests/instagram-inbound.test.cjs'
       - '.github/workflows/instagram-webhook-tests.yml'
 permissions:

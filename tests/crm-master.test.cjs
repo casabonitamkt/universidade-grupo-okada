@@ -8,8 +8,73 @@ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
+test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
+  const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
+  const h=harness(BRUNO,'global',undefined,rows);
+  try{
+    h.request.query.contact=LEAD;h.request.query.before='100';
+    const res=mockRes();await handler(h.request,res);
+    assert.equal(res.statusCode,200);assert.equal(res.data.activity.length,25);assert.equal(res.data.next,'75');
+    const url=new URL(h.calls.at(-1).url);
+    assert.equal(url.pathname,'/rest/v1/gdv_contact_activity');assert.equal(url.searchParams.get('contact_id'),'eq.'+LEAD);
+    assert.equal(url.searchParams.get('id'),'lt.100');assert.equal(url.searchParams.get('order'),'id.desc');
+    assert.ok(h.calls.every(call=>!call.url.includes('crm_pilot_')));
+  }finally{h.restore()}
+});
+test('Global limita o histórico ao diretor autorizado, inclusive quando outra diretora tem acesso Master',async()=>{
+  for(const user of [THIAGO,FERNANDA,MARKETING]){
+    const h=harness(user,'global');
+    try{const res=mockRes();await handler(h.request,res);assert.equal(res.statusCode,403);assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')))}
+    finally{h.restore()}
+  }
+});
+test('Resumo Master anuncia a aba Global apenas ao diretor autorizado',async()=>{
+  for(const [userId,expected] of [[BRUNO,true],[FERNANDA,false]]){
+    const h=harness(userId),res=mockRes();
+    try{
+      await handler(h.request,res);
+      assert.equal(res.statusCode,200);
+      assert.equal(res.data.canViewGlobal,expected);
+      assert.ok(h.calls.every(call=>!call.url.includes('gdv_contact_activity')));
+    }finally{h.restore()}
+  }
+});
+test('carteira Global vazia não gera exemplos e rejeita filtros inválidos',async()=>{
+  for(const [args,status] of [[{},200],[{before:'abc'},400],[{contact:'invalido'},400]]){
+    const h=harness(BRUNO,'global');
+    try{Object.assign(h.request.query,args);const res=mockRes();await handler(h.request,res);assert.equal(res.statusCode,status);
+      if(status===200)assert.deepEqual(res.data,{activity:[],next:null});
+      else assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')));
+    }finally{h.restore()}
+  }
+});
 function mockRes(){return {statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v},status(n){this.statusCode=n;return this},json(data){this.data=data;return this}}}
-function harness(userId,view='summary',leadId){
+test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
+  for(const [group,expected] of [
+    ['prospeccao',{direction:'eq.enviado',stage:'eq.contato'}],
+    ['atendimentos',{or:'(direction.in.(recebido,reuniao),stage.in.(entrevista,amostra,interesse))'}],
+    ['vendas',{stage:'eq.compra'}]
+  ]){
+    const h=harness(BRUNO,'global'),res=mockRes();
+    try{
+      Object.assign(h.request.query,{group,before:'38',contact:LEAD});
+      await handler(h.request,res);
+      assert.equal(res.statusCode,200);
+      const filters=new URL(h.calls.at(-1).url).searchParams;
+      for(const [name,value] of Object.entries(expected))assert.equal(filters.get(name),value);
+      assert.equal(filters.get('id'),'lt.38');
+      assert.equal(filters.get('contact_id'),'eq.'+LEAD);
+    }finally{h.restore()}
+  }
+  const h=harness(BRUNO,'global'),res=mockRes();
+  try{
+    h.request.query.group='constructor';
+    await handler(h.request,res);
+    assert.equal(res.statusCode,400);
+    assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')));
+  }finally{h.restore()}
+});
+function harness(userId,view='summary',leadId,globalRows=[]){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
   const oldFetch=global.fetch;const calls=[];
@@ -24,6 +89,7 @@ function harness(userId,view='summary',leadId){
       assert.equal(u.searchParams.get('limit'),'4');
       data=[{id:THIAGO,full_name:'Thiago Gomes',store:'Sierra',role:'consultant'}];
     }
+    else if(['/rest/v1/gdv_contact_activity','/rest/v1/gdv_listings'].includes(u.pathname))data=globalRows;
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
@@ -140,3 +206,62 @@ test('Master destaca proposta sem resposta pelo mesmo critério da fila do consu
   assert.deepEqual(rows.filter(row=>row.folders.includes('propostaSemResposta')).map(row=>row.lead),[proposal]);
 });
 
+
+test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const base={stage:'negociacao',owner_consultant_id:THIAGO};
+  const rows=tasks([
+    {...base,id:'atrasado',next_contact_on:'2026-12-04'},
+    {...base,id:'hoje',next_contact_on:'2026-12-05'},
+    {...base,id:'amanha',next_contact_on:'2026-12-06'},
+    {...base,id:'fechado',stage:'ganho',next_contact_on:'2026-12-04'},
+    {...base,id:'outro',owner_consultant_id:MARKETING,next_contact_on:'2026-12-04'}
+  ],'2026-12-05',THIAGO,Date.parse('2026-12-05T15:00:00Z'));
+  assert.deepEqual(rows.filter(row=>row.folders.includes('atrasado')).map(row=>row.lead.id),['atrasado']);
+  assert.deepEqual(rows.filter(row=>row.folders.includes('retornoHoje')).map(row=>row.lead.id),['hoje']);
+  const tomorrow=rows.filter(row=>row.folders.includes('amanha'));
+  assert.deepEqual(tomorrow.map(row=>row.lead.id),['amanha']);
+  assert.ok(tomorrow[0].reasons.includes('Retorno amanhã · 06/12/2026'));
+});
+
+test('detalhe de execução mostra ação vigente apenas no retorno pendente da mesma data',()=>{
+  const source=html.slice(html.indexOf('function renderDayExecutionDetails'),html.indexOf('function countPendingContacts'));
+  const today='2026-12-05';
+  const leads=[
+    {id:'current',next_contact_on:today,next_contact_action:'Confirmar tecido'},
+    {id:'moved',next_contact_on:'2026-12-06',next_contact_action:'Ação de outro dia'},
+    {id:'done',next_contact_on:today,next_contact_action:'Ação atual de retorno concluído'}
+  ];
+  const elements=new Map();
+  const node=(tag,text)=>({tag,text,children:[],append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}});
+  const select=id=>{if(!elements.has(id))elements.set(id,node('div'));return elements.get(id)};
+  const render=new Function('$','leads','node','consultantName','clientName',source+';return renderDayExecutionDetails;')(select,leads,node,id=>id,lead=>lead.id);
+  render(THIAGO,{[THIAGO]:leads.map(lead=>({lead_id:lead.id,scheduled_on:today,completed_at:lead.id==='done'?'2026-12-05T15:00:00Z':null}))});
+  assert.equal(select('day-execution-pending').children[0].children[2].text,'Confirmar tecido');
+  assert.equal(select('day-execution-pending').children[1].children.length,2);
+  assert.equal(select('day-execution-done').children[0].children.length,2);
+});
+
+test('anúncios da Global protegem o catálogo e paginam pela chave estável',async()=>{
+  for(const user of [FERNANDA,THIAGO,MARKETING]){
+    const h=harness(user,'global-listings');
+    try{
+      const res=mockRes();await handler(h.request,res);
+      assert.equal(res.statusCode,403);
+      assert.ok(h.calls.every(c=>!c.url.includes('gdv_listings')));
+    }finally{h.restore()}
+  }
+  const rows=Array.from({length:101},(_,i)=>({listing_key:'ml:'+String(i+10).padStart(3,'0')}));
+  const h=harness(BRUNO,'global-listings',undefined,rows);
+  try{
+    h.request.query.after='ml:009';
+    const res=mockRes();await handler(h.request,res);
+    assert.equal(res.statusCode,200);assert.equal(res.data.listings.length,100);assert.equal(res.data.next,'ml:109');
+    const url=new URL(h.calls.at(-1).url);
+    assert.equal(url.pathname,'/rest/v1/gdv_listings');
+    assert.equal(url.searchParams.get('listing_key'),'gt.ml:009');
+    assert.equal(url.searchParams.get('order'),'listing_key.asc');
+    h.request.query.after='inválido';await handler(h.request,res);assert.equal(res.statusCode,400);
+  }finally{h.restore()}
+});

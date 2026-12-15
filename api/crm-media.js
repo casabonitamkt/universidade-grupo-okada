@@ -108,7 +108,6 @@ module.exports=async function handler(req,res){
     const common={
       direct_path:meta.direct_path,
       media_key:meta.media_key,
-      type:msg.kind,
       ...(Number.isSafeInteger(media.file_length)&&media.file_length>=0?{file_length:media.file_length}:{}),
       ...(typeof meta.file_sha256==='string'&&meta.file_sha256?{file_sha256:meta.file_sha256}:{}),
       ...(typeof meta.file_enc_sha256==='string'&&meta.file_enc_sha256?{file_enc_sha256:meta.file_enc_sha256}:{}),
@@ -122,14 +121,14 @@ module.exports=async function handler(req,res){
         signal:AbortSignal.timeout(14000)
       });
     }
-    let z=await download({...common,mimetype:media.mime_type});
+    let z=await download({...common,type:msg.kind,mimetype:media.mime_type});
     if(z.status===400){
       // Compatibilidade com versões que esperam mime_type sem parâmetros de codec.
-      z=await download({...common,mime_type:mime});
+      z=await download({...common,media_type:msg.kind,mime_type:mime});
     }
     if(!z.ok){
       // Não registrar corpo do provedor, URLs, chaves, telefones ou dados do cliente.
-      console.error('crm_media_provider_failure',{status:z.status,kind:msg.kind,contract:'mimetype_then_mime_type'});
+      console.error('crm_media_provider_failure',{status:z.status,kind:msg.kind,contract:'legacy_then_documented'});
       return response(res,502,{error:'provider_download_unavailable',provider_status:z.status});
     }
     const len=Number(z.headers.get('content-length')||'0');
@@ -160,9 +159,10 @@ module.exports=async function handler(req,res){
     res.setHeader('Content-Length',String(content.length));
     return res.status(200).end(content);
   }catch(error){
-    console.error('crm_media_proxy_failure',error.message);
+    console.error('crm_media_proxy_failure',{reason:error?.name==='TimeoutError'?'timeout':'request_failed'});
     return response(res,503,{error:'media_temporarily_unavailable'});
   }
 };
 module.exports.decodeMediaAnswer=decodeMediaAnswer;
 module.exports.safeType=safeType;
+
