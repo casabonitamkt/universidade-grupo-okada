@@ -1253,6 +1253,55 @@ test('aviso de envio pendente acompanha a conversa original durante a troca de c
   assert.match(status.textContent,/Mensagem enviada com sucesso/);
 });
 
+test('Copiloto não consulta a IA para a conversa anterior se a sessão ainda estava carregando',async()=>{
+  let holdSession=false,releaseSession;
+  const h=harness({beforeSessionRead:()=>holdSession?new Promise(resolve=>{releaseSession=resolve;}):undefined});
+  h.leads.push({id:'lead-2',display_name:'Outro contato fictício',stage:'novo'});
+  h.messages['lead-2']=[{id:'msg-2',direction:'entrada',kind:'text',body:'Quero comparar tecidos.',event_at:'2026-10-30T12:03:00Z'}];
+  await settle();
+  const open=id=>h.elements.get('leads').children.find(row=>row.dataset.leadId===id).onclick();
+  await open('lead-1');
+  const generate=h.elements.get('ai-generate');
+  holdSession=true;
+  const pending=generate.listeners.click();
+  assert.equal(typeof releaseSession,'function');
+  holdSession=false;
+  await open('lead-2');
+  releaseSession();
+  await pending;
+
+  assert.equal(h.aiCalls.length,0);
+  assert.equal(generate.disabled,false);
+  await generate.listeners.click();
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/Quero comparar tecidos/);
+  assert.doesNotMatch(h.aiCalls[0].options.body.briefing,/Mensagem original/);
+});
+
+test('Copiloto invalida o pedido se chega uma nova mensagem antes de a sessão carregar',async()=>{
+  let holdSession=false,releaseSession;
+  const h=harness({beforeSessionRead:()=>holdSession?new Promise(resolve=>{releaseSession=resolve;}):undefined});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const generate=h.elements.get('ai-generate');
+  holdSession=true;
+  const pending=generate.listeners.click();
+  assert.equal(typeof releaseSession,'function');
+  holdSession=false;
+  h.messages['lead-1'].push({id:'msg-2',direction:'entrada',kind:'text',body:'Prefiro outra medida.',event_at:'2026-10-30T12:03:00Z'});
+  h.intervals[0].cb();
+  await settle();
+  releaseSession();
+  await pending;
+
+  assert.equal(h.aiCalls.length,0);
+  assert.equal(generate.disabled,false);
+  assert.match(h.elements.get('ai-status').textContent,/contexto mudou/);
+  await generate.listeners.click();
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/Prefiro outra medida/);
+});
+
 test('descarta resposta da IA quando chega mensagem durante a geração',async()=>{
   let finish;
   const h=harness({generate:()=>new Promise(resolve=>{finish=resolve})});
