@@ -404,6 +404,45 @@ test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{
   assert.deepEqual(filtered().map(lead=>lead.id),['1','2']);
 });
 
+test('trocar o filtro de consultor fecha somente uma conversa de outra carteira',()=>{
+  const teamSource=html.slice(html.indexOf('function renderConversationTeam('),html.indexOf('const conversationNames='));
+  const filterListener=html.split('\n').find(line=>line.startsWith("$('conversation-filter').addEventListener('change'"));
+  const filter={value:'',listeners:{},addEventListener(event,callback){this.listeners[event]=callback}};
+  const team={buttons:[],replaceChildren(...buttons){this.buttons=buttons;}};
+  const ownerA={id:'a',full_name:'Consultora A'};
+  const ownerB={id:'b',full_name:'Consultora B'};
+  const lead={id:LEAD,owner_consultant_id:ownerA.id};
+  const init=new Function('$','node','consultants','leads',`
+    let selectedLead=leads[0].id;
+    let closes=0, renders=0;
+    function clearMasterConversation(){selectedLead=null;closes++;}
+    function renderConversations(){renders++;}
+    ${teamSource}
+    ${filterListener}
+    renderConversationTeam();
+    return {get selected(){return selectedLead;},get closes(){return closes;},get renders(){return renders;},
+      reopen(){selectedLead=leads[0].id;}};
+  `);
+  const state=init(id=>id==='conversation-filter'?filter:team,()=>({setAttribute(){}}),[ownerA,ownerB],[lead]);
+  team.buttons[1].onclick();
+  assert.equal(filter.value,ownerA.id);
+  assert.equal(state.selected,LEAD);
+  team.buttons[0].onclick();
+  assert.equal(filter.value,'');
+  assert.equal(state.selected,LEAD);
+
+  team.buttons[2].onclick();
+  assert.equal(filter.value,ownerB.id);
+  assert.equal(state.selected,null);
+  assert.equal(state.closes,1);
+
+  state.reopen();
+  filter.listeners.change({target:filter});
+  assert.equal(state.selected,null);
+  assert.equal(state.closes,2);
+  assert.equal(state.renders,4);
+});
+
 test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   const loader=html.slice(html.indexOf('function clearMasterConversation(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach"));
   const disposeMedia=html.slice(html.indexOf('function disposeMasterMedia(){'),html.indexOf('function setView('));

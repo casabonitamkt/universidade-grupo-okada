@@ -1073,9 +1073,15 @@ function renderConversationTeam(){
     const button=node('button',consultant.full_name,'refresh');
     button.type='button';
     button.setAttribute('aria-pressed',String(filter.value===consultant.id));
-    button.onclick=()=>{filter.value=consultant.id;renderConversations();};
+    button.onclick=()=>setConversationOwner(consultant.id);
     return button;
   }));
+}
+function setConversationOwner(owner){
+  $('conversation-filter').value=owner;
+  const openLead=leads.find(lead=>lead.id===selectedLead);
+  if(owner&&openLead&&openLead.owner_consultant_id!==owner)clearMasterConversation();
+  renderConversations();
 }
 const conversationNames=new Map();
 function hasClientName(lead){
@@ -1144,6 +1150,8 @@ async function selectLead(lead){
   musePanel?.reset();
   assignmentPanel?.reset();
   disposeMasterMedia();
+  const filter=$('conversation-filter');
+  if(filter.value&&filter.value!==lead.owner_consultant_id)filter.value=lead.owner_consultant_id;
   selectedLead=lead.id;setView('conversations');renderConversations();
   renderConversationIdentity(lead);
   renderCrmReturnStatus($('conversation-next-contact'),lead);
@@ -1445,7 +1453,7 @@ $('calendar-owner').addEventListener('change',renderCalendar);
 $('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
 $('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
 $('calendar-today').addEventListener('click',()=>{calendarDay=calendarToday();renderCalendar()});
-$('conversation-filter').addEventListener('change',renderConversations);
+$('conversation-filter').addEventListener('change',event=>setConversationOwner(event.target.value));
 for(const [value,label] of Object.entries(labels)){
   const option=node('option',label);
   option.value=value;
