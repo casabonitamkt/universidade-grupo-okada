@@ -318,8 +318,22 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await timers[900]();
   await flush();
 
+  await element('generate').events.click();
+  const copiesBeforeReaction=clipboard.length;
+  reactionArrived=true;
+  await element('copy').events.click();
+  assert.equal(clipboard.length,copiesBeforeReaction+1,'Uma reação isolada não invalida o rascunho manual.');
+  assert.equal(clipboard.at(-1),'Rascunho fictício de retorno.');
+  reactionArrived=false;
+
   const copiesBeforeUpdate=clipboard.length;
   latestCustomerMessage='Quero a opção em tom claro.';
+  const briefingsBeforeCopy=briefingCalls;
+  await element('copy').events.click();
+  assert.equal(clipboard.length,copiesBeforeUpdate,'Uma nova mensagem impede copiar o rascunho manual sem revisão.');
+  assert.equal(element('result').hidden,true);
+  assert.match(element('status').textContent,/histórico mudou/i);
+  assert.equal(briefingCalls,briefingsBeforeCopy,'Conferir o histórico ao copiar não pede nova sugestão à IA.');
   await element('live-copy').events.click();
   assert.equal(clipboard.length,copiesBeforeUpdate,'A orientação anterior fica indisponível mesmo antes do próximo ciclo.');
   assert.equal(element('live-copy').hidden,true);

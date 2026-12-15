@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.46 para homologação no Chrome
+Versão 0.3.47 para homologação no Chrome
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
@@ -52,6 +52,9 @@ Ao atualizar a carteira, uma mudança de etapa ou retorno invalida a sugestão
 do atendimento selecionado e usa os dados novos na próxima orientação.
 Antes de copiar a sugestão ao vivo, o Copiloto confere se o histórico
 sincronizado ainda corresponde à resposta exibida.
+Na orientação manual, o Copiloto confere o histórico ao copiar a sugestão
+original. Se houver uma mensagem nova, gere a orientação novamente. Você
+pode revisar e editar o rascunho antes de copiar.
 As reações do WhatsApp e os eventos de controle da Zappy ficam fora do
 contexto da IA. A sugestão ao vivo é preservada quando só chega uma reação.
 O Copiloto confere se o contato continua na carteira antes de copiar um rascunho.
@@ -64,4 +67,4 @@ aguarda a integração do histórico desse canal para oferecer sugestões.
 Se o resultado divergir, use Copiar diagnóstico da conversa e anote o aviso
 exibido no painel. Oculte dados pessoais em capturas.
 
-Para voltar, desative a 0.3.44, ative a versão 0.3.43 e recarregue a aba.
+Para voltar, desative a 0.3.47, reative a versão anterior e recarregue a aba.
