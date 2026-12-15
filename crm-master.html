@@ -1081,7 +1081,7 @@ function setConversationOwner(owner){
   $('conversation-filter').value=owner;
   const openLead=leads.find(lead=>lead.id===selectedLead);
   if(owner&&openLead&&openLead.owner_consultant_id!==owner)clearMasterConversation();
-  renderConversations();
+  if(view==='conversations')renderConversations();
 }
 const conversationNames=new Map();
 function hasClientName(lead){
@@ -1463,6 +1463,9 @@ $('conversation-stage').addEventListener('change',renderConversations);
 $('day-owner').addEventListener('change',renderTeamDay);
 $('team-return-filter').addEventListener('change',renderTeamReturns);
 $('search').addEventListener('input',renderConversations);
-$('open-filtered').addEventListener('click',()=>{$('conversation-filter').value=$('consultant-filter').value;setView('conversations')});
+$('open-filtered').addEventListener('click',()=>{
+  setConversationOwner($('consultant-filter').value);
+  setView('conversations');
+});
 load();
 </script></body></html>

@@ -407,23 +407,28 @@ test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{
 test('trocar o filtro de consultor fecha somente uma conversa de outra carteira',()=>{
   const teamSource=html.slice(html.indexOf('function renderConversationTeam('),html.indexOf('const conversationNames='));
   const filterListener=html.split('\n').find(line=>line.startsWith("$('conversation-filter').addEventListener('change'"));
-  const filter={value:'',listeners:{},addEventListener(event,callback){this.listeners[event]=callback}};
+  const openListener=html.slice(html.indexOf("$('open-filtered').addEventListener"),html.indexOf('\nload();\n</script>'));
+  const control=value=>({value,listeners:{},addEventListener(event,callback){this.listeners[event]=callback}});
+  const filter=control(''), consultantFilter=control(''), open=control('');
   const team={buttons:[],replaceChildren(...buttons){this.buttons=buttons;}};
   const ownerA={id:'a',full_name:'Consultora A'};
   const ownerB={id:'b',full_name:'Consultora B'};
   const lead={id:LEAD,owner_consultant_id:ownerA.id};
   const init=new Function('$','node','consultants','leads',`
-    let selectedLead=leads[0].id;
+    let selectedLead=leads[0].id, view='conversations';
     let closes=0, renders=0;
     function clearMasterConversation(){selectedLead=null;closes++;}
     function renderConversations(){renders++;}
+    function setView(next){view=next;if(next==='conversations')renderConversations();}
     ${teamSource}
     ${filterListener}
+    ${openListener}
     renderConversationTeam();
     return {get selected(){return selectedLead;},get closes(){return closes;},get renders(){return renders;},
-      reopen(){selectedLead=leads[0].id;}};
+      reopen(){selectedLead=leads[0].id;},goToTeam(){setView('consultants');}};
   `);
-  const state=init(id=>id==='conversation-filter'?filter:team,()=>({setAttribute(){}}),[ownerA,ownerB],[lead]);
+  const fields={'conversation-filter':filter,'consultant-filter':consultantFilter,'open-filtered':open,'conversation-team':team};
+  const state=init(id=>fields[id],()=>({setAttribute(){}}),[ownerA,ownerB],[lead]);
   team.buttons[1].onclick();
   assert.equal(filter.value,ownerA.id);
   assert.equal(state.selected,LEAD);
@@ -441,6 +446,15 @@ test('trocar o filtro de consultor fecha somente uma conversa de outra carteira'
   assert.equal(state.selected,null);
   assert.equal(state.closes,2);
   assert.equal(state.renders,4);
+
+  state.reopen();
+  state.goToTeam();
+  consultantFilter.value=ownerB.id;
+  open.listeners.click();
+  assert.equal(filter.value,ownerB.id);
+  assert.equal(state.selected,null);
+  assert.equal(state.closes,3);
+  assert.equal(state.renders,5);
 });
 
 test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
