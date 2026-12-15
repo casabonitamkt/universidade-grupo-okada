@@ -8,6 +8,7 @@ const { Readable } = require('node:stream');
 const leads = require('../api/muse-leads.js');
 const upload = require('../api/muse-upload.js');
 const photo = require('../api/muse-photo.js');
+const { maybeBridgeReply } = require('../lib/zappy-bridge.cjs');
 
 const MUSE_TOKEN = 'muse-test-only-token-abcdefghijklmnopqrstuvwxyz-0123456789';
 const OWNER = 'b3ccd23e-905b-49fa-b9f2-a8679f031a58';
@@ -167,6 +168,75 @@ function runtime(options = {}) {
     }
   };
 }
+
+test('adaptador Zappy cria card de homologação sem gravar o destino da resposta no card', async t => {
+  const r = runtime();
+  t.after(() => r.restore());
+  const oldKey = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'fixture-only';
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = oldKey;
+  });
+
+  const phone = '5500000000001';
+  const env = { BRIDGE_WHATSAPP_ENABLED: 'true', BRIDGE_TEST_PHONES: phone,
+    ZAPPY_INSTANCE_ID: 'fixture-instance', ZAPPY_API_KEY: 'fixture-only' };
+  const incoming = { direction: 'entrada', kind: 'image', phone, body: '' };
+  const sent = [];
+  let conversation;
+  const restFetch = globalThis.fetch;
+  globalThis.fetch = async (url, args = {}) => {
+    const { origin, pathname, searchParams } = new URL(url);
+    const body = args.body ? JSON.parse(args.body) : null;
+    if (origin === 'https://api.anthropic.com') {
+      assert.equal(pathname, '/v1/messages');
+      return json(200, { content: [{ type: 'text', text: JSON.stringify({
+        reply: 'Vou passar o atendimento de teste à consultora.',
+        collected: { name: 'Cliente fictício', city: 'Umuarama', product_interest: 'Poltrona' }, ready: true
+      }) }] });
+    }
+    if (origin === 'https://zappy.api.br') {
+      assert.equal(pathname, '/v1/instances/fixture-instance/messages');
+      sent.push(body);
+      return json(200, {});
+    }
+    assert.equal(origin, 'https://mjtphztvjnfjlhtxtwjz.supabase.co');
+    if (pathname === '/rest/v1/crm_bridge_conversations') {
+      if (args.method === 'POST') {
+        conversation = { id: 'fixture-conversation', ...body };
+        return json(201, [conversation]);
+      }
+      if (args.method === 'PATCH') {
+        Object.assign(conversation, body);
+        return json(204);
+      }
+      return json(200, conversation && searchParams.get('external_conversation_id') === 'eq.' + conversation.external_conversation_id
+        ? [conversation] : []);
+    }
+    if (pathname === '/rest/v1/crm_bridge_messages') return args.method === 'POST' ? json(204) : json(200, []);
+    return restFetch(url, args);
+  };
+
+  assert.equal(await maybeBridgeReply({ ...incoming, direction: 'saida' }, env), 'not_inbound');
+  assert.equal(await maybeBridgeReply({ ...incoming, phone: '5500000000002' }, env), 'not_allowlisted');
+  assert.equal(await maybeBridgeReply(incoming, env), 'replied_ready');
+  assert.equal(r.state.rpcBodies.length, 1);
+  const payload = r.state.rpcBodies[0].p_payload;
+  assert.equal(payload.is_test, true);
+  assert.equal(payload.contact.phone, null);
+  for (const key of ['channel_account_id', 'external_contact_id', 'external_conversation_id', 'external_event_id']) {
+    assert.match(payload[key], /^test-/);
+    assert.equal(payload[key].includes(phone), false);
+  }
+  assert.equal(JSON.stringify(conversation).includes(phone), false);
+  assert.equal(conversation.lead_id, LEAD);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, phone);
+  assert.equal(await maybeBridgeReply(incoming, env), 'no_reply');
+  assert.equal(r.state.rpcBodies.length, 1);
+  assert.equal(sent.length, 1);
+});
 
 test('POST requires Muse credential before any upstream request', async () => {
   const r = runtime();
