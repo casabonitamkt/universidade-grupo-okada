@@ -1830,6 +1830,41 @@ test('registra a leitura da mensagem exibida sem retirar a conversa da fila de r
   assert.match(h.elements.get('today-queue').textContent,/Cliente Um.*Possível resposta pendente/);
 });
 
+test('uma consulta atrasada preserva a leitura já confirmada e mantém novas mensagens como não lidas',async()=>{
+  let holdPortfolio=false, releasePortfolio;
+  const h=harness({beforeLeadsRead:()=>holdPortfolio?new Promise(resolve=>{releasePortfolio=resolve;}):undefined});
+  const lead=h.leads[0];
+  const incoming=h.messages[lead.id][0];
+  Object.assign(lead,{source:'zapi',last_message_at:incoming.event_at,crm_last_message_direction:'entrada'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+
+  holdPortfolio=true;
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(typeof releasePortfolio,'function');
+  const button=h.elements.get('mark-conversation-read');
+  await button.listeners.click();
+  assert.equal(lead.last_read_at,incoming.event_at);
+  assert.equal(h.elements.get('kpi-unread').textContent,'0');
+
+  holdPortfolio=false;
+  releasePortfolio();
+  await settle();
+  assert.equal(h.elements.get('kpi-unread').textContent,'0');
+  assert.equal(button.hidden,true);
+  assert.doesNotMatch(h.elements.get('leads').children[0].textContent,/Não lida/);
+
+  lead.last_message_at='2026-10-30T12:05:00Z';
+  h.messages[lead.id].push({...incoming,id:'new-message',body:'Nova mensagem fictícia',event_at:lead.last_message_at});
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
+  assert.equal(button.hidden,false);
+  assert.match(h.elements.get('messages').textContent,/Nova mensagem fictícia/);
+  assert.equal(h.requests.filter(row=>row.updated).length,1);
+});
+
 test('confirmações de leitura pendentes ficam restritas à conversa correspondente',async()=>{
   const finishes=[];
   const h=harness({beforeMarkRead:()=>new Promise(resolve=>finishes.push(resolve))});

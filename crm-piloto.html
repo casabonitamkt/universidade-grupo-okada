@@ -3064,6 +3064,13 @@ async function load(){
     void checkSending();
     const portfolio=await loadConsultantLeads(user.id);
     if(accessAtStart!==inboxAccessVersion)return;
+    // A resposta da carteira pode trazer um marcador anterior a uma leitura recém-confirmada.
+    const confirmedReads=new Map(leads.map(lead=>[lead.id,lead.last_read_at]));
+    for(const lead of portfolio){
+      const confirmed=confirmedReads.get(lead.id);
+      if(confirmed&&(!lead.last_read_at||Date.parse(confirmed)>Date.parse(lead.last_read_at)))
+        lead.last_read_at=confirmed;
+    }
     const previousLead=leads.find(lead=>lead.id===selected);
     renderLeads(portfolio);
     const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
