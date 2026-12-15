@@ -133,6 +133,7 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span>Consultores</button>
 <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
 <button type="button" data-view="team-day">Meu dia da equipe</button>
+<button type="button" data-view="marketing">Marketing · Janeiro</button>
 <button type="button" data-view="calendar">Calendário</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
@@ -214,6 +215,11 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
 </div></section>
+<section id="marketing" class="section" hidden>
+<h2>Marketing · Janeiro</h2>
+<p class="note" id="marketing-status" role="status">Consultando as tarefas de marketing…</p>
+<div id="marketing-people"></div>
+</section>
 <section id="calendar" class="section" hidden>
 <article class="panel"><div class="toolbar"><label for="calendar-owner">Consultor</label><select id="calendar-owner"><option value="">Todos os consultores</option></select></div>
 <div class="toolbar calendar-navigation"><button type="button" class="refresh" id="calendar-prev" aria-label="Mês anterior">←</button><h2 id="calendar-month" aria-live="polite"></h2><button type="button" class="refresh" id="calendar-next" aria-label="Próximo mês">→</button><button type="button" class="refresh" id="calendar-today">Hoje</button></div>
@@ -372,7 +378,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -384,6 +390,7 @@ function setView(next){
   }
   if(next==='access')void accessPanel?.load();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
+  if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
 }
@@ -608,6 +615,56 @@ let dayExecutionRecords=null;
 let dayExecutionDay=null;
 let dayExecutionRequest=0;
 let dayExecutionNotice='Consultando os retornos do dia…';
+let marketingData=null,marketingRequest=0;
+async function loadMarketing(){
+  const request=++marketingRequest;
+  $('marketing-status').textContent='Consultando as tarefas de marketing…';
+  try{
+    const result=await api('/api/crm-master?view=marketing');
+    if(request!==marketingRequest)return;
+    marketingData=result;renderMarketing();
+  }catch{
+    if(request!==marketingRequest)return;
+    $('marketing-status').textContent='Falha ao consultar as tarefas de marketing. Clique em Atualizar para tentar novamente.';
+  }
+}
+function renderMarketing(){
+  const box=$('marketing-people');box.innerHTML='';
+  const people=marketingData?.people||[];
+  $('marketing-status').textContent=people.length?'Tarefa geral do mês, tarefas de hoje, atrasadas e o progresso de cada um.':'Nenhuma pessoa de marketing encontrada.';
+  for(const person of people){
+    const card=node('article',null,'panel');
+    const head=node('h3',person.full_name+' — '+(person.plan?.area||'Marketing'));
+    card.append(head);
+    if(person.plan){
+      const plan=node('p',null,'note');
+      const strong=document.createElement('strong');strong.textContent=person.plan.title+'. ';
+      plan.append(strong,document.createTextNode(person.plan.description||''));
+      card.append(plan);
+    }
+    const stats=node('p',null,'note');
+    stats.textContent='Progresso do período: '+person.completed+' de '+person.total+' tarefas ('+(person.percent??0)+'%) · Hoje: '+person.today_done+' de '+person.today_total+' · Atrasadas: '+person.overdue;
+    card.append(stats);
+    const details=document.createElement('details');
+    const summary=document.createElement('summary');summary.textContent='Ver tarefas de '+person.full_name;
+    details.append(summary);
+    const list=node('div',null,'follow-list');
+    for(const task of person.tasks||[]){
+      const row=node('div',null,'follow-button');
+      const when=String(task.scheduled_on||'').split('-').reverse().join('/');
+      const state=task.completed_at?'✅ Concluída':'⬜ Pendente';
+      row.textContent=when+' · '+state+' · '+task.title;
+      if(task.post_url){
+        row.append(document.createElement('br'));
+        const link=document.createElement('a');link.href=task.post_url;link.target='_blank';link.rel='noopener';link.textContent='Abrir post publicado';
+        row.append(link);
+      }
+      list.append(row);
+    }
+    details.append(list);card.append(details);
+    box.append(card);
+  }
+}
 async function loadDayExecution(){
   const request=++dayExecutionRequest;
   dayExecutionNotice='Consultando os retornos do dia…';

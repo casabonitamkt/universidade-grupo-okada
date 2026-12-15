@@ -45,6 +45,8 @@
     $('access-account-name').textContent=profile.full_name||'Sua conta';
     $('access-account-details').textContent=[profile.store,session.user.email].filter(Boolean).join(' · ');
     $('access-master-link').hidden=!(profile.role==='admin'&&DIRECTORS.has(session.user.id));
+    const wallet=$('access-wallet-link');
+    if(wallet&&profile.role==='marketing'){wallet.href='/marketing-tarefas.html';wallet.textContent='Abrir minhas tarefas';}
     mobilePanel?.dispose();mobilePanel=global.CrmMobile?.mount({container:$('access-mobile'),getToken:token});
   }
   function showRecovery(session){
