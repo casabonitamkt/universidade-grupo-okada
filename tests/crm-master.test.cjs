@@ -975,7 +975,7 @@ test('Master conta somente última mensagem recebida sem leitura registrada',()=
   assert.equal(unread({...lead,last_message_at:'invalid',crm_last_message_direction:'entrada'}),false);
 });
 
-function renderMasterSummary(leads){
+function renderMasterSummary(portfolio){
   const outputs=new Map();
   const $=id=>{
     if(!outputs.has(id))outputs.set(id,{replaceChildren(){}});
@@ -983,12 +983,15 @@ function renderMasterSummary(leads){
   };
   const activity=html.slice(html.indexOf('const activityHours='),html.indexOf('function normalizeContactSearch('));
   const summary=html.slice(html.indexOf('function renderSummary(){'),html.indexOf('function renderConversationTeam('));
-  new Function('$','leads',`
+  const readStatus=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
+  new Function('$','portfolio',`
+    ${checklist}
+    const leads=crmPortfolioActivity(portfolio);
     const consultants=[],view='overview',partial=false,labels={};
     const noop=()=>{};
     const count=(rows,stage)=>rows.filter(row=>row.stage===stage).length;
     const node=()=>({append:noop});
-    const unread=()=>false;
+    ${readStatus}
     const td=()=>({append:noop});
     const fillTable=noop,renderTeamReturns=noop,consultantName=noop,clientName=noop;
     const groupTeamReturns=()=>({overdue:[],due:[]});
@@ -996,7 +999,7 @@ function renderMasterSummary(leads){
     ${activity}
     ${summary}
     renderSummary();
-  `)($,leads);
+  `)($,portfolio);
   return $;
 }
 
@@ -1013,6 +1016,21 @@ test('o indicador de inatividade concorda com as listas e exige uma data de movi
   assert.match($('overview-activity').textContent,/2 contato\(s\) ativos sem movimentação/);
   assert.equal($('fu72-count').textContent,1);
   assert.equal($('fu168-count').textContent,1);
+});
+
+test('indicadores do Master usam a última mensagem comercial quando a atividade gravada diverge',()=>{
+  const atTime=days=>new Date(Date.now()-days*86400000).toISOString();
+  const base={source:'zapi',stage:'novo',crm_last_message_direction:'entrada',last_message_at:atTime(9)};
+  const $=renderMasterSummary([
+    {...base,latest_activity:[{event_at:atTime(4),direction:'saida'}]},
+    {...base,crm_last_message_direction:'saida',latest_activity:[{event_at:atTime(1.5),direction:'entrada'}]},
+    {...base,latest_activity:[]}
+  ]);
+  assert.equal($('kpi-unread').textContent,1);
+  assert.match($('overview-activity').textContent,/1 contato\(s\) ativos sem movimentação/);
+  assert.equal($('fu24-count').textContent,1);
+  assert.equal($('fu72-count').textContent,1);
+  assert.equal($('fu168-count').textContent,0);
 });
 
 test('o cartão Propostas e negociação soma as duas etapas da carteira',()=>{
