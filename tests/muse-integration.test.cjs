@@ -169,7 +169,7 @@ function runtime(options = {}) {
   };
 }
 
-async function verifyZappyTestCard(t, previousAccount) {
+async function verifyZappyTestCard(t, { previousAccount, alreadyHandedOff = false } = {}) {
   const r = runtime();
   t.after(() => r.restore());
   const oldKey = process.env.ANTHROPIC_API_KEY;
@@ -187,7 +187,7 @@ async function verifyZappyTestCard(t, previousAccount) {
   let conversation = previousAccount ? {
     id: 'fixture-previous-conversation', channel: 'whatsapp', channel_account_id: previousAccount,
     external_contact_id: phone, external_conversation_id: phone, is_test: true,
-    status: 'collecting', collected: {}
+    status: alreadyHandedOff ? 'handed_off' : 'collecting', lead_id: alreadyHandedOff ? LEAD : null, collected: {}
   } : null;
   const resumesPrevious = previousAccount === env.ZAPPY_INSTANCE_ID;
   let createdConversations = 0;
@@ -236,6 +236,15 @@ async function verifyZappyTestCard(t, previousAccount) {
 
   assert.equal(await maybeBridgeReply({ ...incoming, direction: 'saida' }, env), 'not_inbound');
   assert.equal(await maybeBridgeReply({ ...incoming, phone: '5500000000002' }, env), 'not_allowlisted');
+  if (alreadyHandedOff) {
+    assert.equal(await maybeBridgeReply(incoming, env), 'no_reply');
+    assert.equal(conversation.lead_id, LEAD);
+    assert.equal(createdConversations, 0);
+    assert.equal(prompts.length, 0);
+    assert.equal(r.state.rpcBodies.length, 0);
+    assert.equal(sent.length, 0);
+    return;
+  }
   assert.equal(await maybeBridgeReply(incoming, env), 'replied_ready');
   assert.equal(r.state.rpcBodies.length, 1);
   const payload = r.state.rpcBodies[0].p_payload;
@@ -261,8 +270,10 @@ async function verifyZappyTestCard(t, previousAccount) {
 }
 
 test('adaptador Zappy cria card de homologação sem gravar o destino da resposta no card', t => verifyZappyTestCard(t));
-test('adaptador Zappy retoma o histórico de homologação já iniciado', t => verifyZappyTestCard(t, 'fixture-instance'));
-test('adaptador Zappy ignora o histórico de homologação de outra instância', t => verifyZappyTestCard(t, 'other-fixture-instance'));
+test('adaptador Zappy retoma o histórico de homologação já iniciado', t => verifyZappyTestCard(t, { previousAccount: 'fixture-instance' }));
+test('adaptador Zappy ignora o histórico de homologação de outra instância', t => verifyZappyTestCard(t, { previousAccount: 'other-fixture-instance' }));
+test('adaptador Zappy preserva o card já encaminhado com os IDs anteriores', t =>
+  verifyZappyTestCard(t, { previousAccount: 'fixture-instance', alreadyHandedOff: true }));
 
 test('POST requires Muse credential before any upstream request', async () => {
   const r = runtime();
