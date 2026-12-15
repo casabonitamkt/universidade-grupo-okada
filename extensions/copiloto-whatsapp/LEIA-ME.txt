@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.47 para homologação no Chrome
+Versão 0.3.48 para homologação no Chrome
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
@@ -41,6 +41,8 @@ Se a linha selecionada e o cabeçalho ainda mostram contatos diferentes, o paine
 aguarda a atualização mesmo quando nenhuma mensagem está visível.
 Ao trocar de conversa, o painel cancela a consulta ao histórico ou à sugestão
 ao vivo da conversa anterior e inicia a consulta da nova conversa.
+A leitura da nova seleção começa mesmo se a aba ainda estiver respondendo
+à leitura anterior. O painel descarta respostas atrasadas dessa leitura.
 Se uma orientação manual estiver em andamento, o botão Gerar orientação fica
 disponível para o novo contato assim que o painel identificar a conversa.
 Antes de exibir a sugestão ao vivo, o Copiloto confere o histórico novamente.
@@ -67,4 +69,4 @@ aguarda a integração do histórico desse canal para oferecer sugestões.
 Se o resultado divergir, use Copiar diagnóstico da conversa e anote o aviso
 exibido no painel. Oculte dados pessoais em capturas.
 
-Para voltar, desative a 0.3.47, reative a versão anterior e recarregue a aba.
+Para voltar, desative a 0.3.48, reative a versão anterior e recarregue a aba.

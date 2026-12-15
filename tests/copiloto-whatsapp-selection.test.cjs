@@ -98,6 +98,11 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let withdrawnContact = null;
   let whatsappReads = 0;
   let museHistoryReads = 0;
+  let holdFollowRead = false;
+  let holdTabLookup = false;
+  let finishTabLookup;
+  let onRuntimeMessage;
+  const followReads = [];
   const clipboard = [];
   let activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
   const element = id => elements[id] ??= {
@@ -110,8 +115,18 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
     addEventListener(event, handler) { this.events[event] = handler; },
   };
   const chrome = {
-    tabs: { query: async () => [{ id: 1 }], sendMessage: async () => {
+    runtime: { id: 'fixture-extension', onMessage: { addListener: handler => { onRuntimeMessage = handler; } } },
+    tabs: { query: async () => {
+      if (holdTabLookup) {
+        holdTabLookup = false;
+        return new Promise(resolve => { finishTabLookup = resolve; });
+      }
+      return [{ id: 1 }];
+    }, sendMessage: async (_tab, message) => {
       whatsappReads++;
+      if (holdFollowRead && message.type === 'okada-follow-chat') {
+        return new Promise(resolve => followReads.push(resolve));
+      }
       return activeChat;
     } },
     storage: {
@@ -238,11 +253,43 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(linked['okadaChatLink:pilot:123456789@lid'], 'bruno');
 
   element('follow-whatsapp').checked=true;
+  holdFollowRead = true;
+  const oldFollow = timers[900]();
+  await flush();
+  assert.equal(followReads.length,1);
   activeChat = { source: 'crm', leadId: 'lucas' };
-  await timers[900]();
+  onRuntimeMessage({type:'okada-selection-changing'},{id:chrome.runtime.id,tab:{id:1}});
+  assert.equal(element('contact').value,'');
+  const newFollow = timers[900]();
+  await flush();
+  assert.equal(followReads.length,2,'Uma leitura pendente da conversa anterior não pode travar a nova seleção.');
+  followReads[0]({privateId:'123456789@lid',label:'Bruno'});
+  await oldFollow;
+  assert.equal(element('contact').value,'','A resposta atrasada não pode restaurar a conversa anterior.');
+  void timers[900]();
+  await flush();
+  assert.equal(followReads.length,2,'Finalizar a leitura anterior não pode liberar uma segunda leitura da conversa atual.');
+  holdFollowRead = false;
+  followReads[1](activeChat);
+  await newFollow;
   await flush();
   assert.equal(element('contact').value, 'lucas');
   assert.match(element('live-advice').textContent, /combinar retorno/);
+
+  holdTabLookup = true;
+  const oldTabLookup = timers[900]();
+  await flush();
+  assert.equal(typeof finishTabLookup,'function');
+  activeChat = { privateId: '123456789@lid', label: 'Bruno' };
+  onRuntimeMessage({type:'okada-selection-changing'},{id:chrome.runtime.id,tab:{id:1}});
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value,'bruno');
+  const readsBeforeOldTab = whatsappReads;
+  finishTabLookup([{id:44}]);
+  await oldTabLookup;
+  assert.equal(whatsappReads,readsBeforeOldTab,'Uma busca atrasada não deve consultar a aba anterior.');
+  assert.equal(element('contact').value,'bruno');
 
   activeChat = { source: 'crm', leadId: 'muse' };
   const beforeMuse=briefingCalls;

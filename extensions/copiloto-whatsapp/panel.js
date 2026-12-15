@@ -68,6 +68,7 @@ function clearResult(){
 
 function endSession(){
   session=null;contacts=[];
+  followRequest++;
   $('panel-account').textContent='';
   $('panel-account').hidden=true;
   void navigator.locks.request(rememberedSessionKey,()=>Promise.all([
@@ -268,7 +269,7 @@ async function checkLive(){
 $('live-enabled').addEventListener('change',resetLive);
 setInterval(checkLive,30000);
 
-let followRequest=0,followPending=false,followTabId=null;
+let followRequest=0,pendingFollowRequest=null,followTabId=null;
 function hidePreviousConversation(){
   if(!session||!$('follow-whatsapp').checked)return;
   followRequest++;
@@ -309,18 +310,20 @@ function connectionScript(tabUrl){
     url.pathname==='/crm-piloto.html')return 'active-crm.js';
   return null;
 }
-async function readWhatsApp(type='okada-active-chat'){
+async function readWhatsApp(type='okada-active-chat',requestId){
+  const stale=()=>requestId!==undefined&&requestId!==followRequest;
   let [tab]=await chrome.tabs.query({active:true,currentWindow:true}).catch(()=>[]);
+  if(stale())return null;
   if(tab?.id==null){
     [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true}).catch(()=>[]);
   }
-  if(tab?.id==null)return null;
+  if(stale()||tab?.id==null)return null;
   if(type==='okada-follow-chat')followTabId=tab.id;
   const message={type};
   try{
     return await chrome.tabs.sendMessage(tab.id,message);
   }catch(error){
-    if(!/receiving end does not exist|could not establish connection/i.test(error.message))return null;
+    if(stale()||!/receiving end does not exist|could not establish connection/i.test(error.message))return null;
   }
   const file=connectionScript(tab.url);
   if(!file)return null;
@@ -331,6 +334,7 @@ async function readWhatsApp(type='okada-active-chat'){
   }
   try{
     await reconnect;
+    if(stale())return null;
     return await chrome.tabs.sendMessage(tab.id,message);
   }catch{
     return null;
@@ -398,11 +402,11 @@ async function followWhatsApp(){
     $('follow-status').textContent='Não há contatos disponíveis para acompanhar com esta conta.';
     return;
   }
-  if(followPending)return;
-  followPending=true;
+  if(pendingFollowRequest===followRequest)return;
+  const requestId=++followRequest;
+  pendingFollowRequest=requestId;
   try{
-    const requestId=++followRequest;
-    const chat=await readWhatsApp('okada-follow-chat');
+    const chat=await readWhatsApp('okada-follow-chat',requestId);
     const linkedId=await linkedContactId(chat,active.userId);
     if(requestId!==followRequest||session!==active||contacts!==portfolio||!$('follow-whatsapp').checked)return;
     const nameMatch=contactNameMatch(chat,portfolio);
@@ -442,7 +446,7 @@ async function followWhatsApp(){
     }
     showWhatsAppName(chat,contact);
   }finally{
-    followPending=false;
+    if(pendingFollowRequest===requestId)pendingFollowRequest=null;
   }
 }
 
