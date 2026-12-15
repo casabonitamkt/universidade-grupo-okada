@@ -29,6 +29,7 @@ function harness({send,sendAvailability,generate,clipboard,userId='thiago-test',
     get textContent(){return this._text+this.children.map(c=>c.textContent).join('')}
     removeAttribute(name){delete this.attrs[name]}
     setAttribute(name,value){this.attrs[name]=value}
+    focus(){}
     getAttribute(name){return this.attrs[name]??null}
     querySelector(tag){return this.querySelectorAll(tag)[0]??null}
     addEventListener(type,cb){this.listeners[type]=cb}
@@ -116,7 +117,8 @@ function harness({send,sendAvailability,generate,clipboard,userId='thiago-test',
           const lead=leads.find(row=>[...this.matches.entries()].every(([key,value])=>(row[key]??null)===value));
           if(!lead)return {data:null,error:null};
           Object.assign(lead,updated);
-          return {data:{last_read_at:lead.last_read_at},error:null};
+          const data=Object.fromEntries(this.columns.split(',').map(column=>[column,lead[column]]));
+          return {data,error:null};
         },
         async single(){
           if(table!=='crm_pilot_leads'||!this.updated)throw Error('Unexpected single()');
@@ -1431,6 +1433,53 @@ test('salva data e ação do retorno no contato e mostra o compromisso na agenda
   assert.equal(h.leads[0].next_contact_on,'2099-12-01');
   assert.match(h.elements.get('returns-upcoming').textContent,/Revisar a proposta/);
   assert.match(h.elements.get('contact-return-status').textContent,/Retorno agendado · 01\/12\/2099 · Revisar a proposta/);
+});
+
+test('editor de retorno usa a data e ação atuais após mudança em outra sessão',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{stage:'proposta',next_contact_on:'2099-12-01',next_contact_action:'Revisar proposta'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const date=h.elements.get('next-contact-on');
+  const action=h.elements.get('next-contact-action');
+  Object.assign(h.leads[0],{next_contact_on:'2099-12-02',next_contact_action:'Confirmar tecido'});
+  await h.intervals[0].cb();await settle();
+  h.elements.get('edit-conversation-return').listeners.click();
+
+  assert.equal(date.value,'2099-12-02');
+  assert.equal(action.value,'Confirmar tecido');
+  assert.match(h.elements.get('conversation-return-summary').textContent,/02\/12\/2099 · Confirmar tecido/);
+  assert.ok(h.requests.every(request=>!request.updated));
+});
+
+test('retorno alterado em outra sessão preserva o rascunho e exige revisar o compromisso antes de salvar',async()=>{
+  const h=harness();
+  Object.assign(h.leads[0],{stage:'proposta',next_contact_on:'2099-12-01',next_contact_action:'Revisar proposta'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const date=h.elements.get('next-contact-on');
+  const action=h.elements.get('next-contact-action');
+  const status=h.elements.get('return-editor-status');
+  const save=h.elements.get('save-next-contact');
+  action.value='Rascunho da consultora';
+  Object.assign(h.leads[0],{next_contact_on:'2099-12-02',next_contact_action:'Confirmar tecido'});
+  await save.listeners.click();await settle();
+
+  assert.equal(h.leads[0].next_contact_on,'2099-12-02');
+  assert.equal(h.leads[0].next_contact_action,'Confirmar tecido');
+  assert.equal(date.value,'2099-12-01');
+  assert.equal(action.value,'Rascunho da consultora');
+  assert.match(status.textContent,/alterado em outra sessão/);
+  h.elements.get('cancel-return-editor').listeners.click();
+  h.elements.get('edit-conversation-return').listeners.click();
+  assert.equal(date.value,'2099-12-02');
+  assert.equal(action.value,'Confirmar tecido');
+
+  action.value='Confirmar tecido e medidas';
+  await save.listeners.click();
+  assert.equal(h.leads[0].next_contact_on,'2099-12-02');
+  assert.equal(h.leads[0].next_contact_action,'Confirmar tecido e medidas');
+  assert.match(status.textContent,/Retorno atualizado/);
 });
 
 test('a conversa exibe conclusão apenas para a data ativa e retira o botão quando a agenda muda',async()=>{

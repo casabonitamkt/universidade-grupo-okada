@@ -2220,7 +2220,8 @@ function clearOpenConversation(){
   el('conversation-return').hidden=true;
   el('send-panel').hidden=true;
   composerLeadId=null;
-  for(const id of ['send-content','lead-notes','next-contact-on','next-contact-action'])el(id).value='';
+  for(const id of ['send-content','lead-notes'])el(id).value='';
+  fillReturnEditor(null);
   for(const id of ['send-status','action-status','return-editor-status'])el(id).textContent='';
   setReturnEditor(false);
   renderThreadIdentity(null);
@@ -2692,6 +2693,20 @@ el('conversation-tools-panel').addEventListener('keydown',event=>{
     setConversationTools(false,'open-conversation-tools');
   }
 });
+let returnEditorBase=null;
+function returnValues(lead){
+  return {id:lead?.id,on:lead?.next_contact_on??null,action:lead?.next_contact_action??null};
+}
+function fillReturnEditor(lead){
+  returnEditorBase=returnValues(lead);
+  el('next-contact-on').value=returnEditorBase.on??'';
+  el('next-contact-action').value=returnEditorBase.action??'';
+}
+function refreshReturnEditor(lead){
+  if(returnEditorBase?.id!==lead.id||el('save-next-contact').disabled)return;
+  if(el('next-contact-on').value===(returnEditorBase.on??'')&&
+    el('next-contact-action').value===(returnEditorBase.action??''))fillReturnEditor(lead);
+}
 function setReturnEditor(open){
   if(open&&(isSupervision||!selected))return;
   el('return-editor').hidden=!open;
@@ -2702,8 +2717,7 @@ el('edit-conversation-return').addEventListener('click',()=>setReturnEditor(el('
 el('ai-review-return').addEventListener('click',()=>setReturnEditor(true));
 el('cancel-return-editor').addEventListener('click',()=>{
   const lead=leads.find(item=>item.id===selected);
-  el('next-contact-on').value=lead?.next_contact_on||'';
-  el('next-contact-action').value=lead?.next_contact_action||'';
+  fillReturnEditor(lead);
   el('return-editor-status').textContent='';
   setReturnEditor(false);
   el('edit-conversation-return').focus();
@@ -2725,8 +2739,7 @@ function showLeadTools(lead){
   el('lead-stage').value=lead.stage||'novo';
   el('lead-notes').value=lead.notes||'';
   renderCrmReturnStatus(el('contact-return-status'),lead);
-  el('next-contact-on').value=lead.next_contact_on||'';
-  el('next-contact-action').value=lead.next_contact_action||'';
+  fillReturnEditor(lead);
   el('action-status').textContent='';
 
 }
@@ -2735,15 +2748,35 @@ async function updateLeadFields(changes){
   if(!selected)return;
   const id=selected;
   const savingReturn=Object.hasOwn(changes,'next_contact_on');
+  const baseline=returnEditorBase;
+  if(savingReturn&&baseline?.id!==id)return;
+  const accessAtStart=inboxAccessVersion;
   const status=el(savingReturn?'return-editor-status':'action-status');
   const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder')];
   buttons.forEach(b=>b.disabled=true);
   status.textContent='Salvando...';
   try{
-    const {data,error}=await sb.from('crm_pilot_leads').update(changes)
-      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder').single();
+    let update=sb.from('crm_pilot_leads').update(changes).eq('id',id);
+    if(savingReturn){
+      update=baseline.on===null?update.is('next_contact_on',null):update.eq('next_contact_on',baseline.on);
+      update=baseline.action===null?update.is('next_contact_action',null):update.eq('next_contact_action',baseline.action);
+    }
+    const result=update.select('id,stage,notes,next_contact_on,next_contact_action,is_builder');
+    const {data,error}=await (savingReturn?result.maybeSingle():result.single());
+    if(accessAtStart!==inboxAccessVersion||selected!==id)return;
     if(error)throw error;
-    if(!data || selected!==id)return;
+    if(!data){
+      if(savingReturn){
+        status.textContent='O retorno foi alterado em outra sessão. Toque em Cancelar para carregar a versão atual.';
+        void load();
+      }
+      return;
+    }
+    if(savingReturn){
+      if(el('next-contact-on').value===(changes.next_contact_on??'')&&
+        el('next-contact-action').value.trim()===(changes.next_contact_action??''))fillReturnEditor(data);
+      else returnEditorBase=returnValues(data);
+    }
     const current=leads.find(l=>l.id===id);
     if(current){
       Object.assign(current,data);
@@ -2759,7 +2792,7 @@ async function updateLeadFields(changes){
     if(Object.hasOwn(changes,'is_builder')&&!el('builder-prospecting').hidden)await refreshBuilderReport();
     if(Object.hasOwn(changes,'stage')&&current)await refreshMessages(current);
   }catch(error){
-    if(selected===id)status.textContent='Não foi possível salvar: '+error.message;
+    if(accessAtStart===inboxAccessVersion&&selected===id)status.textContent='Não foi possível salvar: '+error.message;
   }finally{buttons.forEach(b=>b.disabled=false)}
 }
 let returnTasksRequest=0;
@@ -3065,6 +3098,7 @@ async function load(){
     }else{
       const current=leads.find(lead=>lead.id===selected);
       if(current){
+        refreshReturnEditor(current);
         if(current.next_contact_on!==previousLead?.next_contact_on||current.stage!==previousLead?.stage||
           current.next_contact_action!==previousLead?.next_contact_action)void showPendingReturnTasks(current);
         if(!await refreshMessages(current))return;
