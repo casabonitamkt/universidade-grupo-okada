@@ -440,6 +440,24 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await timers[900]();
   await flush();
 
+  holdAdvice=true;
+  const beforeManualContextChange=briefingCalls;
+  const previousManual=element('generate').events.click();
+  await flush();
+  assert.equal(briefingCalls,beforeManualContextChange+1);
+  latestCustomerMessage='Antes de decidir, quero confirmar se o tecido é lavável.';
+  finishAdvice({analysis:'Mensagem para WhatsApp: Resposta manual sem a mensagem mais recente.'});
+  await previousManual;
+  assert.equal(element('result').hidden,true);
+  assert.equal(element('draft').value,'');
+  assert.equal(element('generate').disabled,false);
+  assert.match(element('status').textContent,/histórico mudou/i);
+  assert.equal(briefingCalls,beforeManualContextChange+1);
+  await element('generate').events.click();
+  assert.match(lastBriefing,/confirmar se o tecido é lavável/);
+  assert.equal(element('result').hidden,false);
+  latestCustomerMessage='';
+
   await element('generate').events.click();
   element('draft').value='Rascunho editado pelo consultor.';
   const copiedBeforeUpdate=clipboard.length;

@@ -181,13 +181,13 @@ async function verifyAssignedContact(active,contactId,isCurrent,signal){
 
 let liveRun=0, lastHistory='', liveRead=null;
 
-function readLiveHistory(active,contactId,signal){
+function readCommercialHistory(active,contactId,signal,limit=20){
   const query=new URLSearchParams({
-    select:'id,direction,kind,body',lead_id:'eq.'+contactId,kind:commercialHistoryFilter,order:'event_at.desc,id.desc',limit:'20'
+    select:'id,direction,kind,body',lead_id:'eq.'+contactId,kind:commercialHistoryFilter,order:'event_at.desc,id.desc',limit:String(limit)
   });
   return request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken,signal});
 }
-function liveHistoryKey(contact,messages){
+function commercialHistoryKey(contact,messages){
   return JSON.stringify([contact?.stage,contact?.next_contact_on,contact?.next_contact_action,
     messages.map(message=>[message.id,message.direction,message.kind,message.kind==='text'?redact(message.body):null])]);
 }
@@ -218,7 +218,7 @@ async function checkLive(){
   const {signal}=liveRead;
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
-    const messages=await readLiveHistory(active,contactId,signal);
+    const messages=await readCommercialHistory(active,contactId,signal);
     if(!isCurrent())return;
     if(!messages.length){
       if(!await verifyAssignedContact(active,contactId,isCurrent,signal))return;
@@ -227,7 +227,7 @@ async function checkLive(){
       return;
     }
     const contact=contacts.find(entry=>entry.id===contactId);
-    const history=liveHistoryKey(contact,messages);
+    const history=commercialHistoryKey(contact,messages);
     if(history===lastHistory)return;
     clearLiveAdvice();
     $('live-status').textContent='Preparando sugestão para este contato…';
@@ -235,10 +235,10 @@ async function checkLive(){
     const briefing=buildBriefing(contact,messages);
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing},signal});
     if(!isCurrent())return;
-    const currentMessages=await readLiveHistory(active,contactId,signal);
+    const currentMessages=await readCommercialHistory(active,contactId,signal);
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const currentContact=contacts.find(entry=>entry.id===contactId);
-    if(liveHistoryKey(currentContact,currentMessages)!==history){
+    if(commercialHistoryKey(currentContact,currentMessages)!==history){
       $('live-status').textContent='O histórico mudou enquanto a sugestão era preparada. Aguarde a atualização.';
       return;
     }
@@ -645,7 +645,7 @@ $('refresh-contacts').addEventListener('click',async()=>{
     filterContacts();
     clearResult();
     const current=contacts.find(contact=>contact.id===$('contact').value);
-    if(current&&current.id===selected&&liveHistoryKey(previous,[])!==liveHistoryKey(current,[]))resetLive();
+    if(current&&current.id===selected&&commercialHistoryKey(previous,[])!==commercialHistoryKey(current,[]))resetLive();
     $('status').textContent=contacts.length?'Carteira atualizada.':'Sua conta não tem contatos disponíveis para o Copiloto.';
   }catch(error){
     if(session!==active)return;
@@ -686,10 +686,8 @@ $('generate').addEventListener('click',async()=>{
   $('status').textContent='Lendo o histórico sincronizado…';
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
-    const query=new URLSearchParams({
-      select:'direction,kind,body',lead_id:'eq.'+contact.id,kind:commercialHistoryFilter,order:'event_at.desc,id.desc',limit:'10',
-    });
-    const messages=await request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken,signal});
+    const historyLimit=10;
+    const messages=await readCommercialHistory(active,contact.id,signal,historyLimit);
     if(!isCurrent())return;
     if(!messages.length){
       const assigned=await verifyAssignedContact(active,contact.id,isCurrent,signal);
@@ -698,7 +696,14 @@ $('generate').addEventListener('click',async()=>{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const context=buildBriefing(contact,messages,{purpose:$('purpose').value,question:$('question').value});
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing:context},signal});
+    if(!isCurrent())return;
+    const currentMessages=await readCommercialHistory(active,contact.id,signal,historyLimit);
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
+    const currentContact=contacts.find(entry=>entry.id===contact.id);
+    if(commercialHistoryKey(contact,messages)!==commercialHistoryKey(currentContact,currentMessages)){
+      $('status').textContent='O histórico mudou durante a geração. Gere uma nova orientação.';
+      return;
+    }
     const analysis=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!analysis)throw Error('Sugestão indisponível.');
     const draft=extractDraft(analysis);
@@ -757,10 +762,10 @@ $('live-copy').addEventListener('click',async()=>{
   const isCurrent=()=>session===active&&$('contact').value===contactId&&run===liveRun&&button.dataset.draft===draft&&lastHistory===history;
   if(!active||!draft||!await verifyCopyAccess(isCurrent))return;
   try{
-    const messages=await readLiveHistory(active,contactId);
+    const messages=await readCommercialHistory(active,contactId);
     if(!isCurrent())return;
     const contact=contacts.find(entry=>entry.id===contactId);
-    if(liveHistoryKey(contact,messages)!==history){
+    if(commercialHistoryKey(contact,messages)!==history){
       clearLiveAdvice();
       $('live-status').textContent='O histórico mudou. Aguarde a sugestão atualizada.';
       return;
