@@ -99,6 +99,17 @@ module.exports = async function handler(req, res) {
       console.info('instagram_internal_direct_received',label);
     }
   }
+  if(matched){
+    // Ponte do pré-atendimento (Direct): nasce desligada e restrita aos
+    // remetentes de teste; nunca quebra o receptor.
+    try {
+      const { maybeInstagramBridgeReply } = require('../lib/instagram-bridge.cjs');
+      const bridgeStatus = await maybeInstagramBridgeReply(event);
+      console.info('instagram_bridge_result', bridgeStatus);
+    } catch {
+      console.error('instagram_bridge_failed', 'adapter_error');
+    }
+  }
   if(!matched){
     // Diagnostic categories only: never log message content or raw identifiers.
     if(!entries.length)logDelivery('signed_without_instagram_entries');
@@ -118,3 +129,4 @@ module.exports = async function handler(req, res) {
   }
   return res.status(204).end();
 };
+
