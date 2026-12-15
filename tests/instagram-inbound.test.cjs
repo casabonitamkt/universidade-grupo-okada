@@ -140,13 +140,53 @@ test('Outlet entrega o Direct assinado à ponte e responde pelo perfil do própr
 
   const update=await request({body:payload('600',{attachments:[{type:'image'}]},'500'),env});
   assert.equal(update.code,204);
-  assert.deepEqual(update.logs,[['instagram_internal_direct_received','outlet'],['instagram_bridge_result','replied_ready']]);
+  assert.deepEqual(update.logs,[
+    ['instagram_internal_direct_received','outlet'],
+    ['instagram_send_host','graph.instagram.com'],
+    ['instagram_bridge_result','replied_ready']
+  ]);
   assert.equal(events.length,1);
   assert.equal(events[0].is_test,true);
   assert.equal(events[0].channel_account_id,'500');
   assert.equal(events[0].external_contact_id,'600');
   assert.equal(events[0].has_media,true);
   assert.equal(replies.length,1);
-  assert.match(replies[0].url,/^https:\/\/graph\.facebook\.com\/v\d+\.\d+\/500\/messages$/);
+  assert.match(replies[0].url,/^https:\/\/graph\.instagram\.com\/v\d+\.\d+\/500\/messages$/);
   assert.equal(replies[0].body.recipient.id,'600');
+});
+
+test('a ponte só tenta o segundo host da Graph após rejeição da credencial',async t=>{
+  const expired={status:401,code:190,type:'OAuthException'};
+  const denied={status:403,code:200,type:'OAuthException'};
+  const scenarios=[
+    {name:'token aceito no primeiro host',responses:[{status:200}],hosts:['graph.instagram.com'],result:'replied'},
+    {name:'token aceito no segundo host',responses:[expired,{status:200}],hosts:['graph.instagram.com','graph.facebook.com'],result:'replied'},
+    {name:'token recusado nos dois hosts',responses:[expired,expired],hosts:['graph.instagram.com','graph.facebook.com'],result:'failed'},
+    {name:'permissão recusada',responses:[denied],hosts:['graph.instagram.com'],result:'failed'},
+  ];
+  const env={BRIDGE_INSTAGRAM_ENABLED:'true',INSTAGRAM_ACCESS_TOKEN:'test-only',
+    SUPABASE_URL:'https://mjtphztvjnfjlhtxtwjz.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test-only'};
+  for (const scenario of scenarios) {
+    await t.test(scenario.name,async test=>{
+      const hosts=[];
+      const diagnostics=[];
+      test.mock.method(bridge,'processEvent',async()=>({reply:'Resposta fictícia.',ready:false}));
+      test.mock.method(console,'error',(...items)=>diagnostics.push(items));
+      test.mock.method(globalThis,'fetch',async url=>{
+        const result=scenario.responses[hosts.length];
+        hosts.push(new URL(url).hostname);
+        assert.ok(result,'O adaptador não deve repetir o envio fora da sequência prevista.');
+        const body=result.code?{error:{code:result.code,type:result.type,message:'Dados falsos do provedor.'}}:{};
+        return new Response(JSON.stringify(body),{status:result.status});
+      });
+      const delivery=await request({body:payload('200'),env});
+      assert.equal(delivery.code,204);
+      assert.deepEqual(hosts,scenario.hosts);
+      assert.deepEqual(delivery.logs.at(-1),['instagram_bridge_result',scenario.result]);
+      if (scenario.result==='failed') {
+        const error=scenario.responses.at(-1);
+        assert.deepEqual(diagnostics,[['instagram_bridge_failed','graph_'+error.status+'_'+error.code+'_x_'+error.type]]);
+      } else assert.deepEqual(diagnostics,[]);
+    });
+  }
 });
