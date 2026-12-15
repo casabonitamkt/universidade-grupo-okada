@@ -411,9 +411,12 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   const history=html.slice(html.indexOf('function showHistoryControls('),html.indexOf("$('master-load-older').addEventListener"));
   const execution=html.slice(html.indexOf('let dayExecutionRecords='),html.indexOf('function renderDayExecutionDetails('));
   const elements=new Map();
+  const audio={paused:false,pause(){this.paused=true}};
+  const video={paused:false,pause(){this.paused=true}};
   const $=id=>{
     if(!elements.has(id))elements.set(id,{textContent:'',hidden:false,disabled:false,
-      replaceChildren(){this.textContent=''},removeAttribute(){}});
+      replaceChildren(){this.textContent=''},removeAttribute(){},
+      querySelectorAll(selector){return id==='messages'&&selector==='audio,video'?[audio,video]:[]}});
     return elements.get(id);
   };
   let resolveSummary;
@@ -453,6 +456,7 @@ test('Master limpa o histórico ao perder acesso ou trocar de conta',async t=>{
   assert.equal($('master-data').hidden,false);
   onAuthChange('SIGNED_IN',session('segunda'));
   assert.equal($('master-data').hidden,true);
+  assert.ok(audio.paused&&video.paused,'mídia da sessão anterior deve pausar ao ser descartada');
   assert.equal($('messages').textContent,'');
   assert.equal($('muse-qualification').textContent,'');
   assert.equal($('access').textContent,'');

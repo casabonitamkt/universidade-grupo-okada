@@ -30,6 +30,7 @@ function harness({send,sendAvailability,generate,clipboard,userId='thiago-test',
     removeAttribute(name){delete this.attrs[name]}
     setAttribute(name,value){this.attrs[name]=value}
     focus(){}
+    pause(){}
     getAttribute(name){return this.attrs[name]??null}
     querySelector(tag){return this.querySelectorAll(tag)[0]??null}
     addEventListener(type,cb){this.listeners[type]=cb}
@@ -48,7 +49,12 @@ function harness({send,sendAvailability,generate,clipboard,userId='thiago-test',
     }
     scrollTo({top}){this.scrollTop=top}
     get scrollHeight(){return this.children.length*20}
-    querySelectorAll(tag){return this.children.filter(c=>c.tagName===tag.toUpperCase())}
+    querySelectorAll(selector){
+      const tags=selector.toUpperCase().split(',');
+      return this.children.flatMap(child=>[
+        ...(tags.includes(child.tagName)?[child]:[]),...(child.querySelectorAll?.(selector)??[])
+      ]);
+    }
   }
   const elements=new Map(['status','sync','sync-light','search','filter-stage','empty-search','contact-tools','lead-stage','lead-notes','save-notes','action-status','reply-whatsapp','send-panel','send-content','send-button','send-status','leads','title','messages'].map(id=>[id,new Element('div')]));
   elements.set('media-image-dialog',new Element('dialog'));
@@ -582,6 +588,34 @@ test('libera a mídia que sai da janela das 200 mensagens e preserva o vídeo ab
   const restoredImage=messages.children[0].children.at(-1).querySelector('button').querySelector('img');
   assert.notEqual(restoredImage.src,oldImage.src);
   assert.equal(h.mediaCalls.length,unchangedCalls+1);
+});
+
+test('pausa o áudio e o vídeo da conversa anterior antes de trocar de contato',async()=>{
+  const h=harness();
+  h.messages['lead-1']=[
+    {id:'audio-old',direction:'entrada',kind:'audio',event_at:'2026-10-30T12:00:00Z'},
+    {id:'video-old',direction:'entrada',kind:'video',event_at:'2026-10-30T12:01:00Z'}
+  ];
+  h.leads.push({id:'lead-2',display_name:'Cliente Dois',stage:'novo'});
+  h.messages['lead-2']=[{id:'new',direction:'entrada',kind:'text',body:'Nova conversa',event_at:'2026-10-30T12:02:00Z'}];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const messages=h.elements.get('messages');
+  const players=messages.querySelectorAll('audio,video');
+  assert.equal(players.length,2);
+  const paused=[];
+  for(const player of players){
+    player.pause=()=>{
+      assert.ok(messages.querySelectorAll('audio,video').includes(player));
+      paused.push(player.tagName);
+    };
+  }
+
+  await h.elements.get('leads').children[1].onclick();
+  assert.deepEqual(paused,['AUDIO','VIDEO']);
+  assert.match(messages.textContent,/Nova conversa/);
+  assert.equal(messages.querySelectorAll('audio,video').length,0);
 });
 
 test('ao voltar pelo histórico, recria o player sem perder as mensagens anteriores já abertas',async()=>{

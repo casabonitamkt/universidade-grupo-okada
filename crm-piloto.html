@@ -1850,6 +1850,7 @@ const mediaObserver=typeof IntersectionObserver==='function'
     },{root:el('messages'),rootMargin:'120px 0px'})
   : null;
 function disposeMedia(){
+  pauseConversationMedia();
   mediaObserver?.disconnect();
   mediaGeneration++;
   mediaQueue.length=0;

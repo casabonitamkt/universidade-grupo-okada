@@ -272,7 +272,7 @@ const previewRenderers=[
 test('sair da conversa pausa a mídia no consultor e no Master sem descartar o player',()=>{
  for(const [file,nav,start,away,sourceStart,sourceEnd] of [
   ['crm-piloto.html','navigateCRM','conversas','resultados','function pauseConversationMedia(','function inactivityHours('],
-  ['crm-master.html','setView','conversations','overview','function setView(','let globalRequest=']
+  ['crm-master.html','setView','conversations','overview','function pauseMasterMedia(','let globalRequest=']
  ]){
   const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
   const players=[1,2].map(currentTime=>({currentTime,paused:false,pause(){this.paused=true}}));

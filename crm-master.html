@@ -467,17 +467,21 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId,filen
   }finally{button.disabled=false}
 }
 function disposeMasterMedia(){
+  pauseMasterMedia();
   mediaDownloadController.abort();
   mediaDownloadController=new AbortController();
   for(const url of mediaUrls.values())URL.revokeObjectURL(url);
   mediaUrls.clear();
+}
+function pauseMasterMedia(){
+  $('messages').querySelectorAll('audio,video').forEach(media=>media.pause());
 }
 function setView(next){
   const globalView=next==='global'||next==='global-listings';
   if(globalView && $('global-nav').hidden)return;
   if(next!=='global-listings')listingRequest++;
   if(next!=='global')globalRequest++;
-  if(view==='conversations'&&next!=='conversations')$('messages').querySelectorAll('audio,video').forEach(media=>media.pause());
+  if(view==='conversations'&&next!=='conversations')pauseMasterMedia();
   if(next!=='conversations'){musePanel?.reset();assignmentPanel?.reset();}
   if(next!=='consultants')routingPanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
