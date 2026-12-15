@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#486247"><meta name="referrer" content="no-referrer"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CRM Okada">
+<title>Minhas tarefas de marketing | Grupo Okada</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/assets/crm-icon-192.png"><link rel="apple-touch-icon" href="/assets/crm-icon-192.png"><link rel="stylesheet" href="/assets/crm-access.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+.mkt-plan{background:#f4eee6;border:1px solid #b08d57;border-radius:12px;padding:12px 14px;margin:12px 0}
+.mkt-progress{height:10px;background:#e7dccb;border-radius:6px;overflow:hidden;margin:8px 0 4px}
+.mkt-progress>div{height:100%;background:#486247}
+.mkt-group{margin:18px 0 6px}
+.mkt-task{border:1px solid #ddd2c0;border-radius:12px;padding:10px 12px;margin:8px 0;background:#fff}
+.mkt-task.done{opacity:.75}
+.mkt-task .when{font-size:.8rem;color:#5a5148;font-weight:700}
+.mkt-task .title{font-weight:700;margin:2px 0}
+.mkt-task .details{font-size:.92rem;color:#3d362d;white-space:pre-wrap}
+.mkt-task .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.mkt-task input[type=url]{flex:1;min-width:180px;padding:8px;border:1px solid #c9bda6;border-radius:8px}
+.mkt-check{font-size:1rem;padding:8px 14px;border-radius:999px;border:1px solid #486247;background:#486247;color:#fff;cursor:pointer}
+.mkt-check.reopen{background:#fff;color:#486247}
+.mkt-save{padding:8px 12px;border-radius:999px;border:1px solid #b08d57;background:#fff;color:#5a5148;cursor:pointer}
+.mkt-done-label{color:#486247;font-weight:700;font-size:.85rem}
+</style>
+</head><body><main class="access-wrap">
+<header class="access-brand"><img src="/assets/crm-icon-192.png" alt="Casa Bonita"><div><strong>CRM Grupo Okada</strong><span>Minhas tarefas de marketing</span></div></header>
+
+<section id="mkt-loading" class="access-card"><h1>Carregando suas tarefas…</h1><p class="access-muted">Conferindo sua conta.</p></section>
+
+<section id="mkt-denied" class="access-card" hidden><h1>Área de tarefas de marketing</h1><p>Esta página é da equipe de marketing. Entre com a sua conta para ver suas tarefas.</p><div class="access-actions"><a class="access-button" href="/crm-acesso.html">Entrar na minha conta</a><a class="access-button secondary" href="/">Universidade</a></div></section>
+
+<section id="mkt-app" hidden>
+<div class="access-card">
+<span class="access-tag" id="mkt-area">Marketing</span>
+<h1 id="mkt-name">Minhas tarefas</h1>
+<p id="mkt-progress-label" class="access-muted"></p>
+<div class="mkt-progress" aria-hidden="true"><div id="mkt-progress-bar" style="width:0%"></div></div>
+<div id="mkt-plan" class="mkt-plan" hidden><strong id="mkt-plan-title"></strong><p id="mkt-plan-desc" style="margin:6px 0 0"></p></div>
+<p class="access-status" id="mkt-status" role="status" aria-live="polite"></p>
+<div class="access-actions"><button class="access-button secondary" id="mkt-reload" type="button">Atualizar</button><button class="access-button secondary" id="mkt-signout" type="button">Sair desta conta</button></div>
+</div>
+<div id="mkt-groups"></div>
+</section>
+
+<footer class="access-foot">Casa Bonita Móveis · Sierra · Outlet · Grupo Okada<br>Marque ✅ nas tarefas conforme concluir. A diretoria acompanha o progresso no CRM Master.</footer>
+</main>
+<script>
+(function(){
+'use strict';
+const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co';
+const KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
+const keep=()=>{try{return localStorage.getItem('cb_keep_login_v1')!=='false'}catch{return true}};
+const storage={
+  getItem(k){try{return(keep()?localStorage:sessionStorage).getItem(k)}catch{return null}},
+  setItem(k,v){try{(keep()?localStorage:sessionStorage).setItem(k,v);(keep()?sessionStorage:localStorage).removeItem(k)}catch{}},
+  removeItem(k){try{localStorage.removeItem(k);sessionStorage.removeItem(k)}catch{}}
+};
+const client=window.supabase.createClient(SBURL,KEY,{auth:{persistSession:true,storage,flowType:'implicit',detectSessionInUrl:true}});
+const $=id=>document.getElementById(id);
+const todaySP=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+const fmtDay=iso=>{const p=String(iso||'').split('-');return p.length===3?p[2]+'/'+p[1]:iso};
+let me=null,tasks=[];
+
+function status(text,error){const e=$('mkt-status');e.textContent=text||'';e.classList.toggle('error',Boolean(error));}
+
+async function load(){
+  const {data:sessionData}=await client.auth.getSession();
+  const session=sessionData?.session;
+  if(!session){$('mkt-loading').hidden=true;$('mkt-denied').hidden=false;return;}
+  const {data:profile,error:profileError}=await client.from('profiles').select('id,full_name,role,store').eq('id',session.user.id).single();
+  if(profileError||!profile||profile.role!=='marketing'){
+    $('mkt-loading').hidden=true;$('mkt-denied').hidden=false;return;
+  }
+  me=profile;
+  const [{data:plan}, {data:rows,error}] = await Promise.all([
+    client.from('mkt_task_plans').select('area,title,description').eq('assignee_id',me.id).maybeSingle(),
+    client.from('mkt_tasks').select('id,scheduled_on,title,details,area,sort_order,post_url,completed_at').eq('assignee_id',me.id).order('scheduled_on',{ascending:true}).order('sort_order',{ascending:true})
+  ]);
+  if(error){$('mkt-loading').hidden=true;$('mkt-app').hidden=false;status('Não foi possível carregar suas tarefas. Toque em Atualizar.',true);return;}
+  tasks=rows||[];
+  $('mkt-area').textContent=plan?.area||'Marketing';
+  $('mkt-name').textContent='Tarefas de '+me.full_name;
+  if(plan){$('mkt-plan').hidden=false;$('mkt-plan-title').textContent=plan.title;$('mkt-plan-desc').textContent=plan.description||'';}
+  $('mkt-loading').hidden=true;$('mkt-app').hidden=false;
+  render();
+}
+
+function render(){
+  const today=todaySP();
+  const done=tasks.filter(t=>t.completed_at).length;
+  $('mkt-progress-label').textContent='Progresso do período: '+done+' de '+tasks.length+' tarefas concluídas ('+(tasks.length?Math.round(100*done/tasks.length):0)+'%).';
+  $('mkt-progress-bar').style.width=(tasks.length?Math.round(100*done/tasks.length):0)+'%';
+  const groups=[
+    ['Atrasadas',tasks.filter(t=>!t.completed_at&&t.scheduled_on<today)],
+    ['Hoje · '+fmtDay(today),tasks.filter(t=>t.scheduled_on===today)],
+    ['Próximas',tasks.filter(t=>!t.completed_at&&t.scheduled_on>today)],
+    ['Concluídas',tasks.filter(t=>t.completed_at)]
+  ];
+  const box=$('mkt-groups');box.innerHTML='';
+  for(const [label,list] of groups){
+    if(!list.length)continue;
+    const section=document.createElement('section');section.className='access-card mkt-group';
+    const h=document.createElement('h2');h.textContent=label+' ('+list.length+')';section.append(h);
+    for(const task of list)section.append(taskCard(task));
+    box.append(section);
+  }
+  if(!tasks.length){const p=document.createElement('p');p.textContent='Nenhuma tarefa por aqui ainda.';box.append(p);}
+}
+
+function taskCard(task){
+  const card=document.createElement('article');card.className='mkt-task'+(task.completed_at?' done':'');
+  const when=document.createElement('div');when.className='when';when.textContent=fmtDay(task.scheduled_on)+' · '+task.area;card.append(when);
+  const title=document.createElement('div');title.className='title';title.textContent=task.title;card.append(title);
+  if(task.details){const d=document.createElement('div');d.className='details';d.textContent=task.details;card.append(d);}
+  const row=document.createElement('div');row.className='row';
+  const btn=document.createElement('button');btn.type='button';
+  if(task.completed_at){
+    btn.className='mkt-check reopen';btn.textContent='↩ Reabrir';
+    btn.onclick=()=>void act('mkt_reopen_task',task,btn);
+    const label=document.createElement('span');label.className='mkt-done-label';
+    label.textContent='✅ Concluída em '+new Date(task.completed_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    row.append(btn,label);
+  }else{
+    btn.className='mkt-check';btn.textContent='✅ Concluir';
+    btn.onclick=()=>void act('mkt_complete_task',task,btn);
+    row.append(btn);
+  }
+  card.append(row);
+  const prow=document.createElement('div');prow.className='row';
+  const input=document.createElement('input');input.type='url';input.placeholder='Link do post publicado (opcional)';input.value=task.post_url||'';input.inputMode='url';
+  const save=document.createElement('button');save.type='button';save.className='mkt-save';save.textContent='Salvar link';
+  save.onclick=async()=>{
+    save.disabled=true;
+    const {data,error}=await client.rpc('mkt_set_post_url',{task_id:task.id,p_url:input.value.trim()||null});
+    save.disabled=false;
+    if(error||data!==true){status('Não foi possível salvar o link. Confira se começa com https:// e tente de novo.',true);return;}
+    task.post_url=input.value.trim()||null;status('Link salvo.');
+  };
+  prow.append(input,save);card.append(prow);
+  return card;
+}
+
+async function act(rpc,task,btn){
+  btn.disabled=true;status('');
+  const {data,error}=await client.rpc(rpc,{task_id:task.id});
+  btn.disabled=false;
+  if(error||data!==true){status('Não foi possível atualizar a tarefa. Tente de novo.',true);return;}
+  if(rpc==='mkt_complete_task'){task.completed_at=new Date().toISOString();status('Tarefa marcada como concluída. ✅');}
+  else{task.completed_at=null;status('Tarefa reaberta.');}
+  render();
+}
+
+$('mkt-reload').onclick=()=>{status('Atualizando…');void load();};
+$('mkt-signout').onclick=async()=>{try{await client.auth.signOut({scope:'local'});}catch{}window.location.assign('/crm-acesso.html');};
+void load();
+})();
+</script>
+</body></html>
