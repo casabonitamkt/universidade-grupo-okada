@@ -8,6 +8,8 @@ const { Readable } = require('node:stream');
 const leads = require('../api/muse-leads.js');
 const upload = require('../api/muse-upload.js');
 const photo = require('../api/muse-photo.js');
+const bridge = require('../api/muse-bridge.js');
+const bridgeModel = require('../lib/muse-bridge.cjs');
 
 const MUSE_TOKEN = 'muse-test-only-token-abcdefghijklmnopqrstuvwxyz-0123456789';
 const OWNER = 'b3ccd23e-905b-49fa-b9f2-a8679f031a58';
@@ -167,6 +169,69 @@ function runtime(options = {}) {
     }
   };
 }
+
+test('a ponte qualifica quando a foto e os dados chegam em mensagens separadas', async t => {
+  const r = runtime();
+  t.after(() => r.restore());
+  t.mock.method(bridgeModel, 'bridgeConfig', () => ({ key: 'test-only', model: 'test-model' }));
+  const remainingReplies = [
+    { reply: 'Qual é seu nome?', collected: { photo_received: true }, ready: true },
+    { reply: 'Em que cidade será o projeto?', collected: { name: 'Pessoa fictícia' } },
+    { reply: 'A consultora vai continuar seu atendimento.', collected: {
+      city: 'Umuarama', product_interest: 'Poltrona de teste', photo_received: false
+    }, ready: true }
+  ];
+  let conversation;
+  const history = [];
+  const prompts = [];
+  const restFetch = globalThis.fetch;
+  globalThis.fetch = async (url, args = {}) => {
+    const { origin, pathname } = new URL(url);
+    const body = args.body ? JSON.parse(args.body) : null;
+    if (origin === 'https://api.anthropic.com') {
+      assert.equal(pathname, '/v1/messages');
+      prompts.push(body.messages.at(-1).content);
+      return json(200, { content: [{ type: 'text', text: JSON.stringify(remainingReplies.shift()) }] });
+    }
+    assert.equal(origin, 'https://mjtphztvjnfjlhtxtwjz.supabase.co');
+    if (pathname === '/rest/v1/crm_bridge_conversations') {
+      if (args.method === 'POST') conversation = { id: 'test-bridge-conversation', ...body };
+      if (args.method === 'PATCH') {
+        Object.assign(conversation, body);
+        return json(204);
+      }
+      return json(200, conversation ? [conversation] : []);
+    }
+    if (pathname === '/rest/v1/crm_bridge_messages') {
+      if (args.method !== 'POST') return json(200, [...history].reverse());
+      history.push(body);
+      return json(204);
+    }
+    return restFetch(url, args);
+  };
+  const base = { channel: 'instagram', channel_account_id: 'test-account', external_contact_id: 'test-contact',
+    external_conversation_id: 'test-conversation', is_test: true };
+  const incomplete = response();
+  await bridge(request({ ...base, text: 'Quero montar minha sala.' }), incomplete);
+  assert.equal(incomplete.body.ready, false);
+  assert.equal(conversation.collected.photo_received, false);
+
+  const withPhoto = response();
+  await bridge(request({ ...base, text: '', has_media: true }), withPhoto);
+  assert.equal(withPhoto.body.ready, false);
+  assert.equal(conversation.collected.photo_received, true);
+  assert.equal(r.state.rpcBodies.length, 0);
+
+  const completed = response();
+  await bridge(request({ ...base, text: 'Sou de Umuarama e procuro uma poltrona.' }), completed);
+  assert.equal(completed.code, 200);
+  assert.equal(completed.body.ready, true, 'A foto da mensagem anterior deve completar a qualificação.');
+  assert.equal(completed.body.lead_id, LEAD);
+  assert.match(prompts[2], /has_media=true/);
+  assert.equal(r.state.rpcBodies.length, 1);
+  assert.equal(r.state.rpcBodies[0].p_payload.is_test, true);
+  assert.equal(conversation.status, 'handed_off');
+});
 
 test('POST requires Muse credential before any upstream request', async () => {
   const r = runtime();

@@ -90,7 +90,7 @@ function validateEvent(input) {
     external_contact_id: String(input?.external_contact_id || ''),
     external_conversation_id: String(input?.external_conversation_id || ''),
     text: typeof input?.text === 'string' ? input.text.slice(0, 4000) : '',
-    has_media: Boolean(input?.has_media),
+    has_media: input?.has_media === true,
     project_described: Boolean(input?.project_described),
     phone: typeof input?.phone === 'string' ? input.phone : null,
     is_test: Boolean(input?.is_test),
@@ -124,15 +124,18 @@ module.exports = async function handler(req, res) {
     await appendMessage(config, conversation.id, 'user', event.text || '[foto do ambiente]');
 
     const anthropic = bridge.bridgeConfig();
-    const state = { collected: conversation.collected || {} };
-    if (event.project_described) state.collected = { ...state.collected, project_described: true };
+    const previous = conversation.collected || {};
+    const photoReceived = previous.photo_received === true || event.has_media;
+    const state = { collected: { ...previous, photo_received: photoReceived } };
+    if (event.project_described) state.collected.project_described = true;
     const result = await bridge.callClaude(anthropic, history, state, event);
 
-    const collected = { ...(conversation.collected || {}), ...(result.collected || {}) };
+    // Only a received event can establish that the conversation has an environment photo.
+    const collected = { ...state.collected, ...(result.collected || {}), photo_received: photoReceived };
     if (event.project_described) collected.project_described = true;
     await appendMessage(config, conversation.id, 'assistant', result.reply);
 
-    const ready = bridge.isReady(collected, event) || result.ready === true && bridge.isReady(collected, event);
+    const ready = bridge.isReady(collected, event);
     if (!ready) {
       await saveState(config, conversation.id, { collected });
       return m.reply(res, 200, { reply: result.reply, ready: false, lead_id: null });
