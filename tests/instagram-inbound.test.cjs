@@ -6,6 +6,7 @@ const { Readable } = require('node:stream');
 const handler = require('../api/instagram-inbound.js');
 
 const vars = {
+  BRIDGE_INSTAGRAM_ENABLED:'false',
   INSTAGRAM_WEBHOOK_ENABLED:'true',
   INSTAGRAM_WEBHOOK_VERIFY_TOKEN:'test-token',
   INSTAGRAM_PILOT_ACCOUNT_ID:'100',
@@ -59,13 +60,17 @@ test('rejects unsigned, oversized and invalid events',async()=>{
   assert.equal((await request({raw:' '.repeat(256*1024+1)})).code,413);
 });
 test('acknowledges signed events and logs only a test receipt without identifiers or text',async()=>{
-  assert.deepEqual((await request({body:payload('200')})).logs,[['instagram_internal_direct_received','casa_bonita']]);
+  assert.deepEqual((await request({body:payload('200')})).logs,[
+    ['instagram_internal_direct_received','casa_bonita'], ['instagram_bridge_result','disabled']
+  ]);
   assert.deepEqual((await request({body:payload('201')})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
   assert.deepEqual((await request({body:payload('200',{is_echo:true})})).logs,[['instagram_webhook_delivery','signed_unsupported_message']]);
 });
 
 test('confirms Sierra independently and ignores swapped senders and Outlet as a receiver',async()=>{
-  assert.deepEqual((await request({body:payload('400',{},'300')})).logs,[['instagram_internal_direct_received','sierra']]);
+  assert.deepEqual((await request({body:payload('400',{},'300')})).logs,[
+    ['instagram_internal_direct_received','sierra'], ['instagram_bridge_result','disabled']
+  ]);
   assert.deepEqual((await request({body:payload('200',{},'300')})).logs,[['instagram_webhook_delivery','signed_unauthorized_sender']]);
   assert.deepEqual((await request({body:payload('400',{},'500')})).logs,[['instagram_webhook_delivery','signed_unknown_account']]);
 });
