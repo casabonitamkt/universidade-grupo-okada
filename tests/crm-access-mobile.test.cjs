@@ -249,6 +249,21 @@ test('notification opens a new CRM tab when only University and Master tabs are 
   assert.deepEqual(h.navigated,[]);
   assert.deepEqual(h.focused,[]);
 });
+test('notification preserves supervised and demo CRM tabs and reuses only the consultant CRM',async()=>{
+  const supervision='/crm-piloto.html?supervisao='+fixtureUser.id;
+  const demo='/crm-piloto.html?visao=demonstracao';
+  const destination='/crm-piloto.html?lead='+fixtureUser.id;
+  const origin='https://crm.example.invalid';
+  for(const hasConsultantTab of [false,true]){
+    const paths=[supervision,demo,...(hasConsultantTab?['/crm-piloto.html']:[])];
+    const h=workerHarness(paths);
+    await openNotification(h,destination);
+    assert.deepEqual(h.posted,[]);
+    assert.deepEqual(h.navigated,hasConsultantTab?[{from:'/crm-piloto.html',url:origin+destination}]:[]);
+    assert.deepEqual(h.focused,hasConsultantTab?['/crm-piloto.html']:[]);
+    assert.deepEqual(h.opened,hasConsultantTab?[]:[origin+destination]);
+  }
+});
 test('notification reuses the consultant CRM and ignores external links',async()=>{
   const h=workerHarness(['/aula.html','/crm-piloto.html?lead='+fixtureUser.id,'/crm-master.html']);
   await openNotification(h,'https://other.example.invalid/crm-piloto.html?lead='+fixtureUser.id);

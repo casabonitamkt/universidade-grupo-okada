@@ -37,7 +37,8 @@ self.addEventListener('notificationclick',event=>{
     const crmWindows=windows.filter(client=>{
       try{
         const current=new URL(client.url);
-        return current.origin===self.location.origin&&current.pathname===CRM_DEFAULT;
+        return current.origin===self.location.origin&&current.pathname===CRM_DEFAULT&&
+          !current.searchParams.has('supervisao')&&!current.searchParams.getAll('visao').includes('demonstracao');
       }catch{return false}
     });
     let destination=crmWindows.find(client=>client.url===url);
