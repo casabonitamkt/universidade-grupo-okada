@@ -473,8 +473,8 @@ function disposeMasterMedia(){
   for(const url of mediaUrls.values())URL.revokeObjectURL(url);
   mediaUrls.clear();
 }
-function pauseMasterMedia(){
-  $('messages').querySelectorAll('audio,video').forEach(media=>media.pause());
+function pauseMasterMedia(container=$('messages')){
+  container.querySelectorAll('audio,video').forEach(media=>media.pause());
 }
 function setView(next){
   const globalView=next==='global'||next==='global-listings';
@@ -1199,6 +1199,7 @@ function renderConversationHistory(conversation,history,prepending=false){
   const retained=new Set(wanted);
   for(const child of [...messages.children]){
     if(retained.has(child))continue;
+    pauseMasterMedia(child);
     releaseMasterMedia(child);
     child.remove();
   }

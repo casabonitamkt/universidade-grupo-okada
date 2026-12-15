@@ -552,10 +552,11 @@ function fixtureConversation(count){
   });
 }
 
-test('libera a mídia que sai da janela das 200 mensagens e preserva o vídeo aberto',async()=>{
+test('pausa e libera a mídia que sai da janela das 200 mensagens e preserva o vídeo aberto',async()=>{
   const h=harness();
-  const history=fixtureConversation(201);
+  const history=fixtureConversation(202);
   Object.assign(history[0],{kind:'image',media_name:'Foto do histórico.png'});
+  Object.assign(history[1],{kind:'audio',media_name:'Áudio antigo.ogg'});
   const latest=history[199];
   Object.assign(latest,{kind:'video',media_name:'Demonstração.mp4'});
   h.messages['lead-1']=history.slice(0,200);
@@ -564,30 +565,43 @@ test('libera a mídia que sai da janela das 200 mensagens e preserva o vídeo ab
   await settle();
   const messages=h.elements.get('messages');
   const oldImage=messages.children[0].children.at(-1).querySelector('button').querySelector('img');
+  const oldAudio=messages.children[1].querySelector('audio');
+  oldAudio.paused=false;
+  oldAudio.pause=()=>{oldAudio.paused=true;};
   const opened=messages.children[199];
   const player=opened.children.at(-1).querySelector('video');
   player.currentTime=3;
+  player.paused=false;
+  player.pause=()=>{player.paused=true;};
   const unchangedCalls=h.mediaCalls.length;
-  assert.equal(unchangedCalls,2);
+  assert.equal(unchangedCalls,3);
 
-  h.messages['lead-1'].push(history[200]);
+  h.messages['lead-1'].push(...history.slice(200));
   h.intervals[0].cb();await settle();
 
   assert.equal(messages.children.length,200);
-  assert.equal(messages.children[0].dataset.messageId,history[1].id);
-  assert.equal(messages.children.at(-1).dataset.messageId,history[200].id);
-  assert.ok(messages.children[198]===opened,'A mensagem com o vídeo deve preservar o mesmo elemento');
-  const retainedPlayer=messages.children[198].children.at(-1).querySelector('video');
+  assert.equal(messages.children[0].dataset.messageId,history[2].id);
+  assert.equal(messages.children.at(-1).dataset.messageId,history[201].id);
+  assert.ok(messages.children[197]===opened,'A mensagem com o vídeo deve preservar o mesmo elemento');
+  const retainedPlayer=messages.children[197].children.at(-1).querySelector('video');
   assert.equal(retainedPlayer,player);
   assert.equal(retainedPlayer.currentTime,3);
+  assert.equal(retainedPlayer.paused,false);
+  assert.equal(oldAudio.paused,true);
   assert.equal(h.mediaCalls.length,unchangedCalls);
-  assert.deepEqual(h.revokedMediaUrls,[oldImage.src]);
+  assert.deepEqual(h.revokedMediaUrls,[oldImage.src,oldAudio.src]);
 
   await h.elements.get('load-previous-messages').listeners.click();
   await settle();
   const restoredImage=messages.children[0].children.at(-1).querySelector('button').querySelector('img');
   assert.notEqual(restoredImage.src,oldImage.src);
-  assert.equal(h.mediaCalls.length,unchangedCalls+1);
+  assert.equal(h.mediaCalls.length,unchangedCalls+2);
+
+  h.messages['lead-1']=[];
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(retainedPlayer.paused,true);
+  assert.match(messages.textContent,/Nenhuma mensagem registrada/);
 });
 
 test('pausa o áudio e o vídeo da conversa anterior antes de trocar de contato',async()=>{

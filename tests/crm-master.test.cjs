@@ -878,16 +878,17 @@ return renderConversationHistory;`)(
   assert.match(list.children[2].children[1].text,/Imagem recebida/);
 });
 
-test('Master libera a URL do cartão removido sem interromper o vídeo que continua no histórico',()=>{
+test('Master pausa e libera a mídia do cartão removido sem interromper o vídeo que continua no histórico',()=>{
   const viewers=html.slice(html.indexOf('function masterMediaElement('),html.indexOf('function disposeMasterMedia('));
+  const pause=html.slice(html.indexOf('function pauseMasterMedia('),html.indexOf('function setView('));
   const history=html.slice(html.indexOf('function renderConversationHistory('),html.indexOf('async function refreshConversation('));
   const list={children:[],insertBefore(item,ref){this.children.splice(ref?this.children.indexOf(ref):this.children.length,0,item)}};
   function node(tag,text,cls){
     const children=[];
-    return {tag,text,cls,children,append(...items){children.push(...items)},remove(){list.children.splice(list.children.indexOf(this),1)}};
+    return {tag,text,cls,children,append(...items){children.push(...items)},querySelectorAll(){return children.filter(item=>item.tag==='video')},remove(){list.children.splice(list.children.indexOf(this),1)}};
   }
   const mediaUrls=new Map(),revoked=[];
-  const render=new Function('$','node','conversationClock','mediaUrls','URL',`${checklist}\n${viewers}\n${history}\nreturn renderConversationHistory;`)(
+  const render=new Function('$','node','conversationClock','mediaUrls','URL',`${checklist}\n${viewers}\n${pause}\n${history}\nreturn renderConversationHistory;`)(
     ()=>list,node,{format:()=> '10:30'},mediaUrls,{revokeObjectURL:url=>revoked.push(url)}
   );
   const conversation={lead:{id:LEAD},req:1,nodes:new Map(),historyKey:null};
@@ -895,11 +896,17 @@ test('Master libera a URL do cartão removido sem interromper o vídeo que conti
   const currentVideo={id:'video-atual',direction:'entrada',kind:'video'};
   render(conversation,[oldVideo,currentVideo]);
   const [oldCard,currentCard]=list.children;
+  const oldPlayer={tag:'video',paused:false,pause(){this.paused=true}};
+  const currentPlayer={tag:'video',paused:false,pause(){this.paused=true}};
+  oldCard.append(oldPlayer);
+  currentCard.append(currentPlayer);
   mediaUrls.set(oldCard,'blob:video-antigo');
   mediaUrls.set(currentCard,'blob:video-atual');
 
   render(conversation,[currentVideo,{id:'new',direction:'entrada',kind:'text',body:'Mensagem fictícia'}]);
   assert.equal(list.children[0],currentCard);
+  assert.equal(oldPlayer.paused,true);
+  assert.equal(currentPlayer.paused,false);
   assert.deepEqual(revoked,['blob:video-antigo']);
   assert.deepEqual([...mediaUrls],[[currentCard,'blob:video-atual']]);
 });

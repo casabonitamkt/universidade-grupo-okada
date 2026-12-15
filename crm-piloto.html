@@ -972,8 +972,8 @@ if(fullscreenToggle){
 /* Navegação e métricas do CRM: sempre derivadas dos dados reais da conta. */
 let crmView='inicio';
 const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Prospecção','Acompanhe a carteira de prospecção atribuída à sua conta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.'],videos:['Vídeos explicativos','Tutoriais do CRM Casa Bonita']};
-function pauseConversationMedia(){
-  el('messages').querySelectorAll('audio,video').forEach(media=>media.pause());
+function pauseConversationMedia(container=el('messages')){
+  container.querySelectorAll('audio,video').forEach(media=>media.pause());
 }
 function navigateCRM(view){
   const layout=el('conversation-layout');
@@ -2606,6 +2606,7 @@ async function refreshMessages(lead,manual=false){
     if(!rows.length){
       const empty=lead.source==='muse'?'Qualificação recebida da Muse. O histórico do canal ainda não está conectado.':'Nenhuma mensagem registrada.';
       if(renderedMessages.length || container.textContent!==empty){
+        pauseConversationMedia(container);
         container.textContent=empty;
       }
     }else if(container.children.length!==rows.length||JSON.stringify(rows)!==JSON.stringify(renderedMessages)){
@@ -2618,6 +2619,7 @@ async function refreshMessages(lead,manual=false){
       const retained=new Set(wanted);
       for(const child of [...container.children]){
         if(retained.has(child))continue;
+        pauseConversationMedia(child);
         mediaObserver?.unobserve(child);
         pendingMedia.delete(child);
         container.removeChild(child);
