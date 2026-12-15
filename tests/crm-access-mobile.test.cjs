@@ -129,6 +129,7 @@ test('returning from phone settings refreshes notification permission without se
   h.changeVisibility(false);
   await settle();
   assert.equal(testButton.disabled,true);
+  assert.equal(h.button('Ativar avisos neste aparelho').disabled,true);
   assert.match(h.container.textContent,/avisos estão bloqueados/);
 
   h.changeVisibility(true);
@@ -146,6 +147,22 @@ test('returning from phone settings refreshes notification permission without se
   h.changeVisibility(false);
   await settle();
   assert.equal(h.calls.length,callCount);
+});
+
+test('revogar a permissão com a tela aberta impede o teste antes de uma atualização da página',async()=>{
+  const h=mobileHarness({existing:true,permission:'granted',handler:async body=>({
+    ok:true,status:200,json:async()=>body?{subscribed:true}:{public_key:fixtureKey}
+  })});
+  await settle();
+  const testButton=h.button('Testar aviso neste aparelho');
+  assert.equal(testButton.disabled,false);
+  h.setPermission('denied');
+  await testButton.onclick();
+  assert.equal(testButton.disabled,true);
+  assert.equal(h.button('Ativar avisos neste aparelho').disabled,true);
+  assert.equal(h.button('Desativar avisos deste aparelho').disabled,false);
+  assert.match(h.container.textContent,/avisos estão bloqueados/);
+  assert.deepEqual(h.calls.filter(call=>call.request.body).map(call=>JSON.parse(call.request.body).action),['subscription_status']);
 });
 
 test('permission denial never creates a subscription or sends a test',async()=>{

@@ -80,7 +80,13 @@
     container.replaceChildren(heading,intro,installStatus,installButton,instructions,status,controls,privacy);
     container.classList.add('crm-mobile-panel');
     function setStatus(text){if(!disposed)status.textContent=text;}
-    function setBusy(value){busy=value;enable.disabled=value||!config||!supported()||(ios()&&!standalone());test.disabled=value||!confirmed;disable.disabled=value||!config;}
+    function setBusy(value){
+      busy=value;
+      const permission=global.Notification?.permission;
+      enable.disabled=value||!config||!supported()||permission==='denied'||(ios()&&!standalone());
+      test.disabled=value||!confirmed||permission!=='granted';
+      disable.disabled=value||!config;
+    }
     function refreshInstall(){
       if(disposed)return;
       instructions.replaceChildren();
@@ -162,6 +168,10 @@
     };
     test.onclick=async()=>{
       if(disposed||busy||!confirmed)return;
+      if(global.Notification.permission!=='granted'){
+        await refresh();
+        return;
+      }
       setBusy(true);setStatus('Solicitando um aviso fictício para este aparelho…');
       try{
         const registration=await register();const subscription=await registration.pushManager.getSubscription();
