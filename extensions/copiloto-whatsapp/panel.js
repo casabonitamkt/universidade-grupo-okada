@@ -234,7 +234,14 @@ async function checkLive(){
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const briefing=buildBriefing(contact,messages);
     const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing},signal});
+    if(!isCurrent())return;
+    const currentMessages=await readLiveHistory(active,contactId,signal);
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
+    const currentContact=contacts.find(entry=>entry.id===contactId);
+    if(liveHistoryKey(currentContact,currentMessages)!==history){
+      $('live-status').textContent='O histórico mudou enquanto a sugestão era preparada. Aguarde a atualização.';
+      return;
+    }
     const advice=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!advice)throw Error('Sugestão indisponível.');
     lastHistory=history;

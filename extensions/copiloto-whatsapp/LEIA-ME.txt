@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.44 para homologação no Chrome
+Versão 0.3.45 para homologação no Chrome
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
@@ -43,8 +43,9 @@ Ao trocar de conversa, o painel cancela a consulta ao histórico ou à sugestão
 ao vivo da conversa anterior e inicia a consulta da nova conversa.
 Se uma orientação manual estiver em andamento, o botão Gerar orientação fica
 disponível para o novo contato assim que o painel identificar a conversa.
-Quando o histórico muda, a sugestão ao vivo reaparece assim que a orientação
-atualizada estiver pronta.
+Antes de exibir a sugestão ao vivo, o Copiloto confere o histórico novamente.
+Se chegar uma mensagem durante a geração, a resposta anterior fica oculta.
+A próxima atualização usa o histórico atual.
 Ao atualizar a carteira, uma mudança de etapa ou retorno invalida a sugestão
 do atendimento selecionado e usa os dados novos na próxima orientação.
 Antes de copiar a sugestão ao vivo, o Copiloto confere se o histórico

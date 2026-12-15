@@ -334,6 +334,26 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.match(lastBriefing,/Prefiro a opção em tom escuro/,'Uma correção com o mesmo identificador também renova a orientação.');
   latestCustomerMessage='';
 
+  latestCustomerMessage='Qual o prazo para o tecido claro?';
+  holdAdvice=true;
+  const beforeDelayedReply=briefingCalls;
+  const liveForOldHistory=timers[30000]();
+  await flush();
+  assert.equal(briefingCalls,beforeDelayedReply+1);
+  assert.equal(element('live-advice').hidden,true);
+  latestCustomerMessage='Prefiro consultar a opção escura.';
+  finishAdvice({analysis:'Mensagem para WhatsApp: Sugestão antiga sobre tecido claro.'});
+  await liveForOldHistory;
+  assert.equal(element('live-advice').hidden,true);
+  assert.equal(element('live-copy').hidden,true);
+  assert.equal(element('live-copy').dataset.draft,'');
+  assert.match(element('live-status').textContent,/histórico mudou/i);
+  assert.equal(briefingCalls,beforeDelayedReply+1,'A verificação não pode chamar a IA novamente no mesmo ciclo.');
+  await timers[30000]();
+  assert.match(lastBriefing,/Prefiro consultar a opção escura/);
+  assert.equal(element('live-advice').hidden,false);
+  latestCustomerMessage='';
+
   // O retorno da IA pode chegar antes da próxima verificação periódica da conversa.
   holdAdvice=true;
   activeChat = { source: 'crm', leadId: 'lucas' };

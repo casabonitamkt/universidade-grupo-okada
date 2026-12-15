@@ -185,7 +185,7 @@ async function run() {
   assert.equal(element('follow-whatsapp').checked, true);
   latestMessage='2';
   await intervals.get(30000)();
-  assert.deepEqual(histories, ['eq.bia', 'eq.bia']);
+  assert.deepEqual(histories, ['eq.bia', 'eq.bia', 'eq.bia', 'eq.bia']);
   assert.deepEqual(writtenLinks, []);
   console.log('PASS acompanha a conversa confirmada e atualiza a sugestão quando o histórico muda');
 
@@ -200,7 +200,7 @@ async function run() {
   assert.equal(element('contact').value, 'bia', 'volta a acompanhar a mesma conversa sem nova confirmação');
   assert.equal(element('confirm-chat').hidden, true);
   assert.equal(element('live-copy').dataset.draft, 'Resposta para bia');
-  const historiesAfterTabSwitch=['eq.bia', 'eq.bia', 'eq.ana', 'eq.bia'];
+  const historiesAfterTabSwitch=['eq.bia', 'eq.bia', 'eq.bia', 'eq.bia', 'eq.ana', 'eq.ana', 'eq.bia', 'eq.bia'];
   assert.deepEqual(histories, historiesAfterTabSwitch);
   console.log('PASS voltar do CRM mantém a confirmação no mesmo WhatsApp e respeita a carteira de cada aba');
 
