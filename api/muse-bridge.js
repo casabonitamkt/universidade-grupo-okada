@@ -34,7 +34,7 @@ function validateEvent(input) {
     external_contact_id: String(input?.external_contact_id || ''),
     external_conversation_id: String(input?.external_conversation_id || ''),
     text: typeof input?.text === 'string' ? input.text.slice(0, 4000) : '',
-    has_media: Boolean(input?.has_media),
+    has_media: input?.has_media === true,
     project_described: Boolean(input?.project_described),
     phone: typeof input?.phone === 'string' ? input.phone : null,
     is_test: Boolean(input?.is_test),

@@ -8,6 +8,8 @@ const { Readable } = require('node:stream');
 const leads = require('../api/muse-leads.js');
 const upload = require('../api/muse-upload.js');
 const photo = require('../api/muse-photo.js');
+const { maybeBridgeReply } = require('../lib/zappy-bridge.cjs');
+const { maybeInstagramBridgeReply } = require('../lib/instagram-bridge.cjs');
 
 const MUSE_TOKEN = 'muse-test-only-token-abcdefghijklmnopqrstuvwxyz-0123456789';
 const OWNER = 'b3ccd23e-905b-49fa-b9f2-a8679f031a58';
@@ -167,6 +169,106 @@ function runtime(options = {}) {
     }
   };
 }
+
+async function verifyPhotoBeforeDetails(t, channel) {
+  const r = runtime();
+  t.after(() => r.restore());
+  const oldKey = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'fixture-only';
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = oldKey;
+  });
+  const phone = '5500000000001';
+  const instagram = { account: '10001', tester: '10002' };
+  const env = {
+    BRIDGE_WHATSAPP_ENABLED: 'true', BRIDGE_TEST_PHONES: phone,
+    ZAPPY_INSTANCE_ID: 'test-instance', ZAPPY_API_KEY: 'fixture-only',
+    BRIDGE_INSTAGRAM_ENABLED: 'true', INSTAGRAM_ACCESS_TOKEN: 'fixture-only',
+    INSTAGRAM_PILOT_ACCOUNT_ID: instagram.account, INSTAGRAM_PILOT_TEST_SENDER_ID: instagram.tester,
+  };
+  const remainingReplies = [
+    { reply: 'Qual é seu nome?', collected: { photo_received: true }, ready: true },
+    { reply: 'Em que cidade será o projeto?', collected: { name: 'Pessoa fictícia' } },
+    { reply: 'A consultora vai continuar seu atendimento.', collected: {
+      city: 'Umuarama', product_interest: 'Poltrona de teste', photo_received: false
+    }, ready: true }
+  ];
+  let conversation;
+  const history = [];
+  const prompts = [];
+  const replies = [];
+  const restFetch = globalThis.fetch;
+  globalThis.fetch = async (url, args = {}) => {
+    const { origin, pathname } = new URL(url);
+    const body = args.body ? JSON.parse(args.body) : null;
+    if (origin === 'https://api.anthropic.com') {
+      assert.equal(pathname, '/v1/messages');
+      prompts.push(body.messages.at(-1).content);
+      return json(200, { content: [{ type: 'text', text: JSON.stringify(remainingReplies.shift()) }] });
+    }
+    if (origin === 'https://zappy.api.br' || origin === 'https://graph.facebook.com') {
+      if (channel === 'whatsapp') {
+        assert.equal(origin, 'https://zappy.api.br');
+        assert.equal(body.to, phone);
+        replies.push(body.content);
+      } else {
+        assert.equal(origin, 'https://graph.facebook.com');
+        assert.equal(body.recipient.id, instagram.tester);
+        replies.push(body.message.text);
+      }
+      return json(200, {});
+    }
+    assert.equal(origin, 'https://mjtphztvjnfjlhtxtwjz.supabase.co');
+    if (pathname === '/rest/v1/crm_bridge_conversations') {
+      if (args.method === 'POST') conversation = { id: 'test-bridge-conversation', ...body };
+      if (args.method === 'PATCH') {
+        Object.assign(conversation, body);
+        return json(204);
+      }
+      return json(200, conversation ? [conversation] : []);
+    }
+    if (pathname === '/rest/v1/crm_bridge_messages') {
+      if (args.method !== 'POST') return json(200, [...history].reverse());
+      history.push(body);
+      return json(204);
+    }
+    return restFetch(url, args);
+  };
+  let messageNumber = 0;
+  const deliver = (text, hasMedia = false) => {
+    if (channel === 'whatsapp') {
+      return maybeBridgeReply({ direction: 'entrada', phone, body: text, kind: hasMedia ? 'image' : 'text' }, env);
+    }
+    return maybeInstagramBridgeReply({ object: 'instagram', entry: [{ id: instagram.account, messaging: [{
+      sender: { id: instagram.tester }, recipient: { id: instagram.account },
+      message: { mid: 'test-' + ++messageNumber, text, attachments: hasMedia ? [{ type: 'image' }] : [] },
+    }] }] }, env);
+  };
+  assert.equal(await deliver('Quero montar minha sala.'), 'replied');
+  const collectedWithoutPhoto = conversation.collected.photo_received;
+  assert.equal(await deliver('', true), 'replied');
+  const collectedWithPhoto = conversation.collected.photo_received;
+  assert.equal(r.state.rpcBodies.length, 0);
+
+  assert.equal(await deliver('Sou de Umuarama e procuro uma poltrona.'), 'replied_ready',
+    'A foto da mensagem anterior deve completar a qualificação.');
+  assert.equal(collectedWithoutPhoto, false);
+  assert.equal(collectedWithPhoto, true);
+  assert.equal(conversation.lead_id, LEAD);
+  assert.match(prompts[2], /has_media=true/);
+  assert.equal(r.state.rpcBodies.length, 1);
+  assert.equal(r.state.rpcBodies[0].p_payload.is_test, true);
+  assert.equal(r.state.rpcBodies[0].p_payload.channel, channel);
+  assert.equal(conversation.status, 'handed_off');
+  assert.equal(replies.length, 3);
+  assert.equal(await deliver('Podemos seguir?'), 'no_reply');
+  assert.equal(r.state.rpcBodies.length, 1);
+  assert.equal(replies.length, 3);
+}
+
+test('ponte Zappy qualifica quando a foto e os dados chegam em mensagens separadas', t => verifyPhotoBeforeDetails(t, 'whatsapp'));
+test('ponte do Direct qualifica quando a foto e os dados chegam em mensagens separadas', t => verifyPhotoBeforeDetails(t, 'instagram'));
 
 test('POST requires Muse credential before any upstream request', async () => {
   const r = runtime();
