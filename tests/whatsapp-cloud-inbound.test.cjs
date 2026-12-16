@@ -11,7 +11,7 @@ const testPhone = '5500000000000';
 const secret = 'assinatura-ficticia-do-whatsapp';
 const verifyToken = 'verificacao-ficticia';
 
-function configure(t) {
+function configure(t, fetchFixture = async () => { throw Error('A simulação não usa a rede'); }) {
   const fixture = {
     WHATSAPP_WEBHOOK_ENABLED: 'true',
     WHATSAPP_APP_SECRET: secret,
@@ -31,7 +31,7 @@ function configure(t) {
     }
   });
   t.mock.method(console, 'info', () => {});
-  return t.mock.method(globalThis, 'fetch', async () => { throw Error('A simulação não usa a rede'); });
+  return t.mock.method(globalThis, 'fetch', fetchFixture);
 }
 
 async function receive({ method = 'POST', query, event, signingKey = secret } = {}) {
@@ -89,4 +89,32 @@ test('webhook Cloud só encaminha mensagem autorizada de homologação para a po
   assert.equal(event.external_contact_id, testPhone);
   assert.equal(event.profile_name, 'Contato fictício');
   assert.equal(network.mock.callCount(), 0);
+});
+
+test('falha de envio mantém os códigos Graph e exclui texto do log', async t => {
+  const responses = [
+    Response.json({ error: { code: 10, error_subcode: 123, type: 'OAuthException', message: 'texto-privado-ficticio' } }, { status: 400 }),
+    Response.json({ error: { code: 'codigo-ficticio-privado', type: 'tipo-ficticio-privado' } }, { status: 403 }),
+    new Response('corpo-ficticio-privado', { status: 502 }),
+  ];
+  const network = configure(t, async (url, options) => {
+    assert.equal(url, 'https://graph.facebook.com/v21.0/' + phoneId + '/messages');
+    assert.equal(JSON.parse(options.body).to, testPhone);
+    return responses.shift();
+  });
+  t.mock.method(integration, 'cfg', () => ({}));
+  const processEvent = t.mock.method(bridge, 'processEvent', async () => ({ reply: 'Resposta fictícia' }));
+  const logs = t.mock.method(console, 'error', () => {});
+
+  for (let call = 0; call < 3; call++)assert.equal((await receive({ event: eventFor() })).code, 200);
+  processEvent.mock.mockImplementation(async () => { throw Error('mensagem-ficticia-privada'); });
+  assert.equal((await receive({ event: eventFor() })).code, 200);
+
+  assert.equal(network.mock.callCount(), 3);
+  assert.deepEqual(logs.mock.calls.map(call => call.arguments), [
+    ['whatsapp_cloud_bridge_failed', { reason: 'graph_send_failed', status: 400, code: 10, subcode: 123, type: 'OAuthException' }],
+    ['whatsapp_cloud_bridge_failed', { reason: 'graph_send_failed', status: 403 }],
+    ['whatsapp_cloud_bridge_failed', { reason: 'graph_send_failed', status: 502 }],
+    ['whatsapp_cloud_bridge_failed', { reason: 'adapter_error' }],
+  ]);
 });
