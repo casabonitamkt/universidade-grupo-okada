@@ -2654,6 +2654,7 @@ let architectPortfolioVersion=0;
 const savingArchitectContacts=new Set();
 function isNewProspectArchitect(row){
   if(!row||row.last_contact_at)return false;
+  if(row.is_prospect)return true;
   if(row.relationship_stage==='Prospecção')return true;
   const notes=String(row.notes||'');
   if(/top\s*21/i.test(notes)||/ranking_em_03_06/i.test(notes))return true;
@@ -2700,7 +2701,7 @@ async function refreshArchitectPortfolio(owner){
   const status=el('architect-status'),list=el('architect-list');
   try{
     const {data,error}=await sb.from('architect_portfolio')
-      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action').eq('consultant_id',owner).order('architect_name');
+      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect').eq('consultant_id',owner).order('architect_name');
     if(portfolioVersion!==architectPortfolioVersion)return;
     if(error)throw error;
     const month=architectCalendar.format(new Date()).slice(0,7);
