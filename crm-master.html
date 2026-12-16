@@ -134,6 +134,7 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
 <button type="button" data-view="team-day">Meu dia da equipe</button>
 <button type="button" data-view="marketing">Marketing · Janeiro</button>
+<button type="button" data-view="copiloto">Copiloto · Temas e argumentos</button>
 <button type="button" data-view="calendar">Calendário</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
@@ -215,6 +216,7 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
 </div></section>
+<section id="copiloto" class="section" hidden></section>
 <section id="marketing" class="section" hidden>
 <h2>Marketing · Janeiro</h2>
 <p class="note" id="marketing-status" role="status">Consultando as tarefas de marketing…</p>
@@ -255,10 +257,11 @@ video.media-preview{width:min(100%,580px)}
 <div id="listing-rows"></div></article></section>
 </div>
 </main>
-<script src="/assets/crm-checklist.js?v=retornos"></script>
+<script src="/assets/crm-checklist.js?v=copiloto-fase1"></script>
 <script src="/assets/crm-muse.js?v=1"></script>
 <script src="/assets/crm-mobile.js?v=1"></script>
 <script src="/assets/crm-access-ui.js?v=1"></script>
+<script src="/assets/crm-copilot-admin.js?v=1"></script>
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co',KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
@@ -280,6 +283,22 @@ const mediaUrls=new Map();
 const musePanel=window.CrmMuse?.createPanel({container:$('muse-qualification'),getToken:sessionToken});
 window.CrmMobile?.init({getToken:sessionToken});
 const accessPanel=window.CrmAccess?.create({container:$('access'),getToken:sessionToken});
+let masterCopilotConfig=null;
+async function loadMasterCopilotConfig(){
+  if(masterCopilotConfig)return masterCopilotConfig;
+  try{
+    const [topics,args]=await Promise.all([
+      sb.from('crm_copilot_topics').select('*').order('sort_order',{ascending:true}),
+      sb.from('crm_copilot_arguments').select('*').order('sort_order',{ascending:true}),
+    ]);
+    if(topics.error||args.error)return null;
+    const effective=typeof crmCopilotEffectiveItems==='function'?crmCopilotEffectiveItems:(items=>items);
+    masterCopilotConfig={topics:effective(topics.data||[]),arguments:effective(args.data||[])};
+  }catch{masterCopilotConfig=null;}
+  return masterCopilotConfig;
+}
+void loadMasterCopilotConfig();
+const copilotAdminPanel=window.CrmCopilotAdmin?.create({container:$('copiloto'),client:sb,onChange:()=>{masterCopilotConfig=null;void loadMasterCopilotConfig();}});
 const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
 const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
@@ -378,7 +397,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -389,6 +408,7 @@ function setView(next){
     if(activeConversation?.lead.id===selectedLead)void musePanel?.load(activeConversation.lead);
   }
   if(next==='access')void accessPanel?.load();
+  if(next==='copiloto')void copilotAdminPanel?.load();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
   if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
@@ -1050,7 +1070,7 @@ async function refreshConversation(conversation){
     const messages=$('messages');
     const atBottom=conversation.historyKey===null||messages.scrollHeight-messages.scrollTop-messages.clientHeight<40;
     const nextNodes=new Map();
-    renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage);
+    renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage,masterCopilotConfig||undefined);
     $('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
     const nodes=history.map(m=>{
       const key=JSON.stringify(m);
