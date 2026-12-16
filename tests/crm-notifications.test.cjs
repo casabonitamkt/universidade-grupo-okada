@@ -157,6 +157,22 @@ test('GET exposes only public push configuration and the current account subscri
   for(const hidden of [AUTH_KEY,ENDPOINT,h.environment.CRM_PUSH_VAPID_PRIVATE_KEY,h.environment.SUPABASE_SERVICE_ROLE_KEY])assert.ok(!serialized.includes(hidden));
 });
 
+test('subscription status checks only the verified account and never sends a push',async()=>{
+  for(const [devices,expected] of [[[device()],true],[[device(OTHER_ENDPOINT)],false],[[],false]]){
+    const h=harness({devices});
+    const result=await h.invoke(request('POST',{action:'subscription_status',endpoint:ENDPOINT,user_id:OTHER}));
+    assert.equal(result.statusCode,200);
+    assert.deepEqual(result.data,{subscribed:expected});
+    const query=h.calls.find(c=>c.url.pathname.endsWith('/crm_push_subscriptions'));
+    assert.equal(query.url.searchParams.get('select'),'endpoint');
+    assert.equal(query.url.searchParams.get('user_id'),'eq.'+USER);
+    assert.equal(query.url.searchParams.get('revoked_at'),'is.null');
+    assert.equal(query.url.searchParams.has('endpoint'),false);
+    assert.ok(h.calls.every(call=>call.method==='GET'));
+    assert.equal(h.sends.length,0);
+  }
+});
+
 test('subscribe binds the endpoint to the verified account, ignoring caller-supplied ownership',async()=>{
   const h=harness(),out=await h.invoke(request('POST',{action:'subscribe',user_id:OTHER,subscription:{...subscription(),user_id:OTHER}}));
   assert.equal(out.statusCode,201);assert.equal(out.data.subscribed,true);
