@@ -67,7 +67,7 @@ module.exports=async function handler(req,res){
       if(after!==undefined && (typeof after!=='string'||!/^[a-z0-9][a-z0-9:_-]{0,159}$/.test(after)))
         return reply(res,400,{error:'invalid_cursor'});
       const params={
-        select:'listing_key,title,kind,channel,market,status,destination_url,source_url,commission_note,checked_at',
+        select:'listing_key,title,kind,channel,market,status,destination_url,source_url,commission_note,note,checked_at',
         order:'listing_key.asc', limit:'101'
       };
       if(after)params.listing_key='gt.'+after;
