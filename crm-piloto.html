@@ -269,6 +269,13 @@
     .day-badge{font-size:10px;font-weight:700;letter-spacing:.02em;padding:2px 7px;border-radius:99px;background:#486247;color:#FFFFFF}
     .day-badge.is-soft{background:#EDF1EA;color:#486247}
     .day-empty{color:#4C594D;font-size:.85rem;margin:4px 0}
+    .architects-today{margin-bottom:14px}
+    .architect-today-card{cursor:default;text-align:left}
+    .architect-today-card.is-done{opacity:.62}
+    .architect-today-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+    .architect-today-actions a.workspace-button{text-decoration:none;display:inline-flex;align-items:center}
+    .architect-today-suggestion{margin-top:8px;display:grid;gap:6px}
+    .architect-today-suggestion textarea{width:100%;background:#FFFFFF;border:1px solid #CED5C8;border-radius:8px;padding:9px;font:inherit;font-size:13px;color:#273328;resize:vertical}
     .followup-item{background:#FFFFFF;border:1px solid #CED5C8;border-radius:9px;padding:11px;color:#273328;text-align:left;cursor:pointer;display:grid;gap:3px}
     .followup-item strong{font-size:12px;overflow-wrap:anywhere}
     .followup-item small{color:#4C594D;font-size:10px}
@@ -503,6 +510,17 @@
           <div class="day-column"><h3><span class="day-dot is-today" aria-hidden="true"></span>Hoje <span id="day-count-today" class="day-count"></span></h3><div id="day-col-today" class="followup-list"></div></div>
           <div class="day-column"><h3><span class="day-dot is-next" aria-hidden="true"></span>Próximas <span id="day-count-next" class="day-count"></span></h3><div id="day-col-next" class="followup-list"></div></div>
         </div>
+      </section>
+      <section id="architects-today" class="today-queue-panel architects-today" hidden aria-labelledby="architects-today-heading">
+        <div class="day-start-head">
+          <div>
+            <h2 id="architects-today-heading">Arquitetos de hoje</h2>
+            <p id="architects-today-status" class="small-note" role="status">Carregando a rotação do mês…</p>
+          </div>
+          <span id="architects-today-cycle" class="period-chip"></span>
+        </div>
+        <div id="architects-today-list" class="followup-list"></div>
+        <p id="architects-today-footer" class="small-note"></p>
       </section>
       <details id="today-queue-fold" class="today-queue-fold">
         <summary>Fila detalhada — filtros e pastas do dia</summary>
@@ -1123,7 +1141,7 @@ let todayQueueSignature;
 el('today-queue-filter').addEventListener('change',renderReturnAgenda);
 /* Início novo (Meu Dia): quadro Atrasadas | Hoje | Próximas com a regra única
    de prioridade, progresso do dia e selos de foto/projeto dos leads da ponte. */
-let dayStartSignature='',dayConsultantName='',dayNameRequested=false;
+let dayStartSignature='',dayConsultantName='',dayNameRequested=false,dayOwnerId='';
 let dayUploadsState='idle',dayUploadsByLead=new Map();
 function dayAgeText(ms){
   const minutes=Math.floor(ms/60000);
@@ -1164,6 +1182,7 @@ async function loadDayConsultantName(){
   try{
     const {data:{user},error:userError}=await sb.auth.getUser();
     if(userError||!user?.id)return;
+    dayOwnerId=user.id;
     const {data,error}=await sb.from('profiles').select('full_name').eq('id',user.id).single();
     if(!error&&data?.full_name){
       dayConsultantName=String(data.full_name).trim().split(/\s+/)[0]||'';
@@ -1261,6 +1280,186 @@ function renderDayStart(today){
     const empty=node('p',empties[key]);empty.className='day-empty';
     el('day-col-'+key).replaceChildren(...(items.length?items.map(renderCard):[empty]));
   }
+  renderArchitectsToday(today);
+}
+/* Arquitetos de hoje: rotação automática da carteira pelos dias úteis do mês
+   (seg–sex, sem feriados nacionais fixos). Filas separadas de relacionamento e
+   prospecção, em blocos sequenciais por nome — todo mês a consultora fala com
+   todos os arquitetos com telefone. Vale para qualquer mês, sem lista fixa. */
+const ARCHITECT_HOLIDAYS=new Set(['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25']);
+let architectsTodayRows=null,architectsTodayLoadedAt=0,architectsTodayLoading=false,architectsTodaySignature='';
+function architectCycleDays(year,month){
+  const days=[];
+  const cursor=new Date(Date.UTC(year,month-1,1,12));
+  while(cursor.getUTCMonth()===month-1){
+    const dow=cursor.getUTCDay();
+    const md=String(cursor.getUTCMonth()+1).padStart(2,'0')+'-'+String(cursor.getUTCDate()).padStart(2,'0');
+    if(dow>=1&&dow<=5&&!ARCHITECT_HOLIDAYS.has(md))
+      days.push(architectCalendar.format(cursor));
+    cursor.setUTCDate(cursor.getUTCDate()+1);
+  }
+  return days;
+}
+function architectDayBlock(rows,daysCount,dayIndex){
+  const base=Math.floor(rows.length/daysCount),rest=rows.length%daysCount;
+  let start=0;
+  for(let day=0;day<dayIndex;day++)start+=base+(day<rest?1:0);
+  return rows.slice(start,start+base+(dayIndex<rest?1:0));
+}
+async function loadArchitectsToday(owner){
+  if(architectsTodayLoading)return;
+  architectsTodayLoading=true;
+  try{
+    const {data,error}=await sb.from('architect_portfolio')
+      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect')
+      .eq('consultant_id',owner).order('architect_name').limit(500);
+    if(error)throw error;
+    architectsTodayRows=data||[];
+    architectsTodayLoadedAt=Date.now();
+    architectsTodaySignature='';
+  }catch{
+    if(!architectsTodayRows)architectsTodayRows=[];
+  }
+  architectsTodayLoading=false;
+}
+function architectSuggestedMessage(row){
+  const consultant=dayConsultantName?dayConsultantName+', consultora':'Consultora';
+  if(row.is_prospect){
+    return 'Olá, '+row.architect_name+'! Aqui é '+consultant+' da Casa Bonita Móveis, de Umuarama. '+
+      'Trabalho apoiando arquitetos da região na especificação de móveis e decoração de alto padrão. '+
+      'Te convido a conhecer a loja pelo tour virtual: https://lojacasabonitamoveis.com.br/tour-loja — se quiser visitar, te ajudo com o acesso. '+
+      'Você tem algum projeto em andamento em que eu possa apoiar?';
+  }
+  const notes=String(row.notes||'').trim().replace(/\s+/g,' ');
+  const usable=notes.length>=10&&notes.length<=160&&!/ranking|top\s*21|prospectar|interno/i.test(notes);
+  if(usable){
+    const sentence=/[.!?]$/.test(notes)?notes:notes+'.';
+    return 'Olá, '+row.architect_name+'! Aqui é '+consultant+' da Casa Bonita. Retomando nosso contato: '+sentence+
+      ' Se tiver algum projeto em andamento, posso apoiar na especificação.';
+  }
+  return 'Olá, '+row.architect_name+'! Aqui é '+consultant+' da Casa Bonita. Passando para retomar nosso contato: '+
+    'se tiver algum projeto em andamento, posso apoiar com especificação e novidades da loja. Posso te mandar o que chegou de novo?';
+}
+async function recordArchitectTodayContact(row,button){
+  if(isSupervision||savingArchitectContacts.has(row.id))return;
+  if(!window.confirm('Registrar contato realizado hoje com '+row.architect_name+'?'))return;
+  savingArchitectContacts.add(row.id);
+  button.disabled=true;
+  const status=el('architects-today-status');
+  try{
+    const date=architectCalendar.format(new Date());
+    let update=sb.from('architect_portfolio').update({last_contact_at:date}).eq('id',row.id).eq('consultant_id',dayOwnerId);
+    update=row.last_contact_at?update.eq('last_contact_at',row.last_contact_at):update.is('last_contact_at',null);
+    const {data,error}=await update.select('id');
+    if(error)throw error;
+    if(data?.length){
+      row.last_contact_at=date;
+      architectsTodaySignature='';
+      status.textContent='Contato com '+row.architect_name+' registrado.';
+    }else{
+      status.textContent='Este registro mudou. Atualizando a carteira…';
+      architectsTodayLoadedAt=0;
+    }
+  }catch{
+    status.textContent='Não foi possível registrar o contato. Tente novamente.';
+  }finally{
+    savingArchitectContacts.delete(row.id);
+    button.disabled=false;
+  }
+}
+function architectTodayCard(row,today){
+  const card=node('div','');
+  const doneToday=row.last_contact_at===today;
+  card.className='followup-item architect-today-card'+(doneToday?' is-done':'');
+  const name=node('strong',row.architect_name);
+  const head=node('span','');
+  head.append(name);
+  if(isNewProspectArchitect(row))head.append(' ',newProspectArchitectBadge());
+  const meta=[row.is_prospect?'Prospecção':'Relacionamento',row.city,row.relationship_stage].filter(Boolean).join(' · ');
+  const actions=node('div','');
+  actions.className='architect-today-actions';
+  const digits=String(row.phone||'').replace(/\D/g,'');
+  const fullPhone=digits.startsWith('55')?digits:'55'+digits;
+  const message=architectSuggestedMessage(row);
+  const wa=node('a','WhatsApp');
+  wa.className='workspace-button';
+  wa.href='https://wa.me/'+fullPhone+'?text='+encodeURIComponent(message);
+  wa.target='_blank';wa.rel='noopener';
+  wa.setAttribute('aria-label','Abrir WhatsApp de '+row.architect_name+' com a mensagem sugerida');
+  const suggest=node('button','Mensagem sugerida');
+  suggest.type='button';suggest.className='workspace-button';
+  const box=node('div','');
+  box.className='architect-today-suggestion';
+  box.hidden=true;
+  suggest.addEventListener('click',()=>{
+    if(!box.hidden){box.hidden=true;return;}
+    box.hidden=false;
+    if(box.children.length)return;
+    const area=node('textarea','');
+    area.value=message;area.rows=5;area.maxLength=1000;
+    area.setAttribute('aria-label','Mensagem sugerida para '+row.architect_name);
+    const copy=node('button','Copiar mensagem');
+    copy.type='button';copy.className='panel-button';
+    copy.addEventListener('click',async()=>{
+      try{await navigator.clipboard.writeText(area.value);copy.textContent='Copiado ✓';}
+      catch{copy.textContent='Selecione o texto e copie';if(typeof area.select==='function'){area.focus();area.select();}}
+      setTimeout(()=>{copy.textContent='Copiar mensagem'},2400);
+    });
+    box.append(area,copy,node('small','Sem valores: a mensagem apresenta a loja e convida para o projeto. Ajuste antes de enviar.'));
+  });
+  const register=node('button',doneToday?'Contato registrado hoje':'Registrar contato');
+  register.type='button';register.className='workspace-button';
+  register.disabled=doneToday;
+  register.addEventListener('click',()=>{void recordArchitectTodayContact(row,register);});
+  actions.append(wa,suggest,register);
+  card.append(head,node('small',meta),node('small',doneToday?'Contato feito hoje.':'Contato de hoje na rotação do mês.'),actions,box);
+  return card;
+}
+function renderArchitectsToday(today){
+  const section=el('architects-today');
+  if(isSupervision||!dayOwnerId||dayOwnerId===THIAGO_PROSPECTING_ID){section.hidden=true;return;}
+  section.hidden=false;
+  if(!architectsTodayRows||Date.now()-architectsTodayLoadedAt>60000)void loadArchitectsToday(dayOwnerId);
+  const rows=architectsTodayRows||[];
+  const [year,month]=today.split('-').map(Number);
+  const cycle=architectCycleDays(year,month);
+  const withPhone=rows.filter(row=>String(row.phone||'').replace(/\D/g,'').length>=10);
+  const relationship=withPhone.filter(row=>!row.is_prospect);
+  const prospecting=withPhone.filter(row=>row.is_prospect);
+  let dayIndex=cycle.indexOf(today);
+  let dayLabel='hoje, '+today.split('-').reverse().join('/');
+  if(dayIndex<0){
+    const nextDay=cycle.find(day=>day>today);
+    if(nextDay){dayIndex=cycle.indexOf(nextDay);dayLabel='próximo dia do ciclo, '+nextDay.split('-').reverse().join('/');}
+  }
+  const contacted=row=>row.last_contact_at&&cycle.length&&row.last_contact_at>=cycle[0];
+  const covered=withPhone.filter(contacted).length;
+  const signature=JSON.stringify([today,dayIndex,covered,withPhone.length,
+    rows.map(row=>[row.id,row.last_contact_at])]);
+  if(signature===architectsTodaySignature)return;
+  architectsTodaySignature=signature;
+  el('architects-today-cycle').textContent='Ciclo de '+cycle.length+' dias úteis · '+String(month).padStart(2,'0')+'/'+year;
+  const status=el('architects-today-status');
+  const footer=el('architects-today-footer');
+  const list=el('architects-today-list');
+  if(!cycle.length||dayIndex<0){
+    status.textContent='O ciclo deste mês terminou. A rotação recomeça no próximo mês.';
+    list.replaceChildren(node('p','Nenhum arquiteto para hoje.'));
+    footer.textContent='Cobertura do ciclo: '+covered+' de '+withPhone.length+' arquitetos com telefone já falados.';
+    return;
+  }
+  const todays=[...architectDayBlock(relationship,cycle.length,dayIndex),
+    ...architectDayBlock(prospecting,cycle.length,dayIndex)];
+  const pendingBefore=cycle.slice(0,dayIndex).reduce((count,_day,idx)=>{
+    const block=[...architectDayBlock(relationship,cycle.length,idx),...architectDayBlock(prospecting,cycle.length,idx)];
+    return count+block.filter(row=>!(row.last_contact_at&&row.last_contact_at>=cycle[idx])).length;
+  },0);
+  status.textContent=todays.length
+    ?todays.length+' arquiteto(s) para falar '+dayLabel+' — '+todays.filter(row=>row.last_contact_at===today).length+' já registrado(s) hoje.'
+    :'Nenhum arquiteto na rotação de '+dayLabel+'.';
+  list.replaceChildren(...(todays.length?todays.map(row=>architectTodayCard(row,today)):[node('p','Nada por aqui hoje.')]));
+  footer.textContent='Cobertura do ciclo: '+covered+' de '+withPhone.length+' arquitetos com telefone já falados neste mês.'+
+    (pendingBefore?' Pendentes de dias anteriores: '+pendingBefore+' — veja todos na aba Arquitetos.':' Sem pendências de dias anteriores.');
 }
 function renderTodayQueue(today){
   const active=businessLeads().filter(lead=>!['ganho','perdido'].includes(lead.stage));
