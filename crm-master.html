@@ -429,6 +429,7 @@ function renderListings(){
     product.append(node('h3',item.title),node('p',[listingKind[item.kind],item.channel,item.market].join(' · '),'listing-note'));
     details.append(node('p',listingStatus[item.status],'listing-status'));
     if(item.kind==='afiliado')details.append(node('p',item.commission_note||'Comissão a confirmar','listing-note'));
+    if(item.note)details.append(node('p',item.note,'listing-note'));
     const date=new Date(item.checked_at);
     if(Number.isFinite(date.getTime()))details.append(node('p','Conferido em '+date.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}),'listing-note'));
     const offer=listingLink(item.destination_url,item.status==='guia'?'Abrir guia':item.status==='sob_consulta'?'Ver publicação':'Abrir oferta');
