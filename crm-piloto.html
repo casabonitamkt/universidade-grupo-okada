@@ -1362,7 +1362,7 @@ function followUpGuidance(now,lastEventAt){
 // objeções gerenciáveis pelo Master, com vigência). Sem a tabela, o checklist
 // usa a lista de reserva do assets/crm-checklist.js.
 let copilotConfig={topics:null,arguments:null,objections:null};
-let copilotLogId=null;
+let copilotSuggestionLog=null;
 function effectiveCopilotItems(items){return typeof crmCopilotEffectiveItems==='function'?crmCopilotEffectiveItems(items||[]):[]}
 function copilotChecklistConfig(){
   if(!copilotConfig.topics)return undefined;
@@ -1388,16 +1388,18 @@ async function loadCopilotConfig(){
 }
 void loadCopilotConfig();
 async function logCopilotGeneration(leadId,purpose){
-  copilotLogId=null;
-  if(isSupervision)return;
+  if(isSupervision)return null;
   try{
     const {data,error}=await sb.from('crm_copilot_generations')
       .insert({lead_id:leadId,purpose,outcome:'gerada'}).select('id').single();
-    if(!error&&data)copilotLogId=data.id;
+    if(!error&&data)return data.id;
   }catch{/* a medição nunca bloqueia o atendimento */}
+  return null;
 }
-async function markCopilotOutcome(outcome){
-  const id=copilotLogId;copilotLogId=null;
+async function markCopilotOutcome(log,outcome){
+  if(!log||log.reported)return;
+  log.reported=true;
+  const id=await log.idPromise;
   if(!id)return;
   try{await sb.from('crm_copilot_generations').update({outcome}).eq('id',id);}catch{}
 }
@@ -1467,7 +1469,8 @@ function getCopilotHistory(){
   return JSON.stringify(renderedMessages.slice(-12).map(row=>[row.id,row.direction,row.content,row.eventAt]));
 }
 function discardOutdatedSuggestion(){
-  void markCopilotOutcome('descartada');
+  void markCopilotOutcome(copilotSuggestionLog,'descartada');
+  copilotSuggestionLog=null;
   copilotLastMessage='';copilotLastContext='';copilotLastHistory=null;
   el('suggestion-text').textContent='Gere uma nova sugestão para este contexto.';
   el('suggestion-copy').disabled=true;
@@ -1674,7 +1677,7 @@ function updateSuggestion(){
   const lead=leads.find(l=>l.id===selected);
   el('ai-assist-panel').hidden=lead?.source==='muse';
   if(copilotForLead!==selected){
-    copilotLogId=null;
+    copilotSuggestionLog=null;
     copilotForLead=selected;copilotGeneration++;copilotDirty=false;
     copilotBusy=false;questionInFlight=false;
     el('ai-generate').textContent='✧ Gerar com IA';
@@ -1780,7 +1783,7 @@ el('ai-generate').addEventListener('click',async()=>{
     const message=(match?.[1]||'').trim().replace(/^["'“”]+|["'“”]+$/g,'');
     if(!message)throw new Error('A IA não retornou uma mensagem válida. Gere novamente.');
     copilotLastMessage=message;copilotLastContext=briefing;copilotLastHistory=history;
-    void logCopilotGeneration(leadId,el('ai-purpose').value);
+    copilotSuggestionLog={idPromise:logCopilotGeneration(leadId,el('ai-purpose').value),reported:false};
     el('suggestion-text').textContent=message;
     el('suggestion-copy').disabled=false;
     el('suggestion-use').disabled=!canUseSuggestion();
@@ -1815,17 +1818,23 @@ el('suggestion-use').addEventListener('click',()=>{
     return;
   }
   field.value=copilotLastMessage;
-  void markCopilotOutcome('usada');
+  void markCopilotOutcome(copilotSuggestionLog,'usada');
   field.focus();
   field.setSelectionRange(field.value.length,field.value.length);
 });
 el('suggestion-copy').addEventListener('click',async()=>{
   const content=copilotLastMessage;
   if(!selected||!content)return;
-  try{await navigator.clipboard.writeText(content);el('suggestion-copy').textContent='Copiado ✓'}
-  catch{el('suggestion-copy').textContent='Selecione e copie o texto acima'}
-  void markCopilotOutcome('usada');
-  setTimeout(()=>{el('suggestion-copy').textContent='Copiar sugestão'},2400);
+  const log=copilotSuggestionLog;
+  const button=el('suggestion-copy');
+  try{
+    await navigator.clipboard.writeText(content);
+    void markCopilotOutcome(log,'usada');
+    if(log===copilotSuggestionLog)button.textContent='Copiado ✓';
+  }catch{
+    if(log===copilotSuggestionLog)button.textContent='Selecione e copie o texto acima';
+  }
+  setTimeout(()=>{if(log===copilotSuggestionLog)button.textContent='Copiar sugestão'},2400);
 });
 
 function node(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
