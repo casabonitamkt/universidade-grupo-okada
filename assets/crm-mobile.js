@@ -26,6 +26,10 @@
     if(initDone)return;initDone=true;
     global.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;for(const p of panels)p.refreshInstall();});
     global.addEventListener('appinstalled',()=>{installPrompt=null;for(const p of panels)p.refreshInstall();});
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden)return;
+      for(const panel of panels)void panel.refresh();
+    });
     if(global.isSecureContext&&global.navigator?.serviceWorker)void register().catch(()=>{});
   }
   async function api(getToken,body){
@@ -60,6 +64,7 @@
     if(!container||typeof getToken!=='function')throw new Error('mobile_panel_configuration');
     init();
     let disposed=false,busy=false,config=null,confirmed=false;
+    let checkingStatus=false,checkAgain=false;
     const heading=node('h2','Seu CRM no celular'),intro=node('p','Instale o atalho e autorize os avisos neste aparelho. As notificações podem chegar com a página fechada.');
     const installStatus=node('p',null,'crm-mobile-note');
     const installButton=node('button','Instalar CRM','crm-mobile-button');installButton.type='button';
@@ -71,10 +76,17 @@
     const disable=node('button','Desativar avisos deste aparelho','crm-mobile-button secondary');disable.type='button';disable.disabled=true;
     controls.append(enable,test,disable);
     const privacy=node('p','O aviso não mostra nome, telefone, resumo ou foto do cliente na tela bloqueada. Para ver o lead, abra o CRM com a sua conta. Em aparelho compartilhado, saia da conta ao terminar.','crm-mobile-note');
+    const linkConfirmed='Avisos vinculados à sua conta neste aparelho. Toque em Testar aviso e confira a notificação.';
     container.replaceChildren(heading,intro,installStatus,installButton,instructions,status,controls,privacy);
     container.classList.add('crm-mobile-panel');
     function setStatus(text){if(!disposed)status.textContent=text;}
-    function setBusy(value){busy=value;enable.disabled=value||!config||!supported()||(ios()&&!standalone());test.disabled=value||!confirmed;disable.disabled=value||!config;}
+    function setBusy(value){
+      busy=value;
+      const permission=global.Notification?.permission;
+      enable.disabled=value||!config||!supported()||permission==='denied'||(ios()&&!standalone());
+      test.disabled=value||!confirmed||permission!=='granted';
+      disable.disabled=value||!config;
+    }
     function refreshInstall(){
       if(disposed)return;
       instructions.replaceChildren();
@@ -89,7 +101,7 @@
       }
       setBusy(busy);
     }
-    const panel={refreshInstall};panels.add(panel);refreshInstall();
+    const panel={refreshInstall,refresh};panels.add(panel);refreshInstall();
     installButton.onclick=async()=>{
       const prompt=installPrompt;if(!prompt||busy)return;
       installPrompt=null;refreshInstall();
@@ -97,11 +109,19 @@
       refreshInstall();
     };
     async function refresh(){
-      if(disposed||busy)return;
+      if(disposed)return;
+      if(busy){
+        if(checkingStatus)checkAgain=true;
+        return;
+      }
+      checkAgain=false;
       if(!supported()){
         setStatus(ios()&&!standalone()?'Primeiro adicione o CRM à tela inicial e abra pelo ícone para ativar os avisos.':'Este navegador não oferece notificações Web Push. Use um navegador atualizado e acesso HTTPS.');
         enable.disabled=true;test.disabled=true;disable.disabled=true;return;
       }
+      confirmed=false;
+      checkingStatus=true;
+      setBusy(true);
       try{
         config=await api(getToken);
         if(disposed)return;
@@ -109,13 +129,23 @@
         const registration=await register();
         const subscription=await registration.pushManager.getSubscription();
         if(disposed)return;
-        confirmed=false;
         if(global.Notification.permission==='denied')setStatus('Os avisos estão bloqueados neste aparelho. Libere as notificações nas configurações do aplicativo/navegador e volte aqui.');
         else if(ios()&&!standalone())setStatus('Abra o CRM pelo ícone da tela inicial para ativar os avisos.');
-        else if(subscription)setStatus('Este aparelho possui uma assinatura. Toque em Ativar avisos para confirmar o vínculo com a sua conta atual.');
+        else if(subscription){
+          const link=await api(getToken,{action:'subscription_status',endpoint:subscription.endpoint});
+          if(disposed)return;
+          confirmed=global.Notification.permission==='granted'&&link.subscribed===true;
+          setStatus(confirmed?linkConfirmed:'Este aparelho possui uma assinatura. Toque em Ativar avisos para confirmar o vínculo com a sua conta atual.');
+        }
         else setStatus('Toque em Ativar avisos e aceite a permissão do celular.');
       }catch(error){config=null;setStatus(messageFor(error));}
-      setBusy(false);
+      finally{
+        checkingStatus=false;
+        if(!disposed){
+          setBusy(false);
+          if(checkAgain&&!document.hidden)void refresh();
+        }
+      }
     }
     enable.onclick=async()=>{
       if(disposed||busy||!config||!supported()||(ios()&&!standalone()))return;
@@ -132,19 +162,28 @@
         subscription=await registration.pushManager.getSubscription();
         if(!subscription){subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:toBytes(config.public_key)});created=true;}
         await api(getToken,{action:'subscribe',subscription:subscription.toJSON()});
-        confirmed=true;setStatus('Avisos vinculados à sua conta neste aparelho. Toque em Testar aviso e confira a notificação; depois feche a página e confira um novo teste.');
+        confirmed=true;setStatus(linkConfirmed);
       }catch(error){confirmed=false;if(created&&subscription){try{await subscription.unsubscribe()}catch{}}setStatus(messageFor(error));}
       finally{setBusy(false);}
     };
     test.onclick=async()=>{
       if(disposed||busy||!confirmed)return;
+      if(global.Notification.permission!=='granted'){
+        await refresh();
+        return;
+      }
       setBusy(true);setStatus('Solicitando um aviso fictício para este aparelho…');
       try{
         const registration=await register();const subscription=await registration.pushManager.getSubscription();
         if(!subscription)throw new Error('subscription_required');
         await api(getToken,{action:'test',endpoint:subscription.endpoint});
         setStatus('Teste solicitado. Confira a notificação no celular. Entrega, som e exibição dependem das permissões, conexão e modo Foco/Não Perturbe do aparelho.');
-      }catch(error){setStatus(messageFor(error));}finally{setBusy(false);}
+      }catch(error){
+        if(error?.message==='device_not_subscribed'||error?.message==='subscription_required'){
+          confirmed=false;
+          setStatus('O vínculo deste aparelho não está ativo. Toque em Ativar avisos neste aparelho para vinculá-lo novamente.');
+        }else setStatus(messageFor(error));
+      }finally{setBusy(false);}
     };
     disable.onclick=async()=>{
       if(disposed||busy)return;setBusy(true);
