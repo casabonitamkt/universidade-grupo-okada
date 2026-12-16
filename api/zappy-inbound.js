@@ -141,12 +141,15 @@ async function persistMediaMetadata(message, config) {
   const records = await findMessage(message, config);
   if (!records[0]?.id) throw new Error('crm_media_message_missing');
   // Nunca expor download_metadata no frontend. RLS bloqueia anon/authenticated.
+  // O upsert atualiza apenas as colunas enviadas. O eco pode vir sem formato, nome ou tamanho.
   await supabase('crm_pilot_media?on_conflict=message_id', {
     method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({
       message_id: records[0].id,
-      media_type: message.kind, mime_type: message.mimeType,
-      filename: message.mediaName, file_length: message.mediaLength,
+      media_type: message.kind,
+      ...(message.mimeType ? { mime_type: message.mimeType } : {}),
+      ...(message.mediaName ? { filename: message.mediaName } : {}),
+      ...(message.mediaLength !== null ? { file_length: message.mediaLength } : {}),
       download_metadata: message.mediaDownload
     })
   }, config);

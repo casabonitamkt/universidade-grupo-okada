@@ -310,6 +310,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   });
 
   const saved = new Map();
+  const media = new Map();
   const logs = [];
   const writes = [];
   const completions = [];
@@ -322,6 +323,14 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'GET') {
       assert.equal(url.searchParams.get('phone'), 'eq.' + phone);
       return Response.json([{ id: lead, owner_consultant_id: owner }]);
+    }
+    if (url.pathname === '/rest/v1/crm_pilot_media') {
+      assert.equal(options.method, 'POST');
+      assert.equal(url.searchParams.get('on_conflict'), 'message_id');
+      assert.equal(options.headers.Prefer, 'resolution=merge-duplicates,return=minimal');
+      const row = JSON.parse(options.body);
+      media.set(row.message_id, { ...media.get(row.message_id), ...row });
+      return new Response(null, { status: 201 });
     }
     assert.equal(url.pathname, '/rest/v1/crm_pilot_messages');
     if (options.method === 'GET') {
@@ -457,5 +466,25 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(saved.get(id).body, 'Texto da gravação simultânea');
     assert.equal(writes.filter(value => value === id).length, 1);
     assert.equal(completions.filter(value => value === id).length, 1);
+  });
+
+  await t.test('preserva formato, nome e tamanho do vídeo quando o eco chega incompleto', async () => {
+    const metadata = { mimetype: 'video/mp4', filename: 'video-ficticio.mp4', file_length: 5 * 1024 * 1024 };
+    for (const completeFirst of [true, false]) {
+      const id = completeFirst ? 'fixture-media-full-first' : 'fixture-media-partial-first';
+      const video = { id, chat: phone, is_from_me: true, type: 'video', direct_path: '/fixture-video', media_key: 'fixture-only' };
+      const complete = { event: 'message.sent', payload: {
+        instance_id: instance, source: 'device', message_id: id, to: phone, type: 'video', message: { ...video, ...metadata }
+      } };
+      const partial = { event: 'message.received', payload: { instance_id: instance, message: video } };
+      const [first, second] = completeFirst ? [complete, partial] : [partial, complete];
+      assert.equal((await deliver(first)).body.status, 'stored');
+      assert.equal((await deliver(second)).body.status, 'duplicate');
+      const attachment = media.get(saved.get(id).id);
+      assert.equal(attachment.mime_type, metadata.mimetype);
+      assert.equal(attachment.filename, metadata.filename);
+      assert.equal(attachment.file_length, metadata.file_length);
+      assert.equal(writes.filter(value => value === id).length, 1);
+    }
   });
 });

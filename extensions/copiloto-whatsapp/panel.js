@@ -153,7 +153,7 @@ async function checkLive(){
       ...[...messages].reverse().map(message=>(message.direction==='saida'?'Consultor: ':'Cliente: ')+
         (message.kind==='text'?redact(message.body).slice(0,115):'[Mídia]')),
     ].join('\n');
-    const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing}});
+    const result=await request('/functions/v1/crm-copiloto',{accessToken:active.accessToken,body:{briefing}});
     if(!await stillOnConfirmedConversation()||run!==liveRun)return;
     const advice=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!advice)throw Error('Sugestão indisponível.');
@@ -585,7 +585,7 @@ $('generate').addEventListener('click',async()=>{
       ...[...messages].reverse().map(message=>(message.direction==='saida'?'Consultor: ':'Cliente: ')+
         (message.kind==='text'?redact(message.body).slice(0,200):'[Mídia: '+message.kind+']')),
     ].join('\n');
-    const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing:context}});
+    const result=await request('/functions/v1/crm-copiloto',{accessToken:active.accessToken,body:{briefing:context}});
     if(!await stillOnConfirmedConversation()||run!==generation)return;
     const analysis=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!analysis)throw Error('Sugestão indisponível.');
