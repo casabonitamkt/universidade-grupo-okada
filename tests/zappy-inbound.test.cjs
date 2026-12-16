@@ -121,6 +121,26 @@ test('normaliza o formato oficial top-level de message.sent da Zappy', () => {
   assert.equal(value?.body, 'Resposta enviada pelo CRM');
 });
 
+test('recupera o texto confirmado quando o espelho de message.sent vem incompleto', () => {
+  const event = {
+    event: 'message.sent',
+    payload: { instance_id: instance, message_id: 'device-confirmed', to: '5500000000000',
+      type: 'text', content: 'Texto fictício confirmado' }
+  };
+  for (const message of [{ type: 'unknown' }, { type: 'text', text: ' ' }, { text: '' }]) {
+    event.payload.message = message;
+    const value = normalizeEvent(event, instance);
+    assert.equal(value.kind, 'text');
+    assert.equal(value.body, event.payload.content);
+  }
+  event.payload.message = { type: 'video', caption: 'Legenda original' };
+  assert.equal(normalizeEvent(event, instance).kind, 'video');
+  assert.equal(normalizeEvent(event, instance).body, 'Legenda original');
+  event.payload.message = { type: 'unknown' };
+  event.payload.content = ' ';
+  assert.equal(normalizeEvent(event, instance).kind, 'unknown');
+});
+
 test('classifica como saída o eco recebido com is_from_me e destinatário confiável', () => {
   const event = clone();
   event.payload.message.is_from_me = true;
@@ -277,7 +297,8 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const updates = {
     VERCEL_ENV: 'preview', ZAPPY_INBOUND_ENABLED: 'true',
     SUPABASE_URL: 'https://unit-test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fake-unit-key',
-    CRM_THIAGO_USER_ID: owner, ZAPPY_INSTANCE_ID: instance, ZAPPY_WEBHOOK_SECRET: secret
+    CRM_THIAGO_USER_ID: owner, ZAPPY_INSTANCE_ID: instance, ZAPPY_WEBHOOK_SECRET: secret,
+    BRIDGE_WHATSAPP_ENABLED: 'false'
   };
   const previous = Object.fromEntries(Object.keys(updates).map(key => [key, process.env[key]]));
   Object.assign(process.env, updates);
@@ -291,6 +312,8 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const saved = new Map();
   const logs = [];
   const writes = [];
+  const completions = [];
+  let concurrentEcho;
   t.mock.method(console, 'info', (name, details) => logs.push({ name, ...details }));
   t.mock.method(console, 'warn', (name, details) => logs.push({ name, ...details }));
   t.mock.method(globalThis, 'fetch', async (input, options) => {
@@ -306,13 +329,30 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       const id = url.searchParams.get('external_message_id').slice(3);
       return Response.json(saved.has(id) ? [saved.get(id)] : []);
     }
+    if (options.method === 'PATCH') {
+      const record = [...saved.values()].find(row => 'eq.' + row.id === url.searchParams.get('id'));
+      assert.equal(url.searchParams.get('lead_id'), 'eq.' + record.lead_id);
+      assert.equal(url.searchParams.get('direction'), 'eq.saida');
+      assert.equal(url.searchParams.get('kind'), 'eq.unknown');
+      assert.equal(record.direction, 'saida');
+      assert.equal(record.kind, 'unknown');
+      const changes = JSON.parse(options.body);
+      completions.push(record.external_message_id);
+      Object.assign(record, changes);
+      return Response.json([{ id: record.id }]);
+    }
     assert.equal(options.method, 'POST');
     const row = JSON.parse(options.body);
     assert.equal(row.instance_id, instance);
     assert.equal(row.lead_id, lead);
     assert.equal(row.direction, 'saida');
     writes.push(row.external_message_id);
-    saved.set(row.external_message_id, row);
+    const record = { ...row, id: 'fixture-row-' + row.external_message_id };
+    if (concurrentEcho === row.external_message_id) {
+      saved.set(row.external_message_id, { ...record, kind: 'unknown', body: '' });
+      return new Response(null, { status: 409 });
+    }
+    saved.set(row.external_message_id, record);
     return new Response(null, { status: 201 });
   });
 
@@ -371,4 +411,51 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'valor arbitrário privado']) {
     assert.equal(serialized.includes(value), false);
   }
+
+  function incompleteEcho(id) {
+    return { event: 'message.received', payload: { instance_id: instance, message: {
+      id, chat: phone, is_from_me: true, type: 'unknown', timestamp: '2026-12-12T18:15:00Z'
+    } } };
+  }
+
+  function confirmEcho(id, content = text) {
+    return { event: 'message.sent', payload: {
+      instance_id: instance, source: 'device', message_id: id, to: phone, type: 'text', content,
+      timestamp: '2026-12-12T18:16:00Z', message: { id, type: 'unknown' }
+    } };
+  }
+
+  await t.test('preenche o texto confirmado na mesma saída e preserva horário e duplicatas', async () => {
+    const id = 'fake-device-echo-later';
+    assert.equal((await deliver(incompleteEcho(id))).body.status, 'stored');
+    const stored = { ...saved.get(id) };
+    assert.equal((await deliver(confirmEcho(id, ' '))).body.status, 'duplicate');
+    assert.deepEqual(saved.get(id), stored);
+    assert.equal((await deliver(confirmEcho(id))).body.status, 'enriched');
+    assert.equal((await deliver(confirmEcho(id, 'Texto diferente'))).body.status, 'duplicate');
+    assert.equal((await deliver(incompleteEcho(id))).body.status, 'duplicate');
+    assert.deepEqual(saved.get(id), { ...stored, kind: 'text', body: text });
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 1);
+  });
+
+  await t.test('preserva registros de outro lead ou direção com o mesmo identificador', async () => {
+    const id = 'fake-device-echo-other';
+    const record = { id: 'other-row', kind: 'unknown', body: '', direction: 'saida', lead_id: 'other-lead' };
+    for (const unrelated of [record, { ...record, direction: 'entrada', lead_id: lead }]) {
+      saved.set(id, { ...unrelated });
+      assert.equal((await deliver(confirmEcho(id))).body.status, 'duplicate');
+      assert.deepEqual(saved.get(id), unrelated);
+    }
+  });
+
+  await t.test('completa o registro se o eco incompleto for gravado em paralelo', async () => {
+    const id = 'fake-device-echo-concurrent';
+    concurrentEcho = id;
+    assert.equal((await deliver(confirmEcho(id, 'Texto da gravação simultânea'))).body.status, 'enriched');
+    assert.equal(saved.get(id).kind, 'text');
+    assert.equal(saved.get(id).body, 'Texto da gravação simultânea');
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 1);
+  });
 });

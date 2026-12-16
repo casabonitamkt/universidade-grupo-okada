@@ -17,8 +17,9 @@ function normalizeEvent(event, expectedInstance) {
   if (!event || !['message.received','message.sent'].includes(event.event)) return null;
   const p = event.payload || {}, m = p.message || {};
   if (p.instance_id !== expectedInstance || m.is_group) return null;
-  const outbound = m.is_from_me === true || event.event === 'message.sent';
-  const rawMessageId = event.event === 'message.sent' ? (p.message_id || m.id) : m.id;
+  const sent = event.event === 'message.sent';
+  const outbound = m.is_from_me === true || sent;
+  const rawMessageId = sent ? (p.message_id || m.id) : m.id;
   if (typeof rawMessageId !== 'string' || !/^[\w.-]{1,128}$/.test(rawMessageId)) return null;
   // En message.sent, Zappy coloca message_id, to, type e content diretamente em payload.
   // Em message.received, os mesmos dados ficam em payload.message.
@@ -33,10 +34,14 @@ function normalizeEvent(event, expectedInstance) {
     : [m.sender_pn, m.from, m.chat]
   ).map(phoneNumber).find(Boolean);
   if (!contact || [m.from,m.to,p.to].some(x => typeof x === 'string' && x.endsWith('@g.us'))) return null;
-  const rawKind = m.type || p.type;
+  const nestedText = typeof m.text === 'string' ? m.text : null;
+  // A confirmação pode trazer texto mesmo quando o espelho vem incompleto.
+  const useConfirmedText = sent && p.type === 'text' && typeof p.content === 'string' && p.content.trim() &&
+    (!m.type || m.type === 'unknown' || (m.type === 'text' && !nestedText?.trim()));
+  const rawKind = useConfirmedText ? 'text' : m.type || p.type;
   const kind = typeof rawKind === 'string' ? rawKind.slice(0, 32) : 'unknown';
   const rawBody = kind === 'text'
-    ? (typeof m.text === 'string' ? m.text : p.content)
+    ? (useConfirmedText ? p.content : nestedText ?? p.content)
     : (typeof m.caption === 'string' ? m.caption : p.caption);
   const body = typeof rawBody === 'string' ? rawBody.slice(0, kind === 'text' ? 10000 : 2000) : '';
   const rawName = m.filename || p.filename;
@@ -114,9 +119,22 @@ function assertOwner(lead, config) {
 }
 async function findMessage(message, config) {
   return supabase('crm_pilot_messages?' + new URLSearchParams({
-    select: 'id', source: 'eq.zapi', instance_id: 'eq.' + message.instanceId,
+    select: 'id,lead_id,direction,kind', source: 'eq.zapi', instance_id: 'eq.' + message.instanceId,
     external_message_id: 'eq.' + message.messageId, limit: '1'
   }), { method: 'GET' }, config);
+}
+async function completeOutboundText(record, message, leadId, config) {
+  if (message.direction !== 'saida' || message.kind !== 'text' || !message.body.trim() ||
+      record.lead_id !== leadId || record.direction !== 'saida' || record.kind !== 'unknown') return 'duplicate';
+
+  // A condição da atualização impede que duas confirmações sobrescrevam o texto.
+  const updated = await supabase('crm_pilot_messages?' + new URLSearchParams({
+    id: 'eq.' + record.id, lead_id: 'eq.' + leadId, direction: 'eq.saida', kind: 'eq.unknown', select: 'id'
+  }), {
+    method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ kind: 'text', body: message.body })
+  }, config);
+  return updated.length ? 'enriched' : 'duplicate';
 }
 async function persistMediaMetadata(message, config) {
   if (!message.mediaDownload) return;
@@ -157,7 +175,8 @@ async function persist(message, config) {
       leadId = assertOwner(concurrent[0], config);
     }
   }
-  if ((await findMessage(message, config)).length) return 'duplicate';
+  const [existing] = await findMessage(message, config);
+  if (existing) return completeOutboundText(existing, message, leadId, config);
   try {
     await supabase('crm_pilot_messages', {
       method: 'POST', headers: { Prefer: 'return=minimal' },
@@ -170,8 +189,9 @@ async function persist(message, config) {
   } catch (error) {
     if (error.status !== 409) throw error;
     // UNIQUE(source,instance_id,external_message_id) impede duplicata em corrida.
-    if (!(await findMessage(message, config)).length) throw error;
-    return 'duplicate';
+    const [concurrent] = await findMessage(message, config);
+    if (!concurrent) throw error;
+    return completeOutboundText(concurrent, message, leadId, config);
   }
   return 'stored';
 }
