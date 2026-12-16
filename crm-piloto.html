@@ -1645,7 +1645,7 @@ async function askCopilot(event){
   answer.hidden=true;
   status.textContent='Consultando a IA…';
   try{
-    const {data,error}=await sb.functions.invoke('crm-copiloto-homologacao',{
+    const {data,error}=await sb.functions.invoke('crm-copiloto',{
       body:{briefing:instruction+'\n\n'+context.slice(0,4500-instruction.length-2)}
     });
     if(selected!==leadId||generation!==questionView)return;
@@ -1765,7 +1765,7 @@ el('ai-generate').addEventListener('click',async()=>{
     if(sessionError||!session?.access_token)throw new Error('Sessão expirada. Entre novamente na Universidade.');
     // A função exige JWT. O texto foi preparado sem nome, telefone ou identificador do lead.
     const guidance=followUpGuidance(new Date(),lastMessage?.eventAt);
-    const {data,error}=await sb.functions.invoke('crm-copiloto-homologacao',{
+    const {data,error}=await sb.functions.invoke('crm-copiloto',{
       body:{briefing:guidance+'\n\n'+briefing.slice(0,4500-guidance.length-2)}
     });
     if(error)throw new Error('Não foi possível acessar a IA. Verifique a função e tente novamente.');
