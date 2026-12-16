@@ -130,7 +130,7 @@ async function run() {
           payload = [{ id: latestMessage, direction: 'entrada', kind: 'text', body: 'Objeção de teste ' + lead }];
           break;
         }
-        case '/functions/v1/crm-copiloto-homologacao': {
+        case '/functions/v1/crm-copiloto': {
           const context = JSON.parse(options.body).briefing;
           const lead = context.match(/Cliente: Objeção de teste eq\.(ana|bia)/)?.[1];
           assert.ok(lead);

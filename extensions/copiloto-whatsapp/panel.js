@@ -236,7 +236,7 @@ async function checkLive(){
     $('live-status').textContent='Preparando sugestão para este contato…';
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const briefing=buildBriefing(contact,messages);
-    const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing},signal});
+    const result=await request('/functions/v1/crm-copiloto',{accessToken:active.accessToken,body:{briefing},signal});
     if(!isCurrent())return;
     const currentMessages=await readCommercialHistory(active,contactId,signal);
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
@@ -698,7 +698,7 @@ $('generate').addEventListener('click',async()=>{
     }
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const context=buildBriefing(contact,messages,{purpose:$('purpose').value,question:$('question').value});
-    const result=await request('/functions/v1/crm-copiloto-homologacao',{accessToken:active.accessToken,body:{briefing:context},signal});
+    const result=await request('/functions/v1/crm-copiloto',{accessToken:active.accessToken,body:{briefing:context},signal});
     if(!isCurrent())return;
     const currentMessages=await readCommercialHistory(active,contact.id,signal,manualHistoryLimit);
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;

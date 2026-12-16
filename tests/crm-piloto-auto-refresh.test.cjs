@@ -383,7 +383,7 @@ test('clique explícito chama IA uma vez e separa mensagem do diagnóstico para 
   h.elements.get('ai-purpose').value='followup';
   await h.elements.get('ai-generate').listeners.click();await settle();
   assert.equal(h.aiCalls.length,1);
-  assert.equal(h.aiCalls[0].name,'crm-copiloto-homologacao');
+  assert.equal(h.aiCalls[0].name,'crm-copiloto');
   assert.match(h.aiCalls[0].options.body.briefing,/Mensagem original/);
   assert.match(h.aiCalls[0].options.body.briefing,/Retome com um detalhe real da conversa/);
   assert.doesNotMatch(h.aiCalls[0].options.body.briefing,/teste@example\.com/);

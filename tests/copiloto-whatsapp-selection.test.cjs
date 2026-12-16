@@ -106,6 +106,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let panelWindowHasTab = true;
   const tabQueries = [];
   const followReads = [];
+  const generationRequests = [];
   const clipboard = [];
   let activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
   const element = id => elements[id] ??= {
@@ -207,6 +208,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           return history;
         }
         const { briefing } = JSON.parse(options.body);
+        generationRequests.push({ path: new URL(url).pathname, briefing });
         briefingCalls++;
         lastBriefing=briefing;
         assert.match(briefing, /Para projeto completo, peça o projeto/);
@@ -257,6 +259,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   element('contact').events.change();
   await flush();
   assert.match(element('live-advice').textContent, /combinar retorno/);
+  assert.equal(generationRequests.at(-1)?.path, '/functions/v1/crm-copiloto', 'A sugestão periódica deve usar a função oficial.');
   await element('link-chat').events.click();
   await flush();
   assert.equal(linked['okadaChatLink:pilot:123456789@lid'], 'bruno');
@@ -382,7 +385,12 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('contact').value,'');
   panelWindowHasTab=true;
   await timers[900]();
+  const question = 'Qual é o próximo passo neste rascunho fictício?';
+  element('question').value = question;
   await element('generate').events.click();
+  const manualRequest = generationRequests.find(request => request.briefing.includes(question));
+  assert.equal(manualRequest?.path, '/functions/v1/crm-copiloto',
+    'O rascunho manual deve usar a função oficial.');
   await element('copy').events.click();
   await element('live-copy').events.click();
   assert.deepEqual(clipboard,['Rascunho fictício de retorno.','Rascunho fictício de retorno.']);
