@@ -119,6 +119,8 @@ module.exports=async function handler(req,res){
           percent:mine.length?Math.round(100*done.length/mine.length):null,
           today_total:todayTasks.length,today_done:todayTasks.filter(t=>t.completed_at).length,
           overdue:mine.filter(t=>!t.completed_at&&t.scheduled_on<day).length,
+          links:mine.filter(t=>t.post_url).length,
+          links_today:todayTasks.filter(t=>t.post_url).length,
           tasks:mine};
       });
       return reply(res,200,{day,people:byPerson});

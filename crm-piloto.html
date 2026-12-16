@@ -102,6 +102,7 @@
     .lead-name{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lead-time{font-size:11px;white-space:nowrap;color:#4C594D}
     .lead-preview{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4C594D}.lead-stage{font-size:11px;color:#486247}
     .lead-new{font-size:10px;display:inline-flex;border-radius:10px;background:#DCE7D8;color:#273328;padding:1px 7px;white-space:nowrap}
+    .architect-new-badge{font-size:10px;font-weight:700;letter-spacing:.05em;display:inline-flex;border-radius:10px;background:#486247;color:#FFFFFF;padding:2px 8px;white-space:nowrap;text-transform:uppercase;vertical-align:middle}
     .contact-summary{display:grid;gap:5px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.contact-summary strong{font-size:16px;color:#273328}
     .details-box .contact-tools{display:block;border-top:0;margin:0;padding:0;overflow-y:auto}.details-box .field textarea{min-height:100px}
     .composer{margin-top:8px;padding-top:10px;flex-shrink:0}.composer textarea{min-height:62px;max-height:130px}.composer button{margin:5px 0}.conversation-box .box-head{flex-shrink:0}
@@ -2129,10 +2130,7 @@ async function sendMessage(){
 }
 function clearInbox(){
   musePanel?.reset();
-  el('architect-portfolio').hidden=true;
-  el('prospecting-nav').hidden=true;
-  el('architect-list').replaceChildren();
-  el('architect-feedback').textContent='';
+  clearArchitectPortfolio();
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   clearProductSearch();
@@ -2621,10 +2619,12 @@ async function readSupervision(view,leadId){
   return response.json();
 }
 async function loadSupervision(){
+  const portfolioVersion=architectPortfolioVersion;
   const [result,execution]=await Promise.all([
     readSupervision('summary'),
     readSupervision('return-execution').catch(()=>null)
   ]);
+  if(portfolioVersion!==architectPortfolioVersion)return;
   const consultant=result.consultants?.find(c=>c.id===supervisionId);
   if(!consultant)throw new Error('Consultor indisponível na supervisão.');
   renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
@@ -2637,13 +2637,42 @@ async function loadSupervision(){
     tasks.length+' previstos · '+done+' concluídos · '+(tasks.length-done)+' pendentes'+
     (tasks.length?' · '+Math.round(100*done/tasks.length)+'% concluído':''):
     'Execução dos retornos indisponível.';
+  if(consultant.id!==THIAGO_PROSPECTING_ID){
+    el('prospecting-nav').textContent='Arquitetos';
+    el('prospecting-nav').hidden=false;
+    el('architect-portfolio').hidden=false;
+    if(crmView==='prospeccao')await refreshArchitectPortfolio(consultant.id);
+  }
+  if(portfolioVersion!==architectPortfolioVersion)return;
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
   else if(selected){musePanel?.reset();selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];renderThreadIdentity(null);el('messages').textContent='Selecione um contato.';}
   setSync('Supervisão · atualização a cada 15 segundos');
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+let architectPortfolioVersion=0;
 const savingArchitectContacts=new Set();
+function isNewProspectArchitect(row){
+  if(!row||row.last_contact_at)return false;
+  if(row.is_prospect)return true;
+  if(row.relationship_stage==='Prospecção')return true;
+  const notes=String(row.notes||'');
+  if(/top\s*21/i.test(notes)||/ranking_em_03_06/i.test(notes))return true;
+  return /^prospectar/i.test(String(row.next_action||''));
+}
+function newProspectArchitectBadge(){
+  const badge=node('span','NOVO · PROSPECTAR');
+  badge.className='architect-new-badge';
+  return badge;
+}
+function clearArchitectPortfolio(){
+  architectPortfolioVersion++;
+  el('prospecting-nav').hidden=true;
+  el('architect-portfolio').hidden=true;
+  el('architect-list').replaceChildren();
+  el('architect-status').textContent='Carregando carteira…';
+  el('architect-feedback').textContent='';
+}
 async function recordArchitectContact(owner,row,button){
   if(isSupervision||savingArchitectContacts.has(row.id)||!window.confirm('Registrar contato realizado hoje com '+row.architect_name+'?'))return;
   savingArchitectContacts.add(row.id);
@@ -2668,25 +2697,41 @@ async function recordArchitectContact(owner,row,button){
 async function refreshArchitectPortfolio(owner){
   const panel=el('architect-portfolio');
   if(panel.hidden||crmView!=='prospeccao')return;
+  const portfolioVersion=architectPortfolioVersion;
   const status=el('architect-status'),list=el('architect-list');
   try{
     const {data,error}=await sb.from('architect_portfolio')
-      .select('id,architect_name,last_contact_at').eq('consultant_id',owner).order('architect_name');
+      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect').eq('consultant_id',owner).order('architect_name');
+    if(portfolioVersion!==architectPortfolioVersion)return;
     if(error)throw error;
     const month=architectCalendar.format(new Date()).slice(0,7);
-    const pending=(data||[]).filter(row=>row.last_contact_at?.slice(0,7)!==month);
-    status.textContent=pending.length+' de '+(data||[]).length+' contatos pendentes neste mês.';
-    list.replaceChildren(...pending.map(row=>{
+    const architects=data||[];
+    const pending=architects.filter(row=>row.last_contact_at?.slice(0,7)!==month);
+    const newProspects=architects.filter(isNewProspectArchitect).length;
+    status.textContent=pending.length+' de '+architects.length+' contatos pendentes neste mês.'+(isSupervision?' · '+newProspects+(newProspects===1?' novo para prospectar':' novos para prospectar')+' · Supervisão: somente leitura':'');
+    list.replaceChildren(...(isSupervision?architects:pending).map(row=>{
       const item=node('li','');
+      item.append(node('span',row.architect_name));
+      if(isNewProspectArchitect(row))item.append(' ',newProspectArchitectBadge());
+      if(isSupervision){
+        const contacted=row.last_contact_at?.slice(0,7)===month;
+        const contactDate=row.last_contact_at?row.last_contact_at.slice(8,10)+'/'+row.last_contact_at.slice(5,7)+'/'+row.last_contact_at.slice(0,4):null;
+        item.append(' · ',node('span',contacted?'Contato feito neste mês · '+contactDate:contactDate?'Pendente neste mês · último contato em '+contactDate:'Pendente neste mês · sem contato registrado'));
+        if(row.relationship_stage)item.append(' · ',node('span',row.relationship_stage));
+        if(row.city)item.append(' · ',node('span',row.city));
+        if(row.phone)item.append(' · ',node('span',row.phone));
+        return item;
+      }
       const button=node('button','Registrar contato');
       button.type='button';
       button.className='workspace-button';
       button.setAttribute('aria-label','Registrar contato com '+row.architect_name);
       button.onclick=()=>recordArchitectContact(owner,row,button);
-      item.append(node('span',row.architect_name),' ',button);
+      item.append(' ',button);
       return item;
     }));
   }catch{
+    if(portfolioVersion!==architectPortfolioVersion)return;
     list.replaceChildren();
     status.textContent='Não foi possível carregar a carteira. Tente novamente.';
   }
@@ -2779,6 +2824,7 @@ async function load(){
     setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
       new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   }catch(error){
+    if(isSupervision)clearArchitectPortfolio();
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
   }finally{
@@ -2817,6 +2863,14 @@ setInterval(()=>{if(!document.hidden)load()},REFRESH_MS);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 window.addEventListener('focus',()=>{if(!document.hidden)load()});
 window.addEventListener('online',()=>load());
+if(isSupervision&&!demoMode){
+  let supervisionUser=null;
+  sb.auth.onAuthStateChange?.((event,session)=>{
+    const user=session?.user?.id??null;
+    if(event==='SIGNED_OUT'||(supervisionUser&&user!==supervisionUser))clearArchitectPortfolio();
+    supervisionUser=user;
+  });
+}
 if(window.location?.hash==='#videos')navigateCRM('videos');
 if(demoMode){
   loadConsultantDemo().catch(()=>{el('status').textContent='Não foi possível abrir a demonstração agora.';});
