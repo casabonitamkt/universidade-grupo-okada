@@ -95,10 +95,19 @@ test('PNG recebido como documento mantém a origem e retorna imagem para a prév
    assert.equal(x.code,200);
    assert.equal(x.headers['Content-Type'],'image/png');
    assert.equal(x.headers['X-Content-Type-Options'],'nosniff');
+   assert.equal(x.headers['Cache-Control'],'private, no-store, max-age=0');
    assert.deepEqual(x.body,png);
    assert.equal(h.downloads,1);
   }finally{h.restore()}
  }
+});
+test('PNG recebido como documento continua restrito à carteira autorizada',async()=>{
+ const h=setup({kind:'document',mime:'image/png',leadOwner:other});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,404);
+  assert.equal(h.downloads,0);
+ }finally{h.restore()}
 });
 test('rejeita mídia maior do que o limite de segurança',()=>{
  assert.equal(handler.decodeMediaAnswer({data:Buffer.alloc(12*1024*1024+1).toString('base64')}),null);
