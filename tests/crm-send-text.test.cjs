@@ -45,11 +45,11 @@ function setup(overrides={}){
       patched.push(JSON.parse(options.body));
       return response(204,[]);
     }
-    if(path.endsWith('crm_pilot_messages?on_conflict=source,instance_id,external_message_id')&&options.method==='POST'){
+    if(path.endsWith('crm_pilot_messages?on_conflict=source,instance_id,external_message_id&select=id')&&options.method==='POST'){
       msgPosts++;
-      assert.equal(options.headers.Prefer,'resolution=ignore-duplicates,return=minimal');
+      assert.equal(options.headers.Prefer,'resolution=ignore-duplicates,return=representation');
       assert.equal(JSON.parse(options.body).direction,'saida');
-      return response(201,[]);
+      return response(201,[{id:'historico-ficticio'}]);
     }
     if(path.startsWith('https://zappy.api.br/v1/instances/')){
       apiPosts++;
@@ -83,6 +83,34 @@ test('desabilitado por padrão sem chave ou flag: não envia mensagens',async()=
     assert.equal(s.counts.apiPosts,0);
   }finally{s.restore()}
 });
+test('status do envio com sessão indica a disponibilidade da própria conta sem acionar o provedor',async()=>{
+  const s=setup();
+  let checks=0;
+  try{
+    s.setFetch(async(url,options)=>{
+      assert.ok(String(url).endsWith('/auth/v1/user'));
+      checks++;
+      const auth=options.headers.Authorization;
+      if(auth==='Bearer sessao-expirada')return response(401,{});
+      if(auth==='Bearer sessao-temporariamente-indisponivel')return response(503,{});
+      return response(200,{id:auth==='Bearer sessao-carteira-piloto'?owner:other});
+    });
+    const x=res();await handler({method:'GET',headers:{}},x);
+    assert.deepEqual(x.body,{enabled:true});
+    assert.equal(checks,0);
+    for(const [token,enabled] of [['sessao-carteira-piloto',true],['sessao-consultora',false],['sessao-expirada',false]]){
+      const result=res();
+      await handler({method:'GET',headers:{authorization:'Bearer '+token}},result);
+      assert.equal(result.code,200);
+      assert.deepEqual(result.body,{enabled});
+    }
+    const unavailable=res();
+    await handler({method:'GET',headers:{authorization:'Bearer sessao-temporariamente-indisponivel'}},unavailable);
+    assert.equal(unavailable.code,503);
+    assert.deepEqual(unavailable.body,{enabled:false,error:'authentication_unavailable'});
+    assert.equal(checks,4);
+  }finally{s.restore()}
+});
 test('bloqueia requisições de outra origem antes de consultar dados',async()=>{
   const s=setup();try{
     const req=s.makeReq();req.headers.origin='https://site-malicioso.invalid';
@@ -112,20 +140,96 @@ test('envio autenticado gera outbox, envia texto e grava mensagem de saída',asy
     assert.equal(s.counts.patched.at(-1).status,'sent');
   }finally{s.restore()}
 });
-test('pedido repetido não pode gerar segunda mensagem na Zappy',async()=>{
+for(const insertFails of [true,false])test(`consulta o envio uma única vez mesmo com ${insertFails?'falha no histórico':'eco sem texto confirmado'}`,async t=>{
   const s=setup();try{
+    let saved,history=insertFails?'missing':'unknown',apiPosts=0,historyPosts=0;
+    const messageId='3EB0TESTE1234567';
+    t.mock.method(console,'error',()=>{});
     s.setFetch(async(url,options)=>{
       const path=String(url);
       if(path.endsWith('/auth/v1/user'))return response(200,{id:owner});
       if(path.includes('crm_pilot_leads?'))
         return response(200,[{id:leadId,phone:'5544999999999',source:'zapi',owner_consultant_id:owner}]);
-      if(path.endsWith('crm_pilot_outbox')&&options.method==='POST')return response(409,{});
+      if(path.endsWith('crm_pilot_outbox')&&options.method==='POST'){
+        if(saved)return response(409,{});
+        saved={id:'outbox-ficticia',lead_id:leadId,status:'sending'};
+        return response(201,[saved]);
+      }
+      if(path.includes('crm_pilot_outbox?')&&options.method==='PATCH'){
+        Object.assign(saved,JSON.parse(options.body));
+        return response(204,[]);
+      }
       if(path.includes('crm_pilot_outbox?')&&(!options.method||options.method==='GET'))
-        return response(200,[{status:'sent',lead_id:leadId}]);
-      throw Error('Zappy nao pode ser chamado com idempotencia duplicada');
+        return response(200,[saved]);
+      if(path.includes('crm_pilot_messages?')){
+        if(options.method==='POST'){
+          historyPosts++;
+          return insertFails?response(503,{}):response(201,[]);
+        }
+        const filters=new URL(path).searchParams;
+        assert.equal(filters.get('lead_id'),'eq.'+leadId);
+        assert.equal(filters.get('instance_id'),'eq.'+instance);
+        assert.equal(filters.get('external_message_id'),'eq.'+messageId);
+        assert.equal(filters.get('source'),'eq.zapi');
+        assert.equal(filters.get('direction'),'eq.saida');
+        if(history==='unavailable')return response(503,{});
+        if(history==='unknown'&&filters.get('kind')!=='eq.text')return response(200,[{id:'historico-sem-tipo',body:''}]);
+        if(history==='blank')return response(200,[{id:'historico-ainda-sem-texto',body:' '}]);
+        if(history==='visible')return response(200,[{id:'historico-ficticio',body:'Texto fictício confirmado'}]);
+        return response(200,[]);
+      }
+      if(path.startsWith('https://zappy.api.br/')){
+        apiPosts++;
+        return response(200,{message_id:messageId});
+      }
+      throw Error('Destino inesperado: '+path);
     });
-    const x=res();await handler(s.makeReq(),x);
-    assert.equal(x.code,200);assert.equal(x.body.status,'already_sent');
+    const first=res();await handler(s.makeReq(),first);
+    assert.equal(first.code,insertFails?202:200);
+    assert.deepEqual(first.body,{status:'sent_unconfirmed_in_crm'});
+    for(const [current,code,body] of [
+      ['missing',200,{status:'sent_unconfirmed_in_crm'}],
+      ['unknown',200,{status:'sent_unconfirmed_in_crm'}],
+      ['blank',200,{status:'sent_unconfirmed_in_crm'}],
+      ['unavailable',503,{error:'outbox_unavailable'}],
+      ['visible',200,{status:'already_sent'}]
+    ]){
+      history=current;
+      const replay=res();await handler(s.makeReq(),replay);
+      assert.equal(replay.code,code);
+      assert.deepEqual(replay.body,body);
+    }
+    assert.equal(apiPosts,1);
+    assert.equal(historyPosts,1);
+  }finally{s.restore()}
+});
+test('consulta o resultado gravado sem reenviar a mensagem à Zappy',async()=>{
+  const s=setup();
+  let providerCalls=0;
+  try{
+    for(const [stored,expectedCode,expectedBody] of [
+      [{status:'failed',error_code:'zappy_400'},502,{status:'failed',error:'provider_rejected'}],
+      [{status:'failed',error_code:'zappy_429'},429,{status:'failed',error:'provider_rate_limited'}],
+      [{status:'unknown'},202,{status:'unknown',message:'Confira no WhatsApp antes de tentar novamente.'}],
+      [{status:'sending'},200,{status:'already_processing'}],
+      [{status:'sent',external_message_id:null},200,{status:'sent_unconfirmed_in_crm'}],
+      [null,503,{error:'outbox_unavailable'}]
+    ]){
+      s.setFetch(async(url,options)=>{
+        const path=String(url);
+        if(path.endsWith('/auth/v1/user'))return response(200,{id:owner});
+        if(path.includes('crm_pilot_leads?'))return response(200,[{id:leadId,phone:'5544999999999',source:'zapi',owner_consultant_id:owner}]);
+        if(path.endsWith('crm_pilot_outbox')&&options.method==='POST')return response(409,{});
+        if(path.includes('crm_pilot_outbox?')&&!options.method)return stored
+          ?response(200,[{lead_id:leadId,...stored}]):response(503,{});
+        if(path.startsWith('https://zappy.api.br/'))providerCalls++;
+        throw Error('Destino inesperado');
+      });
+      const x=res();await handler(s.makeReq(),x);
+      assert.equal(x.code,expectedCode,JSON.stringify(stored));
+      assert.deepEqual(x.body,expectedBody);
+    }
+    assert.equal(providerCalls,0);
   }finally{s.restore()}
 });
 test('timeout de envio marca estado incerto, sem tentar enviar de novo',async()=>{

@@ -1,10 +1,10 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.23 para homologação no Chrome
+Versão 0.3.48 para homologação no Chrome
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
 2. Ative o Modo do programador. Em Carregar sem compactação, selecione a
-   pasta copiloto-whatsapp que contém manifest.json.
+   pasta copiloto-whatsapp-homologacao que contém manifest.json.
 3. Recarregue o WhatsApp Web e abra o Copiloto pelo ícone C. Se o painel pedir,
    use a conta do consultor com o contato atribuído no CRM.
 4. Deixe marcadas as opções de seguir a conversa aberta e de sugestões ao vivo.
@@ -17,7 +17,8 @@ Versão 0.3.23 para homologação no Chrome
 
 Para contatos salvos pelo nome, o Copiloto usa o botão de informações do
 WhatsApp para consultar o telefone e acompanha o cadastro enquanto a mesma
-conversa está selecionada. Se você abrir a ficha, pode fechá-la e continuar
+conversa está selecionada. Se o nome exibido no WhatsApp diferir do cadastro,
+o painel mostra os dois nomes. Se você abrir a ficha, pode fechá-la e continuar
 o atendimento. Em caso de divergência entre carteiras, confira a conta exibida
 no painel e a conta conectada na Universidade.
 
@@ -27,10 +28,45 @@ coincidirem, selecione manualmente o contato correto.
 
 A confirmação feita pelo nome vale enquanto o painel reconhece a mesma
 conversa aberta, inclusive ao consultar o CRM e retornar à aba do WhatsApp.
+Clicar de novo na conversa já selecionada preserva a confirmação e o rascunho.
+Ao sair da área da conversa no CRM ou voltar à lista de contatos no celular,
+o painel retira a sugestão anterior. Abra o atendimento para voltar a acompanhá-lo.
 O Copiloto consulta o histórico já sincronizado no CRM,
 verifica atualizações periódicas e disponibiliza o rascunho para revisão e cópia.
+Ao seguir a conversa aberta, o painel confere novamente o contato antes de
+gerar, mostrar ou copiar uma orientação.
+Durante a troca de conversa, o painel aguarda o histórico da conversa selecionada.
+Isso também vale quando duas pessoas aparecem com o mesmo nome no WhatsApp.
+Se a linha selecionada e o cabeçalho ainda mostram contatos diferentes, o painel
+aguarda a atualização mesmo quando nenhuma mensagem está visível.
+Ao trocar de conversa, o painel cancela a consulta ao histórico ou à sugestão
+ao vivo da conversa anterior e inicia a consulta da nova conversa.
+A leitura da nova seleção começa mesmo se a aba ainda estiver respondendo
+à leitura anterior. O painel descarta respostas atrasadas dessa leitura.
+Se uma orientação manual estiver em andamento, o botão Gerar orientação fica
+disponível para o novo contato assim que o painel identificar a conversa.
+Antes de exibir a sugestão ao vivo, o Copiloto confere o histórico novamente.
+Se chegar uma mensagem durante a geração, a resposta anterior fica oculta.
+A próxima atualização usa o histórico atual.
+Na orientação manual, se o histórico mudar durante a geração, o painel
+pede que você clique em Gerar orientação novamente.
+Ao atualizar a carteira, uma mudança de etapa ou retorno invalida a sugestão
+do atendimento selecionado e usa os dados novos na próxima orientação.
+Antes de copiar a sugestão ao vivo, o Copiloto confere se o histórico
+sincronizado ainda corresponde à resposta exibida.
+Na orientação manual, o Copiloto confere o histórico ao copiar a sugestão
+original. Se houver uma mensagem nova, gere a orientação novamente. Você
+pode revisar e editar o rascunho antes de copiar.
+As reações do WhatsApp e os eventos de controle da Zappy ficam fora do
+contexto da IA. A sugestão ao vivo é preservada quando só chega uma reação.
+O Copiloto confere se o contato continua na carteira antes de copiar um rascunho.
+Se a conversa vier sem histórico, a consulta também distingue um atendimento
+novo de um contato que saiu da carteira.
+
+As qualificações da Muse ficam disponíveis no CRM. O painel do WhatsApp
+aguarda a integração do histórico desse canal para oferecer sugestões.
 
 Se o resultado divergir, use Copiar diagnóstico da conversa e anote o aviso
 exibido no painel. Oculte dados pessoais em capturas.
 
-Para voltar, desative a 0.3.23, ative a versão anterior e recarregue a aba.
+Para voltar, desative a 0.3.48, reative a versão anterior e recarregue a aba.

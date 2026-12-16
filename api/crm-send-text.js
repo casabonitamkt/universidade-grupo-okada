@@ -22,11 +22,19 @@ async function markOutbox(config,id,change){
     method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({...change,updated_at:new Date().toISOString()})
   });
 }
-async function validateUser(token,config){
+async function hasRecordedText(config,leadId,externalId){
+  const [message]=await storage(config.db,config.service,'crm_pilot_messages?'+new URLSearchParams({
+    select:'body',lead_id:'eq.'+leadId,source:'eq.zapi',direction:'eq.saida',kind:'eq.text',
+    instance_id:'eq.'+config.instance,external_message_id:'eq.'+externalId,limit:'1'
+  }));
+  return typeof message?.body==='string'&&Boolean(message.body.trim());
+}
+async function validateUser(token,config,{reportUnavailable=false}={}){
   const response=await fetch(config.db+'/auth/v1/user',{
     headers:{apikey:config.service,Authorization:'Bearer '+token},
     signal:AbortSignal.timeout(7000)
   });
+  if(reportUnavailable&&(response.status===429||response.status>=500))throw Error('authentication_unavailable');
   if(!response.ok)return null;
   const user=await response.json();
   return UUID.test(user.id||'')?user.id:null;
@@ -36,10 +44,31 @@ function enabled(env){
     && Boolean(env.ZAPPY_API_KEY && env.ZAPPY_INSTANCE_ID && env.SUPABASE_URL
       && env.SUPABASE_SERVICE_ROLE_KEY && env.CRM_THIAGO_USER_ID);
 }
+async function readAvailability(req,res,env){
+  const available=enabled(env);
+  const authorization=req.headers?.authorization;
+  if(!available||!authorization)return res.status(200).json({enabled:available});
+  const token=/^Bearer (.{1,6000})$/.exec(authorization)?.[1];
+  if(!token)return res.status(200).json({enabled:false});
+  try{
+    const userId=await validateUser(token,{db:env.SUPABASE_URL.replace(/\/$/,''),service:env.SUPABASE_SERVICE_ROLE_KEY},{reportUnavailable:true});
+    return res.status(200).json({enabled:userId===env.CRM_THIAGO_USER_ID});
+  }catch{
+    return res.status(503).json({enabled:false,error:'authentication_unavailable'});
+  }
+}
+function rejectedSend(res,rateLimited){
+  return res.status(rateLimited?429:502).json({
+    status:'failed',error:rateLimited?'provider_rate_limited':'provider_rejected'
+  });
+}
+function uncertainSend(res){
+  return res.status(202).json({status:'unknown',message:'Confira no WhatsApp antes de tentar novamente.'});
+}
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
-  if(req.method==='GET')return res.status(200).json({enabled:enabled(process.env)});
+  if(req.method==='GET')return readAvailability(req,res,process.env);
   if(req.method!=='POST')return res.status(405).json({error:'method_not_allowed'});
   const origin=req.headers.origin;
   if(origin&&!ALLOWED_ORIGINS.has(origin))return res.status(403).json({error:'origin_not_allowed'});
@@ -96,12 +125,22 @@ module.exports=async function handler(req,res){
     if(error.status===409){
       try{
         const existing=await storage(cfg.db,cfg.service,'crm_pilot_outbox?'+new URLSearchParams({
-          select:'status,lead_id',owner_consultant_id:'eq.'+userId,
+          select:'status,lead_id,error_code,external_message_id',owner_consultant_id:'eq.'+userId,
           client_request_id:'eq.'+requestId,limit:'1'
         }));
-        if(existing[0]&&existing[0].lead_id===leadId)
-          return res.status(200).json({status:existing[0].status==='sent'?'already_sent':'already_processing'});
-      }catch{}
+        const previous=existing[0];
+        if(previous?.lead_id===leadId){
+          if(previous.status==='failed')return rejectedSend(res,previous.error_code==='zappy_429');
+          if(previous.status==='unknown')return uncertainSend(res);
+          if(previous.status==='sent'){
+            if(!previous.external_message_id)return res.status(200).json({status:'sent_unconfirmed_in_crm'});
+            // Um eco sem texto pode chegar antes do registro completo no histórico.
+            const recorded=await hasRecordedText(cfg,leadId,previous.external_message_id);
+            return res.status(200).json({status:recorded?'already_sent':'sent_unconfirmed_in_crm'});
+          }
+          return res.status(200).json({status:'already_processing'});
+        }
+      }catch{return res.status(503).json({error:'outbox_unavailable'})}
       return res.status(409).json({error:'request_conflict'});
     }
     return res.status(503).json({error:'outbox_unavailable'});
@@ -118,17 +157,15 @@ module.exports=async function handler(req,res){
   }catch{
     try{await markOutbox(cfg,outbox.id,{status:'unknown',error_code:'network_uncertain'})}catch{}
     // Nunca reenviar automaticamente uma requisição cujo envio é incerto.
-    return res.status(202).json({status:'unknown',message:'Confira no WhatsApp antes de tentar novamente.'});
+    return uncertainSend(res);
   }
   if(response.status>=500){
     try{await markOutbox(cfg,outbox.id,{status:'unknown',error_code:'zappy_'+response.status})}catch{}
-    return res.status(202).json({status:'unknown',message:'Confira no WhatsApp antes de tentar novamente.'});
+    return uncertainSend(res);
   }
   if(!response.ok){
     try{await markOutbox(cfg,outbox.id,{status:'failed',error_code:'zappy_'+response.status})}catch{}
-    return res.status(response.status===429?429:502).json({
-      status:'failed',error:response.status===429?'provider_rate_limited':'provider_rejected'
-    });
+    return rejectedSend(res,response.status===429);
   }
   let data={};
   try{data=await response.json()}catch{}
@@ -137,20 +174,21 @@ module.exports=async function handler(req,res){
   try{
     await markOutbox(cfg,outbox.id,{status:'sent',external_message_id:externalId});
     if(externalId){
-      await storage(cfg.db,cfg.service,'crm_pilot_messages?on_conflict=source,instance_id,external_message_id',{
-        method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},
+      const inserted=await storage(cfg.db,cfg.service,'crm_pilot_messages?on_conflict=source,instance_id,external_message_id&select=id',{
+        method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},
         body:JSON.stringify({
           lead_id:lead.id,source:'zapi',instance_id:cfg.instance,
           external_message_id:externalId,direction:'saida',kind:'text',
           body:content,event_at:new Date().toISOString()
         })
       });
+      if(inserted.length||await hasRecordedText(cfg,lead.id,externalId))return res.status(200).json({status:'sent'});
     }
   }catch(error){
     console.error('crm_outbound_postsend_storage_error',error.message);
     // Mensagem pode já ter sido enviada: jamais disparar novamente sem ação explícita.
     return res.status(202).json({status:'sent_unconfirmed_in_crm'});
   }
-  return res.status(200).json({status:externalId?'sent':'sent_unconfirmed_in_crm'});
+  return res.status(200).json({status:'sent_unconfirmed_in_crm'});
 };
 module.exports.enabled=enabled;

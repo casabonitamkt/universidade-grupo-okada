@@ -7,6 +7,43 @@ const verifyNameConfirmation = require('./copiloto-nome-confirmado.cjs');
 
 const folder = path.join(__dirname, '../extensions/copiloto-whatsapp');
 
+test('clicar na conversa já selecionada não invalida o rascunho ou a confirmação pelo nome',()=>{
+  const events=new Map(),notifications=[];
+  let value='true',observe,options;
+  const title={getAttribute:()=> 'Contato fictício'};
+  const selected={querySelectorAll:()=>[title],contains:()=>false,getAttribute:()=>value,closest:()=>selected};
+  const other={contains:()=>false};
+  const anchor={getAttribute:()=> 'mensagem-ficticia'};
+  const main={contains:node=>node===anchor,querySelector:()=>anchor};
+  const context=vm.createContext({
+    crypto:{randomUUID:(()=>{let index=0;return ()=>String(++index);})()},
+    chrome:{runtime:{onMessage:{addListener(){}},sendMessage:async message=>notifications.push(message.type)}},
+    MutationObserver:class {
+      constructor(callback){observe=callback;}
+      observe(_node,configuration){options=configuration;}
+    },
+    document:{documentElement:{},querySelector:()=>main,querySelectorAll:()=>[selected],
+      addEventListener:(event,callback)=>events.set(event,callback)}
+  });
+  vm.runInContext(fs.readFileSync(path.join(folder,'active-chat.js'),'utf8').replace(/\}\)\(\);\s*$/,
+    'globalThis.confirmSelection=()=>scopeNameConfirmation({reason:"no-phone",label:"Contato fictício"});})();'),context);
+  const key=context.confirmSelection().contextKey;
+  assert.ok(key);
+  events.get('pointerdown')({target:{closest:()=>selected}});
+  events.get('click')({target:{closest:()=>selected}});
+  observe([{target:selected,oldValue:'true'}]);
+  assert.deepEqual(notifications,[]);
+  assert.equal(context.confirmSelection().contextKey,key);
+  assert.equal(options.attributeOldValue,true);
+
+  events.get('pointerdown')({target:{closest:()=>other}});
+  events.get('click')({target:{closest:()=>other}});
+  assert.deepEqual(notifications,['okada-selection-changing']);
+  assert.notEqual(context.confirmSelection().contextKey,key);
+  value='false';observe([{target:selected,oldValue:'true'}]);
+  assert.equal(notifications.length,2);
+});
+
 test('reads a single private chat ID without treating it as a phone', () => {
   let ids = ['true_123456789@lid_A'];
   const title = { getAttribute: () => 'Bruno' };
@@ -43,11 +80,33 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   const timers = {};
   let holdAdvice;
   let finishAdvice;
+  let heldRequestSignal;
+  let holdCancelableAdvice=false;
+  let heldAdviceSignal;
+  let holdHistory=false;
+  let heldHistorySignal;
   let priceObjection=false;
+  let controlArrived=false;
+  let reactionArrived=false;
+  let unknownArrived=false;
+  let latestCustomerMessage='';
+  let brunoStage='novo';
+  let briefingCalls=0;
   let lastBriefing;
   let includePhoneCollision = false;
   let emptyPortfolio = false;
+  let withdrawnContact = null;
   let whatsappReads = 0;
+  let museHistoryReads = 0;
+  let holdFollowRead = false;
+  let holdTabLookup = false;
+  let finishTabLookup;
+  let onRuntimeMessage;
+  let onTabActivated;
+  let panelWindowHasTab = true;
+  const tabQueries = [];
+  const followReads = [];
+  const clipboard = [];
   let activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
   const element = id => elements[id] ??= {
     value: '',
@@ -59,10 +118,26 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
     addEventListener(event, handler) { this.events[event] = handler; },
   };
   const chrome = {
-    tabs: { query: async () => [{ id: 1 }], sendMessage: async () => {
-      whatsappReads++;
-      return activeChat;
-    } },
+    runtime: { id: 'fixture-extension', onMessage: { addListener: handler => { onRuntimeMessage = handler; } } },
+    tabs: {
+      onActivated: { addListener: handler => { onTabActivated = handler; } },
+      query: async filters => {
+        tabQueries.push(filters);
+        if (holdTabLookup) {
+          holdTabLookup = false;
+          return new Promise(resolve => { finishTabLookup = resolve; });
+        }
+        if (filters.lastFocusedWindow) return [{ id: 44, windowId: 8 }];
+        return panelWindowHasTab ? [{ id: 1, windowId: 7 }] : [];
+      },
+      sendMessage: async (_tab, message) => {
+        whatsappReads++;
+        if (holdFollowRead && message.type === 'okada-follow-chat') {
+          return new Promise(resolve => followReads.push(resolve));
+        }
+        return activeChat;
+      },
+    },
     storage: {
       session: {
         get: async () => ({
@@ -78,12 +153,13 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   };
   const context = {
     chrome,
-    navigator:{locks:{request:async (_, callback)=>callback()}},
+    navigator:{locks:{request:async (_, callback)=>callback()},clipboard:{writeText:async text=>clipboard.push(text)}},
     document: { getElementById: element },
     confirm: () => true,
     Option: function () {},
     URLSearchParams,
     AbortSignal,
+    AbortController,
     supabaseUrl: 'https://example.test',
     publicKey: 'fake',
     setInterval: (handler, interval) => { timers[interval] = handler; },
@@ -92,21 +168,46 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
       json: async () => {
         if(url.endsWith('/auth/v1/user'))return {id:'pilot',email:'pilot@example.test'};
         if (url.includes('_leads')) {
-          assert.equal(new URL(url).searchParams.get('owner_consultant_id'), 'eq.pilot');
+          const query=new URL(url).searchParams;
+          assert.equal(query.get('owner_consultant_id'), 'eq.pilot');
+          assert.equal(query.get('source'),'neq.muse');
+          const contact=query.get('id')?.slice(3);
           if (emptyPortfolio) return [];
           return [
-            { id: 'bruno', display_name: 'Bruno' },
+            { id: 'bruno', display_name: 'Bruno', stage: brunoStage },
             { id: 'ana-1', display_name: 'Ana' },
             { id: 'ana-2', display_name: 'ANA' },
             { id: 'lucas', display_name: 'Lucas', phone: '554499992222' },
+            { id: 'muse', display_name: '[TESTE MUSE] Qualificação fictícia', source: 'muse' },
             ...(includePhoneCollision ? [{ id: 'outro', display_name: 'Outro', phone: '5544999992222' }] : []),
-          ];
+          ].filter(row=>row.id!==withdrawnContact&&(!contact||row.id===contact)&&
+            (query.get('source')!=='neq.muse'||row.source!=='muse'));
         }
-        if (url.includes('_messages')) return [
-          ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
-          { id: url, kind: 'text', body: 'Teste interno' }
-        ];
+        if (url.includes('_messages')) {
+          const query=new URL(url).searchParams;
+          if(query.get('lead_id')==='eq.muse'){museHistoryReads++;return [];}
+          if(query.get('lead_id')==='eq.'+withdrawnContact)return [];
+          const kind=query.get('kind');
+          const excluded=kind?.startsWith('not.in.(')?kind.slice(8,-1).split(','):kind?.startsWith('neq.')?[kind.slice(4)]:[];
+          const history=[
+            ...(controlArrived?[{id:'control-event',direction:'entrada',kind:'protocol',body:null}]:[]),
+            ...(reactionArrived?[{id:'reaction-event',direction:'entrada',kind:'reaction',body:null}]:[]),
+            ...(unknownArrived?[{id:'unknown-event',direction:'entrada',kind:'unknown',body:null}]:[]),
+            ...(latestCustomerMessage?[{id:'latest-commercial-message',direction:'entrada',kind:'text',body:latestCustomerMessage}]:[]),
+            ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
+            {id:url,kind:'text',body:'Teste interno'}
+          ].filter(row=>!excluded.includes(row.kind));
+          if(holdHistory&&query.get('limit')==='20'){
+            holdHistory=false;
+            heldHistorySignal=options.signal;
+            return new Promise((_,reject)=>{
+              heldHistorySignal.addEventListener('abort',()=>reject(heldHistorySignal.reason),{once:true});
+            });
+          }
+          return history;
+        }
         const { briefing } = JSON.parse(options.body);
+        briefingCalls++;
         lastBriefing=briefing;
         assert.match(briefing, /Para projeto completo, peça o projeto/);
         assert.match(briefing, /Para um item, peça uma foto do espaço/);
@@ -116,12 +217,20 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
         assert.match(briefing, /12 anos de mercado, família há 70 anos/);
         assert.match(briefing, /showroom de 2.000 m²/);
         assert.ok(briefing.length <= 4500);
+        if(holdCancelableAdvice){
+          holdCancelableAdvice=false;
+          heldAdviceSignal=options.signal;
+          return new Promise((_,reject)=>{
+            heldAdviceSignal.addEventListener('abort',()=>reject(heldAdviceSignal.reason),{once:true});
+          });
+        }
         if(holdAdvice){
           holdAdvice=false;
+          heldRequestSignal=options.signal;
           return new Promise(resolve=>{finishAdvice=resolve;});
         }
         if(briefing.includes('Achei caro'))return {analysis:'Próximo passo: revisar o que está incluído.'};
-        return { analysis: 'Próximo passo: combinar retorno.' };
+        return { analysis: 'Próximo passo: combinar retorno.\nMensagem para WhatsApp: Rascunho fictício de retorno.\nCuidado: Revisar antes de enviar.' };
       },
     }),
   };
@@ -153,21 +262,70 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(linked['okadaChatLink:pilot:123456789@lid'], 'bruno');
 
   element('follow-whatsapp').checked=true;
+  holdFollowRead = true;
+  const oldFollow = timers[900]();
+  await flush();
+  assert.equal(followReads.length,1);
   activeChat = { source: 'crm', leadId: 'lucas' };
-  await timers[900]();
+  onRuntimeMessage({type:'okada-selection-changing'},{id:chrome.runtime.id,tab:{id:1}});
+  assert.equal(element('contact').value,'');
+  const newFollow = timers[900]();
+  await flush();
+  assert.equal(followReads.length,2,'Uma leitura pendente da conversa anterior não pode travar a nova seleção.');
+  followReads[0]({privateId:'123456789@lid',label:'Bruno'});
+  await oldFollow;
+  assert.equal(element('contact').value,'','A resposta atrasada não pode restaurar a conversa anterior.');
+  void timers[900]();
+  await flush();
+  assert.equal(followReads.length,2,'Finalizar a leitura anterior não pode liberar uma segunda leitura da conversa atual.');
+  holdFollowRead = false;
+  followReads[1](activeChat);
+  await newFollow;
   await flush();
   assert.equal(element('contact').value, 'lucas');
   assert.match(element('live-advice').textContent, /combinar retorno/);
+
+  holdTabLookup = true;
+  const oldTabLookup = timers[900]();
+  await flush();
+  assert.equal(typeof finishTabLookup,'function');
+  activeChat = { privateId: '123456789@lid', label: 'Bruno' };
+  onRuntimeMessage({type:'okada-selection-changing'},{id:chrome.runtime.id,tab:{id:1}});
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value,'bruno');
+  const readsBeforeOldTab = whatsappReads;
+  finishTabLookup([{id:44}]);
+  await oldTabLookup;
+  assert.equal(whatsappReads,readsBeforeOldTab,'Uma busca atrasada não deve consultar a aba anterior.');
+  assert.equal(element('contact').value,'bruno');
+
+  activeChat = { source: 'crm', leadId: 'muse' };
+  const beforeMuse=briefingCalls;
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value,'','A qualificação da Muse não pode selecionar um contato no painel do WhatsApp.');
+  assert.equal(element('live-advice').hidden,true);
+  assert.equal(element('generate').disabled,true);
+  await element('generate').events.click();
+  assert.equal(museHistoryReads,0);
+  assert.equal(briefingCalls,beforeMuse);
 
   activeChat = { source: 'crm', leadId: 'foreign' };
   await timers[900]();
   assert.equal(element('contact').value, '');
   assert.equal(element('live-advice').hidden, true);
 
-  activeChat = { phone: '5544999992222' };
+  activeChat = { phone: '5544999992222', label:'Lucas - Casa Bonita' };
   await timers[900]();
   await flush();
   assert.equal(element('contact').value, 'lucas', 'O celular salvo sem o nono dígito continua sendo o mesmo contato');
+  assert.equal(element('whatsapp-contact-name').textContent,'Nome no WhatsApp · Lucas - Casa Bonita');
+  assert.equal(element('whatsapp-contact-name').hidden,false);
+  activeChat={...activeChat,label:'LUCAS'};
+  await timers[900]();
+  assert.equal(element('whatsapp-contact-name').hidden,true);
+  activeChat={...activeChat,label:'Lucas - Casa Bonita'};
 
   includePhoneCollision = true;
   await element('refresh-contacts').events.click();
@@ -175,6 +333,8 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('contact').value, '');
   assert.equal(element('live-advice').hidden, true);
   assert.match(element('follow-status').textContent, /Mais de um cadastro.*Selecione manualmente/);
+  assert.equal(element('whatsapp-contact-name').hidden,true);
+  assert.equal(element('whatsapp-contact-name').textContent,'');
   includePhoneCollision = false;
   await element('refresh-contacts').events.click();
 
@@ -201,32 +361,280 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.match(element('live-advice').textContent, /combinar retorno/);
   assert.equal(element('unlink-chat').hidden, false);
 
-  // Start a request on one contact and switch before the AI responds.
+  // A conversa muda antes de o próximo ciclo automático detectar a troca.
+  await element('generate').events.click();
+  const draftInPanel=element('draft').value;
+  assert.ok(draftInPanel);
+  onTabActivated({tabId:44,windowId:8});
+  assert.equal(element('contact').value,'bruno','Trocar de aba em outra janela deve preservar a conversa do painel.');
+  assert.equal(element('draft').value,draftInPanel);
+  assert.equal(element('result').hidden,false);
+
+  onTabActivated({tabId:2,windowId:7});
+  assert.equal(element('contact').value,'','Trocar a aba da janela do painel deve limpar o contexto anterior.');
+  assert.equal(element('draft').value,'');
+  assert.equal(element('result').hidden,true);
+  panelWindowHasTab=false;
+  const readsBeforeWindowLookup=whatsappReads;
+  await timers[900]();
+  assert.equal(whatsappReads,readsBeforeWindowLookup,'Uma janela sem aba disponível não deve consultar a última janela focada.');
+  assert.equal(tabQueries.at(-1)?.windowId,7);
+  assert.equal(element('contact').value,'');
+  panelWindowHasTab=true;
+  await timers[900]();
+  await element('generate').events.click();
+  await element('copy').events.click();
+  await element('live-copy').events.click();
+  assert.deepEqual(clipboard,['Rascunho fictício de retorno.','Rascunho fictício de retorno.']);
+  activeChat = { source: 'crm', leadId: 'lucas' };
+  await Promise.all([element('copy').events.click(),element('live-copy').events.click()]);
+  assert.equal(clipboard.length,2,'O rascunho anterior não pode ir para a área de transferência.');
+  await flush();
+  activeChat = { privateId: '123456789@lid', label: 'Bruno' };
+  await timers[900]();
+  await flush();
+
+  await element('generate').events.click();
+  const copiesBeforeReaction=clipboard.length;
+  reactionArrived=true;
+  await element('copy').events.click();
+  assert.equal(clipboard.length,copiesBeforeReaction+1,'Uma reação isolada não invalida o rascunho manual.');
+  assert.equal(clipboard.at(-1),'Rascunho fictício de retorno.');
+  reactionArrived=false;
+
+  const copiesBeforeUpdate=clipboard.length;
+  latestCustomerMessage='Quero a opção em tom claro.';
+  const briefingsBeforeCopy=briefingCalls;
+  await element('copy').events.click();
+  assert.equal(clipboard.length,copiesBeforeUpdate,'Uma nova mensagem impede copiar o rascunho manual sem revisão.');
+  assert.equal(element('result').hidden,true);
+  assert.match(element('status').textContent,/histórico mudou/i);
+  assert.equal(briefingCalls,briefingsBeforeCopy,'Conferir o histórico ao copiar não pede nova sugestão à IA.');
+  await element('live-copy').events.click();
+  assert.equal(clipboard.length,copiesBeforeUpdate,'A orientação anterior fica indisponível mesmo antes do próximo ciclo.');
+  assert.equal(element('live-copy').hidden,true);
+  assert.match(element('live-status').textContent,/histórico mudou/i);
+  await timers[30000]();
+  assert.match(lastBriefing,/Quero a opção em tom claro/);
+  await element('live-copy').events.click();
+  assert.equal(clipboard.length,copiesBeforeUpdate+1);
+
+  latestCustomerMessage='Prefiro a opção em tom escuro.';
+  await timers[30000]();
+  assert.match(lastBriefing,/Prefiro a opção em tom escuro/,'Uma correção com o mesmo identificador também renova a orientação.');
+  latestCustomerMessage='';
+
+  latestCustomerMessage='Qual o prazo para o tecido claro?';
+  holdAdvice=true;
+  const beforeDelayedReply=briefingCalls;
+  const liveForOldHistory=timers[30000]();
+  await flush();
+  assert.equal(briefingCalls,beforeDelayedReply+1);
+  assert.equal(element('live-advice').hidden,true);
+  latestCustomerMessage='Prefiro consultar a opção escura.';
+  finishAdvice({analysis:'Mensagem para WhatsApp: Sugestão antiga sobre tecido claro.'});
+  await liveForOldHistory;
+  assert.equal(element('live-advice').hidden,true);
+  assert.equal(element('live-copy').hidden,true);
+  assert.equal(element('live-copy').dataset.draft,'');
+  assert.match(element('live-status').textContent,/histórico mudou/i);
+  assert.equal(briefingCalls,beforeDelayedReply+1,'A verificação não pode chamar a IA novamente no mesmo ciclo.');
+  await timers[30000]();
+  assert.match(lastBriefing,/Prefiro consultar a opção escura/);
+  assert.equal(element('live-advice').hidden,false);
+  latestCustomerMessage='';
+
+  // O retorno da IA pode chegar antes da próxima verificação periódica da conversa.
   holdAdvice=true;
   activeChat = { source: 'crm', leadId: 'lucas' };
   await timers[900]();
   await flush();
   assert.equal(typeof finishAdvice,'function');
   activeChat = { privateId: '123456789@lid', label: 'Bruno' };
-  await timers[900]();
-  assert.equal(element('contact').value,'bruno');
+  assert.equal(element('contact').value,'lucas');
   assert.equal(element('live-advice').hidden,true);
   finishAdvice({analysis:'Sugestão atrasada de Lucas'});
   await flush();
+  assert.equal(element('contact').value,'bruno');
   assert.doesNotMatch(element('live-advice').textContent,/Sugestão atrasada de Lucas/);
   assert.match(element('live-advice').textContent,/combinar retorno/);
 
+  holdHistory=true;
+  activeChat={source:'crm',leadId:'lucas'};
+  await timers[900]();
+  await flush();
+  assert.equal(heldHistorySignal?.aborted,false);
+  activeChat={privateId:'123456789@lid',label:'Bruno'};
+  await timers[900]();
+  await flush();
+  assert.equal(heldHistorySignal.aborted,true,'A leitura da conversa anterior deve ser cancelada.');
+  assert.equal(element('contact').value,'bruno');
+  assert.match(element('live-advice').textContent,/combinar retorno/);
+
+  // Switching must free the live suggestion even when the previous response is still pending.
+  holdCancelableAdvice=true;
+  activeChat={source:'crm',leadId:'lucas'};
+  await timers[900]();
+  await flush();
+  assert.equal(heldAdviceSignal?.aborted,false);
+  const beforeSwitch=briefingCalls;
+  activeChat={privateId:'123456789@lid',label:'Bruno'};
+  await timers[900]();
+  await flush();
+  assert.equal(heldAdviceSignal.aborted,true,'A consulta da IA da conversa anterior deve ser cancelada.');
+  assert.equal(briefingCalls,beforeSwitch+1);
+  assert.equal(element('contact').value,'bruno');
+  assert.match(element('live-advice').textContent,/combinar retorno/);
+
+  holdAdvice=true;
+  const firstManualRun=element('generate').events.click();
+  await flush();
+  const finishFirstManual=finishAdvice;
+  const firstManualSignal=heldRequestSignal;
+  assert.equal(element('generate').disabled,true);
+  activeChat={source:'crm',leadId:'lucas'};
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value,'lucas');
+  assert.equal(element('generate').disabled,false,'A orientação manual anterior não deve prender o botão do contato seguinte.');
+  assert.equal(firstManualSignal.aborted,true);
+
+  holdAdvice=true;
+  const secondManualRun=element('generate').events.click();
+  await flush();
+  assert.notEqual(finishAdvice,finishFirstManual);
+  finishFirstManual({analysis:'Mensagem para WhatsApp: Resposta atrasada da conversa anterior.'});
+  await firstManualRun;
+  assert.equal(element('generate').disabled,true,'A resposta anterior não deve liberar o botão da consulta em andamento.');
+  assert.equal(element('draft').value,'');
+  finishAdvice({analysis:'Mensagem para WhatsApp: Resposta da conversa atual.'});
+  await secondManualRun;
+  assert.equal(element('draft').value,'Resposta da conversa atual.');
+  assert.equal(element('generate').disabled,false);
+  activeChat={privateId:'123456789@lid',label:'Bruno'};
+  await timers[900]();
+  await flush();
+
+  holdAdvice=true;
+  const generating=element('generate').events.click();
+  await flush();
+  activeChat=null;
+  finishAdvice({analysis:'Mensagem para WhatsApp: Rascunho de uma conversa que fechou.'});
+  await generating;
+  await flush();
+  assert.equal(element('contact').value,'');
+  assert.equal(element('result').hidden,true);
+  assert.equal(element('draft').value,'');
+  assert.equal(element('live-advice').hidden,true);
+  activeChat = { privateId: '123456789@lid', label: 'Bruno' };
+  await timers[900]();
+  await flush();
+
+  holdAdvice=true;
+  const beforeManualContextChange=briefingCalls;
+  const previousManual=element('generate').events.click();
+  await flush();
+  assert.equal(briefingCalls,beforeManualContextChange+1);
+  latestCustomerMessage='Antes de decidir, quero confirmar se o tecido é lavável.';
+  finishAdvice({analysis:'Mensagem para WhatsApp: Resposta manual sem a mensagem mais recente.'});
+  await previousManual;
+  assert.equal(element('result').hidden,true);
+  assert.equal(element('draft').value,'');
+  assert.equal(element('generate').disabled,false);
+  assert.match(element('status').textContent,/histórico mudou/i);
+  assert.equal(briefingCalls,beforeManualContextChange+1);
+  await element('generate').events.click();
+  assert.match(lastBriefing,/confirmar se o tecido é lavável/);
+  assert.equal(element('result').hidden,false);
+  latestCustomerMessage='';
+
+  await element('generate').events.click();
+  element('draft').value='Rascunho editado pelo consultor.';
+  const copiedBeforeUpdate=clipboard.length;
+  holdAdvice=true;
   priceObjection=true;
-  await timers[30000]();
+  const updating=timers[30000]();
   await flush();
   assert.match(lastBriefing,/Cliente: Achei caro/);
+  assert.equal(element('contact').value,'bruno');
+  assert.equal(element('live-advice').hidden,true);
+  assert.equal(element('live-advice').textContent,'');
+  assert.equal(element('live-copy').hidden,true);
+  await element('live-copy').events.click();
+  assert.equal(clipboard.length,copiedBeforeUpdate);
+  await element('copy').events.click();
+  assert.equal(clipboard.at(-1),'Rascunho editado pelo consultor.');
+  finishAdvice({analysis:''});
+  await updating;
+  assert.match(element('live-status').textContent,/tentará novamente/);
+  assert.equal(element('live-copy').hidden,true);
+  assert.equal(element('live-advice').hidden,true);
+  await timers[30000]();
   assert.match(element('live-advice').textContent,/revisar o que está incluído/);
+  assert.equal(element('live-advice').hidden,false);
+  assert.equal(element('live-copy').hidden,true);
+
+  const briefingsBeforeControl=briefingCalls;
+  controlArrived=true;
+  await timers[30000]();
+  assert.equal(briefingCalls,briefingsBeforeControl,'Um evento de controle não deve renovar a sugestão.');
+  reactionArrived=true;
+  await timers[30000]();
+  assert.equal(briefingCalls,briefingsBeforeControl,'Uma reação não deve renovar a sugestão.');
+  unknownArrived=true;
+  await timers[30000]();
+  assert.equal(briefingCalls,briefingsBeforeControl,'Um evento sem tipo identificado não deve renovar a sugestão.');
+  assert.match(element('live-advice').textContent,/revisar o que está incluído/);
+  await element('generate').events.click();
+  assert.match(lastBriefing,/Cliente: Achei caro/);
+  assert.doesNotMatch(lastBriefing,/Mídia: (protocol|reaction|unknown)/);
+
+  latestCustomerMessage='Confirma o próximo passo do orçamento fictício?';
+  holdCancelableAdvice=true;
+  const staleLiveAdvice=timers[30000]();
+  await flush();
+  const oldStageSignal=heldAdviceSignal;
+  assert.equal(oldStageSignal.aborted,false);
+  assert.match(lastBriefing,/Etapa no CRM: novo/);
+  brunoStage='proposta';
+  await element('refresh-contacts').events.click();
+  assert.equal(oldStageSignal.aborted,true,'A orientação pendente perdeu a etapa e o contexto anteriores.');
+  await staleLiveAdvice;
+  await flush();
+  assert.equal(element('contact').value,'bruno');
+  assert.match(lastBriefing,/Etapa no CRM: proposta/);
+  const updatedBriefings=briefingCalls;
+  await element('refresh-contacts').events.click();
+  await flush();
+  assert.equal(briefingCalls,updatedBriefings,'Uma carteira idêntica não deve pedir outra orientação.');
 
   await element('unlink-chat').events.click();
   assert.equal(linked['okadaChatLink:pilot:123456789@lid'], undefined);
   assert.equal(element('contact').value, '');
   assert.equal(element('live-advice').hidden, true);
   assert.equal(element('unlink-chat').hidden, true);
+
+  activeChat={source:'crm',leadId:'lucas'};
+  await timers[900]();await flush();
+  await element('generate').events.click();
+  assert.equal(element('result').hidden,false);
+  const beforeWithdraw=clipboard.length;
+  withdrawnContact='lucas';
+  await element('copy').events.click();
+  assert.equal(clipboard.length,beforeWithdraw,'Um contato retirado da carteira não pode ter seu rascunho copiado.');
+  assert.equal(element('contact').value,'');
+  assert.equal(element('draft').value,'');
+  assert.equal(element('live-copy').hidden,true);
+
+  withdrawnContact=null;
+  await element('refresh-contacts').events.click();
+  await timers[900]();await flush();
+  assert.equal(element('contact').value,'lucas');
+  withdrawnContact='lucas';
+  const priorBriefings=briefingCalls;
+  await element('generate').events.click();
+  assert.equal(briefingCalls,priorBriefings,'A geração deve parar ao confirmar que o contato saiu da carteira.');
+  assert.equal(element('contact').value,'');
 
   emptyPortfolio = true;
   activeChat = { reason: 'no-phone', label: 'Bruno' };
@@ -235,18 +643,28 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await timers[900]();
   assert.equal(whatsappReads, readsBeforeEmptyPortfolio, 'Carteira vazia não precisa consultar a aba');
   assert.equal(element('contact').value, '');
-  assert.match(element('follow-status').textContent, /Abra o painel com a conta do consultor responsável/);
+  assert.match(element('follow-status').textContent, /Não há contatos disponíveis para acompanhar com esta conta/);
   assert.equal(element('confirm-chat').hidden, true);
   assert.equal(element('live-advice').hidden, true);
 });
 
 test('reads the selected CRM conversation after a change', () => {
-  let handler;
+  let handler,observe,visible=true;
   let leadId = 'bruno';
   let response;
+  const notifications=[];
+  const thread={getClientRects:()=>visible?[{}]:[]};
+  const layout={};
   const context = vm.createContext({
-    chrome: { runtime: { id: 'copilot', onMessage: { addListener(fn) { handler = fn; } } } },
+    chrome: { runtime: { id: 'copilot', onMessage: { addListener(fn) { handler = fn; } },
+      sendMessage:async message=>notifications.push(message.type) } },
+    MutationObserver:class {
+      constructor(callback){observe=callback;}
+      observe(node,options){assert.equal(node,layout);assert.equal(options.attributes,true);}
+    },
     document: { querySelector(selector) {
+      if(selector==='#conversation-layout')return layout;
+      if(selector==='#conversation-layout .conversation-box')return thread;
       assert.equal(selector, '#leads button[data-lead-id][aria-pressed="true"]');
       return leadId ? { dataset: { leadId } } : null;
     } },
@@ -262,6 +680,17 @@ test('reads the selected CRM conversation after a change', () => {
   assert.equal(response.leadId,undefined);
   leadId = 'lucas';
   assert.equal(read(), 'lucas');
+  handler({ type: 'okada-verify-chat' }, { id: 'copilot' }, data => { response = data; });
+  assert.equal(response.leadId,'lucas');
+  visible=false;
+  handler({ type: 'okada-verify-chat' }, { id: 'copilot' }, data => { response = data; });
+  assert.equal(response.leadId,null,'O botão pressionado não identifica uma conversa oculta');
+  observe();observe();
+  assert.deepEqual(notifications,['okada-selection-changing']);
+  handler({ type: 'okada-chat-diagnostic' }, { id: 'copilot' }, data => { response = data; });
+  assert.equal(response.status,'no-selection');
+  visible=true;observe();
+  assert.equal(read(),'lucas');
   leadId = null;
   assert.equal(read(), null);
   handler({ type: 'okada-chat-diagnostic' }, { id: 'copilot' }, data => { response = data; });
@@ -317,11 +746,17 @@ test('reads the visible contact details phone when that panel replaces the conve
   fields[0] = leaf('Bruno - Casa Bonita');
   detailsOpen = false;
   const follow = () => vm.runInContext('followActiveChat()', context);
+  const verify = () => vm.runInContext('followActiveChat(false)', context);
+  assert.equal(verify().reason,'no-phone');
+  assert.equal(detailsOpen,false,'A conferência da cópia não abre a ficha do contato.');
   assert.equal(follow().reason, 'no-phone');
   assert.equal(detailsOpen, true);
   pendingChecks.shift()();
   assert.equal(detailsOpen, false);
   assert.equal(follow().phone, '5544999992222');
+  assert.equal(verify().phone,'5544999992222','A conferência aceita o número já confirmado na conversa.');
+  assert.equal(verify().label,'Bruno - Casa Bonita','A cópia do nome usa a seleção confirmada no WhatsApp.');
+  assert.doesNotMatch(JSON.stringify(vm.runInContext('readChatDiagnostic()',context)),/Bruno|5544999992222/);
   assert.equal(vm.runInContext('getProbeStatus()', context),'close_requested');
 
   rowTitle = 'Fernanda';
@@ -387,7 +822,7 @@ test('finds a private ID inside the selected row even without a phone or message
   ids.push('987654321@lid');
   assert.equal(read().reason,'ambiguous');
   rowTitle='Outro contato';
-  assert.equal(read().reason,'no-phone');
+  assert.equal(read().reason,'changing');
 });
 
 test('preserva o nome do cabeçalho quando a lista não expõe uma linha selecionada', () => {
@@ -408,6 +843,82 @@ test('preserva o nome do cabeçalho quando a lista não expõe uma linha selecio
   assert.equal(result.phone,undefined);
 });
 
+test('espera pelo histórico correto ao trocar a seleção, inclusive entre homônimos',()=>{
+  let label='Contato A',rowLabel=label;
+  let historyPhone='5544999990001',rowPhone=null;
+  const title={getAttribute:()=>label};
+  const header={querySelector:()=>title,querySelectorAll:()=>[]};
+  const main={querySelector:()=>header,querySelectorAll:()=>[{getAttribute:()=> 'true_'+historyPhone+'@c.us_msg'}]};
+  const row={getAttribute:key=>key==='data-jid'&&rowPhone?rowPhone+'@c.us':null,
+    querySelectorAll:selector=>selector==='[title]'?[{getAttribute:()=>rowLabel}]:[]};
+  let selectedRow=row;
+  let handle;
+  const context=vm.createContext({
+    chrome:{runtime:{id:'test',onMessage:{addListener:fn=>handle=fn}}},
+    NodeFilter:{SHOW_TEXT:4},
+    document:{body:{},addEventListener(){},createTreeWalker:()=>({nextNode:()=>null}),
+      querySelector:selector=>selector==='#main'?main:null,querySelectorAll:()=>[selectedRow]}
+  });
+  vm.runInContext(fs.readFileSync(path.join(folder,'active-chat.js'),'utf8'),context);
+  const read=()=>{let value;handle({type:'okada-verify-chat'},{id:'test'},result=>{value=result});return value;};
+  assert.equal(read().phone,historyPhone);
+  label='Contato B';
+  assert.equal(read().reason,'changing');
+  assert.equal(read().phone,undefined);
+  rowLabel=label;
+  assert.equal(read().reason,'changing');
+  assert.equal(read().phone,undefined);
+  historyPhone='5544999990002';
+  assert.equal(read().phone,historyPhone);
+  rowPhone=historyPhone;
+  rowLabel=label='Contato B atualizado';
+  assert.equal(read().phone,historyPhone,'O identificador independente da linha confirma o mesmo contato ao mudar o nome.');
+
+  // O nome continua igual e a segunda linha não expõe um identificador próprio.
+  selectedRow={...row,getAttribute:()=>null};
+  const transitioning=read();
+  assert.equal(transitioning.reason,'changing');
+  assert.equal(transitioning.phone,undefined);
+  assert.equal(transitioning.privateId,undefined);
+  historyPhone='5544999990003';
+  assert.equal(read().phone,historyPhone);
+
+  // Uma linha renovada que comprova o mesmo número continua selecionável.
+  rowPhone=historyPhone;
+  selectedRow=row;
+  assert.equal(read().phone,historyPhone);
+});
+
+test('ignora o telefone do cabeçalho anterior durante a troca mesmo sem mensagens visíveis',()=>{
+  const first={label:'Contato fictício A',phone:'5500000000001'};
+  const second={label:'Contato fictício B',phone:'5500000000002'};
+  let displayed=first;
+  const title={getAttribute:()=>displayed.label};
+  const header={querySelector:()=>title,querySelectorAll:()=>[{getAttribute:()=>`tel:+${displayed.phone}`}]};
+  const main={querySelector:()=>header,querySelectorAll:()=>[]};
+  const rowFor=contact=>({getAttribute:()=>null,querySelectorAll:selector=>selector==='[title]'?[{getAttribute:()=>contact.label}]:[]});
+  const firstRow=rowFor(first),secondRow=rowFor(second);
+  let selected=[firstRow];
+  let handle;
+  const context=vm.createContext({
+    chrome:{runtime:{id:'test',onMessage:{addListener:fn=>handle=fn}}},
+    NodeFilter:{SHOW_TEXT:4},
+    document:{body:{},addEventListener(){},createTreeWalker:()=>({nextNode:()=>null}),querySelector:selector=>selector==='#main'?main:null,
+      querySelectorAll:()=>selected}
+  });
+  vm.runInContext(fs.readFileSync(path.join(folder,'active-chat.js'),'utf8'),context);
+  const read=()=>{let value;handle({type:'okada-verify-chat'},{id:'test'},result=>{value=result});return value;};
+  assert.equal(read().phone,first.phone);
+  for(const rows of [[firstRow,secondRow],[secondRow]]){
+    selected=rows;
+    const transitioning=read();
+    assert.equal(transitioning.reason,'changing');
+    assert.equal(transitioning.phone,undefined);
+  }
+  displayed=second;
+  assert.equal(read().phone,second.phone);
+});
+
 test('acompanha o contato confirmado pelo nome e descarta a sugestão ao trocar de conversa', verifyNameConfirmation);
 
 test('uses the contact info button and keeps only the verified active conversation', () => {
@@ -416,12 +927,13 @@ test('uses the contact info button and keeps only the verified active conversati
   let drawerOpen = false;
   let clicks = 0;
   let messageId = 'opaque-history-a';
+  let rowId;
   const timers = [];
   const events = {};
   const title = { getAttribute: () => name, click() { assert.fail('The header name is plain text'); } };
   const leaf = textContent => ({textContent,childElementCount:0,getClientRects:()=>[{}]});
   const anchor = {getAttribute: () => messageId};
-  const row = {querySelectorAll: s => s === '[title]' ? [title] : [], getAttribute: () => null};
+  const row = {querySelectorAll: s => s === '[title]' ? [title] : [], getAttribute: key => key==='data-jid'?rowId:null};
   const button = {
     getAttribute: attribute => ['aria-label','title'].includes(attribute) ? 'Informações de contato' : null,
     click() { clicks++; drawerOpen = true; }
@@ -488,4 +1000,59 @@ test('uses the contact info button and keeps only the verified active conversati
   timers.shift()();
   assert.equal(drawerOpen,true);
   assert.equal(follow().phone,'5511999990044');
+
+  drawerOpen=false;
+  name='Pessoa com ID interno';
+  messageId='true_123456789@lid_fixture';
+  phone='+55 11 99999 0055';
+  events.pointerdown({target:{closest:()=>row}});
+  const beforePrivate=clicks;
+  let verified;
+  listener({type:'okada-verify-chat'},{id:'fixture'},value=>{verified=value;});
+  assert.equal(verified.privateId,'123456789@lid');
+  assert.equal(clicks,beforePrivate,'A verificação passiva não abre a ficha.');
+
+  assert.equal(follow().privateId,'123456789@lid');
+  assert.equal(clicks,beforePrivate,'O ID no histórico sozinho não confirma a linha selecionada.');
+  rowId='123456789@lid';
+  assert.equal(follow().privateId,'123456789@lid');
+  assert.equal(clicks,beforePrivate+1,'A ficha pode confirmar o telefone de uma conversa com ID interno.');
+  timers.shift()();
+  assert.equal(follow().phone,'5511999990055');
+  assert.equal(drawerOpen,false);
+
+  messageId='true_223456789@lid_fixture';
+  rowId='223456789@lid';
+  assert.equal(follow().privateId,'223456789@lid');
+  rowId='323456789@lid';
+  timers.shift()();
+  assert.equal(drawerOpen,true,'Uma linha reaproveitada não autoriza fechar a ficha da seleção anterior.');
+
+  drawerOpen=false;
+  events.pointerdown({target:{closest:()=>row}});
+  rowId='99999-123@g.us';
+  messageId='true_99999-123@g.us_fixture';
+  assert.equal(follow().reason,'unsupported');
+  assert.equal(clicks,beforePrivate+2,'Conversa de grupo fica fora da consulta à ficha.');
+});
+
+
+test('Copiloto contextual preserva o pedido final e identifica imagem já recebida',()=>{
+ const raw=fs.readFileSync(path.join(folder,'panel.js'),'utf8');
+ const pieces=[raw.slice(raw.indexOf('const instruction='),raw.indexOf('let session=')),raw.slice(raw.indexOf('function redact('),raw.indexOf('async function loadContacts'))].join('\n');
+ const build=vm.runInNewContext(pieces+';buildBriefing');
+ const messages=[
+  {direction:'entrada',kind:'text',body:'Quero um sofá bege. '+('Texto complementar sobre o projeto. '.repeat(20))+'Confirmam tecido lavável? Meu e-mail é teste@example.com.'},
+  {direction:'entrada',kind:'image'},
+  ...Array.from({length:18},()=>({direction:'saida',kind:'text',body:'Texto anterior para ocupar o limite. '.repeat(12)}))
+ ];
+ for(const purpose of ['resposta','followup']){
+  const briefing=build({stage:'negociacao',next_contact_on:'2026-12-10',next_contact_action:'Confirmar o tecido'},messages,{purpose,question:'Quais pontos preciso confirmar?'});
+  assert.ok(briefing.length<=4500);
+  assert.match(briefing,/Quero um sofá bege/);
+  assert.match(briefing,/Confirmam tecido lavável/);
+  assert.match(briefing,/O cliente já enviou uma imagem/);
+  assert.match(briefing,/2026-12-10.*Confirmar o tecido/);
+  assert.doesNotMatch(briefing,/teste@example.com/);
+ }
 });

@@ -15,16 +15,34 @@ function verifySignature(raw, signature, secret) {
 function isGroupMessage(payload) {
   const message = payload.message || {};
   const chats = [message.from, message.to, message.chat, message.remote_jid, payload.to, payload.chat, payload.remote_jid];
-  return Boolean(message.is_group) || chats.some(chat => typeof chat === 'string' && chat.trim().endsWith('@g.us'));
+  return payload.is_group === true || Boolean(message.is_group) ||
+    chats.some(chat => typeof chat === 'string' && chat.trim().endsWith('@g.us'));
+}
+function eventTime(...candidates) {
+  for (const value of candidates) {
+    if (!value || (typeof value !== 'string' && typeof value !== 'number')) continue;
+    const numeric = Number(value);
+    if (Number.isFinite(numeric) && numeric <= 1000000000) continue;
+    const timestamp = Number.isFinite(numeric)
+      ? new Date(numeric < 100000000000 ? numeric * 1000 : numeric).getTime()
+      : Date.parse(value);
+    if (Number.isFinite(timestamp)) return new Date(timestamp).toISOString();
+  }
+  return new Date().toISOString();
 }
 function normalizeEvent(event, expectedInstance) {
   if (!event || !['message.received','message.sent'].includes(event.event)) return null;
   const p = event.payload || {}, m = p.message || {};
   if (p.instance_id !== expectedInstance || isGroupMessage(p)) return null;
-  const rawKind = m.type || p.type;
+  const sent = event.event === 'message.sent';
+  const hasConfirmedText = sent && p.type === 'text' && typeof p.content === 'string' && Boolean(p.content.trim());
+  const nestedText = typeof m.text === 'string' ? m.text : null;
+  // O conteúdo confirmado em message.sent pode vir com um espelho incompleto.
+  const useConfirmedText = hasConfirmedText && (m.type === 'unknown' || !nestedText?.trim());
+  const rawKind = useConfirmedText && m.type === 'unknown' ? 'text' : m.type || p.type;
   if (rawKind === 'protocol') return null;
-  const outbound = m.is_from_me === true || event.event === 'message.sent';
-  const rawMessageId = event.event === 'message.sent' ? (p.message_id || m.id) : m.id;
+  const outbound = m.is_from_me === true || sent;
+  const rawMessageId = sent ? (p.message_id || m.id) : m.id;
   if (typeof rawMessageId !== 'string' || !/^[\w.-]{1,128}$/.test(rawMessageId)) return null;
   // En message.sent, Zappy coloca message_id, to, type e content diretamente em payload.
   // Em message.received, os mesmos dados ficam em payload.message.
@@ -41,15 +59,15 @@ function normalizeEvent(event, expectedInstance) {
   if (!contact) return null;
   const kind = typeof rawKind === 'string' ? rawKind.slice(0, 32) : 'unknown';
   const rawBody = kind === 'text'
-    ? (typeof m.text === 'string' ? m.text : p.content)
+    ? (useConfirmedText ? p.content : nestedText ?? p.content)
     : (typeof m.caption === 'string' ? m.caption : p.caption);
   const body = typeof rawBody === 'string' ? rawBody.slice(0, kind === 'text' ? 10000 : 2000) : '';
   const rawName = m.filename || p.filename;
   const mediaName = typeof rawName === 'string' ? rawName.slice(0, 180) : null;
   let mediaDownload = null;
   if (['image','audio','video','document','sticker'].includes(kind) &&
-      typeof m.direct_path === 'string' && m.direct_path.length <= 4096 &&
-      typeof m.media_key === 'string' && m.media_key.length <= 1024) {
+      typeof m.direct_path === 'string' && m.direct_path.startsWith('/') && m.direct_path.length <= 4096 &&
+      typeof m.media_key === 'string' && m.media_key.length > 0 && m.media_key.length <= 1024) {
     mediaDownload = {
       direct_path:m.direct_path,media_key:m.media_key,
       file_sha256:typeof m.file_sha256 === 'string' ? m.file_sha256.slice(0,512) : null,
@@ -57,11 +75,6 @@ function normalizeEvent(event, expectedInstance) {
       url:typeof m.url === 'string' ? m.url.slice(0,4096) : null
     };
   }
-  const rawTimestamp = m.timestamp || p.timestamp || event.timestamp;
-  const numericTimestamp = Number(rawTimestamp);
-  const timestamp = Number.isFinite(numericTimestamp) && numericTimestamp > 1000000000
-    ? new Date(numericTimestamp < 100000000000 ? numericTimestamp * 1000 : numericTimestamp).getTime()
-    : Date.parse(rawTimestamp || '');
   // For outbound events the push name belongs to the sender, not the lead.
   const customerName = !outbound && typeof m.push_name === 'string' ? m.push_name.trim().slice(0, 100) : '';
   return {
@@ -71,7 +84,7 @@ function normalizeEvent(event, expectedInstance) {
     mimeType:typeof (m.mimetype || p.mime_type) === 'string' ? (m.mimetype || p.mime_type).slice(0,128) : null,
     mediaLength:Number.isFinite(Number(m.file_length || p.file_length)) && Number(m.file_length || p.file_length) >= 0 && Number(m.file_length || p.file_length) <= 52428800
       ? Number(m.file_length || p.file_length) : null,
-    eventAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : new Date().toISOString()
+    eventAt: eventTime(m.timestamp, p.timestamp, event.timestamp)
   };
 }
 function phoneFormat(value) {
@@ -135,21 +148,43 @@ function assertOwner(lead, config) {
 }
 async function findMessage(message, config) {
   return supabase('crm_pilot_messages?' + new URLSearchParams({
-    select: 'id', source: 'eq.zapi', instance_id: 'eq.' + message.instanceId,
+    select: 'id,lead_id,direction,kind', source: 'eq.zapi', instance_id: 'eq.' + message.instanceId,
     external_message_id: 'eq.' + message.messageId, limit: '1'
   }), { method: 'GET' }, config);
 }
-async function persistMediaMetadata(message, config) {
+async function completeUnknownMessage(record, message, leadId, config) {
+  const hasConfirmedText = message.kind === 'text' && message.body.trim().length > 0;
+  if ((!hasConfirmedText && !message.mediaDownload) || record.kind !== 'unknown' ||
+      record.lead_id !== leadId || record.direction !== message.direction) return 'duplicate';
+  // A later event can confirm the text or media of the original message.
+  const changed = await supabase('crm_pilot_messages?' + new URLSearchParams({
+    id: 'eq.' + record.id, lead_id: 'eq.' + leadId, direction: 'eq.' + message.direction,
+    kind: 'eq.unknown', select: 'id'
+  }), {
+    method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
+      kind: message.kind,
+      ...(message.mediaName ? { media_name: message.mediaName } : {}),
+      ...(message.body ? { body: message.body } : {})
+    })
+  }, config);
+  return changed.length ? 'enriched' : 'duplicate';
+}
+async function persistMediaMetadata(message, config, leadId) {
   if (!message.mediaDownload) return;
-  const records = await findMessage(message, config);
-  if (!records[0]?.id) throw new Error('crm_media_message_missing');
+  const [record] = await findMessage(message, config);
+  if (!record?.id) throw new Error('crm_media_message_missing');
+  if (record.lead_id !== leadId || record.direction !== message.direction || record.kind !== message.kind) return;
   // Nunca expor download_metadata no frontend. RLS bloqueia anon/authenticated.
+  // O upsert atualiza só as colunas enviadas. Um eco parcial pode omitir esses campos.
   await supabase('crm_pilot_media?on_conflict=message_id', {
     method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({
-      message_id: records[0].id,
-      media_type: message.kind, mime_type: message.mimeType,
-      filename: message.mediaName, file_length: message.mediaLength,
+      message_id: record.id,
+      media_type: message.kind,
+      ...(message.mimeType ? { mime_type: message.mimeType } : {}),
+      ...(message.mediaName ? { filename: message.mediaName } : {}),
+      ...(message.mediaLength !== null ? { file_length: message.mediaLength } : {}),
       download_metadata: message.mediaDownload
     })
   }, config);
@@ -178,7 +213,8 @@ async function persist(message, config) {
       leadId = assertOwner(concurrent[0], config);
     }
   }
-  if ((await findMessage(message, config)).length) return 'duplicate';
+  const [existing] = await findMessage(message, config);
+  if (existing) return { leadId, status: await completeUnknownMessage(existing, message, leadId, config) };
   try {
     await supabase('crm_pilot_messages', {
       method: 'POST', headers: { Prefer: 'return=minimal' },
@@ -191,10 +227,11 @@ async function persist(message, config) {
   } catch (error) {
     if (error.status !== 409) throw error;
     // UNIQUE(source,instance_id,external_message_id) impede duplicata em corrida.
-    if (!(await findMessage(message, config)).length) throw error;
-    return 'duplicate';
+    const [concurrent] = await findMessage(message, config);
+    if (!concurrent) throw error;
+    return { leadId, status: await completeUnknownMessage(concurrent, message, leadId, config) };
   }
-  return 'stored';
+  return { leadId, status: 'stored' };
 }
 function webhookOrigin(requestUrl = '') {
   const query = requestUrl.split('?')[1] || '';
@@ -272,6 +309,24 @@ module.exports = async function handler(req, res) {
     console.warn('zappy_inbound_wrong_instance');
     return res.status(403).json({ error: 'wrong_instance' });
   }
+  if (event.event === 'message.ack') {
+    // A confirmação traz os sinalizadores em payload, fora de payload.message.
+    const {is_from_me, is_group, chat} = event.payload;
+    const group = is_group === true || phoneFormat(chat) === 'group' ? true : is_group === false ? false : null;
+    console.info('zappy_inbound_ignored_event', {
+      webhook_origin, event_type: event.event,
+      is_from_me: typeof is_from_me === 'boolean' ? is_from_me : null, group
+    });
+    return res.status(204).end();
+  }
+  if (event.event === 'connection.update') {
+    const {status} = event.payload;
+    const recognized = ['connected','connecting','disconnected','logged_out','banned'].includes(status);
+    console.info('zappy_inbound_ignored_event', {
+      webhook_origin, event_type: event.event, connection_status: recognized ? status : 'unknown'
+    });
+    return res.status(204).end();
+  }
   // Outros eventos autenticados são ignorados; não há resposta automática nem download de mídia.
   if (!['message.received','message.sent'].includes(event.event)) {
     console.info('zappy_inbound_ignored_event', { webhook_origin, event_type: typeof event.event === 'string' && /^[a-z.]{1,40}$/.test(event.event) ? event.event : 'other', is_from_me: event.payload?.message?.is_from_me === true });
@@ -285,15 +340,25 @@ module.exports = async function handler(req, res) {
   }
   const message = normalizeEvent(event, config.instance);
   if (!message) {
-    console.warn('zappy_inbound_ignored_message', { ...logContext, group: isGroupMessage(event.payload), outbound: event.payload?.message?.is_from_me === true || event.event === 'message.sent', has_sender_pn: Boolean(event.payload?.message?.sender_pn), has_recipient_pn: Boolean(event.payload?.message?.recipient_pn), from_format: phoneFormat(event.payload?.message?.from), to_format: phoneFormat(event.payload?.message?.to), chat_format: phoneFormat(event.payload?.message?.chat) });
+    const group = isGroupMessage(event.payload);
+    const rawMessage = event.payload.message;
+    console[group ? 'info' : 'warn']('zappy_inbound_ignored_message', {
+      ...logContext, group,
+      outbound: rawMessage?.is_from_me === true || event.event === 'message.sent',
+      has_sender_pn: Boolean(rawMessage?.sender_pn),
+      has_recipient_pn: Boolean(rawMessage?.recipient_pn),
+      from_format: phoneFormat(rawMessage?.from),
+      to_format: phoneFormat(rawMessage?.to),
+      chat_format: phoneFormat(rawMessage?.chat)
+    });
     return res.status(204).end();
   }
   try {
-    const result = await persist(message, config);
-    await persistMediaMetadata(message, config);
+    const { leadId, status } = await persist(message, config);
+    await persistMediaMetadata(message, config, leadId);
     const kindDiagnostic = message.kind === 'unknown' ? { unknown_type: describeUnknownType(event.payload) } : {};
-    console.info('zappy_inbound_persisted', { ...logContext, ...kindDiagnostic, status: result, direction: message.direction, kind: message.kind });
-    return res.status(200).json({ received: true, status: result });
+    console.info('zappy_inbound_persisted', { ...logContext, ...kindDiagnostic, status, direction: message.direction, kind: message.kind });
+    return res.status(200).json({ received: true, status });
   } catch (error) {
     // Sem log de mensagens, telefones ou credenciais. 503 permite retry pelo provedor.
     console.error('zappy_inbound_storage_failed', error.message);
