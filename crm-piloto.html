@@ -2687,19 +2687,23 @@ async function refreshArchitectPortfolio(owner){
   const status=el('architect-status'),list=el('architect-list');
   try{
     const {data,error}=await sb.from('architect_portfolio')
-      .select('id,architect_name,last_contact_at').eq('consultant_id',owner).order('architect_name');
+      .select('id,architect_name,relationship_stage,last_contact_at,phone,city').eq('consultant_id',owner).order('architect_name');
     if(portfolioVersion!==architectPortfolioVersion)return;
     if(error)throw error;
     const month=architectCalendar.format(new Date()).slice(0,7);
     const architects=data||[];
     const pending=architects.filter(row=>row.last_contact_at?.slice(0,7)!==month);
-    status.textContent=pending.length+' de '+architects.length+' contatos pendentes neste mês.';
+    status.textContent=pending.length+' de '+architects.length+' contatos pendentes neste mês.'+(isSupervision?' · Supervisão: somente leitura':'');
     list.replaceChildren(...(isSupervision?architects:pending).map(row=>{
       const item=node('li','');
       item.append(node('span',row.architect_name));
       if(isSupervision){
         const contacted=row.last_contact_at?.slice(0,7)===month;
-        item.append(' · ',node('span',contacted?'Contato registrado neste mês':'Contato pendente'));
+        const contactDate=row.last_contact_at?row.last_contact_at.slice(8,10)+'/'+row.last_contact_at.slice(5,7)+'/'+row.last_contact_at.slice(0,4):null;
+        item.append(' · ',node('span',contacted?'Contato feito neste mês · '+contactDate:contactDate?'Pendente neste mês · último contato em '+contactDate:'Pendente neste mês · sem contato registrado'));
+        if(row.relationship_stage)item.append(' · ',node('span',row.relationship_stage));
+        if(row.city)item.append(' · ',node('span',row.city));
+        if(row.phone)item.append(' · ',node('span',row.phone));
         return item;
       }
       const button=node('button','Registrar contato');
