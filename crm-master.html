@@ -1013,6 +1013,9 @@ function hasRecentReply(lead,now){
   return lead.crm_last_message_direction==='saida'&&age>=0&&age<=5*60*1000;
 }
 function renderConversations(){
+  const owner=$('conversation-filter').value;
+  const current=selectedLead&&leads.find(lead=>lead.id===selectedLead);
+  if(selectedLead&&(!current||(owner&&current.owner_consultant_id!==owner)))clearMasterConversation();
   renderConversationTeam();
   const matches=filtered();$('conversation-count').textContent=matches.length;
   const now=Date.now();
@@ -1031,9 +1034,28 @@ function renderConversations(){
   $('conversation-list').replaceChildren(...(nodes.length?nodes:[node('p','Nenhum contato encontrado.','empty')]));
 }
 let activeConversation=null;
+function clearMasterConversation(){
+  selectedLead=null;activeConversation=null;requestCounter++;
+  musePanel?.reset();
+  const messages=$('messages');
+  messages.querySelectorAll('audio,video').forEach(player=>player.pause());
+  for(const url of mediaUrls.values())URL.revokeObjectURL(url);
+  mediaUrls.clear();
+  messages.replaceChildren();
+  $('conversation-title').textContent='Histórico do cliente';
+  $('conversation-meta').textContent='Selecione uma conversa para acompanhar o atendimento.';
+  $('crm-checklist-panel').hidden=true;
+  $('crm-checklist').replaceChildren();
+  $('crm-review-summary').textContent='';
+  $('conversation-next-contact').hidden=true;
+  $('conversation-next-contact').replaceChildren();
+  $('conversation-live').hidden=true;
+}
 async function selectLead(lead){
   musePanel?.reset();
   for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
+  const filter=$('conversation-filter');
+  if(filter.value&&filter.value!==lead.owner_consultant_id)filter.value=lead.owner_consultant_id||'';
   selectedLead=lead.id;setView('conversations');renderConversations();
   $('conversation-title').textContent=clientName(lead);
   $('conversation-meta').textContent=consultantName(lead.owner_consultant_id)+' · '+(lead.phone||'Sem telefone')+' · '+(labels[lead.stage]||'Novo contato')+(lead.source==='muse'?' · Qualificado pela Muse':'')+(lead.is_builder?' · Construtora':'');
@@ -1127,12 +1149,6 @@ async function load(){
     const data=await api('/api/crm-master?view=summary');
     if(!Array.isArray(data?.consultants)||!Array.isArray(data.leads))throw new Error('O CRM não recebeu o resumo da equipe. Toque em Atualizar para tentar novamente.');
     consultants=data.consultants;leads=data.leads.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));partial=Boolean(data.partial);
-    if(selectedLead&&!leads.some(lead=>lead.id===selectedLead)){
-      musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-      for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
-      $('conversation-title').textContent='Histórico do cliente';$('conversation-meta').textContent='Selecione uma conversa para acompanhar o atendimento.';
-      $('messages').replaceChildren();$('crm-checklist-panel').hidden=true;$('conversation-next-contact').hidden=true;$('conversation-live').hidden=true;
-    }
     $('global-nav').hidden=$('global-listings-nav').hidden=data.canViewGlobal!==true;
     if((view==='global'||view==='global-listings')&&$('global-nav').hidden){clearGlobalActivity();resetListings();setView('overview')}
     populateFilters();renderSummary();renderConversations();

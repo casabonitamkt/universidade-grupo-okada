@@ -265,3 +265,61 @@ test('anúncios da Global protegem o catálogo e paginam pela chave estável',as
     h.request.query.after='inválido';await handler(h.request,res);assert.equal(res.statusCode,400);
   }finally{h.restore()}
 });
+
+test('Master limpa o histórico apenas quando a conversa sai da carteira selecionada',()=>{
+  const source=html.slice(html.indexOf('function renderConversationTeam('),html.indexOf('async function selectLead('));
+  const change=html.split('\n').find(line=>line.startsWith("$('conversation-filter').addEventListener('change'"));
+  const elements=new Map();
+  const actions=[];
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{
+      value:'',textContent:'',hidden:false,
+      replaceChildren(...children){this.children=children;this.textContent='';},
+      addEventListener(_event,listener){this.change=listener;},
+      querySelectorAll(){return id==='messages'?[{pause(){actions.push('pause');}}]:[];},
+    });
+    return elements.get(id);
+  };
+  const ownerA={id:'a',full_name:'Consultora fictícia A'};
+  const ownerB={id:'b',full_name:'Consultora fictícia B'};
+  const lead={id:LEAD,owner_consultant_id:ownerA.id};
+  const run=new Function('$','node','consultants','leads','actions',`
+    let selectedLead=leads[0].id,requestCounter=7;
+    const musePanel={reset(){actions.push('reset');}};
+    const mediaUrls=new Map([['media','blob:fixture']]);
+    const URL={revokeObjectURL(url){actions.push(url);}};
+    const filtered=()=>[];
+    ${source}
+    ${change}
+    activeConversation={lead:leads[0]};
+    renderConversations();
+    return {
+      state(){return [selectedLead,activeConversation?.lead.id??null,requestCounter];},
+      reopen(){selectedLead=leads[0].id;activeConversation={lead:leads[0]};},
+    };
+  `);
+  const controller=run($,()=>({setAttribute(){}}),[ownerA,ownerB],[lead],actions);
+  const filter=$('conversation-filter');
+  const team=$('conversation-team');
+  const history=$('messages');
+  history.textContent='Histórico fictício A';
+
+  team.children[1].onclick();
+  assert.equal(filter.value,ownerA.id);
+  assert.equal(history.textContent,'Histórico fictício A');
+  team.children[0].onclick();
+  assert.equal(filter.value,'');
+  assert.deepEqual(controller.state(),[LEAD,LEAD,7]);
+
+  team.children[2].onclick();
+  assert.equal(filter.value,ownerB.id);
+  assert.deepEqual(controller.state(),[null,null,8]);
+  assert.equal(history.textContent,'');
+  assert.equal($('conversation-title').textContent,'Histórico do cliente');
+  assert.equal($('conversation-live').hidden,true);
+  assert.deepEqual(actions,['reset','pause','blob:fixture']);
+
+  controller.reopen();
+  filter.change({target:filter});
+  assert.deepEqual(controller.state(),[null,null,9]);
+});
