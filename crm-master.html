@@ -279,6 +279,7 @@ const labels={
   perdido:'Venda perdida'
 };
 let consultants=[],leads=[],view='overview',selectedLead=null,partial=false,requestCounter=0;
+let masterSessionVersion=0;
 const mediaUrls=new Map();
 const musePanel=window.CrmMuse?.createPanel({container:$('muse-qualification'),getToken:sessionToken});
 window.CrmMobile?.init({getToken:sessionToken});
@@ -541,10 +542,12 @@ async function loadGlobalActivity(older=false){
   }finally{if(request===globalRequest)$('global-more').disabled=false}
 }
 async function loadBuilderProspecting(){
+  const sessionVersion=masterSessionVersion;
   const status=$('master-builder-progress');
   status.textContent='Carregando…';
   try{
     const result=await api('/api/crm-master?view=builders');
+    if(sessionVersion!==masterSessionVersion)return;
     const contacts=result.contacts||[];
     status.textContent=contacts.length+' de 5 construtoras distintas · Semana de segunda a domingo, horário de Umuarama.';
     $('master-builder-list').replaceChildren(...contacts.map(row=>{
@@ -553,7 +556,7 @@ async function loadBuilderProspecting(){
       if(lead){entry.type='button';entry.onclick=()=>selectLead(lead);}
       return entry;
     }));
-  }catch(error){status.textContent=error.message;}
+  }catch(error){if(sessionVersion===masterSessionVersion)status.textContent=error.message;}
 }
 function fillTable(id,rows){$(''+id).replaceChildren(...rows)}
 function td(text){return node('td',text)}
@@ -1141,12 +1144,36 @@ function populateFilters(){
     sel.value=consultants.some(c=>c.id===prev)?prev:'';
   }
 }
+function clearMasterSession(){
+  masterSessionVersion++;
+  dayExecutionRequest++;
+  $('master-data').hidden=$('nav').hidden=true;
+  $('refresh').disabled=false;
+  accessPanel?.reset();
+  clearMasterConversation();
+  consultants=[];leads=[];partial=false;
+  conversationNames.clear();
+  $('search').value=$('conversation-stage').value='';
+  dayExecutionRecords=dayExecutionDay=null;
+  dayExecutionNotice='Consultando os retornos do dia…';
+  dayFolder='todos';
+  $('master-builder-list').replaceChildren();
+  $('master-builder-progress').textContent='Aguardando consulta.';
+  globalContact=null;globalLabel='';
+  $('global-group').value='todos';
+  $('global-clear').hidden=$('global-nav').hidden=$('global-listings-nav').hidden=true;
+  clearGlobalActivity();resetListings();
+  setView('overview');
+  populateFilters();renderSummary();renderConversations();renderTeamDay();renderCalendar();
+}
 async function load(){
   if($('refresh').disabled)return;
+  const sessionVersion=masterSessionVersion;
   $('refresh').disabled=true;$('status').textContent='Atualizando dados da equipe...';
   $('master-login').hidden=true;
   try{
     const data=await api('/api/crm-master?view=summary');
+    if(sessionVersion!==masterSessionVersion)return;
     if(!Array.isArray(data?.consultants)||!Array.isArray(data.leads))throw new Error('O CRM não recebeu o resumo da equipe. Toque em Atualizar para tentar novamente.');
     consultants=data.consultants;leads=data.leads.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));partial=Boolean(data.partial);
     $('global-nav').hidden=$('global-listings-nav').hidden=data.canViewGlobal!==true;
@@ -1161,17 +1188,11 @@ async function load(){
     openGlobalOnEntry=false;
     $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){
-    if(e.status===401||e.status===403){
-      accessPanel?.reset();
-      musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-      for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
-      $('master-data').hidden=true;$('nav').hidden=true;
-      globalRequest++;$('global-nav').hidden=$('global-listings-nav').hidden=true;clearGlobalActivity();resetListings();
-      if(view==='global'||view==='global-listings')setView('overview');
-    }
+    if(sessionVersion!==masterSessionVersion)return;
+    if(e.status===401||e.status===403)clearMasterSession();
     $('status').textContent=e.message;
     $('master-login').hidden=e.status!==401;
-  }finally{$('refresh').disabled=false}
+  }finally{if(sessionVersion===masterSessionVersion)$('refresh').disabled=false}
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
@@ -1188,13 +1209,9 @@ let lastGlobalUser=null;
 sb.auth.onAuthStateChange((event,session)=>{
   const user=session?.user?.id||null;
   if(event==='SIGNED_OUT'||!user||(lastGlobalUser && lastGlobalUser!==user)){
-    accessPanel?.reset();
-    musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-    for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
-    globalRequest++;globalContact=null;globalLabel='';
-    $('global-group').value='todos';
-    $('global-nav').hidden=$('global-listings-nav').hidden=true;clearGlobalActivity();resetListings();
-    if(view==='global'||view==='global-listings')setView('overview');
+    clearMasterSession();
+    $('master-login').hidden=Boolean(user);
+    $('status').textContent=user?'Atualize para carregar a carteira da conta atual.':'Faça login na Universidade e volte a esta página.';
   }
   lastGlobalUser=user;
 });

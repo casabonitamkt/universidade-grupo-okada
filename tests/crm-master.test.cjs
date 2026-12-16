@@ -323,3 +323,65 @@ test('Master limpa o histórico apenas quando a conversa sai da carteira selecio
   filter.change({target:filter});
   assert.deepEqual(controller.state(),[null,null,9]);
 });
+
+test('Master descarta o resumo antigo sem interferir na consulta da nova sessão',async()=>{
+  const helpers=html.slice(html.indexOf('function clearMasterConversation('),html.indexOf('async function selectLead('));
+  const loader=html.slice(html.indexOf('function clearMasterSession(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener"));
+  const auth=html.slice(html.indexOf('let lastGlobalUser='),html.indexOf("$('calendar-owner').addEventListener"));
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{
+      textContent:'',hidden:false,disabled:false,
+      replaceChildren(){this.textContent='';},querySelectorAll(){return [];},removeAttribute(){},
+    });
+    return elements.get(id);
+  };
+  let onAuthChange;
+  const pending=[];
+  const api=()=>new Promise(resolve=>pending.push(resolve));
+  const sb={auth:{onAuthStateChange(callback){onAuthChange=callback;}}};
+  const init=new Function('$','sb','api',`
+    let consultants=[],leads=[{id:'old'}],selectedLead='old',activeConversation={},partial=false,requestCounter=0;
+    let masterSessionVersion=0,dayExecutionRequest=0,dayExecutionRecords={},dayExecutionDay='',dayFolder='todos';
+    let dayExecutionNotice='',globalRequest=0,globalContact=null,globalLabel='',view='conversations',openGlobalOnEntry=null;
+    const conversationNames=new Map(),mediaUrls=new Map(),accessPanel=null,musePanel=null;
+    const clearGlobalActivity=()=>{},resetListings=()=>{},populateFilters=()=>{},renderSummary=()=>{},renderConversations=()=>{};
+    const renderTeamDay=()=>{},renderCalendar=()=>{};
+    const setView=next=>{view=next;};
+    ${helpers}
+    ${loader}
+    ${auth}
+    return {load,ids:()=>leads.map(lead=>lead.id)};
+  `);
+  const master=init($,sb,api);
+  const session=id=>({user:{id}});
+  $('messages').textContent='Histórico fictício anterior';
+  onAuthChange('INITIAL_SESSION',session('old'));
+  const oldLoad=master.load();
+  onAuthChange('TOKEN_REFRESHED',session('old'));
+  assert.equal($('master-data').hidden,false);
+
+  onAuthChange('SIGNED_IN',session('new'));
+  assert.equal($('master-data').hidden,true);
+  assert.equal($('nav').hidden,true);
+  assert.equal($('messages').textContent,'');
+  assert.deepEqual(master.ids(),[]);
+  const newLoad=master.load();
+
+  pending[0]({consultants:[],leads:[{id:'old'}]});
+  await oldLoad;
+  assert.deepEqual(master.ids(),[]);
+  assert.equal($('master-data').hidden,true);
+  assert.equal($('refresh').disabled,true);
+
+  pending[1]({consultants:[],leads:[{id:'new'}]});
+  await newLoad;
+  assert.deepEqual(master.ids(),['new']);
+  assert.equal($('master-data').hidden,false);
+  assert.equal($('refresh').disabled,false);
+
+  onAuthChange('SIGNED_OUT',null);
+  assert.equal($('master-data').hidden,true);
+  assert.equal($('master-login').hidden,false);
+  assert.deepEqual(master.ids(),[]);
+});
