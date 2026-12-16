@@ -114,6 +114,48 @@ END;
 $$;
 ROLLBACK;
 
+BEGIN;
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE
+  original jsonb;
+  actual jsonb;
+  event_name text;
+  requested_consultant text;
+BEGIN
+  -- Mirror the production configuration without touching its existing cards.
+  UPDATE public.crm_muse_consultants SET active=false WHERE slug='thiago';
+  original := pg_temp.ingest_muse('test-existing', 'test-existing', 'thiago');
+  IF original->>'duplicate' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'O reenvio deve recuperar o lead original do consultor inativo';
+  END IF;
+
+  FOR event_name, requested_consultant IN
+    VALUES ('test-inactive-update', NULL::text), ('test-inactive-explicit-update', 'thiago')
+  LOOP
+    actual := pg_temp.ingest_muse(event_name, 'test-existing', requested_consultant);
+    IF actual->>'lead_id' IS DISTINCT FROM original->>'lead_id'
+       OR actual->>'created' IS DISTINCT FROM 'false'
+       OR actual->>'consultant' IS DISTINCT FROM 'thiago' THEN
+      RAISE EXCEPTION 'A atualização deve usar o mesmo card e preservar o responsável';
+    END IF;
+  END LOOP;
+
+  BEGIN
+    PERFORM pg_temp.ingest_muse('test-inactive-new', 'test-inactive-new', 'thiago');
+    RAISE EXCEPTION 'Um card novo foi atribuído a um consultor inativo';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'consultant_unavailable' THEN RAISE; END IF;
+  END;
+
+  IF (SELECT count(*) FROM public.crm_muse_lead_details WHERE is_test) <> 1
+     OR (SELECT last_order FROM public.crm_muse_routing_state WHERE is_test) IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'A atualização deve preservar o card existente e o cursor de teste';
+  END IF;
+END;
+$$;
+ROLLBACK;
+
 \ir ../supabase/migrations/20261212210603_muse_master_routing.sql
 
 BEGIN;

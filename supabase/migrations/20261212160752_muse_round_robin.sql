@@ -164,17 +164,6 @@ BEGIN
   IF v_requested_slug IS NOT NULL AND v_requested_slug NOT IN ('aline','juliana','grasiele','thiago') THEN
     RAISE EXCEPTION USING MESSAGE='invalid_routing', ERRCODE='P0001';
   END IF;
-  IF v_requested_id IS NOT NULL OR v_requested_slug IS NOT NULL THEN
-    SELECT c.consultant_id INTO v_requested_id
-    FROM public.crm_muse_consultants c JOIN public.profiles p ON p.id=c.consultant_id
-    WHERE c.store_id=v_store AND c.active AND p.role='consultant'
-      AND p.store='Casa Bonita Móveis'
-      AND (v_requested_id IS NULL OR c.consultant_id=v_requested_id)
-      AND (v_requested_slug IS NULL OR c.slug=v_requested_slug);
-    IF NOT FOUND THEN
-      RAISE EXCEPTION USING MESSAGE='consultant_unavailable', ERRCODE='P0001';
-    END IF;
-  END IF;
 
   -- A second lock serializes distinct events for the same external identity.
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
@@ -189,6 +178,22 @@ BEGIN
     END IF;
     v_lead_id:=v_lead.id;
     v_owner:=v_lead.owner_consultant_id;
+  END IF;
+
+  -- An inactive consultant remains eligible only for updates to their own card.
+  IF v_requested_id IS NOT NULL OR v_requested_slug IS NOT NULL THEN
+    SELECT c.consultant_id INTO v_requested_id
+    FROM public.crm_muse_consultants c JOIN public.profiles p ON p.id=c.consultant_id
+    WHERE c.store_id=v_store AND (c.active OR c.consultant_id=v_owner)
+      AND p.role='consultant' AND p.store='Casa Bonita Móveis'
+      AND (v_requested_id IS NULL OR c.consultant_id=v_requested_id)
+      AND (v_requested_slug IS NULL OR c.slug=v_requested_slug);
+    IF NOT FOUND THEN
+      RAISE EXCEPTION USING MESSAGE='consultant_unavailable', ERRCODE='P0001';
+    END IF;
+  END IF;
+
+  IF v_lead_id IS NOT NULL THEN
     IF v_requested_id IS NOT NULL AND v_requested_id<>v_owner THEN
       RAISE EXCEPTION USING MESSAGE='assignment_conflict', ERRCODE='P0001';
     END IF;
@@ -213,7 +218,7 @@ BEGIN
   END IF;
   SELECT c.slug,p.full_name INTO v_slug,v_consultant_name
   FROM public.crm_muse_consultants c JOIN public.profiles p ON p.id=c.consultant_id
-  WHERE c.consultant_id=v_owner AND c.store_id=v_store AND c.active
+  WHERE c.consultant_id=v_owner AND c.store_id=v_store
     AND p.role='consultant' AND p.store='Casa Bonita Móveis';
   IF NOT FOUND THEN
     RAISE EXCEPTION USING MESSAGE='consultant_unavailable', ERRCODE='P0001';
