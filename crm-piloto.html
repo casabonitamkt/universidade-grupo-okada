@@ -887,7 +887,7 @@
     <form method="dialog"><button type="submit" autofocus>Fechar</button></form>
     <img alt="Imagem recebida">
   </dialog>
-  <script src="/assets/crm-checklist.js?v=retornos"></script>
+  <script src="/assets/crm-checklist.js?v=copiloto-fase1"></script>
   <script src="/assets/crm-muse.js?v=1"></script>
   <script src="/assets/crm-mobile.js?v=1"></script>
 <script>
@@ -1358,6 +1358,77 @@ function followUpGuidance(now,lastEventAt){
   return 'Para follow-up ou retomada depois de um intervalo, comece com “'+greeting+
     '” (horário da loja), mencione brevemente o produto ou a proposta e faça uma pergunta leve e objetiva. Evite cobranças, presumir objeções ou sugerir que estava monitorando a decisão. Em conversa ativa, evite repetir a saudação.'+timing;
 }
+// Copiloto Fase 1: configuração vinda das tabelas (temas, argumentos e
+// objeções gerenciáveis pelo Master, com vigência). Sem a tabela, o checklist
+// usa a lista de reserva do assets/crm-checklist.js.
+let copilotConfig={topics:null,arguments:null,objections:null};
+let copilotLogId=null;
+function effectiveCopilotItems(items){return typeof crmCopilotEffectiveItems==='function'?crmCopilotEffectiveItems(items||[]):[]}
+function copilotChecklistConfig(){
+  if(!copilotConfig.topics)return undefined;
+  return {topics:effectiveCopilotItems(copilotConfig.topics),arguments:effectiveCopilotItems(copilotConfig.arguments)};
+}
+function copilotHistoryRows(){
+  return renderedMessages.map(row=>({id:row.id,direction:row.direction,kind:row.mediaKind?'media':'text',body:row.content}));
+}
+async function loadCopilotConfig(){
+  try{
+    const [topics,args,objections]=await Promise.all([
+      sb.from('crm_copilot_topics').select('*').order('sort_order',{ascending:true}),
+      sb.from('crm_copilot_arguments').select('*').order('sort_order',{ascending:true}),
+      sb.from('crm_copilot_objections').select('*').order('sort_order',{ascending:true}),
+    ]);
+    if(!topics.error)copilotConfig.topics=topics.data||[];
+    if(!args.error)copilotConfig.arguments=args.data||[];
+    if(!objections.error)copilotConfig.objections=objections.data||[];
+    const lead=leads.find(l=>l.id===selected);
+    if(lead&&renderedMessages.length)
+      renderCrmChecklist(el('crm-checklist'),copilotHistoryRows(),el('crm-review-summary'),lead.stage,copilotChecklistConfig());
+  }catch{/* configuração opcional: o atendimento segue com a lista de reserva */}
+}
+void loadCopilotConfig();
+async function logCopilotGeneration(leadId,purpose){
+  copilotLogId=null;
+  if(isSupervision)return;
+  try{
+    const {data,error}=await sb.from('crm_copilot_generations')
+      .insert({lead_id:leadId,purpose,outcome:'gerada'}).select('id').single();
+    if(!error&&data)copilotLogId=data.id;
+  }catch{/* a medição nunca bloqueia o atendimento */}
+}
+async function markCopilotOutcome(outcome){
+  const id=copilotLogId;copilotLogId=null;
+  if(!id)return;
+  try{await sb.from('crm_copilot_generations').update({outcome}).eq('id',id);}catch{}
+}
+function copilotCollectionStateLines(){
+  const incoming=renderedMessages.filter(row=>row.direction==='entrada');
+  const incomingText=incoming.map(row=>row.content||'').join('\n');
+  const normalized=incomingText.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const material=incoming.some(row=>row.mediaKind==='image'||row.mediaKind==='document');
+  const dimensions=/\b\d+(?:[.,]\d+)?\s*(?:m|cm|metros?|centimetros?)\b/.test(normalized);
+  const deadline=/(?:preciso|quero|necessito)[^.\n]{0,40}(?:dia|semana|mes|prazo)|\burgente\b|\bdata limite\b/.test(normalized);
+  const style=/\b(?:estilo|moderno|classico|rustico|minimalista|contemporaneo|industrial|escandinavo|tecido|couro|veludo|linho)\b/.test(normalized);
+  const cityMatch=incomingText.match(/(?:sou de|moro em|aqui em|sou daqui de)\s+([A-Za-zÀ-ÿ' ]{3,32})/i);
+  const city=cityMatch?redactCrmContext(cityMatch[1].trim().replace(/\s+/g,' ')).slice(0,40):'';
+  const lines=['ESTADO DA COLETA (não peça de novo o que já consta como recebido; reconheça e use o que o cliente já enviou): foto/projeto '+(material?'RECEBIDO':'não recebido')+'; medidas '+(dimensions?'informadas':'não informadas')+'; cidade '+(city||'não informada')+'; prazo '+(deadline?'mencionado':'não mencionado')+'; estilo '+(style?'mencionado':'não mencionado')+'.'];
+  if(typeof crmChecklistCoverage==='function'&&copilotConfig.topics){
+    const items=[...effectiveCopilotItems(copilotConfig.topics),
+      ...effectiveCopilotItems(copilotConfig.arguments).filter(a=>a.patterns&&a.patterns.length)];
+    const coverage=crmChecklistCoverage(copilotHistoryRows(),items);
+    const missing=coverage.filter(item=>!item.evidence).map(item=>item.name);
+    lines.push(missing.length
+      ? 'Temas ainda não cobertos neste atendimento (priorize o mais relevante para avançar): '+missing.join('; ')+'.'
+      : 'Todos os temas vigentes já foram mencionados neste atendimento.');
+  }
+  if(typeof crmCopilotDetectSignals==='function'){
+    const signalLabels={proposta_enviada:'proposta enviada',aguardando_conjuge:'aguardando cônjuge',fechamento:'intenção de fechamento'};
+    const signals=crmCopilotDetectSignals(copilotHistoryRows());
+    const labels=signals.map(s=>s.kind==='retorno'?'retorno combinado mencionado na conversa':signalLabels[s.signal]).filter(Boolean);
+    if(labels.length)lines.push('Sinais detectados na conversa: '+[...new Set(labels)].join('; ')+'.');
+  }
+  return lines;
+}
 function buildCopilotBriefing(lead){
   if(!lead)return '';
   const lines=['Atendimento consultivo de móveis de alto padrão para clientes finais, arquitetos e designers.',
@@ -1376,6 +1447,7 @@ function buildCopilotBriefing(lead){
       ? 'Retorno registrado no CRM: '+lead.next_contact_on+' · '+redactCrmContext(lead.next_contact_action).slice(0,300)+'. Use a data e a ação como referência e confira se mensagens mais recentes mudaram o combinado.'
       : 'Agenda do CRM: sem compromisso ativo registrado.',
     'Últimas mensagens em ordem cronológica, no horário de Umuarama. Use a última troca para identificar quem ficou de responder e se o combinado mudou. Para mídias, conhecemos somente o tipo:'];
+  lines.push(...copilotCollectionStateLines());
   const messages=[];
   for(const row of renderedMessages.slice(-12)){
     const date=Date.parse(row.eventAt);
@@ -1395,6 +1467,7 @@ function getCopilotHistory(){
   return JSON.stringify(renderedMessages.slice(-12).map(row=>[row.id,row.direction,row.content,row.eventAt]));
 }
 function discardOutdatedSuggestion(){
+  void markCopilotOutcome('descartada');
   copilotLastMessage='';copilotLastContext='';copilotLastHistory=null;
   el('suggestion-text').textContent='Gere uma nova sugestão para este contexto.';
   el('suggestion-copy').disabled=true;
@@ -1488,19 +1561,30 @@ function updateLiveTip(lead){
   const qualification=earlyStage&&incoming&&specificPiece&&!hasDimensions
     ? 'Antes de indicar a peça, se fizer sentido, pergunte quanto espaço o cliente tem disponível. Se ele ainda não tiver as medidas, sugira uma foto do ambiente.'
     : '';
+  let configTip=null;
+  if(!price&&!distanceConcern&&incoming&&copilotConfig.objections){
+    for(const objection of effectiveCopilotItems(copilotConfig.objections)){
+      if(objection.key==='preco_orcamento'||objection.key==='outra_cidade')continue;
+      const patterns=typeof crmCopilotCompilePatterns==='function'?crmCopilotCompilePatterns(objection.patterns):[];
+      if(patterns.some(pattern=>pattern.test(incoming))){
+        configTip={key:objection.key,text:objection.live_tip||('Possível objeção: '+objection.name+'. '+String(objection.argument||'').slice(0,220))};
+        break;
+      }
+    }
+  }
   const text=lead&&latest
-    ? (distanceConcern?'A última mensagem indica receio de comprar à distância. Acolha a preocupação e ofereça mostrar a peça por vídeo ou explicar a entrega. Confira o roteiro de confiança da Casa Bonita.':price?'A última mensagem indica uma objeção de preço. Confirme o que está sendo comparado antes de propor condições.':qualification||FOLLOWUP_ACTIONS[lead.stage])||'Confira se ficou algum compromisso combinado com o cliente.'
+    ? (distanceConcern?'A última mensagem indica receio de comprar à distância. Acolha a preocupação e ofereça mostrar a peça por vídeo ou explicar a entrega. Confira o roteiro de confiança da Casa Bonita.':price?'A última mensagem indica uma objeção de preço. Confirme o que está sendo comparado antes de propor condições.':configTip?configTip.text:qualification||FOLLOWUP_ACTIONS[lead.stage])||'Confira se ficou algum compromisso combinado com o cliente.'
     : 'Selecione uma conversa com histórico para acompanhar o atendimento.';
   const evidenceButton=el('ai-view-evidence');
-  const evidenceId=lead&&(price||distanceConcern)?latest.id:null;
+  const evidenceId=lead&&(price||distanceConcern||configTip)?latest.id:null;
   evidenceButton.hidden=!evidenceId;
   evidenceButton.onclick=evidenceId?()=>showCopilotEvidence(lead.id,evidenceId):null;
-  const evidenceText=lead&&(price||distanceConcern)
+  const evidenceText=lead&&(price||distanceConcern||configTip)
     ? ' Última mensagem sincronizada do cliente: “'+latest.content.trim().slice(0,180)+(latest.content.trim().length>180?'…':'')+'”'
     : '';
   const tipText=text+evidenceText;
   if(tip.textContent!==tipText)tip.textContent=tipText;
-  setTipFeedback(lead,latest,distanceConcern?'distancia':price?'preco':qualification?'medidas':null);
+  setTipFeedback(lead,latest,distanceConcern?'distancia':price?'preco':configTip?configTip.key:qualification?'medidas':null);
   const reminder=el('ai-return-tip');
   const active=lead&&latest&&!['ganho','perdido'].includes(lead.stage);
   const review=el('ai-review-return');
@@ -1572,6 +1656,7 @@ async function askCopilot(event){
     if(error||data?.error||typeof data?.analysis!=='string'||!data.analysis.trim())
       throw new Error('Não foi possível obter a orientação. Tente novamente.');
     lastQuestionContext={history,briefing:context};
+    void logCopilotGeneration(leadId,'pergunta');
     answer.textContent=data.analysis.trim();
     answer.hidden=false;
     status.textContent='Orientação para o consultor.';
@@ -1589,6 +1674,7 @@ function updateSuggestion(){
   const lead=leads.find(l=>l.id===selected);
   el('ai-assist-panel').hidden=lead?.source==='muse';
   if(copilotForLead!==selected){
+    copilotLogId=null;
     copilotForLead=selected;copilotGeneration++;copilotDirty=false;
     copilotBusy=false;questionInFlight=false;
     el('ai-generate').textContent='✧ Gerar com IA';
@@ -1694,6 +1780,7 @@ el('ai-generate').addEventListener('click',async()=>{
     const message=(match?.[1]||'').trim().replace(/^["'“”]+|["'“”]+$/g,'');
     if(!message)throw new Error('A IA não retornou uma mensagem válida. Gere novamente.');
     copilotLastMessage=message;copilotLastContext=briefing;copilotLastHistory=history;
+    void logCopilotGeneration(leadId,el('ai-purpose').value);
     el('suggestion-text').textContent=message;
     el('suggestion-copy').disabled=false;
     el('suggestion-use').disabled=!canUseSuggestion();
@@ -1728,6 +1815,7 @@ el('suggestion-use').addEventListener('click',()=>{
     return;
   }
   field.value=copilotLastMessage;
+  void markCopilotOutcome('usada');
   field.focus();
   field.setSelectionRange(field.value.length,field.value.length);
 });
@@ -1736,6 +1824,7 @@ el('suggestion-copy').addEventListener('click',async()=>{
   if(!selected||!content)return;
   try{await navigator.clipboard.writeText(content);el('suggestion-copy').textContent='Copiado ✓'}
   catch{el('suggestion-copy').textContent='Selecione e copie o texto acima'}
+  void markCopilotOutcome('usada');
   setTimeout(()=>{el('suggestion-copy').textContent='Copiar sugestão'},2400);
 });
 
@@ -2268,7 +2357,7 @@ async function refreshMessages(lead,manual=false){
         renderThreadIdentity(lead);
       }
     }
-    renderCrmChecklist(el('crm-checklist'),history,el('crm-review-summary'),lead.stage);
+    renderCrmChecklist(el('crm-checklist'),history,el('crm-review-summary'),lead.stage,copilotChecklistConfig());
     renderCrmReturnStatus(el('contact-return-status'),lead);
   renderConversationReturn(lead);
     el('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;

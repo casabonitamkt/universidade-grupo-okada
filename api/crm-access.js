@@ -18,14 +18,20 @@ module.exports=async function handler(req,res){
     if(req.method==='GET'){
       const profiles=[];
       for(let offset=0;;offset+=200){
-        const page=await m.rest(config,m.query('profiles',{select:'id,full_name',role:'eq.consultant',order:'full_name.asc,id.asc',limit:'200',offset:String(offset)}));
+        const page=await m.rest(config,m.query('profiles',{select:'id,full_name,role',role:'in.(consultant,marketing)',order:'full_name.asc,id.asc',limit:'200',offset:String(offset)}));
         profiles.push(...page);if(page.length<200)break;
       }
       const users=[];
       for(let start=0;start<profiles.length;start+=8){
         const group=await Promise.all(profiles.slice(start,start+8).map(async profile=>{
-          const result=await admin(config,'users/'+profile.id),user=result.user||result;
-          return {id:profile.id,full_name:profile.full_name,email_masked:maskedEmail(user.email),first_login_pending:!user.last_sign_in_at,email_confirmed:!!user.email_confirmed_at,has_password:null,sign_in_allowed:!user.banned_until||Date.parse(user.banned_until)<=Date.now()};
+          try{
+            const result=await admin(config,'users/'+profile.id),user=result.user||result;
+            return {id:profile.id,full_name:profile.full_name,role:profile.role,email_masked:maskedEmail(user.email),first_login_pending:!user.last_sign_in_at,email_confirmed:!!user.email_confirmed_at,has_password:null,sign_in_allowed:!user.banned_until||Date.parse(user.banned_until)<=Date.now()};
+          }catch{
+            // A single unreadable auth user must not take down the whole list:
+            // show that person as "needs review" instead of failing with 503.
+            return {id:profile.id,full_name:profile.full_name,role:profile.role,email_masked:null,first_login_pending:true,email_confirmed:false,has_password:null,sign_in_allowed:false};
+          }
         }));users.push(...group);
       }
       return m.reply(res,200,{users});

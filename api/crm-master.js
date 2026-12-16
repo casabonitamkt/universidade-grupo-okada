@@ -58,7 +58,7 @@ module.exports=async function handler(req,res){
   try{authorized=await verifyMaster(cfg,token)}catch{return reply(res,503,{error:'authentication_unavailable'})}
   if(!authorized)return reply(res,403,{error:'forbidden'});
   const view=typeof req.query?.view==='string'?req.query.view:'summary';
-  if(!['summary','messages','builders','return-execution','global','global-listings'].includes(view))return reply(res,400,{error:'invalid_view'});
+  if(!['summary','messages','builders','return-execution','marketing','global','global-listings'].includes(view))return reply(res,400,{error:'invalid_view'});
   try{
     if((view==='global'||view==='global-listings') && authorized!==GLOBAL_DIRECTOR_ID)
       return reply(res,403,{error:'forbidden'});
@@ -67,7 +67,7 @@ module.exports=async function handler(req,res){
       if(after!==undefined && (typeof after!=='string'||!/^[a-z0-9][a-z0-9:_-]{0,159}$/.test(after)))
         return reply(res,400,{error:'invalid_cursor'});
       const params={
-        select:'listing_key,title,kind,channel,market,status,destination_url,source_url,commission_note,checked_at',
+        select:'listing_key,title,kind,channel,market,status,destination_url,source_url,commission_note,note,checked_at',
         order:'listing_key.asc', limit:'101'
       };
       if(after)params.listing_key='gt.'+after;
@@ -95,6 +95,33 @@ module.exports=async function handler(req,res){
       const rows=await rest(cfg,'gdv_contact_activity',{...filters,...groups[group]});
       const activity=rows.slice(0,25);
       return reply(res,200,{activity,next:rows.length>25?String(activity[24].id):null});
+    }
+    if(view==='marketing'){
+      const people=await rest(cfg,'profiles',{
+        select:'id,full_name,store,role',role:'eq.marketing',order:'full_name.asc',limit:'10'
+      });
+      const peopleIds=people.map(p=>p.id).filter(id=>UUID.test(id));
+      const plans=peopleIds.length?await rest(cfg,'mkt_task_plans',{
+        select:'assignee_id,month,area,title,description',
+        assignee_id:'in.('+peopleIds.join(',')+')',limit:'50'
+      }):[];
+      const tasks=peopleIds.length?await rest(cfg,'mkt_tasks',{
+        select:'id,assignee_id,scheduled_on,title,details,area,sort_order,post_url,completed_at',
+        assignee_id:'in.('+peopleIds.join(',')+')',order:'scheduled_on.asc,sort_order.asc',limit:'2000'
+      }):[];
+      const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+      const byPerson=people.filter(p=>UUID.test(p.id)).map(p=>{
+        const mine=tasks.filter(t=>t.assignee_id===p.id);
+        const done=mine.filter(t=>t.completed_at);
+        const todayTasks=mine.filter(t=>t.scheduled_on===day);
+        return {id:p.id,full_name:p.full_name,plan:plans.find(x=>x.assignee_id===p.id)||null,
+          total:mine.length,completed:done.length,
+          percent:mine.length?Math.round(100*done.length/mine.length):null,
+          today_total:todayTasks.length,today_done:todayTasks.filter(t=>t.completed_at).length,
+          overdue:mine.filter(t=>!t.completed_at&&t.scheduled_on<day).length,
+          tasks:mine};
+      });
+      return reply(res,200,{day,people:byPerson});
     }
     if(view==='builders')return reply(res,200,{contacts:await rest(cfg,'rpc/crm_thiago_builder_prospecting',{})});
     // Somente os 4 consultores comerciais registrados, nunca usuários administrativos.

@@ -133,6 +133,8 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span>Consultores</button>
 <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
 <button type="button" data-view="team-day">Meu dia da equipe</button>
+<button type="button" data-view="marketing">Marketing · Janeiro</button>
+<button type="button" data-view="copiloto">Copiloto · Temas e argumentos</button>
 <button type="button" data-view="calendar">Calendário</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
@@ -214,6 +216,12 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
 </div></section>
+<section id="copiloto" class="section" hidden></section>
+<section id="marketing" class="section" hidden>
+<h2>Marketing · Janeiro</h2>
+<p class="note" id="marketing-status" role="status">Consultando as tarefas de marketing…</p>
+<div id="marketing-people"></div>
+</section>
 <section id="calendar" class="section" hidden>
 <article class="panel"><div class="toolbar"><label for="calendar-owner">Consultor</label><select id="calendar-owner"><option value="">Todos os consultores</option></select></div>
 <div class="toolbar calendar-navigation"><button type="button" class="refresh" id="calendar-prev" aria-label="Mês anterior">←</button><h2 id="calendar-month" aria-live="polite"></h2><button type="button" class="refresh" id="calendar-next" aria-label="Próximo mês">→</button><button type="button" class="refresh" id="calendar-today">Hoje</button></div>
@@ -249,10 +257,11 @@ video.media-preview{width:min(100%,580px)}
 <div id="listing-rows"></div></article></section>
 </div>
 </main>
-<script src="/assets/crm-checklist.js?v=retornos"></script>
+<script src="/assets/crm-checklist.js?v=copiloto-fase1"></script>
 <script src="/assets/crm-muse.js?v=1"></script>
 <script src="/assets/crm-mobile.js?v=1"></script>
 <script src="/assets/crm-access-ui.js?v=1"></script>
+<script src="/assets/crm-copilot-admin.js?v=1"></script>
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co',KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
 const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
@@ -274,6 +283,22 @@ const mediaUrls=new Map();
 const musePanel=window.CrmMuse?.createPanel({container:$('muse-qualification'),getToken:sessionToken});
 window.CrmMobile?.init({getToken:sessionToken});
 const accessPanel=window.CrmAccess?.create({container:$('access'),getToken:sessionToken});
+let masterCopilotConfig=null;
+async function loadMasterCopilotConfig(){
+  if(masterCopilotConfig)return masterCopilotConfig;
+  try{
+    const [topics,args]=await Promise.all([
+      sb.from('crm_copilot_topics').select('*').order('sort_order',{ascending:true}),
+      sb.from('crm_copilot_arguments').select('*').order('sort_order',{ascending:true}),
+    ]);
+    if(topics.error||args.error)return null;
+    const effective=typeof crmCopilotEffectiveItems==='function'?crmCopilotEffectiveItems:(items=>items);
+    masterCopilotConfig={topics:effective(topics.data||[]),arguments:effective(args.data||[])};
+  }catch{masterCopilotConfig=null;}
+  return masterCopilotConfig;
+}
+void loadMasterCopilotConfig();
+const copilotAdminPanel=window.CrmCopilotAdmin?.create({container:$('copiloto'),client:sb,onChange:()=>{masterCopilotConfig=null;void loadMasterCopilotConfig();}});
 const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
 const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
@@ -372,7 +397,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -383,7 +408,9 @@ function setView(next){
     if(activeConversation?.lead.id===selectedLead)void musePanel?.load(activeConversation.lead);
   }
   if(next==='access')void accessPanel?.load();
+  if(next==='copiloto')void copilotAdminPanel?.load();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
+  if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
 }
@@ -422,6 +449,7 @@ function renderListings(){
     product.append(node('h3',item.title),node('p',[listingKind[item.kind],item.channel,item.market].join(' · '),'listing-note'));
     details.append(node('p',listingStatus[item.status],'listing-status'));
     if(item.kind==='afiliado')details.append(node('p',item.commission_note||'Comissão a confirmar','listing-note'));
+    if(item.note)details.append(node('p',item.note,'listing-note'));
     const date=new Date(item.checked_at);
     if(Number.isFinite(date.getTime()))details.append(node('p','Conferido em '+date.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}),'listing-note'));
     const offer=listingLink(item.destination_url,item.status==='guia'?'Abrir guia':item.status==='sob_consulta'?'Ver publicação':'Abrir oferta');
@@ -608,6 +636,56 @@ let dayExecutionRecords=null;
 let dayExecutionDay=null;
 let dayExecutionRequest=0;
 let dayExecutionNotice='Consultando os retornos do dia…';
+let marketingData=null,marketingRequest=0;
+async function loadMarketing(){
+  const request=++marketingRequest;
+  $('marketing-status').textContent='Consultando as tarefas de marketing…';
+  try{
+    const result=await api('/api/crm-master?view=marketing');
+    if(request!==marketingRequest)return;
+    marketingData=result;renderMarketing();
+  }catch{
+    if(request!==marketingRequest)return;
+    $('marketing-status').textContent='Falha ao consultar as tarefas de marketing. Clique em Atualizar para tentar novamente.';
+  }
+}
+function renderMarketing(){
+  const box=$('marketing-people');box.innerHTML='';
+  const people=marketingData?.people||[];
+  $('marketing-status').textContent=people.length?'Tarefa geral do mês, tarefas de hoje, atrasadas e o progresso de cada um.':'Nenhuma pessoa de marketing encontrada.';
+  for(const person of people){
+    const card=node('article',null,'panel');
+    const head=node('h3',person.full_name+' — '+(person.plan?.area||'Marketing'));
+    card.append(head);
+    if(person.plan){
+      const plan=node('p',null,'note');
+      const strong=document.createElement('strong');strong.textContent=person.plan.title+'. ';
+      plan.append(strong,document.createTextNode(person.plan.description||''));
+      card.append(plan);
+    }
+    const stats=node('p',null,'note');
+    stats.textContent='Progresso do período: '+person.completed+' de '+person.total+' tarefas ('+(person.percent??0)+'%) · Hoje: '+person.today_done+' de '+person.today_total+' · Atrasadas: '+person.overdue;
+    card.append(stats);
+    const details=document.createElement('details');
+    const summary=document.createElement('summary');summary.textContent='Ver tarefas de '+person.full_name;
+    details.append(summary);
+    const list=node('div',null,'follow-list');
+    for(const task of person.tasks||[]){
+      const row=node('div',null,'follow-button');
+      const when=String(task.scheduled_on||'').split('-').reverse().join('/');
+      const state=task.completed_at?'✅ Concluída':'⬜ Pendente';
+      row.textContent=when+' · '+state+' · '+task.title;
+      if(task.post_url){
+        row.append(document.createElement('br'));
+        const link=document.createElement('a');link.href=task.post_url;link.target='_blank';link.rel='noopener';link.textContent='Abrir post publicado';
+        row.append(link);
+      }
+      list.append(row);
+    }
+    details.append(list);card.append(details);
+    box.append(card);
+  }
+}
 async function loadDayExecution(){
   const request=++dayExecutionRequest;
   dayExecutionNotice='Consultando os retornos do dia…';
@@ -992,7 +1070,7 @@ async function refreshConversation(conversation){
     const messages=$('messages');
     const atBottom=conversation.historyKey===null||messages.scrollHeight-messages.scrollTop-messages.clientHeight<40;
     const nextNodes=new Map();
-    renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage);
+    renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage,masterCopilotConfig||undefined);
     $('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
     const nodes=history.map(m=>{
       const key=JSON.stringify(m);

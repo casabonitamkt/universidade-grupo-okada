@@ -2,6 +2,7 @@
 // Recepção unilateral Zappy -> CRM piloto. Nunca envia WhatsApp nem altera esquema/RLS.
 // ATIVAÇÃO: somente Vercel, flag explícita e segredos reais configurados no servidor.
 const { createHmac, timingSafeEqual } = require('node:crypto');
+const { maybeBridgeReply } = require('../lib/zappy-bridge.cjs');
 
 const MAX_BODY = 256 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -278,6 +279,13 @@ module.exports = async function handler(req, res) {
     const result = await persist(message, config);
     await persistMediaMetadata(message, config);
     console.info('zappy_inbound_persisted', { ...logContext, status: result, direction: message.direction, kind: message.kind });
+    // Ponte do pré-atendimento: só age em mensagem nova gravada, com a flag
+    // ligada e o número na lista de teste (ver lib/zappy-bridge.cjs).
+    // Nunca derruba a resposta do webhook.
+    if (result === 'stored') {
+      const bridgeStatus = await maybeBridgeReply(message);
+      if (bridgeStatus !== 'disabled') console.info('zappy_bridge_result', { status: bridgeStatus });
+    }
     return res.status(200).json({ received: true, status: result });
   } catch (error) {
     // Sem log de mensagens, telefones ou credenciais. 503 permite retry pelo provedor.
