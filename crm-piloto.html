@@ -241,6 +241,34 @@
     #today-queue .followup-item small{font-size:.8rem;color:#273328}
     #today-queue .followup-item:hover,#today-queue .followup-item:focus-visible{border-color:#839780}
     #today-queue-status{color:#4C594D;margin:0 0 10px;font-size:.85rem}
+    .today-queue-fold{margin:0 0 14px}
+    .today-queue-fold>summary{cursor:pointer;font-weight:600;color:#486247;padding:6px 2px}
+    .day-start{margin-bottom:14px}
+    .day-start-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+    .day-start-head h2{margin:0;font-size:1.3rem}
+    .day-progress{flex:1 1 180px;max-width:320px;height:10px;border-radius:99px;background:#E4E9DF;overflow:hidden}
+    .day-progress span{display:block;height:100%;width:0;background:#486247;border-radius:99px;transition:width .4s ease}
+    .day-rule{margin:10px 0 14px;padding:9px 12px;background:#F2F5EE;border:1px solid #D8E0D2;border-radius:10px;font-size:.9rem;color:#273328}
+    .day-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+    .day-column h3{margin:0 0 8px;font-size:.95rem;display:flex;align-items:center;gap:7px}
+    .day-dot{width:9px;height:9px;border-radius:50%;background:#839780;display:inline-block}
+    .day-dot.is-late{background:#C0392B}
+    .day-dot.is-today{background:#D97706}
+    .day-count{color:#4C594D;font-weight:500;font-size:.85rem}
+    .day-card{text-align:left}
+    .day-chip{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:#EDF1EA;color:#486247;width:max-content}
+    .day-chip[data-stage="novo"]{background:#E3EBFB;color:#2B4C9A}
+    .day-chip[data-stage="em_atendimento"]{background:#E0F2F5;color:#0E7490}
+    .day-chip[data-stage="levantamento"]{background:#EFE7FB;color:#6D28A8}
+    .day-chip[data-stage="orcamento_a_elaborar"]{background:#FDF0DC;color:#9A6206}
+    .day-chip[data-stage="proposta"]{background:#FDEBDD;color:#A85B12}
+    .day-chip[data-stage="followup"]{background:#EDF1EA;color:#486247}
+    .day-chip[data-stage="negociacao"]{background:#E2F3E4;color:#1C6B32}
+    .day-next.is-overdue{color:#A63A2E;font-weight:600}
+    .day-badges{display:flex;flex-wrap:wrap;gap:5px}
+    .day-badge{font-size:10px;font-weight:700;letter-spacing:.02em;padding:2px 7px;border-radius:99px;background:#486247;color:#FFFFFF}
+    .day-badge.is-soft{background:#EDF1EA;color:#486247}
+    .day-empty{color:#4C594D;font-size:.85rem;margin:4px 0}
     .followup-item{background:#FFFFFF;border:1px solid #CED5C8;border-radius:9px;padding:11px;color:#273328;text-align:left;cursor:pointer;display:grid;gap:3px}
     .followup-item strong{font-size:12px;overflow-wrap:anywhere}
     .followup-item small{color:#4C594D;font-size:10px}
@@ -443,7 +471,7 @@
           <h1 id="page-title">CRM de Vendas</h1>
           <p class="subtitle" id="page-subtitle">Seus atendimentos, oportunidades e resultados em um só lugar.</p>
         </div>
-        <div class="head-actions"><span class="auto-tag"><span class="sync-light" aria-hidden="true"></span>Atualização automática</span><button id="fullscreen-toggle" class="fullscreen-toggle" type="button" aria-label="Expandir CRM em tela cheia" aria-pressed="false">⛶ Tela cheia</button></div>
+        <div class="head-actions"><span class="auto-tag"><span class="sync-light" aria-hidden="true"></span>Atualização automática</span><button id="copilot-top" class="fullscreen-toggle" type="button">✧ Copiloto</button><button id="fullscreen-toggle" class="fullscreen-toggle" type="button" aria-label="Expandir CRM em tela cheia" aria-pressed="false">⛶ Tela cheia</button></div>
       </div>
     </div>
   </header>
@@ -461,6 +489,23 @@
 <h2>Retornos do dia</h2><p id="supervision-execution-status" role="status"></p>
 <a href="/crm-master.html">Voltar ao CRM Master</a>
 </section>
+<section id="day-start" class="today-queue-panel day-start" hidden aria-labelledby="day-greeting">
+        <div class="day-start-head">
+          <div>
+            <h2 id="day-greeting">Seu dia</h2>
+            <p id="day-progress-label" class="small-note" role="status">Organizando o seu dia…</p>
+          </div>
+          <div class="day-progress" role="progressbar" aria-label="Progresso do dia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="day-progress-bar"></span></div>
+        </div>
+        <p class="day-rule">Regra do dia: <strong>primeiro quem está atrasado, depois quem chegou hoje, depois os próximos.</strong> Um atendimento de cada vez, até concluir.</p>
+        <div class="day-columns">
+          <div class="day-column"><h3><span class="day-dot is-late" aria-hidden="true"></span>Atrasadas <span id="day-count-late" class="day-count"></span></h3><div id="day-col-late" class="followup-list"></div></div>
+          <div class="day-column"><h3><span class="day-dot is-today" aria-hidden="true"></span>Hoje <span id="day-count-today" class="day-count"></span></h3><div id="day-col-today" class="followup-list"></div></div>
+          <div class="day-column"><h3><span class="day-dot is-next" aria-hidden="true"></span>Próximas <span id="day-count-next" class="day-count"></span></h3><div id="day-col-next" class="followup-list"></div></div>
+        </div>
+      </section>
+      <details id="today-queue-fold" class="today-queue-fold">
+        <summary>Fila detalhada — filtros e pastas do dia</summary>
 <section class="today-queue-panel" aria-labelledby="today-queue-heading">
         <div class="today-queue-header">
           <h2 id="today-queue-heading">MEUS COMPROMISSOS PARA HOJE</h2>
@@ -491,8 +536,9 @@
         </details>
         <p id="today-queue-status" role="status"></p>
         <div id="today-queue" class="followup-list"></div>
-        
+
       </section>
+      </details>
       <div class="overview-title"><div><span class="eyebrow">VISÃO GERAL</span><h2>Seu dia em um só lugar</h2></div><span class="period-chip">Dados dos contatos atribuídos à sua conta</span></div>
       <div class="crm-kpis">
         <article class="kpi-card"><span>Leads ativos</span><strong id="kpi-active">—</strong><small>Em acompanhamento</small></article>
@@ -633,7 +679,7 @@
             <ul id="crm-checklist"></ul>
           </details>
         <section id="ai-assist-panel" class="assist-panel" aria-label="Copiloto comercial com inteligência artificial">
-            <div class="assist-head"><span>✧ COPILOTO COM IA</span><small>Teste assistido · revisão humana</small></div>
+            <div class="assist-head"><span>✧ COPILOTO COM IA</span><small>Você revisa e aprova antes de enviar</small></div>
             <div class="field">
               <strong>Próximo passo sugerido</strong>
               <p id="ai-live-tip" class="small-note" aria-live="polite">Selecione uma conversa.</p>
@@ -1075,6 +1121,147 @@ function openFollowupLead(lead){
 const RESPONSE_PRIORITY_MS=15*60*1000;
 let todayQueueSignature;
 el('today-queue-filter').addEventListener('change',renderReturnAgenda);
+/* Início novo (Meu Dia): quadro Atrasadas | Hoje | Próximas com a regra única
+   de prioridade, progresso do dia e selos de foto/projeto dos leads da ponte. */
+let dayStartSignature='',dayConsultantName='',dayNameRequested=false;
+let dayUploadsState='idle',dayUploadsByLead=new Map();
+function dayAgeText(ms){
+  const minutes=Math.floor(ms/60000);
+  if(!Number.isFinite(minutes)||minutes<0)return '';
+  return minutes<1?'menos de 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' h':Math.floor(minutes/1440)+' d';
+}
+function dayBucketFor(lead,today,now){
+  const activity=leadActivity(lead);
+  const idleMs=activity?now-Date.parse(activity):null;
+  const nextStep=lead.next_contact_action||FOLLOWUP_ACTIONS[lead.stage]||FOLLOWUP_ACTIONS.em_atendimento;
+  if(lead.next_contact_on&&lead.next_contact_on<today){
+    const days=Math.round((Date.parse(today+'T00:00:00Z')-Date.parse(lead.next_contact_on+'T00:00:00Z'))/86400000);
+    return {bucket:'late',reason:'Retorno vencido há '+days+(days===1?' dia':' dias'),nextStep,overdue:true,sort:lead.next_contact_on};
+  }
+  if(lead.stage==='proposta'&&lead.crm_last_message_direction==='saida'&&idleMs!==null&&idleMs>=48*3600000)
+    return {bucket:'late',reason:'Proposta sem resposta há '+dayAgeText(idleMs),nextStep,overdue:false,sort:''};
+  if(idleMs!==null&&idleMs>=72*3600000)
+    return {bucket:'late',reason:'Sem movimentação há '+dayAgeText(idleMs),nextStep,overdue:false,sort:''};
+  if(lead.crm_last_message_direction==='entrada')
+    return {bucket:'today',reason:'Cliente respondeu — esperando há '+dayAgeText(idleMs||0),nextStep,overdue:false,sort:''};
+  if(lead.next_contact_on===today)
+    return {bucket:'today',reason:'Retorno combinado para hoje',nextStep,overdue:false,sort:''};
+  if(lead.stage==='orcamento_a_elaborar')
+    return {bucket:'today',reason:'Orçamento a elaborar',nextStep,overdue:false,sort:''};
+  if(idleMs===null&&lead.stage==='novo')
+    return {bucket:'today',reason:'Primeiro contato pendente',nextStep,overdue:false,sort:''};
+  if(lead.next_contact_on&&lead.next_contact_on>today)
+    return {bucket:'next',reason:'Retorno em '+lead.next_contact_on.split('-').reverse().join('/'),nextStep,overdue:false,sort:lead.next_contact_on};
+  if(lead.stage==='proposta')
+    return {bucket:'next',reason:'Proposta sem retorno definido',nextStep,overdue:false,sort:''};
+  if(idleMs!==null&&idleMs>=24*3600000)
+    return {bucket:'next',reason:'Sem movimentação há '+dayAgeText(idleMs),nextStep,overdue:false,sort:''};
+  if(idleMs===null)
+    return {bucket:'next',reason:'Sem movimentação registrada',nextStep,overdue:false,sort:''};
+  return null;
+}
+async function loadDayConsultantName(){
+  try{
+    const {data:{user},error:userError}=await sb.auth.getUser();
+    if(userError||!user?.id)return;
+    const {data,error}=await sb.from('profiles').select('full_name').eq('id',user.id).single();
+    if(!error&&data?.full_name){
+      dayConsultantName=String(data.full_name).trim().split(/\s+/)[0]||'';
+      dayStartSignature='';
+    }
+  }catch{/* a saudação funciona sem o nome */}
+}
+async function loadDayUploads(ids){
+  try{
+    const {data,error}=await sb.from('crm_muse_uploads').select('lead_id,mime_type')
+      .in('lead_id',ids).eq('status','ready').limit(500);
+    if(error)throw error;
+    const map=new Map();
+    for(const row of data||[]){
+      const kinds=map.get(row.lead_id)||new Set();
+      kinds.add(row.mime_type==='application/pdf'?'projeto':'foto');
+      map.set(row.lead_id,kinds);
+    }
+    dayUploadsByLead=map;
+    dayUploadsState='ready';
+  }catch{
+    dayUploadsState='denied';
+  }
+  dayStartSignature='';
+}
+function renderDayStart(today){
+  const section=el('day-start');
+  if(isSupervision){section.hidden=true;return;}
+  section.hidden=false;
+  if(!dayNameRequested){dayNameRequested=true;void loadDayConsultantName();}
+  const now=Date.now();
+  const hour=Number(new Intl.DateTimeFormat('pt-BR',{hour:'numeric',hour12:false,timeZone:'America/Sao_Paulo'}).format(now));
+  const greeting=(hour<12?'Bom dia':hour<18?'Boa tarde':'Boa noite')+(dayConsultantName?', '+dayConsultantName:'')+'!';
+  if(el('day-greeting').textContent!==greeting)el('day-greeting').textContent=greeting;
+  const active=businessLeads().filter(lead=>!['ganho','perdido'].includes(lead.stage));
+  const buckets={late:[],today:[],next:[]};
+  for(const lead of active){
+    const item=dayBucketFor(lead,today,now);
+    if(item)buckets[item.bucket].push({lead,...item});
+  }
+  const museIds=active.filter(lead=>lead.source==='muse').map(lead=>lead.id);
+  if(museIds.length&&dayUploadsState==='idle'){dayUploadsState='loading';void loadDayUploads(museIds);}
+  const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+  const doneIds=new Set(businessLeads().filter(lead=>{
+    const sent=Date.parse(lead.last_message_at);
+    return lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today;
+  }).map(lead=>lead.id));
+  const workIds=new Set([...buckets.late,...buckets.today,...buckets.next].map(item=>item.lead.id));
+  const universe=new Set([...workIds,...doneIds]);
+  const total=universe.size,done=[...doneIds].filter(id=>universe.has(id)).length;
+  const percent=total?Math.round(done/total*100):100;
+  const signature=JSON.stringify([today,greeting,percent,done,total,dayUploadsState,
+    ...['late','today','next'].map(key=>buckets[key].map(item=>[item.lead.id,item.reason,item.overdue]))]);
+  if(signature===dayStartSignature)return;
+  dayStartSignature=signature;
+  el('day-progress-label').textContent=total
+    ?'Você já concluiu '+done+' de '+total+' atendimento(s) do dia ('+percent+'%).'
+    :'Nenhuma pendência na sua carteira hoje. Aproveite para prospectar.';
+  const bar=el('day-progress-bar');
+  bar.style.width=percent+'%';
+  if(bar.parentElement)bar.parentElement.setAttribute('aria-valuenow',String(percent));
+  const renderCard=({lead,reason,nextStep,overdue})=>{
+    const button=node('button','');
+    button.type='button';
+    button.className='followup-item day-card';
+    const chip=node('span',STAGE_LABELS[lead.stage]||'Novo contato');
+    chip.className='day-chip';chip.dataset.stage=lead.stage;
+    const next=node('span','Próximo passo: '+nextStep);
+    next.className='day-next'+(overdue?' is-overdue':'');
+    button.append(node('strong',clientName(lead)),chip,node('small',reason),next);
+    if(lead.source==='muse'){
+      const badges=node('span','');
+      badges.className='day-badges';
+      const kinds=dayUploadsState==='ready'?dayUploadsByLead.get(lead.id):null;
+      if(kinds&&kinds.has('foto')){const badge=node('span','FOTO DO AMBIENTE');badge.className='day-badge';badges.append(badge);}
+      if(kinds&&kinds.has('projeto')){const badge=node('span','PROJETO');badge.className='day-badge';badges.append(badge);}
+      const soft=node('span','QUALIFICADO PELA MUSE');soft.className='day-badge is-soft';badges.append(soft);
+      button.append(badges);
+    }
+    button.addEventListener('click',()=>{
+      const current=leads.find(item=>item.id===lead.id);
+      if(current)openFollowupLead(current);
+    });
+    return button;
+  };
+  const sorters={
+    late:(a,b)=>String(a.sort).localeCompare(String(b.sort))||(Date.parse(a.lead.last_message_at||a.lead.created_at||'')-Date.parse(b.lead.last_message_at||b.lead.created_at||'')),
+    today:(a,b)=>Date.parse(a.lead.last_message_at||'')-Date.parse(b.lead.last_message_at||''),
+    next:(a,b)=>String(a.sort||'9999').localeCompare(String(b.sort||'9999'))
+  };
+  const empties={late:'Nada atrasado. Bom sinal.',today:'Nada para hoje por aqui.',next:'Nenhuma próxima pendência.'};
+  for(const key of ['late','today','next']){
+    const items=buckets[key].sort(sorters[key]);
+    el('day-count-'+key).textContent=items.length?'· '+items.length:'';
+    const empty=node('p',empties[key]);empty.className='day-empty';
+    el('day-col-'+key).replaceChildren(...(items.length?items.map(renderCard):[empty]));
+  }
+}
 function renderTodayQueue(today){
   const active=businessLeads().filter(lead=>!['ganho','perdido'].includes(lead.stage));
   const now=Date.now();
@@ -1218,6 +1405,7 @@ function renderTodayQueue(today){
 function renderReturnAgenda(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   renderTodayQueue(today);
+  renderDayStart(today);
   const active=businessLeads().filter(lead=>!['novo','ganho','perdido'].includes(lead.stage)||(
     lead.stage==='novo'&&lead.next_contact_on));
   const scheduled=active.filter(lead=>lead.next_contact_on)
@@ -1830,6 +2018,7 @@ el('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
 el('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
 el('calendar-today').addEventListener('click',()=>{calendarDay=calendarToday();renderCalendar()});
 document.querySelectorAll('[data-crm-view]').forEach(button=>button.addEventListener('click',()=>navigateCRM(button.dataset.crmView)));
+el('copilot-top').addEventListener('click',()=>navigateCRM('conversas'));
 document.querySelectorAll('[data-open-conversations]').forEach(button=>button.addEventListener('click',()=>navigateCRM('conversas')));
 el('view-all-conversations').addEventListener('click',()=>navigateCRM('conversas'));
 el('suggestion-use').addEventListener('click',()=>{
