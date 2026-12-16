@@ -276,6 +276,8 @@
     .architect-today-actions a.workspace-button{text-decoration:none;display:inline-flex;align-items:center}
     .architect-today-suggestion{margin-top:8px;display:grid;gap:6px}
     .architect-today-suggestion textarea{width:100%;background:#FFFFFF;border:1px solid #CED5C8;border-radius:8px;padding:9px;font:inherit;font-size:13px;color:#273328;resize:vertical}
+    .copilot-actions{margin-bottom:14px}
+    .copilot-action-card{cursor:default;text-align:left}
     .followup-item{background:#FFFFFF;border:1px solid #CED5C8;border-radius:9px;padding:11px;color:#273328;text-align:left;cursor:pointer;display:grid;gap:3px}
     .followup-item strong{font-size:12px;overflow-wrap:anywhere}
     .followup-item small{color:#4C594D;font-size:10px}
@@ -526,6 +528,16 @@
         </div>
         <div id="architects-today-list" class="followup-list"></div>
         <p id="architects-today-footer" class="small-note"></p>
+      </section>
+      <section id="copilot-actions" class="today-queue-panel copilot-actions" hidden aria-labelledby="copilot-actions-heading">
+        <div class="day-start-head">
+          <div>
+            <h2 id="copilot-actions-heading">O Copiloto organizou</h2>
+            <p class="small-note">Ações automáticas feitas a partir do combinado nas conversas. Confira — se algo não fizer sentido, desfaça.</p>
+          </div>
+        </div>
+        <p id="copilot-actions-status" class="small-note" role="status"></p>
+        <div id="copilot-actions-list" class="followup-list"></div>
       </section>
       <details id="today-queue-fold" class="today-queue-fold">
         <summary>Fila detalhada — filtros e pastas do dia</summary>
@@ -1466,6 +1478,121 @@ function renderArchitectsToday(today){
   footer.textContent='Cobertura do ciclo: '+covered+' de '+withPhone.length+' arquitetos com telefone já falados neste mês.'+
     (pendingBefore?' Pendentes de dias anteriores: '+pendingBefore+' — veja todos na aba Arquitetos.':' Sem pendências de dias anteriores.');
 }
+/* Faixa "O Copiloto organizou": expõe as ações automáticas da Fase 2 do
+   Copiloto gravadas em crm_copilot_generations (event_type='acao_automatica',
+   reverted_at nulo), com o porquê e o botão Desfazer.
+   Contrato do action_payload que o motor de automação deve gravar:
+   - action_type='stage_change':  {from_stage, to_stage, reason?}
+   - action_type='return_created': {next_contact_on, next_contact_action, reason?}
+   O Desfazer só age se o estado atual ainda for exatamente o que a ação
+   deixou (trava por igualdade); se o atendimento já andou, ele avisa e não
+   mexe em nada. Sem linhas, a faixa fica oculta. */
+let copilotActionsRows=null,copilotActionsLoadedAt=0,copilotActionsLoading=false,copilotActionsSignature='';
+async function loadCopilotActions(){
+  if(copilotActionsLoading)return;
+  copilotActionsLoading=true;
+  try{
+    let query=sb.from('crm_copilot_generations')
+      .select('id,lead_id,action_type,action_payload,created_at,reverted_at')
+      .eq('event_type','acao_automatica').order('created_at',{ascending:false}).limit(20);
+    if(typeof query.is==='function')query=query.is('reverted_at',null);
+    const {data,error}=await query;
+    if(error)throw error;
+    copilotActionsRows=(data||[]).filter(row=>!row.reverted_at);
+    copilotActionsLoadedAt=Date.now();
+    copilotActionsSignature='';
+  }catch{
+    if(!copilotActionsRows)copilotActionsRows=[];
+  }
+  copilotActionsLoading=false;
+}
+async function undoCopilotAction(row,lead,button){
+  if(isSupervision||!lead)return;
+  const payload=row.action_payload||{};
+  const status=el('copilot-actions-status');
+  button.disabled=true;
+  try{
+    let updated=null;
+    if(row.action_type==='stage_change'){
+      if(lead.stage!==payload.to_stage)throw new Error('changed');
+      const {data,error}=await sb.from('crm_pilot_leads').update({stage:payload.from_stage})
+        .eq('id',lead.id).eq('stage',payload.to_stage).select('id,stage');
+      if(error)throw error;
+      updated=data?.[0]||null;
+      if(updated)lead.stage=updated.stage;
+    }else if(row.action_type==='return_created'){
+      if(lead.next_contact_on!==payload.next_contact_on||(lead.next_contact_action||'')!==(payload.next_contact_action||''))throw new Error('changed');
+      const {data,error}=await sb.from('crm_pilot_leads').update({next_contact_on:null,next_contact_action:null})
+        .eq('id',lead.id).eq('next_contact_on',payload.next_contact_on).select('id,next_contact_on,next_contact_action');
+      if(error)throw error;
+      updated=data?.[0]||null;
+      if(updated){lead.next_contact_on=null;lead.next_contact_action=null;}
+    }
+    if(!updated)throw new Error('changed');
+    const {error:markError}=await sb.from('crm_copilot_generations')
+      .update({reverted_at:new Date().toISOString()}).eq('id',row.id);
+    if(markError)throw markError;
+    copilotActionsRows=(copilotActionsRows||[]).filter(item=>item.id!==row.id);
+    copilotActionsSignature='';
+    status.textContent='Ação desfeita: '+clientName(lead)+'.';
+    renderCopilotActions();
+    renderReturnAgenda();
+  }catch(error){
+    status.textContent=error?.message==='changed'
+      ?'Não deu para desfazer: o atendimento já mudou desde a ação do Copiloto.'
+      :'Não foi possível desfazer agora. Tente novamente.';
+  }finally{
+    button.disabled=false;
+  }
+}
+function copilotActionCard(row,lead){
+  const payload=row.action_payload||{};
+  const card=node('div','');
+  card.className='followup-item copilot-action-card';
+  let description='Ação automática registrada.';
+  let undoable=false;
+  if(row.action_type==='stage_change'&&payload.from_stage&&payload.to_stage){
+    description='Etapa movida de '+(STAGE_LABELS[payload.from_stage]||payload.from_stage)+' para '+(STAGE_LABELS[payload.to_stage]||payload.to_stage)+'.';
+    undoable=Boolean(lead);
+  }else if(row.action_type==='return_created'&&payload.next_contact_on){
+    description='Retorno criado para '+String(payload.next_contact_on).split('-').reverse().join('/')+(payload.next_contact_action?': '+payload.next_contact_action:'')+'.';
+    undoable=Boolean(lead);
+  }
+  card.append(node('strong',lead?clientName(lead):'Cliente'),node('small',description));
+  if(typeof payload.reason==='string'&&payload.reason.trim())
+    card.append(node('small','Por quê: '+payload.reason.trim()));
+  const when=new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(Date.parse(row.created_at));
+  card.append(node('small','Feito pelo Copiloto em '+when+'.'));
+  if(undoable){
+    const actions=node('div','');
+    actions.className='architect-today-actions';
+    const open=node('button','Abrir conversa');
+    open.type='button';open.className='workspace-button';
+    open.addEventListener('click',()=>{
+      const current=leads.find(item=>item.id===lead.id);
+      if(current)openFollowupLead(current);
+    });
+    const undo=node('button','Desfazer');
+    undo.type='button';undo.className='workspace-button';
+    undo.addEventListener('click',()=>{void undoCopilotAction(row,lead,undo);});
+    actions.append(open,undo);
+    card.append(actions);
+  }
+  return card;
+}
+function renderCopilotActions(){
+  const section=el('copilot-actions');
+  if(isSupervision){section.hidden=true;return;}
+  if(!copilotActionsRows||Date.now()-copilotActionsLoadedAt>60000)void loadCopilotActions();
+  const rows=copilotActionsRows||[];
+  const signature=JSON.stringify(rows.map(row=>[row.id,row.action_type,row.lead_id]));
+  if(signature===copilotActionsSignature)return;
+  copilotActionsSignature=signature;
+  section.hidden=!rows.length;
+  if(!rows.length)return;
+  el('copilot-actions-list').replaceChildren(...rows.map(row=>
+    copilotActionCard(row,leads.find(item=>item.id===row.lead_id)||null)));
+}
 function renderTodayQueue(today){
   const active=businessLeads().filter(lead=>!['ganho','perdido'].includes(lead.stage));
   const now=Date.now();
@@ -1717,6 +1844,7 @@ function renderCalendar(){
 function renderBusinessPanels(){
   if(crmView==='calendar')renderCalendar();
   renderReturnAgenda();
+  renderCopilotActions();
   const commercial=businessLeads();
   const total=commercial.length;
   const stageCount=stage=>commercial.filter(l=>l.stage===stage).length;
