@@ -1407,13 +1407,21 @@ function copilotCollectionStateLines(){
   const incoming=renderedMessages.filter(row=>row.direction==='entrada');
   const incomingText=incoming.map(row=>row.content||'').join('\n');
   const normalized=incomingText.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-  const material=incoming.some(row=>row.mediaKind==='image'||row.mediaKind==='document');
+  const attachments=[];
+  if(incoming.some(row=>row.mediaKind==='image'))attachments.push('imagem');
+  if(incoming.some(row=>row.mediaKind==='document'))attachments.push('documento');
+  const attachmentState=attachments.length
+    ? 'O histórico registra '+attachments.join(' e ')+' do cliente.'
+    : 'O histórico consultado não registra imagem ou documento do cliente.';
   const dimensions=/\b\d+(?:[.,]\d+)?\s*(?:m|cm|metros?|centimetros?)\b/.test(normalized);
   const deadline=/(?:preciso|quero|necessito)[^.\n]{0,40}(?:dia|semana|mes|prazo)|\burgente\b|\bdata limite\b/.test(normalized);
   const style=/\b(?:estilo|moderno|classico|rustico|minimalista|contemporaneo|industrial|escandinavo|tecido|couro|veludo|linho)\b/.test(normalized);
   const cityMatch=incomingText.match(/(?:sou de|moro em|aqui em|sou daqui de)\s+([A-Za-zÀ-ÿ' ]{3,32})/i);
   const city=cityMatch?redactCrmContext(cityMatch[1].trim().replace(/\s+/g,' ')).slice(0,40):'';
-  const lines=['ESTADO DA COLETA (não peça de novo o que já consta como recebido; reconheça e use o que o cliente já enviou): foto/projeto '+(material?'RECEBIDO':'não recebido')+'; medidas '+(dimensions?'informadas':'não informadas')+'; cidade '+(city||'não informada')+'; prazo '+(deadline?'mencionado':'não mencionado')+'; estilo '+(style?'mencionado':'não mencionado')+'.'];
+  const lines=['ESTADO DA COLETA. '+attachmentState+
+    ' Medidas '+(dimensions?'informadas':'não informadas')+'. Cidade '+(city||'não informada')+
+    '. Prazo '+(deadline?'mencionado':'não mencionado')+'. Estilo '+(style?'mencionado':'não mencionado')+'.'];
+  if(attachments.length)lines.push('Identifique a finalidade do anexo pela legenda ou pela conversa antes de afirmar que recebeu uma foto do ambiente ou um projeto. Evite pedir o mesmo material quando estiver identificado.');
   if(typeof crmChecklistCoverage==='function'&&copilotConfig.topics){
     const items=[...effectiveCopilotItems(copilotConfig.topics),
       ...effectiveCopilotItems(copilotConfig.arguments).filter(a=>a.patterns&&a.patterns.length)];
