@@ -333,6 +333,14 @@
 .message:focus{outline:2px solid var(--brand);outline-offset:2px}
 .calendar-navigation h2{margin:0;text-transform:capitalize}
 .calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 18px;text-align:center}
+.client-search-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:12px 0}
+.client-search-field{display:grid;gap:5px;font-size:12px;color:#4C594D;flex:1 1 220px}
+.client-search-card{cursor:default}
+.client-search-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.client-search-stage{font-size:11px;font-weight:600;color:#486247}
+.client-search-stage.is-lost{color:#A63A2E}
+.client-search-suggestion{margin-top:8px;display:grid;gap:6px}
+.client-search-suggestion textarea{width:100%;background:#FFFFFF;border:1px solid #CED5C8;border-radius:8px;padding:9px;font:inherit;font-size:13px;color:#273328;resize:vertical}
 .calendar-grid button{min-width:0;min-height:48px;padding:4px 2px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;cursor:pointer}
 .calendar-grid button[aria-pressed="true"]{border-color:var(--brand);outline:1px solid var(--brand);background:#E6EEDC}
 .calendar-grid button[aria-current="date"]{font-weight:750}
@@ -418,6 +426,7 @@
       <button type="button" class="crm-nav-link" data-crm-view="propostas"><span>▤</span> Propostas</button>
       <button type="button" class="crm-nav-link" data-crm-view="calendar">Calendário</button>
       <button type="button" class="crm-nav-link" data-crm-view="followup"><span>◷</span> Follow-up</button>
+      <button type="button" class="crm-nav-link" data-crm-view="busca"><span>⌕</span> Buscar clientes</button>
       <button type="button" class="crm-nav-link" data-crm-view="resultados"><span>▥</span> Resultados</button>
       <button type="button" class="crm-nav-link" data-crm-view="videos"><span aria-hidden="true">▷</span> Vídeos explicativos</button>
     </nav>
@@ -705,6 +714,22 @@
 <div class="toolbar calendar-navigation"><button type="button" class="workspace-button" id="calendar-prev" aria-label="Mês anterior">←</button><h2 id="calendar-month" aria-live="polite"></h2><button type="button" class="workspace-button" id="calendar-next" aria-label="Próximo mês">→</button><button type="button" class="workspace-button" id="calendar-today">Hoje</button></div>
 <p class="note" id="calendar-note"></p><div id="calendar-grid" class="calendar-grid" role="group" aria-label="Dias do mês"></div>
 <h3 id="calendar-day"></h3><div id="calendar-items" class="followup-list"></div></article></section>
+    <section id="client-search-panel" class="crm-workspace" hidden aria-label="Buscar clientes por produto">
+<article class="panel">
+<div class="toolbar"><h2>Buscar clientes</h2></div>
+<p class="note">Clientes da sua carteira que procuraram um produto e ainda não fecharam. A busca olha as mensagens recebidas, a qualificação registrada pela Muse e as suas anotações — só na sua carteira. Quem já fechou compra não entra; quem está como venda perdida aparece marcado.</p>
+<div class="client-search-form">
+  <label class="client-search-field">Produto ou interesse
+    <input id="client-search-query" class="contact-search" type="search" maxlength="80" placeholder="Ex.: mesa, sofá retrátil, guarda-roupa" autocomplete="off">
+  </label>
+  <label class="client-search-field">Gancho da retomada (opcional)
+    <input id="client-search-hook" class="contact-search" type="text" maxlength="160" placeholder="Ex.: mesas em promoção neste mês" autocomplete="off">
+  </label>
+  <button id="client-search-run" type="button" class="panel-button">Buscar</button>
+</div>
+<p id="client-search-status" class="small-note" role="status"></p>
+<div id="client-search-results" class="followup-list"></div>
+</article></section>
     <section id="prospecting-panel" class="crm-workspace" hidden aria-label="Prospecção">
       <section id="builder-prospecting" aria-label="Prospecção de construtoras" hidden>
         <h3>Construtoras contatadas nesta semana</h3>
@@ -962,7 +987,7 @@ if(fullscreenToggle){
 
 /* Navegação e métricas do CRM: sempre derivadas dos dados reais da conta. */
 let crmView='inicio';
-const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Prospecção','Acompanhe a carteira de prospecção atribuída à sua conta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],resultados:['Resultados','Indicadores comerciais da sua carteira.'],videos:['Vídeos explicativos','Tutoriais do CRM Casa Bonita']};
+const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Prospecção','Acompanhe a carteira de prospecção atribuída à sua conta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],busca:['Buscar clientes','Quem procurou um produto e não fechou: encontre na sua carteira e retome um a um.'],resultados:['Resultados','Indicadores comerciais da sua carteira.'],videos:['Vídeos explicativos','Tutoriais do CRM Casa Bonita']};
 function navigateCRM(view){
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
@@ -979,10 +1004,11 @@ function navigateCRM(view){
   el('followup-panel').hidden=view!=='followup';
   el('prospecting-panel').hidden=view!=='prospeccao';
   el('calendar-panel').hidden=view!=='calendar';
+  el('client-search-panel').hidden=view!=='busca';
   el('results-panel').hidden=view!=='resultados';
   el('training-panel').hidden=view!=='videos';
   if(view!=='videos')el('training-panel').querySelectorAll('video').forEach(video=>video.pause());
-  document.querySelector('.layout').hidden=['followup','resultados','calendar','prospeccao','videos'].includes(view);
+  document.querySelector('.layout').hidden=['followup','resultados','calendar','prospeccao','videos','busca'].includes(view);
   if(document.querySelector('.layout').hidden)musePanel?.reset();
   const stage=el('filter-stage');
   stage.value=view==='propostas'?'proposta':view==='leads'?'novo':'';
@@ -2249,6 +2275,210 @@ el('search-product').addEventListener('click',async()=>{
     if(run===productSearchRun)status.textContent='Não foi possível buscar no histórico. Tente novamente.';
   }
 });
+/* Buscar clientes (aba): retomada por produto na própria carteira.
+   Fontes: mensagens recebidas sincronizadas, qualificação da ponte
+   (via /api/muse-leads?search=, lida no servidor) e anotações da consultora.
+   Venda ganha fica fora; venda perdida aparece com o estado visível.
+   Sem envio em massa: a mensagem sugerida é copiada e enviada 1 a 1. */
+let clientSearchRun=0;
+function clientSearchWords(label){
+  const words=normalizeContactSearch(label).match(/[a-z0-9]+/g)||[];
+  return words.map(word=>word.length>3&&word.endsWith('s')?word.slice(0,-1):word);
+}
+function clientSearchTokenCovers(queryWord,token){
+  if(token===queryWord||token===queryWord+'s'||token===queryWord+'es')return true;
+  if(queryWord.length>=4&&queryWord.endsWith('l')){
+    const stem=queryWord.endsWith('il')?queryWord.slice(0,-2):queryWord.slice(0,-1);
+    if(token.startsWith(stem)&&/^[ei]/.test(token.slice(stem.length)))return true;
+  }
+  return false;
+}
+function clientSearchMatch(text,words){
+  if(!words.length)return null;
+  const normalized=normalizeContactSearch(text);
+  const tokens=[];
+  for(const match of normalized.matchAll(/[a-z0-9]+/g))tokens.push({token:match[0],index:match.index});
+  for(let start=0;start+words.length<=tokens.length;start++){
+    let covered=true;
+    for(let offset=0;offset<words.length;offset++)
+      if(!clientSearchTokenCovers(words[offset],tokens[start+offset].token)){covered=false;break;}
+    if(!covered)continue;
+    const original=String(text||'').replace(/\s+/g,' ').trim();
+    const from=Math.max(0,tokens[start].index-48);
+    return (from?'…':'')+original.slice(from,from+180)+(original.length>from+180?'…':'');
+  }
+  return null;
+}
+function clientSearchIdle(lead){
+  const activity=leadActivity(lead);
+  if(!activity)return 'sem movimentação registrada';
+  const minutes=Math.floor((Date.now()-Date.parse(activity))/60000);
+  if(!Number.isFinite(minutes)||minutes<0)return 'sem movimentação registrada';
+  if(minutes<60)return 'parado há '+(minutes<1?'menos de 1 min':minutes+' min');
+  if(minutes<1440)return 'parado há '+Math.floor(minutes/60)+' h';
+  const days=Math.floor(minutes/1440);
+  return 'parado há '+days+(days===1?' dia':' dias');
+}
+function clientSearchDate(iso){
+  const parsed=Date.parse(iso||'');
+  return Number.isFinite(parsed)?productDateFormat.format(parsed).split('-').reverse().join('/'):'data não registrada';
+}
+async function generateClientSearchSuggestion(lead,evidenceItem,term,hook,box,button){
+  if(box.dataset.busy==='true')return;
+  box.hidden=false;
+  box.replaceChildren(node('p','Gerando sugestão com o Copiloto…'));
+  box.dataset.busy='true';button.disabled=true;
+  const firstName=(clientName(lead).split(/\s+/)[0]||'').trim();
+  const productText=evidenceItem.product||term;
+  let message='',generated=false,logId=null;
+  try{
+    const guidance=followUpGuidance(new Date(),evidenceItem.date||leadActivity(lead));
+    const briefing=guidance+'\n\n'+redactCrmContext(
+      'Objetivo do Copiloto: retomada de cliente da carteira que procurou um produto e não fechou a compra.\n'+
+      'Etapa atual do atendimento: '+(STAGE_LABELS[lead.stage]||'Novo contato')+'.\n'+
+      'O que o cliente procurou: '+(evidenceItem.product||evidenceItem.excerpt||term)+(evidenceItem.room?' (ambiente: '+evidenceItem.room+')':'')+'.\n'+
+      (hook?'Gancho informado pela consultora para esta retomada: '+hook+'. Use somente esse gancho.'
+        :'Sem gancho novo: retomada simples de relacionamento, sem oferta específica.')+
+      '\nNão invente preço, desconto, prazo, estoque ou condição que não esteja escrita acima.');
+    const {data,error}=await sb.functions.invoke('crm-copiloto',{body:{briefing:briefing.slice(0,4500)}});
+    if(error||data?.error)throw new Error('copilot');
+    const analysis=String(data?.analysis||'').trim();
+    const match=analysis.match(/Mensagem para WhatsApp:\s*([\s\S]*?)(?=\n\s*Cuidado:|$)/i);
+    message=(match?.[1]||'').trim().replace(/^["'“”]+|["'“”]+$/g,'');
+    if(!message)throw new Error('copilot');
+    generated=true;
+    try{
+      const {data:row}=await sb.from('crm_copilot_generations')
+        .insert({lead_id:lead.id,purpose:'retomada',outcome:'gerada'}).select('id').single();
+      logId=row?.id||null;
+    }catch{/* a medição nunca bloqueia a retomada */}
+  }catch{
+    message='Olá, '+firstName+'! Quando falamos, você estava avaliando '+productText+'. '+
+      (hook?'Lembrei de você porque '+hook.charAt(0).toLowerCase()+hook.slice(1)+'. Posso te mandar os detalhes?'
+        :'Esse projeto ainda está nos seus planos? Se fizer sentido, retomo de onde paramos e reviso as opções com você.');
+  }
+  box.dataset.busy='false';button.disabled=false;
+  const area=node('textarea','');
+  area.value=message;area.rows=4;area.maxLength=1000;
+  area.setAttribute('aria-label','Mensagem sugerida para '+clientName(lead));
+  const copy=node('button','Copiar mensagem');
+  copy.type='button';copy.className='panel-button';
+  const note=node('small',generated
+    ?'Sugestão do Copiloto. Revise, ajuste o nome e envie você mesma pelo seu WhatsApp, um cliente por vez.'
+    :'O Copiloto não respondeu agora — este é um modelo de retomada. Ajuste o nome e o texto antes de enviar.');
+  copy.addEventListener('click',async()=>{
+    try{await navigator.clipboard.writeText(area.value);copy.textContent='Copiado ✓';}
+    catch{copy.textContent='Selecione o texto e copie';if(typeof area.select==='function'){area.focus();area.select();}}
+    if(logId){try{await sb.from('crm_copilot_generations').update({outcome:'usada'}).eq('id',logId);}catch{}}
+    setTimeout(()=>{copy.textContent='Copiar mensagem'},2400);
+  });
+  box.replaceChildren(area,copy,note);
+}
+function clientSearchCard(lead,evidenceItem,term,hook){
+  const card=node('div','');
+  card.className='followup-item client-search-card';
+  const stage=node('span',STAGE_LABELS[lead.stage]||'Novo contato');
+  stage.className='client-search-stage'+(lead.stage==='perdido'?' is-lost':'');
+  const searched=evidenceItem.product
+    ?'Procurou: '+evidenceItem.product+(evidenceItem.room?' · Ambiente: '+evidenceItem.room:'')
+    :'Procurou: “'+evidenceItem.excerpt+'”';
+  const meta=clientSearchDate(evidenceItem.date)+' · '+clientSearchIdle(lead)+' · '+evidenceItem.label;
+  const actions=node('div','');
+  actions.className='client-search-actions';
+  const open=node('button','Abrir conversa');
+  open.type='button';open.className='workspace-button';
+  open.addEventListener('click',()=>{
+    const current=leads.find(item=>item.id===lead.id);
+    if(current)openFollowupLead(current);
+  });
+  const suggest=node('button','Mensagem sugerida');
+  suggest.type='button';suggest.className='workspace-button';
+  const box=node('div','');
+  box.className='client-search-suggestion';
+  box.hidden=true;
+  suggest.addEventListener('click',()=>{void generateClientSearchSuggestion(lead,evidenceItem,term,hook,box,suggest);});
+  actions.append(open,suggest);
+  card.append(node('strong',clientName(lead)),stage,node('small',searched),node('small',meta),actions,box);
+  return card;
+}
+async function runClientSearch(){
+  const run=++clientSearchRun;
+  const status=el('client-search-status'),results=el('client-search-results');
+  results.replaceChildren();
+  const label=el('client-search-query').value.trim();
+  const hook=el('client-search-hook').value.trim();
+  const words=clientSearchWords(label);
+  if(label.length>80||!words.some(word=>word.length>=3)){
+    status.textContent='Digite o produto com pelo menos uma palavra de três letras (ex.: mesa, sofá, rack).';
+    return;
+  }
+  if(isSupervision){status.textContent='A busca roda no acesso da própria consultora.';return;}
+  const candidates=businessLeads().filter(lead=>lead.stage!=='ganho');
+  if(!candidates.length){status.textContent='Nenhum cliente elegível na sua carteira.';return;}
+  status.textContent='Buscando nas mensagens, na qualificação e nas anotações…';
+  const candidateIds=new Set(candidates.map(lead=>lead.id));
+  const evidence=new Map();
+  const addEvidence=(leadId,item)=>{
+    if(!candidateIds.has(leadId))return;
+    const current=evidence.get(leadId);
+    if(!current||Date.parse(item.date||'')>Date.parse(current.date||''))evidence.set(leadId,item);
+  };
+  const sourcesHit={mensagem:new Set(),qualificacao:new Set(),anotacao:new Set()};
+  let messagesCapped=false,messagesFailed=false,qualificationFailed=false;
+  try{
+    const longest=words.reduce((a,b)=>a.length>=b.length?a:b);
+    const pattern='%'+longest.replace(/[aeioucn]/g,'_')+'%';
+    const {data,error}=await sb.from('crm_pilot_messages').select('lead_id,body,event_at')
+      .in('lead_id',candidates.map(lead=>lead.id)).eq('direction','entrada').eq('kind','text')
+      .ilike('body',pattern).order('event_at',{ascending:false}).limit(500);
+    if(error)throw error;
+    messagesCapped=(data||[]).length===500;
+    for(const message of data||[]){
+      if(sourcesHit.mensagem.has(message.lead_id))continue;
+      const excerpt=clientSearchMatch(message.body,words);
+      if(!excerpt)continue;
+      sourcesHit.mensagem.add(message.lead_id);
+      addEvidence(message.lead_id,{source:'mensagem',label:'Mensagem do cliente',excerpt,date:message.event_at});
+    }
+  }catch{messagesFailed=true;}
+  for(const lead of candidates){
+    if(!lead.notes)continue;
+    const excerpt=clientSearchMatch(lead.notes,words);
+    if(!excerpt)continue;
+    sourcesHit.anotacao.add(lead.id);
+    addEvidence(lead.id,{source:'anotacao',label:'Anotação sua',excerpt,date:leadActivity(lead)||lead.created_at});
+  }
+  try{
+    const {data:{session},error:sessionError}=await sb.auth.getSession();
+    if(sessionError||!session?.access_token)throw new Error('session');
+    const response=await fetch('/api/muse-leads?search='+encodeURIComponent(label),{
+      headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});
+    if(!response.ok)throw new Error('api');
+    const payload=await response.json();
+    for(const row of payload?.results||[]){
+      if(!candidateIds.has(row.lead_id))continue;
+      sourcesHit.qualificacao.add(row.lead_id);
+      addEvidence(row.lead_id,{source:'qualificacao',label:'Qualificação da Muse',
+        product:row.product_interest||'',room:row.room||'',excerpt:row.excerpt||'',date:row.created_at});
+    }
+  }catch{qualificationFailed=true;}
+  if(run!==clientSearchRun)return;
+  const found=candidates.filter(lead=>evidence.has(lead.id))
+    .sort((a,b)=>Date.parse(evidence.get(b.id).date||'')-Date.parse(evidence.get(a.id).date||''));
+  const parts=[];
+  if(sourcesHit.mensagem.size)parts.push(sourcesHit.mensagem.size+' pela mensagem');
+  if(sourcesHit.qualificacao.size)parts.push(sourcesHit.qualificacao.size+' pela qualificação da Muse');
+  if(sourcesHit.anotacao.size)parts.push(sourcesHit.anotacao.size+' pela anotação');
+  status.textContent=found.length
+    ?found.length+' cliente(s) para retomar'+(parts.length?' — '+parts.join(' · '):'')+'. Revise cada conversa antes de enviar.'
+    :'Nenhum cliente encontrado com esse produto na sua carteira.';
+  if(messagesCapped)status.textContent+=' A busca nas mensagens parou nas 500 menções mais recentes.';
+  if(messagesFailed)status.textContent+=' As mensagens não puderam ser consultadas agora.';
+  if(qualificationFailed)status.textContent+=' A qualificação da Muse não pôde ser consultada agora.';
+  for(const lead of found)results.append(clientSearchCard(lead,evidence.get(lead.id),label,hook));
+}
+el('client-search-run').addEventListener('click',()=>{void runClientSearch();});
+
 function applyContactFilter(){
   const query=normalizeContactSearch(el('search').value);
   const phone=phoneSearchDigits(query);
