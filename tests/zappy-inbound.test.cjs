@@ -566,6 +566,37 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(writes.filter(messageId => messageId === id).length, 1);
     assert.equal(mediaWrites.length, mediaCount);
   });
+  await t.test('preserva tipo, nome e tamanho do vídeo quando o eco chega incompleto', async () => {
+    const id = 'fixture-device-video';
+    const first = { ...device, payload: { instance_id: instance, source: 'device', message_id: id,
+      to: phone, type: 'video', message: { id, chat: phone, is_from_me: true, type: 'video',
+        direct_path: '/fixture-video', media_key: 'test-only-key',
+        mimetype: 'video/mp4', file_length: 5 * 1024 * 1024, filename: 'video-ficticio.mp4' } } };
+    const later = { event: 'message.received', payload: { instance_id: instance, message: {
+      id, chat: phone, is_from_me: true, type: 'video', direct_path: '/fixture-video', media_key: 'test-only-key'
+    } } };
+
+    assert.equal((await deliver(first)).body.status, 'stored');
+    const complete = mediaWrites.at(-1);
+    assert.equal((await deliver(later)).body.status, 'duplicate');
+    const partial = mediaWrites.at(-1);
+    assert.equal(partial.message_id, complete.message_id);
+    const storedMetadata = { ...complete, ...partial };
+    assert.equal(storedMetadata.mime_type, 'video/mp4');
+    assert.equal(storedMetadata.file_length, 5 * 1024 * 1024);
+    assert.equal(storedMetadata.filename, 'video-ficticio.mp4');
+    assert.equal(writes.filter(messageId => messageId === id).length, 1);
+
+    const another = 'fixture-device-video-later';
+    first.payload.message_id = first.payload.message.id = later.payload.message.id = another;
+    assert.equal((await deliver(later)).body.status, 'stored');
+    const partialFirst = mediaWrites.at(-1);
+    assert.equal((await deliver(first)).body.status, 'duplicate');
+    const completedLater = { ...partialFirst, ...mediaWrites.at(-1) };
+    assert.equal(completedLater.mime_type, 'video/mp4');
+    assert.equal(completedLater.file_length, 5 * 1024 * 1024);
+    assert.equal(writes.filter(messageId => messageId === another).length, 1);
+  });
   const beforeIgnoredEvents = storage.mock.callCount();
   const ack = {event:'message.ack',payload:{instance_id:instance,message_ids:['ack-private-id'],chat:phone}};
   for (const {fields,group,isFromMe} of [
