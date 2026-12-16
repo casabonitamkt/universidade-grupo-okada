@@ -8,6 +8,41 @@ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
+test('Master pausa os players antes de liberar a mídia ao trocar de contato',async()=>{
+  const source=html.slice(html.indexOf('let activeConversation=null;'),html.indexOf('async function refreshConversation(conversation)'));
+  const calls=[];
+  const elements=new Map();
+  const players=[{pause(){calls.push('pausa áudio')}},{pause(){calls.push('pausa vídeo')}}];
+  const thread={
+    querySelectorAll(selector){assert.equal(selector,'audio,video');return players},
+    replaceChildren(){calls.push('substituição do histórico')}
+  };
+  const context={
+    $:id=>{
+      if(id==='messages')return thread;
+      if(!elements.has(id))elements.set(id,{});
+      return elements.get(id);
+    },
+    mediaUrls:new Map([['video','blob:video-ficticio']]),
+    URL:{revokeObjectURL(url){assert.equal(url,'blob:video-ficticio');calls.push('liberação da mídia')}},
+    refreshConversation(conversation){assert.equal(conversation.lead.id,LEAD);calls.push('histórico do próximo contato')}
+  };
+  const selectLead=new Function('context',`
+    const {$,mediaUrls,URL,refreshConversation}=context;
+    const musePanel=null,labels={novo:'Novo'};
+    let selectedLead='outro-contato',requestCounter=0;
+    const clientName=lead=>lead.display_name;
+    const consultantName=()=> 'Consultora fictícia';
+    const setView=()=>{},renderConversations=()=>{},renderCrmReturnStatus=()=>{},node=()=>({});
+    ${source}
+    return selectLead;
+  `)(context);
+
+  await selectLead({id:LEAD,display_name:'Próximo contato',stage:'novo'});
+  assert.deepEqual(calls,['pausa áudio','pausa vídeo','liberação da mídia','substituição do histórico','histórico do próximo contato']);
+  assert.equal(context.mediaUrls.size,0);
+});
+
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
   const h=harness(BRUNO,'global',undefined,rows);

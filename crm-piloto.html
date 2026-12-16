@@ -1859,6 +1859,7 @@ const mediaObserver=typeof IntersectionObserver==='function'
     },{root:el('messages'),rootMargin:'120px 0px'})
   : null;
 function disposeMedia(){
+  el('messages').querySelectorAll('audio,video').forEach(player=>player.pause());
   mediaObserver?.disconnect();
   mediaGeneration++;
   mediaQueue.length=0;

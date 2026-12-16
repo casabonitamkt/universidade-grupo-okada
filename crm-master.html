@@ -1033,6 +1033,7 @@ function renderConversations(){
 let activeConversation=null;
 async function selectLead(lead){
   musePanel?.reset();
+  $('messages').querySelectorAll('audio,video').forEach(player=>player.pause());
   for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
   selectedLead=lead.id;setView('conversations');renderConversations();
   $('conversation-title').textContent=clientName(lead);

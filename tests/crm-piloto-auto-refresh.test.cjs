@@ -30,7 +30,13 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     addEventListener(type,cb){this.listeners[type]=cb}
     replaceChildren(...children){this._text='';this.children=children}
     append(...children){this.children.push(...children)}
-    querySelectorAll(tag){return this.children.filter(c=>c.tagName===tag.toUpperCase())}
+    pause(){}
+    querySelectorAll(selector){
+      const tags=selector.toUpperCase().split(',');
+      return this.children.flatMap(child=>[
+        ...(tags.includes(child.tagName)?[child]:[]),...(child.querySelectorAll?.(selector)??[])
+      ]);
+    }
   }
   const elements=new Map(['status','sync','sync-light','search','filter-stage','empty-search','contact-tools','lead-stage','lead-notes','save-notes','action-status','reply-whatsapp','send-panel','send-content','send-button','send-status','leads','title','messages'].map(id=>[id,new Element('div')]));
   elements.set('media-image-dialog',new Element('dialog'));
@@ -285,6 +291,35 @@ test('legendas de mídia são apresentadas sem chaves de mídia no navegador',as
   assert.match(item,/Imagem recebida/);
   assert.match(item,/Foto do sofá/);
   assert.match(item,/sofa.jpg/);
+});
+
+test('pausa o áudio e o vídeo antes de substituir a conversa do consultor',async()=>{
+  const h=harness();
+  h.messages['lead-1']=[
+    {id:'audio-old',direction:'entrada',kind:'audio',event_at:'2026-10-30T12:00:00Z'},
+    {id:'video-old',direction:'entrada',kind:'video',event_at:'2026-10-30T12:01:00Z'}
+  ];
+  h.leads.push({id:'lead-2',display_name:'Cliente Dois',stage:'novo'});
+  h.messages['lead-2']=[{id:'message-new',direction:'entrada',kind:'text',body:'Nova conversa',event_at:'2026-10-30T12:02:00Z'}];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+
+  const thread=h.elements.get('messages');
+  const players=thread.querySelectorAll('audio,video');
+  assert.deepEqual(players.map(player=>player.tagName),['AUDIO','VIDEO']);
+  const paused=[];
+  for(const player of players){
+    player.pause=()=>{
+      assert.ok(thread.querySelectorAll('audio,video').includes(player));
+      paused.push(player.tagName);
+    };
+  }
+
+  await h.elements.get('leads').children[1].onclick();
+  assert.deepEqual(paused,['AUDIO','VIDEO']);
+  assert.match(thread.textContent,/Nova conversa/);
+  assert.equal(thread.querySelectorAll('audio,video').length,0);
 });
 
 test('imagem e áudio aparecem automaticamente ao chegar, sem clicar em abrir',async()=>{
