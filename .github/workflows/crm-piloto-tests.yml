@@ -18,7 +18,10 @@ on:
       - 'supabase/migrations/*_muse_round_robin.sql'
       - 'supabase/migrations/*_muse_master_routing.sql'
       - 'supabase/migrations/*_muse_assignment_audit.sql'
+      - 'supabase/migrations/*_crm_latest_commercial_direction.sql'
+      - 'migrations/2026-11-27-crm-ultima-direcao.sql'
       - 'tests/crm-muse-round-robin.sql'
+      - 'tests/crm-message-direction.sql'
       - 'tests/crm-muse-ui.test.cjs'
       - 'tests/muse-integration.test.cjs'
       - 'crm-acesso.html'
@@ -67,3 +70,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply migrations and verify Muse assignments
         run: psql "postgresql://postgres:fixture@127.0.0.1:5432/postgres" -f tests/crm-muse-round-robin.sql
+      - name: Verify the direction used in CRM queues
+        run: |
+          psql "postgresql://postgres:fixture@127.0.0.1:5432/postgres" -c 'CREATE DATABASE crm_direction_fixture'
+          psql "postgresql://postgres:fixture@127.0.0.1:5432/crm_direction_fixture" -f tests/crm-message-direction.sql
