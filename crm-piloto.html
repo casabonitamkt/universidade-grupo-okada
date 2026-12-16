@@ -381,6 +381,11 @@
 .calendar-grid button[aria-current="date"]{font-weight:750}
 .calendar-grid small,.calendar-grid strong{display:block}
 .calendar-grid small{color:var(--brand)}
+.calendar-grid button.has-overdue{border-color:#C0392B}
+.calendar-grid small.calendar-cell-name{color:#486247;font-size:10px;line-height:1.3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.calendar-grid small.calendar-cell-more{color:#4C594D;font-weight:700;font-size:10px}
+.calendar-marker.is-late{color:#A63A2E;font-weight:600}
+.calendar-marker.is-today{color:#9A6206;font-weight:600}
     /* Central de conversas Casa Bonita */
     .layout:not([hidden]){gap:0;border:1px solid #d7dccf;border-radius:18px;overflow:hidden;background:white;grid-template-columns:clamp(248px,29%,340px) minmax(0,1fr)}
     .layout>.box{border:0;border-radius:0;padding:0;background:#fff}
@@ -1663,7 +1668,7 @@ function renderCalendar(){
   const today=calendarToday();
   const byDay=calendarCommitments(businessLeads(),month);
   el('calendar-month').textContent=calendarLabel.format(first);
-  el('calendar-note').textContent='Reuniões e retornos cadastrados como próximo passo de cada cliente.';
+  el('calendar-note').textContent='Retornos agendados por dia, vindos do próximo passo de cada cliente. O CRM registra a data do retorno, sem horário.';
   const cells=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=>node('strong',String(day)));
   for(let index=0;index<first.getUTCDay();index++)cells.push(node('span',''));
   for(let day=1;day<=days;day++){
@@ -1675,17 +1680,35 @@ function renderCalendar(){
     button.setAttribute('aria-label',date.split('-').reverse().join('/')+' · '+count+' compromissos');
     if(date===today)button.setAttribute('aria-current','date');
     button.append(node('strong',day));
-    if(count)button.append(node('small',String(count)));
+    const dayLeads=byDay.get(date)||[];
+    for(const lead of dayLeads.slice(0,2)){
+      const nameLine=node('small',clientName(lead).split(/\s+/)[0]);
+      nameLine.className='calendar-cell-name';
+      button.append(nameLine);
+    }
+    if(count>2){
+      const more=node('small','+'+(count-2));
+      more.className='calendar-cell-more';
+      button.append(more);
+    }
+    if(date<today&&count)button.className='has-overdue';
     button.onclick=()=>{calendarDay=date;renderCalendar();el('calendar-grid').querySelector('[aria-pressed="true"]')?.focus()};
     cells.push(button);
   }
   el('calendar-grid').replaceChildren(...cells);
   el('calendar-day').textContent='Compromissos de '+calendarDay.split('-').reverse().join('/');
-  const items=(byDay.get(calendarDay)||[]).map(lead=>{
+  const items=(byDay.get(calendarDay)||[]).slice()
+    .sort((a,b)=>clientName(a).localeCompare(clientName(b),'pt-BR'))
+    .map(lead=>{
     const button=node('button','');
     button.className='followup-item';
     button.type='button';
-    button.append(node('strong',clientName(lead)),node('small',(lead.next_contact_action||'Retorno agendado')));
+    const chip=node('span',STAGE_LABELS[lead.stage]||'Novo contato');
+    chip.className='day-chip';chip.dataset.stage=lead.stage;
+    const line=node('small',(calendarDay<today?'Atrasado':calendarDay===today?'Hoje':'Agendado')+' · '+(lead.next_contact_action||'Retorno agendado'));
+    if(calendarDay<today)line.className='calendar-marker is-late';
+    else if(calendarDay===today)line.className='calendar-marker is-today';
+    button.append(node('strong',clientName(lead)),chip,line);
     button.onclick=()=>{navigateCRM('conversas');void openLead(lead)};
     return button;
   });
