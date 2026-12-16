@@ -102,6 +102,9 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let holdTabLookup = false;
   let finishTabLookup;
   let onRuntimeMessage;
+  let onTabActivated;
+  let panelWindowHasTab = true;
+  const tabQueries = [];
   const followReads = [];
   const clipboard = [];
   let activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
@@ -116,19 +119,25 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   };
   const chrome = {
     runtime: { id: 'fixture-extension', onMessage: { addListener: handler => { onRuntimeMessage = handler; } } },
-    tabs: { query: async () => {
-      if (holdTabLookup) {
-        holdTabLookup = false;
-        return new Promise(resolve => { finishTabLookup = resolve; });
-      }
-      return [{ id: 1 }];
-    }, sendMessage: async (_tab, message) => {
-      whatsappReads++;
-      if (holdFollowRead && message.type === 'okada-follow-chat') {
-        return new Promise(resolve => followReads.push(resolve));
-      }
-      return activeChat;
-    } },
+    tabs: {
+      onActivated: { addListener: handler => { onTabActivated = handler; } },
+      query: async filters => {
+        tabQueries.push(filters);
+        if (holdTabLookup) {
+          holdTabLookup = false;
+          return new Promise(resolve => { finishTabLookup = resolve; });
+        }
+        if (filters.lastFocusedWindow) return [{ id: 44, windowId: 8 }];
+        return panelWindowHasTab ? [{ id: 1, windowId: 7 }] : [];
+      },
+      sendMessage: async (_tab, message) => {
+        whatsappReads++;
+        if (holdFollowRead && message.type === 'okada-follow-chat') {
+          return new Promise(resolve => followReads.push(resolve));
+        }
+        return activeChat;
+      },
+    },
     storage: {
       session: {
         get: async () => ({
@@ -353,6 +362,26 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('unlink-chat').hidden, false);
 
   // A conversa muda antes de o próximo ciclo automático detectar a troca.
+  await element('generate').events.click();
+  const draftInPanel=element('draft').value;
+  assert.ok(draftInPanel);
+  onTabActivated({tabId:44,windowId:8});
+  assert.equal(element('contact').value,'bruno','Trocar de aba em outra janela deve preservar a conversa do painel.');
+  assert.equal(element('draft').value,draftInPanel);
+  assert.equal(element('result').hidden,false);
+
+  onTabActivated({tabId:2,windowId:7});
+  assert.equal(element('contact').value,'','Trocar a aba da janela do painel deve limpar o contexto anterior.');
+  assert.equal(element('draft').value,'');
+  assert.equal(element('result').hidden,true);
+  panelWindowHasTab=false;
+  const readsBeforeWindowLookup=whatsappReads;
+  await timers[900]();
+  assert.equal(whatsappReads,readsBeforeWindowLookup,'Uma janela sem aba disponível não deve consultar a última janela focada.');
+  assert.equal(tabQueries.at(-1)?.windowId,7);
+  assert.equal(element('contact').value,'');
+  panelWindowHasTab=true;
+  await timers[900]();
   await element('generate').events.click();
   await element('copy').events.click();
   await element('live-copy').events.click();

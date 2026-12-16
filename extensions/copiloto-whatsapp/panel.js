@@ -269,7 +269,7 @@ async function checkLive(){
 $('live-enabled').addEventListener('change',resetLive);
 setInterval(checkLive,30000);
 
-let followRequest=0,pendingFollowRequest=null,followTabId=null;
+let followRequest=0,pendingFollowRequest=null,followTabId=null,panelWindowId=null;
 function hidePreviousConversation(){
   if(!session||!$('follow-whatsapp').checked)return;
   followRequest++;
@@ -288,8 +288,8 @@ chrome.runtime?.onMessage?.addListener((message,sender)=>{
   if(message?.type==='okada-selection-changing'&&sender.id===chrome.runtime.id&&sender.tab?.id===followTabId)
     hidePreviousConversation();
 });
-chrome.tabs.onActivated?.addListener(({tabId})=>{
-  if(tabId!==followTabId)hidePreviousConversation();
+chrome.tabs.onActivated?.addListener(({tabId,windowId})=>{
+  if(windowId===panelWindowId&&tabId!==followTabId)hidePreviousConversation();
 });
 let nameCandidate=null,confirmedConversation=null,activeConfirmation=null;
 const reconnectAttempts=new Map();
@@ -312,12 +312,10 @@ function connectionScript(tabUrl){
 }
 async function readWhatsApp(type='okada-active-chat',requestId){
   const stale=()=>requestId!==undefined&&requestId!==followRequest;
-  let [tab]=await chrome.tabs.query({active:true,currentWindow:true}).catch(()=>[]);
-  if(stale())return null;
-  if(tab?.id==null){
-    [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true}).catch(()=>[]);
-  }
+  const windowFilter=panelWindowId===null?{currentWindow:true}:{windowId:panelWindowId};
+  const [tab]=await chrome.tabs.query({active:true,...windowFilter}).catch(()=>[]);
   if(stale()||tab?.id==null)return null;
+  if(panelWindowId===null&&Number.isInteger(tab.windowId))panelWindowId=tab.windowId;
   if(type==='okada-follow-chat')followTabId=tab.id;
   const message={type};
   try{
