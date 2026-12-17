@@ -794,6 +794,9 @@ let dayExecutionRecords=null;
 let dayExecutionDay=null;
 let dayExecutionRequest=0;
 let dayExecutionNotice='Consultando os retornos do dia…';
+let dayExecutionFailed=false;
+let dayExecutionRetryTimer=null;
+let dayExecutionRetryCount=0;
 let marketingData=null,marketingRequest=0;
 async function loadMarketing(){
   const request=++marketingRequest;
@@ -1081,25 +1084,43 @@ function renderMarketing(){
     alertsBox.append(alerts);
   }
 }
+function scheduleDayExecutionRetry(){
+  if(dayExecutionRetryTimer||dayExecutionRetryCount>=4)return;
+  dayExecutionRetryCount++;
+  dayExecutionRetryTimer=setTimeout(()=>{
+    dayExecutionRetryTimer=null;
+    if(view==='team-day')void loadDayExecution();
+  },6000);
+}
 async function loadDayExecution(){
   const request=++dayExecutionRequest;
+  if(dayExecutionRetryTimer){clearTimeout(dayExecutionRetryTimer);dayExecutionRetryTimer=null;}
   dayExecutionNotice='Consultando os retornos do dia…';
   if(view==='team-day')renderTeamDay();
   try{
     const result=await api('/api/crm-master?view=return-execution');
     if(request!==dayExecutionRequest)return;
-    dayExecutionRecords=null;
     dayExecutionDay=result.day;
-    dayExecutionNotice=result.partial
-      ?'O relatório recebeu dados parciais. Os totais ficam indisponíveis.'
-      :'Execução indisponível para a data atual.';
     if(!result.partial&&Array.isArray(result.tasks)){
       dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
+      dayExecutionFailed=false;
+      dayExecutionRetryCount=0;
+      dayExecutionNotice='';
+    }else{
+      // Parcial não substitui o último bom resultado; agenda nova tentativa.
+      dayExecutionFailed=true;
+      dayExecutionNotice='O relatório recebeu dados parciais. Os totais ficam indisponíveis.';
+      scheduleDayExecutionRetry();
     }
   }catch{
     if(request!==dayExecutionRequest)return;
-    dayExecutionRecords=null;
-    dayExecutionNotice='Falha ao consultar os retornos. Clique em Atualizar para tentar novamente.';
+    // Falha transitória NÃO apaga o último resultado bom: a seção segue com os
+    // dados anteriores (sinalizados) e tenta de novo sozinha, sem travar.
+    dayExecutionFailed=true;
+    dayExecutionNotice=dayExecutionRecords
+      ?'Falha ao atualizar os retornos. Exibindo os últimos dados carregados; nova tentativa automática em instantes.'
+      :'Falha ao consultar os retornos. Nova tentativa automática em instantes.';
+    scheduleDayExecutionRetry();
   }
   if(view==='team-day')renderTeamDay();
 }
@@ -1159,15 +1180,22 @@ function renderDayExecution(owner,records,pendingContacts){
       teamNote.textContent=teamPlanned
         ?(teamDone>=teamPlanned?'Todos os retornos de hoje da equipe foram concluídos.':'Falta(m) '+(teamPlanned-teamDone)+' retorno(s) para a equipe fechar o dia.')
         :'Nenhum retorno marcado para hoje.';
+      if(dayExecutionFailed)teamNote.textContent+=' Exibindo os últimos dados carregados; a atualização falhou e será tentada de novo automaticamente.';
     }else{
-      teamCount.textContent='—';
+      teamCount.textContent=dayExecutionFailed?'—':'Consultando…';
       teamBar.value=0;
-      teamNote.textContent='Total da equipe indisponível para a data atual.';
+      teamNote.textContent=dayExecutionFailed
+        ?'Não foi possível consultar os retornos agora. Nova tentativa automática em instantes.'
+        :'Consultando os retornos do dia…';
     }
   }
   $('day-execution-status').textContent=records
-    ?'Selecione um consultor para abrir a fila do dia e os registros de retorno.'
-    :'Execução indisponível para a data atual.';
+    ?(dayExecutionFailed
+      ?'Exibindo os últimos dados carregados; a atualização será tentada de novo automaticamente.'
+      :'Selecione um consultor para abrir a fila do dia e os registros de retorno.')
+    :(dayExecutionFailed
+      ?'Falha temporária ao consultar os retornos do dia. Nova tentativa automática em instantes; o restante da seção segue disponível.'
+      :'Consultando os retornos do dia…');
   $('day-execution').replaceChildren(...consultants.map(consultant=>{
     const card=node('button',null,'day-execution-card');
     card.type='button';
@@ -1184,7 +1212,8 @@ function renderDayExecution(owner,records,pendingContacts){
         card.append(progress);
       }
       card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
-    }else card.append(node('small','Execução sem registro'));
+    }else if(records)card.append(node('small','Nenhum retorno agendado para hoje'));
+    else card.append(node('small',dayExecutionFailed?'Sem dados no momento · falha temporária na consulta':'Consultando…'));
     const pending=pendingContacts.get(consultant.id)||0;
     card.append(node('small',pending+(pending===1?' contato com pendência na fila':' contatos com pendências na fila')+(partial?' · dados parciais':'')));
     card.onclick=()=>{
