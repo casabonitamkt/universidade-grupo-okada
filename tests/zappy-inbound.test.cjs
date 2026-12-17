@@ -291,8 +291,8 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const saved = new Map();
   const logs = [];
   const writes = [];
-  t.mock.method(console, 'info', (name, details) => logs.push({ name, ...details }));
-  t.mock.method(console, 'warn', (name, details) => logs.push({ name, ...details }));
+  const info = t.mock.method(console, 'info', (name, details) => logs.push({ name, ...details }));
+  const warn = t.mock.method(console, 'warn', (name, details) => logs.push({ name, ...details }));
   t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
     assert.equal(url.origin, 'https://unit-test.invalid');
@@ -387,8 +387,29 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   assert.equal(logs.filter(log => Object.hasOwn(log, 'connection_status')).length, trustedStates);
   assert.equal(fetch.mock.callCount(), callsBeforeConnection);
 
+  const beforeGroupWarning = warn.mock.callCount();
+  const group = {
+    event: 'message.received',
+    payload: {
+      instance_id: instance,
+      message: {
+        id: 'fake-group-id', is_group: true, from: '55000003@lid',
+        sender_pn: phone, chat: 'fixture@g.us', type: 'text', text
+      }
+    }
+  };
+  assert.equal((await deliver(group)).code, 204);
+  assert.equal(warn.mock.callCount(), beforeGroupWarning);
+  assert.equal(info.mock.calls.at(-1).arguments[0], 'zappy_inbound_ignored_message');
+  assert.equal(info.mock.calls.at(-1).arguments[1].group, true);
+  const unknownIndividual = { ...group.payload.message, is_group: false, sender_pn: undefined, chat: undefined };
+  assert.equal((await deliver({ ...group, payload: { ...group.payload, message: unknownIndividual } })).code, 204);
+  assert.equal(warn.mock.callCount(), beforeGroupWarning + 1);
+  assert.equal(warn.mock.calls.at(-1).arguments[1].group, false);
+  assert.equal(fetch.mock.callCount(), callsBeforeConnection);
+
   const serialized = JSON.stringify(logs);
-  for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'valor arbitrário privado', 'motivo privado fictício', 'estado privado fictício']) {
+  for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'fake-group-id', 'fixture@g.us', 'valor arbitrário privado', 'motivo privado fictício', 'estado privado fictício']) {
     assert.equal(serialized.includes(value), false);
   }
 });

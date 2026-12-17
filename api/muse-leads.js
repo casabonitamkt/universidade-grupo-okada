@@ -8,6 +8,13 @@ module.exports=async function handler(req,res){
     if(req.method==='GET'){
       const config=m.cfg();
       const userId=await m.authenticateHuman(req,config);
+      const search=typeof req.query?.search==='string'?req.query.search:'';
+      if(search){
+        // Busca por produto/interesse só na qualificação dos leads da ponte
+        // que pertencem à própria consultora autenticada.
+        const results=await m.searchOwnLeadDetails(config,userId,search);
+        return m.reply(res,200,{results});
+      }
       const leadId=typeof req.query?.lead_id==='string'?req.query.lead_id:'';
       await m.authorizeLead(config,userId,leadId);
       const details=await m.rest(config,m.query('crm_muse_lead_details',{
