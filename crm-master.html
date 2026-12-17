@@ -170,6 +170,66 @@ video.media-preview{width:min(100%,580px)}
 .mktm-alerts p{font-size:12.5px;color:#6E4634;line-height:1.55;margin:2px 0 0}
 .mktm-alerts p b{color:#5C2E1B}
 @media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}}
+/* ===== Contadores do dia (Fase 3): X de Y · Z% + barra ===== */
+.mktm-day-counter{margin-top:13px;border-top:1px dashed var(--line);padding-top:11px}
+.mktm-day-counter-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:11.5px;color:var(--muted,#5C665C);font-weight:600}
+.mktm-day-counter-head strong{font-size:14px;color:var(--text)}
+.mktm-day-counter-bar{height:9px;border-radius:99px;background:#E9E4D2;overflow:hidden;margin-top:7px}
+.mktm-day-counter-bar i{display:block;height:100%;background:linear-gradient(90deg,#486247,#5F7D5C);border-radius:99px}
+.day-team-total{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:14px 16px;margin:12px 0 4px;box-shadow:var(--cb-shadow)}
+.day-team-total-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.86rem;color:var(--muted)}
+.day-team-total-head strong{font-size:.98rem;color:var(--text)}
+.day-team-total progress{display:block;width:100%;margin:9px 0 4px;accent-color:var(--gold)}
+.day-team-total .note{margin:4px 0 0}
+/* ===== Resumo diário das consultoras ===== */
+.dsm-day{margin:0 0 16px;padding:18px 20px}
+.dsm-day-title{margin:0 0 12px;font-size:17px;text-transform:capitalize}
+.dsm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.dsm-card{border:1px solid var(--line);border-radius:14px;padding:13px 15px;background:#FBFAF6}
+.dsm-card h4{margin:0 0 8px;font-size:15.5px}
+.dsm-line{font-size:13px;margin:5px 0;line-height:1.45}
+.dsm-sub{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#5C665C);margin:10px 0 4px}
+.dsm-list{margin:0;padding-left:17px;font-size:12.5px;line-height:1.5}
+.dsm-none{font-size:13px;color:var(--muted,#5C665C);font-style:italic;margin:5px 0}
+.dsm-note{font-size:12.5px;color:#526157;line-height:1.5;margin-top:10px;border-top:1px dashed var(--line);padding-top:9px}
+@media(max-width:900px){.dsm-grid{grid-template-columns:1fr}}
+
+/* ============================================================
+   POLIMENTO VISUAL — mesma linguagem do layout aprovado pelo
+   Bruno em 16/12/2026 (PDF "Proposta visual do novo Início"):
+   cartões brancos com respiro e sombra suave, hierarquia clara
+   nas visões principais (Visão geral, Resumo diário, Metas).
+   Somente apresentação.
+   ============================================================ */
+:root{--cb-red:#B02028;--cb-red-bg:#FCEEEE;--cb-green:#1E784C;--cb-green-bg:#E9F6EE;--cb-shadow:0 1px 2px rgba(32,42,34,.04),0 12px 30px rgba(32,42,34,.05)}
+.card,.panel{border-radius:16px;box-shadow:var(--cb-shadow)}
+.card{padding:19px}
+.card span{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+.card.gold{background:linear-gradient(125deg,#FFFFFF,#F2F5EE)}
+.panel{padding:20px 22px}
+h1{letter-spacing:-.02em}
+h2{letter-spacing:-.015em}
+.nav button.active{box-shadow:inset 3px 0 0 #486247}
+.badge{background:#F0F2EB;font-weight:650}
+th{padding:12px 10px}
+td{padding:13px 10px}
+tbody tr:hover td{background:#FBFAF6}
+/* Visão geral: metas do mês como linhas suaves */
+#overview-goals p{background:#F0F2EB;border:1px solid #E1E7DB;border-radius:10px;padding:10px 13px;margin:8px 0;font-size:13px}
+#overview-goals p.empty{background:transparent;border:0;padding:0;margin:0}
+/* Resumo diário: cartões das consultoras em branco, com respiro */
+.dsm-day{padding:20px 22px}
+.dsm-card{background:#FFFFFF;border-color:#D8E0D2;border-radius:16px;padding:16px 18px;box-shadow:var(--cb-shadow)}
+.dsm-card h4{font-size:16px}
+.dsm-sub{color:var(--gold)}
+/* Execução do dia e gráficos */
+.day-execution-card{border-radius:16px;padding:16px;box-shadow:var(--cb-shadow)}
+.day-chart-row{border-radius:10px;padding:10px 12px}
+/* Calendário do Master: hoje em vermelho suave, como nas consultoras */
+.calendar-grid{gap:6px}
+.calendar-grid button{border-radius:11px;min-height:54px}
+.calendar-grid button[aria-current="date"]{background:var(--cb-red-bg);border-color:var(--cb-red);color:var(--cb-red)}
+@media(max-width:800px){.panel{padding:14px}.dsm-day{padding:14px}}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -177,17 +237,19 @@ video.media-preview{width:min(100%,580px)}
 <div class="side-caption">VISÃO GERENCIAL</div>
 <nav class="nav" id="nav" aria-label="Navegação gerencial" hidden>
 <button type="button" data-view="overview" class="active"><span class="nav-icon" aria-hidden="true">◫ </span>Visão geral</button>
-<button type="button" data-view="access">Acessos da equipe</button>
+<button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">⚙ </span>Acessos da equipe</button>
 <button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span>Consultores</button>
 <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
-<button type="button" data-view="team-day">Meu dia da equipe</button>
-<button type="button" data-view="marketing">Marketing · Janeiro</button>
-<button type="button" data-view="copiloto">Copiloto · Temas e argumentos</button>
-<button type="button" data-view="calendar">Calendário</button>
+<button type="button" data-view="team-day"><span class="nav-icon" aria-hidden="true">☀ </span>Meu dia da equipe</button>
+<button type="button" data-view="daily-summaries"><span class="nav-icon" aria-hidden="true">▤ </span>Resumo diário consultoras</button>
+<button type="button" data-view="metas"><span class="nav-icon" aria-hidden="true">◎ </span>Metas mensais</button>
+<button type="button" data-view="marketing"><span class="nav-icon" aria-hidden="true">⚑ </span>Marketing · Janeiro</button>
+<button type="button" data-view="copiloto"><span class="nav-icon" aria-hidden="true">✎ </span>Copiloto · Temas e argumentos</button>
+<button type="button" data-view="calendar"><span class="nav-icon" aria-hidden="true">▦ </span>Calendário</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
-<button id="global-nav" type="button" data-view="global" hidden>Global Digital Ventures</button>
-<button id="global-listings-nav" type="button" data-view="global-listings" hidden>Anúncios da Global</button>
+<button id="global-nav" type="button" data-view="global" hidden><span class="nav-icon" aria-hidden="true">⊕ </span>Global Digital Ventures</button>
+<button id="global-listings-nav" type="button" data-view="global-listings" hidden><span class="nav-icon" aria-hidden="true">☰ </span>Anúncios da Global</button>
 </nav>
 <div class="sidebar-bottom"><a href="/">↗ Voltar à Universidade</a><small>Leitura gerencial · sem envio de mensagens</small></div>
 </aside>
@@ -214,6 +276,7 @@ video.media-preview{width:min(100%,580px)}
 </div>
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
+<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída. Cadastro e edição na seção Metas mensais.</p></article>
 </section>
 <section id="access" class="section" hidden></section>
 <section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
@@ -224,6 +287,11 @@ video.media-preview{width:min(100%,580px)}
 <div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select><a class="refresh" id="day-consultant-crm" hidden>Abrir CRM do consultor</a></div>
 <h2>Execução dos retornos do dia</h2>
 <p class="note" id="day-execution-status" role="status"></p>
+<div id="day-execution-team" class="day-team-total">
+  <div class="day-team-total-head"><span>Retornos de hoje · equipe</span><strong id="day-execution-team-count">Consultando…</strong></div>
+  <progress id="day-execution-team-bar" max="100" value="0" aria-label="Retornos de hoje concluídos pela equipe"></progress>
+  <p class="note" id="day-execution-team-note"></p>
+</div>
 <div id="day-execution" class="day-execution-grid" role="group" aria-label="Execução por consultor"></div>
 <details id="day-execution-detail" class="panel day-chart" hidden>
   <summary id="day-execution-detail-title">Ver registros dos retornos</summary>
@@ -239,6 +307,15 @@ video.media-preview{width:min(100%,580px)}
 </section>
 <article class="panel"><h2 id="day-title">Fila de hoje</h2>
 <p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
+</section>
+<section id="daily-summaries" class="section" hidden>
+<h2>Resumo diário das consultoras</h2>
+<p class="note" id="dsm-status" role="status">Consultando os resumos diários…</p>
+<article class="panel"><h3>Nota média do atendimento · Copiloto (mês atual)</h3>
+<p class="note" id="csm-status" role="status">Consultando as notas do Copiloto…</p>
+<div id="csm-list"></div>
+</article>
+<div id="dsm-days"></div>
 </section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
 <article class="panel">
@@ -264,6 +341,34 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
 </div></section>
+<section id="metas" class="section" hidden>
+<h2>Metas mensais e diárias</h2>
+<p class="sub">Uma meta por escopo, mês e métrica, com alvo mensal e alvo diário em campos separados. A estrutura aceita todos os meses de 2027; preencha só o que já estiver decidido — os demais campos ficam vazios.</p>
+<article class="panel">
+<form id="goal-form">
+<input type="hidden" id="goal-id">
+<div class="toolbar">
+<label>Escopo <select id="goal-scope"><option value="loja">Loja (toda a equipe)</option><option value="consultora">Consultora</option></select></label>
+<label>Consultora <select id="goal-consultant" disabled><option value="">Selecione</option></select></label>
+<label>Mês <input type="month" id="goal-month" required></label>
+<label>Métrica <select id="goal-metric"><option value="leads_atendidos">Leads atendidos</option><option value="propostas_enviadas">Propostas enviadas</option><option value="vendas">Vendas</option></select></label>
+</div>
+<div class="toolbar">
+<label>Meta mensal <input type="number" id="goal-monthly" min="0" step="1" required placeholder="Ex.: 60"></label>
+<label>Meta diária <input type="number" id="goal-daily" min="0" step="1" placeholder="Opcional"></label>
+<label>Observação <input type="text" id="goal-note" maxlength="2000" placeholder="Opcional"></label>
+<button type="submit" class="refresh" id="goal-save">Salvar meta</button>
+<button type="button" class="refresh" id="goal-cancel" hidden>Cancelar edição</button>
+</div>
+<p class="note" id="goal-form-status" role="status"></p>
+</form>
+</article>
+<article class="panel"><h3>Metas cadastradas</h3>
+<p class="note" id="goals-status" role="status">Consultando as metas…</p>
+<div class="table-wrap"><table><thead><tr><th>Escopo</th><th>Mês</th><th>Métrica</th><th>Meta mensal</th><th>Meta diária</th><th>Realizado no mês</th><th>Observação</th><th>Ações</th></tr></thead><tbody id="goals-rows"></tbody></table></div>
+<p class="note">Realizado: leads reais do CRM (sem testes) criados no mês da meta — leads atendidos = total criado; propostas = etapa atual em proposta ou além; vendas = etapa Venda concluída.</p>
+</article>
+</section>
 <section id="copiloto" class="section" hidden></section>
 <section id="marketing" class="section" hidden>
 <h2>Marketing · Janeiro</h2>
@@ -281,9 +386,10 @@ video.media-preview{width:min(100%,580px)}
 <article class="card"><span>Leads</span><strong id="result-total">—</strong></article>
 <article class="card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong></article>
 <article class="card"><span>Conversão registrada no CRM</span><strong id="result-conversion">—</strong></article>
-<article class="card"><span>Ticket médio</span><strong>—</strong><small>Aguardando valores de vendas</small></article>
-<article class="card"><span>Orçamentos em R$</span><strong>—</strong><small>Aguardando integração de PDFs</small></article>
-</div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados. A integração de orçamentos em PDF e valores efetivos ainda será necessária.</p></section>
+<article class="card"><span>Ticket médio</span><strong id="result-ticket">—</strong><small id="result-ticket-note">Sem valores registrados ainda</small></article>
+<article class="card"><span>Orçamentos em R$</span><strong id="result-proposals-value">—</strong><small id="result-proposals-value-note">Sem valores registrados ainda</small></article>
+<article class="card"><span>Conversão por valor</span><strong id="result-value-conversion">—</strong><small id="result-value-conversion-note">Sem valores registrados ainda</small></article>
+</div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados: ticket médio, orçamentos em R$ e conversão por valor usam somente os valores de proposta e venda registrados nos leads (lançamento manual ou, no futuro, sincronizados do sistema de pedidos). Sem valores registrados, os cartões mostram estado vazio.</p></section>
 <section id="global" class="section" hidden>
 <article class="panel">
 <h2>Histórico comercial</h2>
@@ -447,7 +553,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -460,6 +566,8 @@ function setView(next){
   if(next==='access')void accessPanel?.load();
   if(next==='copiloto')void copilotAdminPanel?.load();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
+  if(next==='daily-summaries')void loadDailySummaries();
+  if(next==='metas')void loadMonthlyGoals();
   if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
@@ -688,6 +796,9 @@ let dayExecutionRecords=null;
 let dayExecutionDay=null;
 let dayExecutionRequest=0;
 let dayExecutionNotice='Consultando os retornos do dia…';
+let dayExecutionFailed=false;
+let dayExecutionRetryTimer=null;
+let dayExecutionRetryCount=0;
 let marketingData=null,marketingRequest=0;
 async function loadMarketing(){
   const request=++marketingRequest;
@@ -699,6 +810,122 @@ async function loadMarketing(){
   }catch{
     if(request!==marketingRequest)return;
     $('marketing-status').textContent='Falha ao consultar as tarefas de marketing. Clique em Atualizar para tentar novamente.';
+  }
+}
+let dailySummariesRequest=0;
+async function loadDailySummaries(){
+  const request=++dailySummariesRequest;
+  $('dsm-status').textContent='Consultando os resumos diários…';
+  try{
+    const result=await api('/api/crm-master?view=daily-summaries&days=14');
+    if(request!==dailySummariesRequest)return;
+    renderDailySummaries(result);
+    void loadCopilotScores();
+  }catch{
+    if(request!==dailySummariesRequest)return;
+    $('dsm-status').textContent='Falha ao consultar os resumos diários. Clique em Atualizar para tentar novamente.';
+  }
+}
+let copilotScoresRequest=0;
+async function loadCopilotScores(){
+  const request=++copilotScoresRequest;
+  try{
+    const result=await api('/api/crm-master?view=copilot-scores');
+    if(request!==copilotScoresRequest)return;
+    const box=$('csm-list');box.innerHTML='';
+    const scores=Array.isArray(result.scores)?result.scores:[];
+    if(!scores.length){
+      $('csm-status').textContent='Ainda não há análises de atendimento registradas neste mês. As notas aparecem aqui quando uma consultora encerrar um atendimento com o Copiloto.';
+      return;
+    }
+    $('csm-status').textContent='Média das análises pós-atendimento gravadas pelo Copiloto em '+result.month+'.';
+    const table=node('table',null,'');const tbody=node('tbody');
+    for(const item of scores){
+      const tr=node('tr');
+      tr.append(node('td',item.consultant_name),node('td',String(item.average).replace('.',',')),node('td',item.count+' análise(s)'));
+      tbody.append(tr);
+    }
+    table.append(tbody);box.append(table);
+  }catch{
+    if(request!==copilotScoresRequest)return;
+    $('csm-status').textContent='Falha ao consultar as notas do Copiloto. Clique em Atualizar para tentar novamente.';
+  }
+}
+function dsmDayLabel(day){
+  const label=new Date(day+'T12:00:00-03:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric',timeZone:'America/Sao_Paulo'});
+  return label.charAt(0).toUpperCase()+label.slice(1);
+}
+function dsmShortDate(day){
+  const parts=String(day||'').split('-');
+  return parts.length===3?parts[2]+'/'+parts[1]:String(day||'');
+}
+function dsmCard(item){
+  const card=node('article',null,'dsm-card');
+  card.append(node('h4',item.consultant_name||item.consultant_slug));
+  const missed=Array.isArray(item.returns_missed)?item.returns_missed:[];
+  const detail=Array.isArray(item.new_leads_detail)?item.new_leads_detail:[];
+  const steps=Array.isArray(item.next_steps)?item.next_steps:[];
+  if(!item.has_activity){
+    card.append(node('p','Sem movimento de clientes registrado neste dia.','dsm-none'));
+    const tests=detail.filter(d=>d.is_test);
+    if(item.new_leads_test>0){
+      card.append(node('p','Registro de teste da ponte: '+item.new_leads_test+' lead(s) de teste'+(tests.length?' ('+tests.map(d=>d.name).join(', ')+')':'')+'.','dsm-line'));
+    }
+  }else{
+    const ret=node('p',null,'dsm-line');
+    ret.append(document.createTextNode('Retornos: '),node('b',String(item.returns_planned)+' previstos'),document.createTextNode(' · '+item.returns_done+' feitos · '+(item.returns_planned-item.returns_done)+' não feitos'));
+    card.append(ret);
+    if(missed.length){
+      card.append(node('p','Não feitos','dsm-sub'));
+      const list=node('ul',null,'dsm-list');
+      for(const m of missed)list.append(node('li',m.client+' — '+m.action));
+      card.append(list);
+    }
+    const att=node('p',null,'dsm-line');
+    att.append(document.createTextNode('Clientes atendidos: '),node('b',String(item.clients_attended)));
+    card.append(att);
+    const leads=node('p',null,'dsm-line');
+    leads.append(document.createTextNode('Leads novos: '),node('b',String(item.new_leads)));
+    if(item.new_leads_test>0)leads.append(document.createTextNode(' (+'+item.new_leads_test+' de teste)'));
+    card.append(leads);
+    const real=detail.filter(d=>!d.is_test);
+    if(real.length){
+      const list=node('ul',null,'dsm-list');
+      for(const d of real)list.append(node('li',d.name+(d.source?' · '+d.source:'')));
+      card.append(list);
+    }
+    card.append(node('p','Próximos passos agendados','dsm-sub'));
+    if(steps.length){
+      const list=node('ul',null,'dsm-list');
+      for(const st of steps)list.append(node('li',dsmShortDate(st.scheduled_on)+' · '+st.client+' — '+st.action));
+      card.append(list);
+    }else{
+      card.append(node('p','Nenhum retorno novo agendado neste dia.','dsm-line'));
+    }
+  }
+  if(item.note)card.append(node('p',item.note,'dsm-note'));
+  return card;
+}
+function renderDailySummaries(result){
+  const box=$('dsm-days');box.innerHTML='';
+  const rows=Array.isArray(result?.summaries)?result.summaries:[];
+  if(!rows.length){
+    $('dsm-status').textContent='Nenhum resumo diário registrado ainda. A rotina das 08:00 grava aqui o resumo do dia anterior de cada consultora.';
+    return;
+  }
+  $('dsm-status').textContent='Um bloco por dia: retornos previstos x feitos, clientes atendidos, leads novos e próximos passos de cada consultora.';
+  const byDay=new Map();
+  for(const row of rows){
+    if(!byDay.has(row.summary_date))byDay.set(row.summary_date,[]);
+    byDay.get(row.summary_date).push(row);
+  }
+  for(const [day,items] of byDay){
+    const wrap=node('article',null,'panel dsm-day');
+    wrap.append(node('h3',dsmDayLabel(day),'dsm-day-title'));
+    const grid=node('div',null,'dsm-grid');
+    for(const item of items)grid.append(dsmCard(item));
+    wrap.append(grid);
+    box.append(wrap);
   }
 }
 function mktStoreKey(task){
@@ -739,7 +966,7 @@ function renderMarketing(){
   };
   kpis.append(
     kpi('Progresso geral do mês',totPct+'%',totD+' de '+totT+' tarefas concluídas',{bar:totPct}),
-    kpi('Tarefas de hoje',totTodayDone+' de '+totToday,people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
+    kpi('Tarefas de hoje',totTodayDone+' de '+totToday+' · '+(totToday?Math.round(100*totTodayDone/totToday):0)+'%',people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
     kpi('Atrasadas',String(totOver),totOver?people.filter(p=>p.overdue).map(p=>p.overdue+' de '+p.full_name.split(' ')[0]).join(' · ')+' — ver alertas':'Nenhuma tarefa atrasada',{warn:totOver>0}),
     kpi('Links de post registrados',String(totLinks),'no mês · '+totLinksToday+' hoje')
   );
@@ -782,6 +1009,20 @@ function renderMarketing(){
       stat((person.links||0)+((person.links||0)===1?' link':' links'),'de post no período')
     );
     card.append(statrow);
+    /* Fase 3: contador do dia por pessoa — fonte today_done/today_total da API. */
+    const todayTotalP=person.today_total||0,todayDoneP=person.today_done||0;
+    const todayPctP=todayTotalP?Math.round(100*todayDoneP/todayTotalP):0;
+    const dayCounter=node('div',null,'mktm-day-counter');
+    const dcHead=node('div',null,'mktm-day-counter-head');
+    dcHead.append(node('span','Tarefas de hoje'),node('strong',todayDoneP+' de '+todayTotalP+' · '+todayPctP+'%'));
+    dayCounter.append(dcHead);
+    const dcBar=node('div',null,'mktm-day-counter-bar');
+    dcBar.setAttribute('role','progressbar');dcBar.setAttribute('aria-label','Tarefas de hoje concluídas de '+person.full_name);
+    dcBar.setAttribute('aria-valuemin','0');dcBar.setAttribute('aria-valuemax','100');dcBar.setAttribute('aria-valuenow',String(todayPctP));
+    const dcFill=document.createElement('i');dcFill.style.width=todayPctP+'%';dcBar.append(dcFill);
+    dayCounter.append(dcBar);
+    if(!todayTotalP)dayCounter.append(node('p','Nenhuma tarefa marcada para hoje.','mktm-mlabel'));
+    card.append(dayCounter);
     /* lista: hoje + atrasadas, com status e selo de post */
     const mine=person.tasks||[];
     const todayTasks=mine.filter(t=>t.scheduled_on===day);
@@ -845,25 +1086,43 @@ function renderMarketing(){
     alertsBox.append(alerts);
   }
 }
+function scheduleDayExecutionRetry(){
+  if(dayExecutionRetryTimer||dayExecutionRetryCount>=4)return;
+  dayExecutionRetryCount++;
+  dayExecutionRetryTimer=setTimeout(()=>{
+    dayExecutionRetryTimer=null;
+    if(view==='team-day')void loadDayExecution();
+  },6000);
+}
 async function loadDayExecution(){
   const request=++dayExecutionRequest;
+  if(dayExecutionRetryTimer){clearTimeout(dayExecutionRetryTimer);dayExecutionRetryTimer=null;}
   dayExecutionNotice='Consultando os retornos do dia…';
   if(view==='team-day')renderTeamDay();
   try{
     const result=await api('/api/crm-master?view=return-execution');
     if(request!==dayExecutionRequest)return;
-    dayExecutionRecords=null;
     dayExecutionDay=result.day;
-    dayExecutionNotice=result.partial
-      ?'O relatório recebeu dados parciais. Os totais ficam indisponíveis.'
-      :'Execução indisponível para a data atual.';
     if(!result.partial&&Array.isArray(result.tasks)){
       dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
+      dayExecutionFailed=false;
+      dayExecutionRetryCount=0;
+      dayExecutionNotice='';
+    }else{
+      // Parcial não substitui o último bom resultado; agenda nova tentativa.
+      dayExecutionFailed=true;
+      dayExecutionNotice='O relatório recebeu dados parciais. Os totais ficam indisponíveis.';
+      scheduleDayExecutionRetry();
     }
   }catch{
     if(request!==dayExecutionRequest)return;
-    dayExecutionRecords=null;
-    dayExecutionNotice='Falha ao consultar os retornos. Clique em Atualizar para tentar novamente.';
+    // Falha transitória NÃO apaga o último resultado bom: a seção segue com os
+    // dados anteriores (sinalizados) e tenta de novo sozinha, sem travar.
+    dayExecutionFailed=true;
+    dayExecutionNotice=dayExecutionRecords
+      ?'Falha ao atualizar os retornos. Exibindo os últimos dados carregados; nova tentativa automática em instantes.'
+      :'Falha ao consultar os retornos. Nova tentativa automática em instantes.';
+    scheduleDayExecutionRetry();
   }
   if(view==='team-day')renderTeamDay();
 }
@@ -906,9 +1165,39 @@ function countPendingContacts(items){
 }
 function renderDayExecution(owner,records,pendingContacts){
   renderDayExecutionDetails(owner,records);
+  /* Fase 3: total da equipe — soma dos planned/done que summarizeDayExecution
+     já calcula por consultora a partir da view return-execution de hoje.
+     Sem registros (records nulo/parcial), o total fica indisponível: nada é estimado. */
+  const teamCount=$('day-execution-team-count'),teamBar=$('day-execution-team-bar'),teamNote=$('day-execution-team-note');
+  if(teamCount&&teamBar&&teamNote){
+    if(records){
+      let teamPlanned=0,teamDone=0;
+      for(const consultant of consultants){
+        const metrics=summarizeDayExecution(records[consultant.id]);
+        if(metrics){teamPlanned+=metrics.planned;teamDone+=metrics.done;}
+      }
+      const teamPct=teamPlanned?Math.round(100*teamDone/teamPlanned):0;
+      teamCount.textContent=teamDone+' de '+teamPlanned+' · '+teamPct+'%';
+      teamBar.value=teamPct;
+      teamNote.textContent=teamPlanned
+        ?(teamDone>=teamPlanned?'Todos os retornos de hoje da equipe foram concluídos.':'Falta(m) '+(teamPlanned-teamDone)+' retorno(s) para a equipe fechar o dia.')
+        :'Nenhum retorno marcado para hoje.';
+      if(dayExecutionFailed)teamNote.textContent+=' Exibindo os últimos dados carregados; a atualização falhou e será tentada de novo automaticamente.';
+    }else{
+      teamCount.textContent=dayExecutionFailed?'—':'Consultando…';
+      teamBar.value=0;
+      teamNote.textContent=dayExecutionFailed
+        ?'Não foi possível consultar os retornos agora. Nova tentativa automática em instantes.'
+        :'Consultando os retornos do dia…';
+    }
+  }
   $('day-execution-status').textContent=records
-    ?'Selecione um consultor para abrir a fila do dia e os registros de retorno.'
-    :'Execução indisponível para a data atual.';
+    ?(dayExecutionFailed
+      ?'Exibindo os últimos dados carregados; a atualização será tentada de novo automaticamente.'
+      :'Selecione um consultor para abrir a fila do dia e os registros de retorno.')
+    :(dayExecutionFailed
+      ?'Falha temporária ao consultar os retornos do dia. Nova tentativa automática em instantes; o restante da seção segue disponível.'
+      :'Consultando os retornos do dia…');
   $('day-execution').replaceChildren(...consultants.map(consultant=>{
     const card=node('button',null,'day-execution-card');
     card.type='button';
@@ -925,7 +1214,8 @@ function renderDayExecution(owner,records,pendingContacts){
         card.append(progress);
       }
       card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
-    }else card.append(node('small','Execução sem registro'));
+    }else if(records)card.append(node('small','Nenhum retorno agendado para hoje'));
+    else card.append(node('small',dayExecutionFailed?'Sem dados no momento · falha temporária na consulta':'Consultando…'));
     const pending=pendingContacts.get(consultant.id)||0;
     card.append(node('small',pending+(pending===1?' contato com pendência na fila':' contatos com pendências na fila')+(partial?' · dados parciais':'')));
     card.onclick=()=>{
@@ -1099,6 +1389,17 @@ function renderSummary(){
   $('result-coverage').textContent=(partial?'Carteira parcial. ':'')+newLeads+' de '+total+
     ' contatos na etapa Novo lead. Os resultados refletem as etapas cadastradas no CRM. Testes da Muse ficam fora dos indicadores comerciais.';
   $('result-total').textContent=total;$('result-won').textContent=won;
+  const money=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const salesWithValue=commercial.filter(l=>l.stage==='ganho'&&l.sale_value!=null&&Number(l.sale_value)>=0);
+  const proposalsWithValue=commercial.filter(l=>l.proposal_value!=null&&Number(l.proposal_value)>0);
+  if(salesWithValue.length){$('result-ticket').textContent=money(salesWithValue.reduce((a,l)=>a+Number(l.sale_value),0)/salesWithValue.length);$('result-ticket-note').textContent='Média de '+salesWithValue.length+' venda(s) com valor registrado';}
+  else{$('result-ticket').textContent='—';$('result-ticket-note').textContent='Sem valores registrados ainda';}
+  if(proposalsWithValue.length){$('result-proposals-value').textContent=money(proposalsWithValue.reduce((a,l)=>a+Number(l.proposal_value),0));$('result-proposals-value-note').textContent='Soma de '+proposalsWithValue.length+' proposta(s) com valor registrado';}
+  else{$('result-proposals-value').textContent='—';$('result-proposals-value-note').textContent='Sem valores registrados ainda';}
+  const soldBoth=salesWithValue.filter(l=>l.proposal_value!=null&&Number(l.proposal_value)>0);
+  const convBase=soldBoth.reduce((a,l)=>a+Number(l.proposal_value),0),convGot=soldBoth.reduce((a,l)=>a+Number(l.sale_value),0);
+  if(soldBoth.length&&convBase){$('result-value-conversion').textContent=(100*convGot/convBase).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';$('result-value-conversion-note').textContent='Vendido ÷ proposto em '+soldBoth.length+' venda(s) com os dois valores';}
+  else{$('result-value-conversion').textContent='—';$('result-value-conversion-note').textContent='Sem valores registrados ainda';}
   $('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
   const overview=[],table=[];
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -1122,6 +1423,7 @@ function renderSummary(){
   }
   fillTable('overview-consultants',overview);fillTable('consultants-table',table);
   $('overview-activity').textContent=commercial.filter(unread).length+' contato(s) com nova atividade · '+commercial.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=72).length+' contato(s) ativos sem movimentação há pelo menos 3 dias.';
+  renderGoalsProgress();
   const pipeline=[];
   for(const [stage,label] of Object.entries(labels)){
     const row=node('div',null,'pipeline-row');row.append(node('span',label));
@@ -1294,7 +1596,7 @@ async function load(){
     }
     $('global-nav').hidden=$('global-listings-nav').hidden=data.canViewGlobal!==true;
     if((view==='global'||view==='global-listings')&&$('global-nav').hidden){clearGlobalActivity();resetListings();setView('overview')}
-    populateFilters();renderSummary();renderConversations();
+    populateFilters();renderSummary();renderConversations();void loadMonthlyGoals();
     $('master-data').hidden=false;$('nav').hidden=false;
     if(view==='access')void accessPanel?.load();
     if(view==='team-day')void loadDayExecution();
@@ -1316,6 +1618,120 @@ async function load(){
     $('master-login').hidden=e.status!==401;
   }finally{$('refresh').disabled=false}
 }
+
+// ===== Metas mensais e diárias (M3) — tabela crm_monthly_goals =====
+const goalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propostas enviadas',vendas:'Vendas'};
+const goalSlugs=['aline','juliana','grasiele'];
+const goalSlugOf=c=>{const slug=(c?.full_name||'').trim().split(/\s+/)[0].normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();return goalSlugs.includes(slug)?slug:null};
+let monthlyGoals=[],goalsLoaded=false;
+const goalMonthKeyOf=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(d);
+const goalDayKeyOf=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(d);
+const goalMonthLabel=key=>{const [y,m]=key.split('-');return new Date(Date.UTC(+y,+m-1,1)).toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'})};
+function goalCount(goal,dayOnly){
+  const monthKey=String(goal.reference_month).slice(0,7);
+  return businessLeads().filter(l=>{
+    if(!l.created_at)return false;
+    const created=new Date(l.created_at);
+    if(goalMonthKeyOf(created)!==monthKey)return false;
+    if(dayOnly&&goalDayKeyOf(created)!==goalDayKeyOf(new Date()))return false;
+    if(goal.scope==='consultora'&&l.owner_consultant_id!==goal.consultant_id)return false;
+    if(goal.metric==='leads_atendidos')return true;
+    if(goal.metric==='propostas_enviadas')return ['proposta','followup','negociacao','ganho'].includes(l.stage);
+    return l.stage==='ganho';
+  }).length;
+}
+const goalScopeLabel=g=>g.scope==='loja'?'Loja':(consultants.find(c=>c.id===g.consultant_id)?.full_name||'Consultora');
+function renderGoalsProgress(){
+  const box=$('overview-goals');if(!box)return;
+  if(!goalsLoaded){box.replaceChildren(node('p','Carregando metas…','empty'));return}
+  const mk=goalMonthKeyOf(new Date());
+  const current=monthlyGoals.filter(g=>String(g.reference_month).slice(0,7)===mk);
+  if(!current.length){box.replaceChildren(node('p','Nenhuma meta cadastrada para '+goalMonthLabel(mk)+'. Cadastre na seção Metas mensais.','empty'));return}
+  const list=node('div');
+  for(const g of current){
+    const done=goalCount(g,false),target=Number(g.monthly_target||0);
+    const pct=target?Math.min(100,Math.round(100*done/target)):0;
+    const row=node('p');
+    row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(done+' de '+target+' no mês ('+pct+'%)'));
+    if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalCount(g,true)+' de '+g.daily_target));
+    list.append(row);
+  }
+  box.replaceChildren(list);
+}
+function renderGoalsTable(){
+  const status=$('goals-status'),tbody=$('goals-rows');if(!status||!tbody)return;
+  const sel=$('goal-consultant');const prev=sel.value;
+  sel.replaceChildren(node('option','Selecione'));sel.children[0].value='';
+  for(const c of consultants){if(!goalSlugOf(c))continue;const o=node('option',c.full_name);o.value=c.id;sel.append(o)}
+  if([...sel.options].some(o=>o.value===prev))sel.value=prev;
+  if(!goalsLoaded){status.textContent='Consultando as metas…';return}
+  status.textContent=monthlyGoals.length?monthlyGoals.length+' meta(s) cadastrada(s).':'Nenhuma meta cadastrada ainda. Use o formulário acima para criar a primeira.';
+  const rows=[];
+  const sorted=[...monthlyGoals].sort((a,b)=>String(b.reference_month).localeCompare(String(a.reference_month))||goalScopeLabel(a).localeCompare(goalScopeLabel(b))||a.metric.localeCompare(b.metric));
+  for(const g of sorted){
+    const tr=node('tr');
+    const isCurrent=String(g.reference_month).slice(0,7)===goalMonthKeyOf(new Date());
+    tr.append(td(goalScopeLabel(g)),td(goalMonthLabel(String(g.reference_month).slice(0,7))),td(goalMetrics[g.metric]||g.metric),td(g.monthly_target),td(g.daily_target==null?'—':g.daily_target),td(isCurrent?goalCount(g,false):'—'),td(g.note||'—'));
+    const actions=td('');
+    const edit=node('button','Editar','refresh');edit.type='button';edit.onclick=()=>fillGoalForm(g);
+    const del=node('button','Excluir','refresh');del.type='button';del.onclick=()=>void deleteGoal(g);
+    actions.append(edit,document.createTextNode(' '),del);
+    tr.append(actions);rows.push(tr);
+  }
+  tbody.replaceChildren(...rows);
+}
+async function loadMonthlyGoals(){
+  try{
+    const {data,error}=await sb.from('crm_monthly_goals').select('*').order('reference_month',{ascending:false});
+    if(error)throw error;
+    monthlyGoals=data||[];goalsLoaded=true;
+  }catch{goalsLoaded=true;monthlyGoals=[];const st=$('goals-status');if(st)st.textContent='Não foi possível consultar as metas agora.';}
+  renderGoalsTable();renderGoalsProgress();
+}
+function fillGoalForm(g){
+  $('goal-id').value=g.id;$('goal-scope').value=g.scope;
+  $('goal-consultant').disabled=g.scope!=='consultora';
+  if(g.scope==='consultora')$('goal-consultant').value=g.consultant_id;
+  $('goal-month').value=String(g.reference_month).slice(0,7);
+  $('goal-metric').value=g.metric;$('goal-monthly').value=g.monthly_target;
+  $('goal-daily').value=g.daily_target==null?'':g.daily_target;$('goal-note').value=g.note||'';
+  $('goal-save').textContent='Salvar alterações';$('goal-cancel').hidden=false;
+  $('goal-form-status').textContent='Editando a meta de '+goalScopeLabel(g)+' · '+goalMetrics[g.metric]+'.';
+  $('goal-form').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function resetGoalForm(){
+  $('goal-form').reset();$('goal-id').value='';$('goal-consultant').disabled=true;
+  $('goal-save').textContent='Salvar meta';$('goal-cancel').hidden=true;$('goal-form-status').textContent='';
+}
+async function deleteGoal(g){
+  if(!confirm('Excluir a meta de '+goalScopeLabel(g)+' · '+goalMetrics[g.metric]+' ('+goalMonthLabel(String(g.reference_month).slice(0,7))+')?'))return;
+  const {error}=await sb.from('crm_monthly_goals').delete().eq('id',g.id);
+  $('goal-form-status').textContent=error?'Não foi possível excluir: '+error.message:'Meta excluída.';
+  if(!error){resetGoalForm();await loadMonthlyGoals()}
+}
+$('goal-scope').addEventListener('change',()=>{$('goal-consultant').disabled=$('goal-scope').value!=='consultora'});
+$('goal-cancel').addEventListener('click',resetGoalForm);
+$('goal-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const scope=$('goal-scope').value,month=$('goal-month').value,metric=$('goal-metric').value;
+  const monthly=Number($('goal-monthly').value);
+  const dailyRaw=$('goal-daily').value;const daily=dailyRaw===''?null:Number(dailyRaw);
+  if(!month||!Number.isInteger(monthly)||monthly<0){$('goal-form-status').textContent='Informe o mês e uma meta mensal válida (número inteiro a partir de 0).';return}
+  if(daily!==null&&(!Number.isInteger(daily)||daily<0)){$('goal-form-status').textContent='A meta diária precisa ser um número inteiro a partir de 0, ou ficar vazia.';return}
+  const payload={scope,reference_month:month+'-01',metric,monthly_target:monthly,daily_target:daily,note:$('goal-note').value.trim()||null,updated_at:new Date().toISOString()};
+  if(scope==='consultora'){
+    const c=consultants.find(x=>x.id===$('goal-consultant').value);
+    const slug=c?goalSlugOf(c):null;
+    if(!c||!slug){$('goal-form-status').textContent='Selecione a consultora da meta.';return}
+    payload.consultant_id=c.id;payload.consultant_slug=slug;
+  }else{payload.consultant_id=null;payload.consultant_slug=null}
+  const id=$('goal-id').value;
+  const {error}=id?await sb.from('crm_monthly_goals').update(payload).eq('id',id):await sb.from('crm_monthly_goals').insert(payload);
+  if(error){$('goal-form-status').textContent='Não foi possível salvar: '+error.message;return}
+  resetGoalForm();$('goal-form-status').textContent='Meta salva.';
+  await loadMonthlyGoals();
+});
+
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});

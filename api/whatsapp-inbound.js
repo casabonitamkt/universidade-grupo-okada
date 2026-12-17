@@ -4,7 +4,10 @@
 // Nasce desligado (WHATSAPP_WEBHOOK_ENABLED) e o adaptador da ponte nasce
 // restrito aos telefones de teste. Nenhum conteúdo de cliente é registrado.
 const { createHmac, createHash, timingSafeEqual } = require('node:crypto');
-const MAX_BODY = 256 * 1024;
+// 4 MB: os payloads de history da coexistência (180 dias) podem trazer
+// milhares de mensagens num único webhook. O fluxo do número oficial usa
+// corpos pequenos e não muda com este limite maior.
+const MAX_BODY = 4 * 1024 * 1024;
 
 function sameToken(actual, expected) {
   if (typeof actual !== 'string' || actual.length > 512) return false;
@@ -98,6 +101,23 @@ module.exports = async function handler(req, res) {
     }
   } else {
     logDelivery('signed_without_actionable_messages');
+  }
+
+  // Coexistência das consultoras (Fase 0): roteador multicanal por
+  // metadata.phone_number_id. Este gancho roda DEPOIS do fluxo do número
+  // oficial, sem alterá-lo: o módulo lib/consultant-coexistence.cjs só
+  // ingere os campos dos números cadastrados em crm_consultant_channels,
+  // atrás da flag BRIDGE_CONSULTANT_COEX_ENABLED (desligada por padrão —
+  // sem a flag, devolve 'disabled' sem tocar em rede nem em banco) e é
+  // SÓ-INGESTÃO: nunca responde nesses números.
+  try {
+    const coex = require('../lib/consultant-coexistence.cjs');
+    const coexStatus = await coex.maybeIngestConsultantEvent(event, env);
+    if (coexStatus !== 'disabled' && coexStatus !== 'no_consultant_items') {
+      console.info('whatsapp_consultant_coex_result', coexStatus);
+    }
+  } catch {
+    console.error('whatsapp_consultant_coex_failed', 'adapter_error');
   }
   return res.status(200).end();
 };

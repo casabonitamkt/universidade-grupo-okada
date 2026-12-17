@@ -107,7 +107,7 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="conversation-list"/);
   assert.match(html,/id="followup"/);
   assert.match(html,/id="result-conversion"/);
-  assert.match(html,/Aguardando integração de PDFs/);
+  assert.match(html,/id="result-proposals-value-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
 test('Master exige sessão e não aceita POST',async()=>{
@@ -215,6 +215,7 @@ test('Master mantém o atendimento do dia mesmo quando a última mensagem é do 
     {...base,id:'replied',latest_outgoing:[{event_at:'2026-12-05T03:00:00Z'}]},
     {...base,id:'older',latest_outgoing:[{event_at:'2026-12-05T02:59:59Z'}]},
     {...base,id:'incoming',latest_outgoing:[]},
+    {...base,id:'protocol-only',crm_last_message_direction:'saida',last_message_at:'2026-12-05T12:45:00Z',latest_outgoing:[]},
     {...base,id:'closed',stage:'ganho',latest_outgoing:[{event_at:'2026-12-05T12:00:00Z'}]},
     {...base,id:'other',owner_consultant_id:MARKETING,latest_outgoing:[{event_at:'2026-12-05T12:00:00Z'}]},
   ],'2026-12-05',THIAGO,Date.parse('2026-12-05T16:00:00Z'));
