@@ -518,6 +518,11 @@
           <div class="day-column"><h3><span class="day-dot is-next" aria-hidden="true"></span>Próximas <span id="day-count-next" class="day-count"></span></h3><div id="day-col-next" class="followup-list"></div></div>
         </div>
       </section>
+      <section id="my-goals" class="today-queue-panel" hidden aria-labelledby="my-goals-heading">
+        <h2 id="my-goals-heading">Suas metas do mês</h2>
+        <div id="my-goals-list"></div>
+        <p class="small-note">Realizado calculado dos seus leads no CRM (sem testes): leads atendidos = leads criados no período; propostas enviadas = leads do período já na etapa de proposta ou além; vendas = etapa Venda concluída.</p>
+      </section>
       <section id="architects-today" class="today-queue-panel architects-today" hidden aria-labelledby="architects-today-heading">
         <div class="day-start-head">
           <div>
@@ -3672,6 +3677,49 @@ async function loadConsultantLeads(owner){
   }
 }
 let prospectingRefreshPending=false;
+
+// ===== Metas do mês da consultora (M3) — tabela crm_monthly_goals =====
+const myGoalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propostas enviadas',vendas:'Vendas'};
+function myGoalCount(metric,dayOnly){
+  const monthKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date());
+  const dayKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  return leads.filter(l=>{
+    if(l.is_test===true||!l.created_at)return false;
+    const created=new Date(l.created_at);
+    if(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(created)!==monthKey)return false;
+    if(dayOnly&&new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(created)!==dayKey)return false;
+    if(metric==='leads_atendidos')return true;
+    if(metric==='propostas_enviadas')return ['proposta','followup','negociacao','ganho'].includes(l.stage);
+    return l.stage==='ganho';
+  }).length;
+}
+async function loadMyGoals(userId){
+  const panel=el('my-goals'),list=el('my-goals-list');
+  if(!panel||!list)return;
+  try{
+    const monthKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date());
+    const {data,error}=await sb.from('crm_monthly_goals').select('*').eq('reference_month',monthKey+'-01');
+    if(error)throw error;
+    const goals=(data||[]).filter(g=>g.scope==='loja'||g.consultant_id===userId);
+    if(!goals.length){panel.hidden=true;return}
+    list.replaceChildren();
+    for(const g of goals){
+      const own=g.scope==='consultora';
+      const line=document.createElement('p');
+      let text;
+      if(own){
+        text=myGoalMetrics[g.metric]+' — mês: '+myGoalCount(g.metric,false)+' de '+g.monthly_target;
+        if(g.daily_target!=null)text+=' · hoje: '+myGoalCount(g.metric,true)+' de '+g.daily_target;
+      }else{
+        text='Meta da loja · '+myGoalMetrics[g.metric]+' — mês: meta de '+g.monthly_target+' (você: '+myGoalCount(g.metric,false)+')';
+        if(g.daily_target!=null)text+=' · hoje: você '+myGoalCount(g.metric,true)+' (meta diária da loja: '+g.daily_target+')';
+      }
+      line.textContent=text;
+      list.append(line);
+    }
+    panel.hidden=false;
+  }catch{panel.hidden=true}
+}
 async function load(){
   if(demoMode)return;
   // Evita requisições sobrepostas e pausa consultas em segundo plano.
@@ -3688,6 +3736,7 @@ async function load(){
       return;
     }
     renderLeads(await loadConsultantLeads(user.id));
+    void loadMyGoals(user.id);
     if(openNotificationLead){const target=leads.find(l=>l.id===openNotificationLead);openNotificationLead=null;if(target)await openLead(target);else setSync('O lead da notificação não está mais nesta carteira.');}
     const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
     el('prospecting-nav').hidden=false;
