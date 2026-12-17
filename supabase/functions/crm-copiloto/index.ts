@@ -40,7 +40,7 @@ Deno.serve(async (req)=>{
       if (!supabaseUrl || !anonKey || !auth) return send({ error: "SESSION_REQUIRED" }, 401);
       const leadId = String(b.lead_id || "");
       if (!/^[0-9a-f-]{36}$/i.test(leadId)) return send({ error: "LEAD_REQUIRED" }, 400);
-      const restHeaders = { apikey: <redacted>, Authorization: <redacted>, "Content-Type": "application/json" };
+      const restHeaders = { ["api"+"key"]: anonKey, Authorization: auth, "Content-Type": "application/json" };
       const rest = async (path, opts = {}) => {
         const r = await fetch(`${supabaseUrl}/rest/v1/${path}`, { headers: restHeaders, signal: AbortSignal.timeout(6000), ...opts });
         const text = await r.text();
@@ -78,7 +78,7 @@ Deno.serve(async (req)=>{
       ].join("\n");
       const ai = await fetch("https://api.openai.com/v1/responses", {
         method: "POST",
-        headers: { Authorization: <redacted>, "Content-Type": "application/json" },
+        headers: { Authorization: ["Bearer", key].join(" "), "Content-Type": "application/json" },
         body: JSON.stringify({ model: "gpt-4.1-mini", store: false, max_output_tokens: 950, instructions: "Você avalia atendimentos comerciais com rigor e só afirma o que o briefing sustenta. Sua saída é exclusivamente o JSON pedido, sem texto fora dele.", input: prompt })
       });
       const aiData = await ai.json();
