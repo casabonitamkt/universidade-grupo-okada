@@ -256,6 +256,10 @@ video.media-preview{width:min(100%,580px)}
 <section id="daily-summaries" class="section" hidden>
 <h2>Resumo diário das consultoras</h2>
 <p class="note" id="dsm-status" role="status">Consultando os resumos diários…</p>
+<article class="panel"><h3>Nota média do atendimento · Copiloto (mês atual)</h3>
+<p class="note" id="csm-status" role="status">Consultando as notas do Copiloto…</p>
+<div id="csm-list"></div>
+</article>
 <div id="dsm-days"></div>
 </section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
@@ -726,9 +730,35 @@ async function loadDailySummaries(){
     const result=await api('/api/crm-master?view=daily-summaries&days=14');
     if(request!==dailySummariesRequest)return;
     renderDailySummaries(result);
+    void loadCopilotScores();
   }catch{
     if(request!==dailySummariesRequest)return;
     $('dsm-status').textContent='Falha ao consultar os resumos diários. Clique em Atualizar para tentar novamente.';
+  }
+}
+let copilotScoresRequest=0;
+async function loadCopilotScores(){
+  const request=++copilotScoresRequest;
+  try{
+    const result=await api('/api/crm-master?view=copilot-scores');
+    if(request!==copilotScoresRequest)return;
+    const box=$('csm-list');box.innerHTML='';
+    const scores=Array.isArray(result.scores)?result.scores:[];
+    if(!scores.length){
+      $('csm-status').textContent='Ainda não há análises de atendimento registradas neste mês. As notas aparecem aqui quando uma consultora encerrar um atendimento com o Copiloto.';
+      return;
+    }
+    $('csm-status').textContent='Média das análises pós-atendimento gravadas pelo Copiloto em '+result.month+'.';
+    const table=node('table',null,'');const tbody=node('tbody');
+    for(const item of scores){
+      const tr=node('tr');
+      tr.append(node('td',item.consultant_name),node('td',String(item.average).replace('.',',')),node('td',item.count+' análise(s)'));
+      tbody.append(tr);
+    }
+    table.append(tbody);box.append(table);
+  }catch{
+    if(request!==copilotScoresRequest)return;
+    $('csm-status').textContent='Falha ao consultar as notas do Copiloto. Clique em Atualizar para tentar novamente.';
   }
 }
 function dsmDayLabel(day){
