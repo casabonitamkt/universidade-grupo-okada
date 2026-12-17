@@ -1,6 +1,8 @@
 'use strict';
 
-// Receives only a controlled Direct test. No customer content is stored.
+// Receives Direct events for the configured store accounts: controlled
+// pilot pairs by default, or any sender on those accounts when
+// BRIDGE_INSTAGRAM_LIVE=true. No customer content is stored or logged.
 const { createHmac, createHash, timingSafeEqual } = require('node:crypto');
 const { configuredPilotPairs } = require('../lib/instagram-pilot.cjs');
 const MAX_BODY = 256 * 1024;
@@ -87,19 +89,26 @@ module.exports = async function handler(req, res) {
     return res.status(400).end();
   }
   const entries = event?.object === 'instagram' && Array.isArray(event.entry) ? event.entry : [];
+  // Modo ao vivo (BRIDGE_INSTAGRAM_LIVE=true): qualquer remetente que fale
+  // com uma das contas configuradas casa com o par da conta. Sem a flag,
+  // só casa o remetente de teste pareado (comportamento original).
+  const live = env.BRIDGE_INSTAGRAM_LIVE === 'true';
   let matched=false;
   for(const {account,tester,label} of pairs){
     const received=entries.some(entry=>entry?.id===account&&Array.isArray(entry.messaging)&&
-      entry.messaging.some(item=>item?.sender?.id===tester&&item?.recipient?.id===account&&
-        typeof item.message?.mid==='string'&&!item.message.is_echo));
+      entry.messaging.some(item=>item?.recipient?.id===account&&
+        typeof item.message?.mid==='string'&&!item.message.is_echo&&
+        (live?ACCOUNT_ID.test(item?.sender?.id||''):item?.sender?.id===tester)));
     if(received){
       matched=true;
-      console.info('instagram_internal_direct_received',label);
+      console.info(live?'instagram_live_direct_received':'instagram_internal_direct_received',label);
     }
   }
   if(matched){
     // Ponte do pré-atendimento (Direct): nasce desligada e restrita aos
-    // remetentes de teste; nunca quebra o receptor.
+    // remetentes de teste; com BRIDGE_INSTAGRAM_LIVE=true o adaptador
+    // atende clientes reais nas contas configuradas. Nunca quebra o
+    // receptor.
     try {
       const { maybeInstagramBridgeReply } = require('../lib/instagram-bridge.cjs');
       const bridgeStatus = await maybeInstagramBridgeReply(event);
