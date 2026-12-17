@@ -4,6 +4,8 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'tests/supabase-migration-versions.test.cjs'
+      - 'tests/consultant-coexistence.test.cjs'
+      - 'lib/consultant-coexistence.cjs'
       - '.github/workflows/supabase-migration-versions.yml'
 permissions:
   contents: read
@@ -16,3 +18,4 @@ jobs:
         with:
           node-version: '24'
       - run: node --test tests/supabase-migration-versions.test.cjs
+      - run: node tests/consultant-coexistence.test.cjs

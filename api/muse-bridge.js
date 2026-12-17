@@ -11,6 +11,7 @@
 //   "external_conversation_id": "id estável da conversa",
 //   "text": "mensagem do cliente",
 //   "has_media": false,          // true quando a mensagem traz foto do ambiente
+//   "has_audio": false,          // true quando a mensagem é um áudio de voz (sem texto)
 //   "project_described": false,  // true quando o cliente já descreveu o projeto
 //   "phone": null,               // opcional, quando o canal fornece
 //   "is_test": true              // obrigatório true em homologação
@@ -36,6 +37,7 @@ function validateEvent(input) {
     text: typeof input?.text === 'string' ? input.text.slice(0, 4000) : '',
     profile_name: typeof input?.profile_name === 'string' && input.profile_name.trim() ? input.profile_name.trim().slice(0, 120) : null,
     has_media: Boolean(input?.has_media),
+    has_audio: Boolean(input?.has_audio),
     project_described: Boolean(input?.project_described),
     phone: typeof input?.phone === 'string' ? input.phone : null,
     is_test: Boolean(input?.is_test),
@@ -44,7 +46,7 @@ function validateEvent(input) {
   if (!event.channel_account_id || !event.external_contact_id || !event.external_conversation_id) {
     throw new m.ApiError(400, 'invalid_event_ids');
   }
-  if (!event.text && !event.has_media) throw new m.ApiError(400, 'empty_message');
+  if (!event.text && !event.has_media && !event.has_audio) throw new m.ApiError(400, 'empty_message');
   return event;
 }
 

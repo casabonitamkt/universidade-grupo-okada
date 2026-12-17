@@ -206,3 +206,102 @@ curl -X POST https://universidade-grupo-okada.vercel.app/api/muse-bridge \
 Repetir a conversa no mesmo `external_conversation_id`, informando
 `has_media: true` na mensagem da foto, até a resposta trazer
 `"ready": true` e um `lead_id` — o card deve aparecer no CRM como teste.
+
+## Coexistência das consultoras — Fase 0 (17/12/2026, construído e testado localmente)
+
+Decisão do Bruno (17/12/2026): conectar os números de WhatsApp Business
+da Aline (99773-0215), da Juliana (99773-0183) e da Grasiele (99773-0208)
+à Cloud API em modo **coexistência**, para o CRM acompanhar as conversas
+delas e o Copiloto dar nota — elas continuam atendendo pelo app. Piloto:
+Grasiele, com **histórico de 180 dias compartilhado** (aprovado pelo
+Bruno; o aceite final é dela, no app). Plano completo:
+`files/conexao-coexistencia-consultoras/plano-coexistencia-consultoras.md`
+(na pasta do goal, fora deste pacote).
+
+### Arquivos desta fase
+
+- `supabase/migrations/20261217192557_consultant_coexistence.sql` — tabelas
+  `crm_consultant_channels` (número → consultora, com o termômetro
+  `last_echo_at`), `crm_consultant_conversations`,
+  `crm_consultant_messages` (dedup por `wamid`),
+  `crm_consultant_history_jobs` (fila do histórico),
+  `crm_consultant_signup_events` (session logging) e
+  `crm_consultant_alerts` (silêncio). Pré-cadastra as 3 consultoras como
+  `pending`, sem `phone_number_id`. **AINDA NÃO APLICADA.**
+- `lib/consultant-coexistence.cjs` — módulo **SÓ-INGESTÃO**: consome
+  `messages`, `smb_message_echoes` (incl. edit/revoke),
+  `smb_app_state_sync`, `history` (enfileira; processamento assíncrono) e
+  `account_update` dos `phone_number_id`s de consultoras; dedup por
+  wamid; vínculo ao lead por telefone+consultora (sem match = conversa
+  `unlinked`/`suggested`, nunca cria card). **Trava central: nenhum
+  caminho de envio** — o módulo não importa adaptador de envio nem chama
+  a Graph API; a ponte nunca atende cliente nesses números. Flag
+  `BRIDGE_CONSULTANT_COEX_ENABLED` (default **false**).
+- `api/whatsapp-inbound.js` — roteador multicanal: o fluxo do número
+  oficial roda **exatamente como antes**; ao final, o gancho da
+  coexistência processa os números de consultora (com a flag desligada,
+  devolve `disabled` sem tocar em rede/banco). Único outro ajuste:
+  `MAX_BODY` de 256 KB → 4 MB (payloads de history).
+- `lib/embedded-signup-coexistence.cjs` +
+  `api/embedded-signup-session.js` — o nosso lado do Embedded Signup de
+  coexistência: `buildLaunchConfig` (extras do FB.login com
+  `featureType: whatsapp_business_app_onboarding`, sessionInfoVersion 3)
+  e o endpoint de **session logging** (protegido pela credencial dos
+  despachantes; grava só o resumo do evento — `code`/token são removidos
+  na sanitização; na conclusão, amarra o `phone_number_id` ao canal da
+  consultora, sem ativar nada).
+- `api/consultant-history-dispatch.js` — drena a fila de history
+  (cron de 1 min no `vercel.json` do pacote; com a flag desligada,
+  responde 200 sem tocar na fila).
+- `api/consultant-coex-monitor.js` — monitor de silêncio: número ativo
+  com `last_echo_at` há mais de 48h em dia útil (America/Sao_Paulo) gera
+  alerta em `crm_consultant_alerts` (máx. 1/número/24h). Cron seg–sex
+  12:00 UTC (09:00 em SP) no `vercel.json` do pacote.
+- `tests/consultant-coexistence.test.cjs` — 12 cenários com Supabase
+  falso em memória: flag desligada, messages, echoes + dedup,
+  edit/revoke, history em lote + dedup cruzada, account_update, número
+  oficial ignorado, vínculo linked × suggested, monitor de silêncio,
+  trava de só-ingestão no código-fonte, embedded signup/session logging
+  e regressão do adaptador oficial. **Todos passando em 17/12/2026.**
+
+### Para deployar (junto do lote, sem ativar nada)
+
+1. Aplicar a migration no Supabase (Management API ou SQL editor).
+2. Merge do PR desta fase; conferir que o `vercel.json` da raiz soma os
+   2 crons novos **sem** perder os redirects nem o cron do
+   bridge-dispatch (atenção ao limite de crons do plano Vercel — se
+   bater, o despachante de history pode ser chamado por cron externo
+   com o header do segredo, como já documentado para o bridge-dispatch).
+3. **NÃO** criar `BRIDGE_CONSULTANT_COEX_ENABLED` ainda (ou criar em
+   `false`): a flag só liga na sessão do piloto, para o número da
+   Grasiele, depois da assinatura dos campos novos.
+4. Regressão pós-deploy: `/api/muse-status` 200, receptor WhatsApp
+   respondendo 503/401 como hoje, e uma mensagem de teste no número
+   oficial fechando o fluxo normal.
+
+### Pendências de painel / sessão conjunta (NÃO são código)
+
+1. **Configuração de Embedded Signup no app Casa Bonita CRM** (painel
+   Meta, com o Kauã no Mac): criar a configuração de login para
+   empresas com a feature de onboarding de Business app users + session
+   logging apontando para `/api/embedded-signup-session`, e obter o
+   **config_id** → env `WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID` na Vercel.
+2. **Página de lançamento** do fluxo (botão "Conectar WhatsApp da
+   consultora" no painel do CRM, com o SDK do Facebook): trabalho de
+   front do CRM — o back já entrega `buildLaunchConfig` e o endpoint de
+   session logging prontos.
+3. **Assinatura dos campos novos** (`smb_message_echoes`,
+   `smb_app_state_sync`, `history`, `account_update`) no
+   `subscribed_apps` da WABA para o app Casa Bonita CRM: preparada, mas
+   **não executada** nesta fase — fazer na sessão do piloto, conferindo
+   em seguida que o campo `messages` do número oficial segue intacto.
+4. **Sessão do piloto com a Grasiele** (~30–45 min): Kauã no Mac +
+   Grasiele com o celular (app ≥ 2.24.17, aberto) + Bruno disponível
+   para aprovações de admin da WABA. Nela: rodar o Embedded Signup,
+   ela aceitar compartilhar o histórico, disparar a sincronização
+   (janela única de 24h), atribuir o `phone_number_id` ao usuário de
+   sistema Ponte Muse, ligar a flag e rodar os testes de aceite da
+   seção 7.4 do plano.
+5. Pergunta prévia à Grasiele (bloqueadora): ela usa **listas de
+   transmissão** nesse número hoje? (viram somente leitura na
+   coexistência.)

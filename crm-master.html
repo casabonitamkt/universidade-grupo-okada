@@ -19,7 +19,7 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:#273328;text-deco
 .sidebar-bottom small{color:#4C594D}
 main{margin-left:230px;padding:25px clamp(15px,2.2vw,38px) 40px;min-height:100vh}
 .eyebrow{color:var(--gold);letter-spacing:.15em;font-weight:750;font-size:10px}.page-head{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:24px}
-h1{font-size:clamp(23px,2.7vw,35px);line-height:1.2;margin:5px 0}h2{font-size:18px;margin:0 0 12px}h3{font-size:14px;margin:0}
+h1{font-size:clamp(23px,2.7vw,35px);line-height:1.2;margin:5px 0}h2{font-size:18px;margin:0 0 12px;font-weight:750}h3{font-size:14px;margin:0}
 .sub{color:var(--muted);font-size:12px;margin:0}.status{font-size:11px;color:#4C594D}
 .refresh{border:1px solid #839780;border-radius:9px;padding:9px 14px;background:#FFFFFF;color:#273328}
 .page-actions{display:flex;align-items:stretch;justify-content:flex-end;flex-wrap:wrap;gap:8px}
@@ -96,6 +96,7 @@ video.media-preview{width:min(100%,580px)}
 .day-execution-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px;color:var(--text);text-align:left}
 .day-execution-card[aria-pressed="true"]{border-color:var(--gold);outline:1px solid var(--gold)}
 .day-execution-card strong,.day-execution-card small{display:block}
+.day-execution-card strong{font-size:1.05rem;font-weight:750}
 .day-execution-card small{margin-top:6px;color:var(--muted)}
 .day-execution-card progress{display:block;width:100%;margin:10px 0 4px;accent-color:var(--gold)}
 
@@ -128,7 +129,7 @@ video.media-preview{width:min(100%,580px)}
 .mktm-kpi span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted,#5C665C);font-weight:700}
 .mktm-kpi b{display:block;font-size:27px;margin-top:3px;font-weight:800}
 .mktm-kpi small{font-size:11.5px;color:var(--muted,#5C665C)}
-.mktm-kpi.warn b{color:#B3402A}
+.mktm-kpi.warn b{color:#B02028}
 .mktm-kpi .bar{height:7px;border-radius:99px;background:#E9E4D2;margin-top:9px;overflow:hidden}
 .mktm-kpi .bar i{display:block;height:100%;background:#486247;border-radius:99px}
 .mktm-people{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -137,7 +138,7 @@ video.media-preview{width:min(100%,580px)}
 .mktm-avatar{width:50px;height:50px;flex:none;border-radius:15px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#22392A;background:linear-gradient(140deg,#C9A86A,#A37F45)}
 .mktm-avatar.alt{background:linear-gradient(140deg,#9DBE9A,#6E8F6A);color:#1E3320}
 .mktm-phead h3{margin:0;font-size:18.5px;line-height:1.15}
-.mktm-phead .area{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#B08D57}
+.mktm-phead .area{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#7D6234}
 .mktm-ring{margin-left:auto;position:relative;width:66px;height:66px;flex:none}
 .mktm-ring svg{transform:rotate(-90deg)}
 .mktm-ring .pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15.5px}
@@ -151,25 +152,36 @@ video.media-preview{width:min(100%,580px)}
 .mktm-stat b{display:block;font-size:14px}
 .mktm-stat span{font-size:10.5px;color:var(--muted,#5C665C);font-weight:600}
 .mktm-stat.bad{border-color:#E5B7A6;background:#FAEAE3}
-.mktm-stat.bad b{color:#B3402A}
+.mktm-stat.bad b{color:#B02028}
 .mktm-today{margin-top:15px;border-top:1px dashed var(--line);padding-top:12px}
 .mktm-today h4{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#5C665C);margin:0 0 9px}
 .mktm-trow{display:flex;align-items:center;gap:9px;padding:6.5px 0;font-size:13px}
 .mktm-trow .dot{width:9px;height:9px;border-radius:50%;flex:none;background:#C9CFC0}
-.mktm-trow .dot.cb{background:#3E5C3F}.mktm-trow .dot.sierra{background:#A05C36}.mktm-trow .dot.outlet{background:#B8862B}.mktm-trow .dot.late{background:#B3402A}.mktm-trow .dot.done{background:#486247}
+.mktm-trow .dot.cb{background:#3E5C3F}.mktm-trow .dot.sierra{background:#A05C36}.mktm-trow .dot.outlet{background:#B8862B}.mktm-trow .dot.late{background:#B02028}.mktm-trow .dot.done{background:#486247}
 .mktm-trow .st{margin-left:auto;font-size:11px;font-weight:700;flex:none}
-.mktm-trow .st.done{color:#486247}.mktm-trow .st.pend{color:#A6AC9E}.mktm-trow .st.late{color:#B3402A}
-.mktm-trow.done .tt{color:#8A9184;text-decoration:line-through}
+.mktm-trow .st.done{color:#486247}.mktm-trow .st.pend{color:#68705F}.mktm-trow .st.late{color:#B02028}
+.mktm-trow.done .tt{color:#68705F;text-decoration:line-through}
 .mktm-trow .lk{font-size:11px;color:#486247;font-weight:700;background:#EFF3E9;border-radius:99px;padding:2.5px 9px;flex:none;text-decoration:none}
 .mktm-trow .when{font-size:11px;color:var(--muted,#5C665C);flex:none;font-weight:600}
 .mktm-person details{margin-top:12px}
 .mktm-person summary{cursor:pointer;font-weight:700;font-size:13px;color:#486247}
 .mktm-alerts{margin-top:14px;background:#FDF3EC;border:1px solid #EBCDBB;border-radius:16px;padding:14px 18px;display:flex;gap:12px;align-items:flex-start}
-.mktm-alerts .ic{flex:none;width:30px;height:30px;border-radius:50%;background:#B3402A;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+.mktm-alerts .ic{flex:none;width:30px;height:30px;border-radius:50%;background:#B02028;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
 .mktm-alerts h4{font-size:13px;color:#8A3B22;margin:4px 0 0}
 .mktm-alerts p{font-size:12.5px;color:#6E4634;line-height:1.55;margin:2px 0 0}
 .mktm-alerts p b{color:#5C2E1B}
 @media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}}
+/* ===== Contadores do dia (Fase 3): X de Y · Z% + barra ===== */
+.mktm-day-counter{margin-top:13px;border-top:1px dashed var(--line);padding-top:11px}
+.mktm-day-counter-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:11.5px;color:var(--muted,#5C665C);font-weight:600}
+.mktm-day-counter-head strong{font-size:16px;font-weight:800;color:var(--text)}
+.mktm-day-counter-bar{height:9px;border-radius:99px;background:#E9E4D2;overflow:hidden;margin-top:7px}
+.mktm-day-counter-bar i{display:block;height:100%;background:linear-gradient(90deg,#486247,#5F7D5C);border-radius:99px}
+.day-team-total{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:14px 16px;margin:12px 0 4px;box-shadow:var(--cb-shadow)}
+.day-team-total-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.86rem;color:var(--muted);font-weight:600}
+.day-team-total-head strong{font-size:1.12rem;font-weight:800;color:var(--text)}
+.day-team-total progress{display:block;width:100%;margin:9px 0 4px;accent-color:var(--gold)}
+.day-team-total .note{margin:4px 0 0}
 /* ===== Resumo diário das consultoras ===== */
 .dsm-day{margin:0 0 16px;padding:18px 20px}
 .dsm-day-title{margin:0 0 12px;font-size:17px;text-transform:capitalize}
@@ -182,6 +194,43 @@ video.media-preview{width:min(100%,580px)}
 .dsm-none{font-size:13px;color:var(--muted,#5C665C);font-style:italic;margin:5px 0}
 .dsm-note{font-size:12.5px;color:#526157;line-height:1.5;margin-top:10px;border-top:1px dashed var(--line);padding-top:9px}
 @media(max-width:900px){.dsm-grid{grid-template-columns:1fr}}
+
+/* ============================================================
+   POLIMENTO VISUAL — mesma linguagem do layout aprovado pelo
+   Bruno em 16/12/2026 (PDF "Proposta visual do novo Início"):
+   cartões brancos com respiro e sombra suave, hierarquia clara
+   nas visões principais (Visão geral, Resumo diário, Metas).
+   Somente apresentação.
+   ============================================================ */
+:root{--cb-red:#B02028;--cb-red-bg:#FCEEEE;--cb-green:#1E784C;--cb-green-bg:#E9F6EE;--cb-shadow:0 1px 2px rgba(32,42,34,.04),0 12px 30px rgba(32,42,34,.05)}
+.card,.panel{border-radius:16px;box-shadow:var(--cb-shadow)}
+.card{padding:19px}
+.card span{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+.card.gold{background:linear-gradient(125deg,#FFFFFF,#F2F5EE)}
+.panel{padding:20px 22px}
+h1{letter-spacing:-.02em}
+h2{letter-spacing:-.015em}
+.nav button.active{box-shadow:inset 3px 0 0 #486247}
+.badge{background:#F0F2EB;font-weight:650}
+th{padding:12px 10px}
+td{padding:13px 10px}
+tbody tr:hover td{background:#FBFAF6}
+/* Visão geral: metas do mês como linhas suaves */
+#overview-goals p{background:#F0F2EB;border:1px solid #E1E7DB;border-radius:10px;padding:10px 13px;margin:8px 0;font-size:13px}
+#overview-goals p.empty{background:transparent;border:0;padding:0;margin:0}
+/* Resumo diário: cartões das consultoras em branco, com respiro */
+.dsm-day{padding:20px 22px}
+.dsm-card{background:#FFFFFF;border-color:#D8E0D2;border-radius:16px;padding:16px 18px;box-shadow:var(--cb-shadow)}
+.dsm-card h4{font-size:16px}
+.dsm-sub{color:var(--gold)}
+/* Execução do dia e gráficos */
+.day-execution-card{border-radius:16px;padding:16px;box-shadow:var(--cb-shadow)}
+.day-chart-row{border-radius:10px;padding:10px 12px}
+/* Calendário do Master: hoje em vermelho suave, como nas consultoras */
+.calendar-grid{gap:6px}
+.calendar-grid button{border-radius:11px;min-height:54px}
+.calendar-grid button[aria-current="date"]{background:var(--cb-red-bg);border-color:var(--cb-red);color:var(--cb-red)}
+@media(max-width:800px){.panel{padding:14px}.dsm-day{padding:14px}}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -189,19 +238,19 @@ video.media-preview{width:min(100%,580px)}
 <div class="side-caption">VISÃO GERENCIAL</div>
 <nav class="nav" id="nav" aria-label="Navegação gerencial" hidden>
 <button type="button" data-view="overview" class="active"><span class="nav-icon" aria-hidden="true">◫ </span>Visão geral</button>
-<button type="button" data-view="access">Acessos da equipe</button>
+<button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">⚙ </span>Acessos da equipe</button>
 <button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span>Consultores</button>
 <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
-<button type="button" data-view="team-day">Meu dia da equipe</button>
-<button type="button" data-view="daily-summaries">Resumo diário consultoras</button>
-<button type="button" data-view="metas">Metas mensais</button>
-<button type="button" data-view="marketing">Marketing · Janeiro</button>
-<button type="button" data-view="copiloto">Copiloto · Temas e argumentos</button>
-<button type="button" data-view="calendar">Calendário</button>
+<button type="button" data-view="team-day"><span class="nav-icon" aria-hidden="true">☀ </span>Meu dia da equipe</button>
+<button type="button" data-view="daily-summaries"><span class="nav-icon" aria-hidden="true">▤ </span>Resumo diário consultoras</button>
+<button type="button" data-view="metas"><span class="nav-icon" aria-hidden="true">◎ </span>Metas mensais</button>
+<button type="button" data-view="marketing"><span class="nav-icon" aria-hidden="true">⚑ </span>Marketing · Janeiro</button>
+<button type="button" data-view="copiloto"><span class="nav-icon" aria-hidden="true">✎ </span>Copiloto · Temas e argumentos</button>
+<button type="button" data-view="calendar"><span class="nav-icon" aria-hidden="true">▦ </span>Calendário</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
-<button id="global-nav" type="button" data-view="global" hidden>Global Digital Ventures</button>
-<button id="global-listings-nav" type="button" data-view="global-listings" hidden>Anúncios da Global</button>
+<button id="global-nav" type="button" data-view="global" hidden><span class="nav-icon" aria-hidden="true">⊕ </span>Global Digital Ventures</button>
+<button id="global-listings-nav" type="button" data-view="global-listings" hidden><span class="nav-icon" aria-hidden="true">☰ </span>Anúncios da Global</button>
 </nav>
 <div class="sidebar-bottom"><a href="/">↗ Voltar à Universidade</a><small>Leitura gerencial · sem envio de mensagens</small></div>
 </aside>
@@ -239,6 +288,11 @@ video.media-preview{width:min(100%,580px)}
 <div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select><a class="refresh" id="day-consultant-crm" hidden>Abrir CRM do consultor</a></div>
 <h2>Execução dos retornos do dia</h2>
 <p class="note" id="day-execution-status" role="status"></p>
+<div id="day-execution-team" class="day-team-total">
+  <div class="day-team-total-head"><span>Retornos de hoje · equipe</span><strong id="day-execution-team-count">Consultando…</strong></div>
+  <progress id="day-execution-team-bar" max="100" value="0" aria-label="Retornos de hoje concluídos pela equipe"></progress>
+  <p class="note" id="day-execution-team-note"></p>
+</div>
 <div id="day-execution" class="day-execution-grid" role="group" aria-label="Execução por consultor"></div>
 <details id="day-execution-detail" class="panel day-chart" hidden>
   <summary id="day-execution-detail-title">Ver registros dos retornos</summary>
@@ -741,6 +795,9 @@ let dayExecutionRecords=null;
 let dayExecutionDay=null;
 let dayExecutionRequest=0;
 let dayExecutionNotice='Consultando os retornos do dia…';
+let dayExecutionFailed=false;
+let dayExecutionRetryTimer=null;
+let dayExecutionRetryCount=0;
 let marketingData=null,marketingRequest=0;
 async function loadMarketing(){
   const request=++marketingRequest;
@@ -908,7 +965,7 @@ function renderMarketing(){
   };
   kpis.append(
     kpi('Progresso geral do mês',totPct+'%',totD+' de '+totT+' tarefas concluídas',{bar:totPct}),
-    kpi('Tarefas de hoje',totTodayDone+' de '+totToday,people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
+    kpi('Tarefas de hoje',totTodayDone+' de '+totToday+' · '+(totToday?Math.round(100*totTodayDone/totToday):0)+'%',people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
     kpi('Atrasadas',String(totOver),totOver?people.filter(p=>p.overdue).map(p=>p.overdue+' de '+p.full_name.split(' ')[0]).join(' · ')+' — ver alertas':'Nenhuma tarefa atrasada',{warn:totOver>0}),
     kpi('Links de post registrados',String(totLinks),'no mês · '+totLinksToday+' hoje')
   );
@@ -951,6 +1008,20 @@ function renderMarketing(){
       stat((person.links||0)+((person.links||0)===1?' link':' links'),'de post no período')
     );
     card.append(statrow);
+    /* Fase 3: contador do dia por pessoa — fonte today_done/today_total da API. */
+    const todayTotalP=person.today_total||0,todayDoneP=person.today_done||0;
+    const todayPctP=todayTotalP?Math.round(100*todayDoneP/todayTotalP):0;
+    const dayCounter=node('div',null,'mktm-day-counter');
+    const dcHead=node('div',null,'mktm-day-counter-head');
+    dcHead.append(node('span','Tarefas de hoje'),node('strong',todayDoneP+' de '+todayTotalP+' · '+todayPctP+'%'));
+    dayCounter.append(dcHead);
+    const dcBar=node('div',null,'mktm-day-counter-bar');
+    dcBar.setAttribute('role','progressbar');dcBar.setAttribute('aria-label','Tarefas de hoje concluídas de '+person.full_name);
+    dcBar.setAttribute('aria-valuemin','0');dcBar.setAttribute('aria-valuemax','100');dcBar.setAttribute('aria-valuenow',String(todayPctP));
+    const dcFill=document.createElement('i');dcFill.style.width=todayPctP+'%';dcBar.append(dcFill);
+    dayCounter.append(dcBar);
+    if(!todayTotalP)dayCounter.append(node('p','Nenhuma tarefa marcada para hoje.','mktm-mlabel'));
+    card.append(dayCounter);
     /* lista: hoje + atrasadas, com status e selo de post */
     const mine=person.tasks||[];
     const todayTasks=mine.filter(t=>t.scheduled_on===day);
@@ -1014,25 +1085,43 @@ function renderMarketing(){
     alertsBox.append(alerts);
   }
 }
+function scheduleDayExecutionRetry(){
+  if(dayExecutionRetryTimer||dayExecutionRetryCount>=4)return;
+  dayExecutionRetryCount++;
+  dayExecutionRetryTimer=setTimeout(()=>{
+    dayExecutionRetryTimer=null;
+    if(view==='team-day')void loadDayExecution();
+  },6000);
+}
 async function loadDayExecution(){
   const request=++dayExecutionRequest;
+  if(dayExecutionRetryTimer){clearTimeout(dayExecutionRetryTimer);dayExecutionRetryTimer=null;}
   dayExecutionNotice='Consultando os retornos do dia…';
   if(view==='team-day')renderTeamDay();
   try{
     const result=await api('/api/crm-master?view=return-execution');
     if(request!==dayExecutionRequest)return;
-    dayExecutionRecords=null;
     dayExecutionDay=result.day;
-    dayExecutionNotice=result.partial
-      ?'O relatório recebeu dados parciais. Os totais ficam indisponíveis.'
-      :'Execução indisponível para a data atual.';
     if(!result.partial&&Array.isArray(result.tasks)){
       dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
+      dayExecutionFailed=false;
+      dayExecutionRetryCount=0;
+      dayExecutionNotice='';
+    }else{
+      // Parcial não substitui o último bom resultado; agenda nova tentativa.
+      dayExecutionFailed=true;
+      dayExecutionNotice='O relatório recebeu dados parciais. Os totais ficam indisponíveis.';
+      scheduleDayExecutionRetry();
     }
   }catch{
     if(request!==dayExecutionRequest)return;
-    dayExecutionRecords=null;
-    dayExecutionNotice='Falha ao consultar os retornos. Clique em Atualizar para tentar novamente.';
+    // Falha transitória NÃO apaga o último resultado bom: a seção segue com os
+    // dados anteriores (sinalizados) e tenta de novo sozinha, sem travar.
+    dayExecutionFailed=true;
+    dayExecutionNotice=dayExecutionRecords
+      ?'Falha ao atualizar os retornos. Exibindo os últimos dados carregados; nova tentativa automática em instantes.'
+      :'Falha ao consultar os retornos. Nova tentativa automática em instantes.';
+    scheduleDayExecutionRetry();
   }
   if(view==='team-day')renderTeamDay();
 }
@@ -1075,9 +1164,39 @@ function countPendingContacts(items){
 }
 function renderDayExecution(owner,records,pendingContacts){
   renderDayExecutionDetails(owner,records);
+  /* Fase 3: total da equipe — soma dos planned/done que summarizeDayExecution
+     já calcula por consultora a partir da view return-execution de hoje.
+     Sem registros (records nulo/parcial), o total fica indisponível: nada é estimado. */
+  const teamCount=$('day-execution-team-count'),teamBar=$('day-execution-team-bar'),teamNote=$('day-execution-team-note');
+  if(teamCount&&teamBar&&teamNote){
+    if(records){
+      let teamPlanned=0,teamDone=0;
+      for(const consultant of consultants){
+        const metrics=summarizeDayExecution(records[consultant.id]);
+        if(metrics){teamPlanned+=metrics.planned;teamDone+=metrics.done;}
+      }
+      const teamPct=teamPlanned?Math.round(100*teamDone/teamPlanned):0;
+      teamCount.textContent=teamDone+' de '+teamPlanned+' · '+teamPct+'%';
+      teamBar.value=teamPct;
+      teamNote.textContent=teamPlanned
+        ?(teamDone>=teamPlanned?'Todos os retornos de hoje da equipe foram concluídos.':'Falta(m) '+(teamPlanned-teamDone)+' retorno(s) para a equipe fechar o dia.')
+        :'Nenhum retorno marcado para hoje.';
+      if(dayExecutionFailed)teamNote.textContent+=' Exibindo os últimos dados carregados; a atualização falhou e será tentada de novo automaticamente.';
+    }else{
+      teamCount.textContent=dayExecutionFailed?'—':'Consultando…';
+      teamBar.value=0;
+      teamNote.textContent=dayExecutionFailed
+        ?'Não foi possível consultar os retornos agora. Nova tentativa automática em instantes.'
+        :'Consultando os retornos do dia…';
+    }
+  }
   $('day-execution-status').textContent=records
-    ?'Selecione um consultor para abrir a fila do dia e os registros de retorno.'
-    :'Execução indisponível para a data atual.';
+    ?(dayExecutionFailed
+      ?'Exibindo os últimos dados carregados; a atualização será tentada de novo automaticamente.'
+      :'Selecione um consultor para abrir a fila do dia e os registros de retorno.')
+    :(dayExecutionFailed
+      ?'Falha temporária ao consultar os retornos do dia. Nova tentativa automática em instantes; o restante da seção segue disponível.'
+      :'Consultando os retornos do dia…');
   $('day-execution').replaceChildren(...consultants.map(consultant=>{
     const card=node('button',null,'day-execution-card');
     card.type='button';
@@ -1094,7 +1213,8 @@ function renderDayExecution(owner,records,pendingContacts){
         card.append(progress);
       }
       card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
-    }else card.append(node('small','Execução sem registro'));
+    }else if(records)card.append(node('small','Nenhum retorno agendado para hoje'));
+    else card.append(node('small',dayExecutionFailed?'Sem dados no momento · falha temporária na consulta':'Consultando…'));
     const pending=pendingContacts.get(consultant.id)||0;
     card.append(node('small',pending+(pending===1?' contato com pendência na fila':' contatos com pendências na fila')+(partial?' · dados parciais':'')));
     card.onclick=()=>{

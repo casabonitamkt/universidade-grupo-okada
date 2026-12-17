@@ -56,7 +56,7 @@
 /* ---------- área principal ---------- */
 .mkt-main{padding:16px 14px 26px;min-width:0}
 .mkt-mainhead{display:flex;justify-content:space-between;align-items:flex-end;gap:14px}
-.mkt-mainhead h2{font-family:Fraunces,Georgia,serif;font-size:22px;line-height:1.1;margin:0;color:var(--mkt-ink)}
+.mkt-mainhead h2{font-family:Fraunces,Georgia,serif;font-size:22px;line-height:1.1;margin:0;color:var(--mkt-ink);font-weight:700}
 .mkt-mainhead .sub{font-size:12px;color:var(--mkt-muted);font-weight:600;margin-top:4px}
 .mkt-toggle{display:flex;background:#E9E4D2;border-radius:99px;padding:4px;flex:none}
 .mkt-toggle button{border:0;background:none;font-size:12.5px;font-weight:700;color:var(--mkt-muted);padding:7px 16px;border-radius:99px;min-height:34px;cursor:pointer}
@@ -66,7 +66,7 @@
 .mkt-wd{flex:1;background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:12px;padding:7px 2px 8px;text-align:center;cursor:pointer;min-height:0}
 .mkt-wd .dow{display:block;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mkt-muted)}
 .mkt-wd .dnum{display:block;font-family:Fraunces,Georgia,serif;font-size:16px;font-weight:700;margin-top:1px}
-.mkt-wd .dstat{display:block;font-size:9px;font-weight:700;color:#9AA294;margin-top:1px}
+.mkt-wd .dstat{display:block;font-size:9px;font-weight:700;color:#68705F;margin-top:1px}
 .mkt-wd .dstat.ok{color:var(--mkt-green)}
 .mkt-wd .dstat.warn{color:var(--mkt-amber)}
 .mkt-wd.today{border:2px solid var(--mkt-deep);padding:6px 1px 7px}
@@ -75,9 +75,20 @@
 /* seções e colunas */
 .mkt-section{margin-top:18px}
 .mkt-sechead{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 9px}
-.mkt-sechead h3{font-family:Fraunces,Georgia,serif;font-size:17.5px;margin:0;color:var(--mkt-ink)}
+.mkt-sechead h3{font-family:Fraunces,Georgia,serif;font-size:17.5px;margin:0;color:var(--mkt-ink);font-weight:700}
 .mkt-sechead span{font-size:11.5px;color:var(--mkt-muted);font-weight:600}
-.mkt-section.late .mkt-sechead h3{color:var(--mkt-amber)}
+/* Contador do dia (Fase 2): feitos de total + percentual, sempre visível na lista */
+.mkt-day-progress{background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:16px;padding:13px 15px;margin-top:14px;box-shadow:0 4px 14px #202a2208}
+.mkt-day-progress-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.86rem;color:var(--mkt-muted)}
+.mkt-day-progress-head strong{font-size:1.12rem;font-weight:800;color:var(--mkt-ink)}
+.mkt-day-progress-bar{height:10px;border-radius:99px;background:#E9E4D2;margin-top:7px;overflow:hidden}
+.mkt-day-progress-bar i{display:block;height:100%;width:0;background:var(--mkt-green);border-radius:99px}
+.mkt-day-progress-note{font-size:11.5px;color:var(--mkt-muted);font-weight:600;margin:7px 0 0}
+.mkt-day-progress-note:empty{display:none}
+/* Cabeçalhos das seções no padrão tintado do desenho aprovado (só apresentação) */
+.mkt-sechead{background:#EEF2E6;border:1px solid #DCE5D2;border-radius:12px;padding:8px 12px;margin:0 0 9px}
+.mkt-section.late .mkt-sechead{background:#FCEEEE;border-color:#EFC9C9}
+.mkt-section.late .mkt-sechead h3{color:#B02028}
 .mkt-segbar{display:flex;gap:5px;margin:0 2px 13px}
 .mkt-segbar i{flex:1;height:7px;border-radius:99px;background:#E4DFCE}
 .mkt-segbar i.f{background:var(--mkt-green)}
@@ -105,7 +116,7 @@
 .mkt-tag{font-size:9.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;padding:3px 8px;border-radius:99px;color:#fff;background:#8A9184}
 .mkt-tag.cb{background:var(--mkt-cb)} .mkt-tag.sierra{background:var(--mkt-sierra)} .mkt-tag.outlet{background:var(--mkt-outlet)}
 .mkt-tag.kind{background:#EFF0E6;color:#5C665C;border:1px solid var(--mkt-line)}
-.mkt-tag.latebadge{background:var(--mkt-amber)}
+.mkt-tag.latebadge{background:#B02028}
 .mkt-task h4{font-size:15px;line-height:1.3;margin:6px 0 0;font-weight:700;color:var(--mkt-ink)}
 .mkt-task .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:5px;font-size:11px;color:var(--mkt-muted);font-weight:500}
 .mkt-task .meta b{color:var(--mkt-ink);font-weight:600}
@@ -115,16 +126,16 @@
 .mkt-checkbtn svg{opacity:.25}
 .mkt-checkbtn:hover{border-color:var(--mkt-green)}
 .mkt-task.done{background:#FBFAF5}
-.mkt-task.done h4{text-decoration:line-through;color:#8A9184}
+.mkt-task.done h4{text-decoration:line-through;color:#68705F}
 .mkt-task.done .mkt-checkbtn{background:var(--mkt-green);border-color:var(--mkt-green)}
 .mkt-task.done .mkt-checkbtn svg{opacity:1}
-.mkt-task.late{border-color:#EBCDBB;background:#FFFaf6}
+.mkt-task.late{border-color:#EFC9C9;background:#FFF7F7}
 .mkt-doneinfo{display:flex;align-items:center;gap:10px;margin-top:9px;font-size:11.5px;color:var(--mkt-green);font-weight:600;flex-wrap:wrap}
 .mkt-reopen{background:#fff;border:1.5px solid var(--mkt-green);color:var(--mkt-green);border-radius:99px;padding:5px 12px;font-size:11.5px;font-weight:700;min-height:32px;cursor:pointer}
 .mkt-linkrow{display:flex;align-items:center;gap:7px;margin-top:10px;border-top:1px dashed var(--mkt-line);padding-top:9px;font-size:12px}
 .mkt-linkrow .lk{color:var(--mkt-green);font-weight:600;text-decoration:none;display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:0}
 .mkt-linkrow .lkpill{font-size:10.5px;color:var(--mkt-green);font-weight:700;background:#EFF3E9;border-radius:99px;padding:2.5px 9px;flex:none}
-.mkt-linkrow button{background:none;border:0;color:#9AA294;font-weight:600;font-size:12px;padding:0;min-height:0;cursor:pointer;text-align:left}
+.mkt-linkrow button{background:none;border:0;color:#4C594D;font-weight:700;font-size:12px;padding:0;min-height:0;cursor:pointer;text-align:left}
 .mkt-linkrow .edit{margin-left:auto;color:var(--mkt-green);font-weight:700;flex:none}
 .mkt-linkform{display:flex;gap:8px;margin-top:10px}
 .mkt-linkform input{flex:1;min-width:0;padding:9px 11px;border:1px solid #C9BDA6;border-radius:10px;font-size:13px;background:#fff}
@@ -152,7 +163,7 @@
 .mkt-day .dhead{display:flex;align-items:center;gap:5px}
 .mkt-day .dnum{font-family:Fraunces,Georgia,serif;font-size:15px;font-weight:700}
 .mkt-day.past .dnum{color:#8A9184}
-.mkt-day .dstat{margin-left:auto;font-size:9px;font-weight:700;color:#9AA294;text-align:right}
+.mkt-day .dstat{margin-left:auto;font-size:9px;font-weight:700;color:#68705F;text-align:right}
 .mkt-day .dstat.ok{color:var(--mkt-green)}
 .mkt-day .dstat.warn{color:var(--mkt-amber)}
 .mkt-hoje{background:var(--mkt-deep);color:#F3EFE3;font-size:8px;font-weight:800;letter-spacing:.08em;padding:2px 6px;border-radius:99px}
@@ -165,11 +176,11 @@
 .mkt-chip.sierra{border-left-color:var(--mkt-sierra);background:#F7EDE4;color:#5F3A22}
 .mkt-chip.outlet{border-left-color:var(--mkt-outlet);background:#F8F0DA;color:#6B4E14}
 .mkt-chip.done{opacity:.55}
-.mkt-chip.late{background:var(--mkt-amberbg);color:var(--mkt-amber);border-left-color:var(--mkt-amber);opacity:1}
+.mkt-chip.late{background:#FCEEEE;color:#B02028;border-left-color:#B02028;opacity:1}
 .mkt-chip.more{border-left-color:#C9CFC0;background:#F1EFE6;color:var(--mkt-muted);font-weight:600}
 .mkt-calfoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:11.5px;color:var(--mkt-muted);font-weight:600}
 .mkt-calfoot b{color:var(--mkt-ink)}
-.mkt-foot{font-size:11px;color:#A6AC9E;margin-top:22px;line-height:1.6;text-align:center}
+.mkt-foot{font-size:11px;color:#68705F;margin-top:22px;line-height:1.6;text-align:center}
 /* ---------- desktop ---------- */
 @media(min-width:1024px){
   .mkt-layout{flex-direction:row;align-items:stretch}
@@ -254,6 +265,11 @@
     </div>
 
     <div id="mkt-listwrap">
+      <div class="mkt-day-progress" id="mkt-today-progress">
+        <div class="mkt-day-progress-head"><span>Tarefas de hoje</span><strong id="mkt-today-count">Consultando…</strong></div>
+        <div class="mkt-day-progress-bar" role="progressbar" aria-label="Tarefas de hoje concluídas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="mkt-today-bar"></i></div>
+        <p class="mkt-day-progress-note" id="mkt-today-note"></p>
+      </div>
       <div class="mkt-weekstrip" id="mkt-weekstrip" aria-label="Semana atual"></div>
       <div id="mkt-listview"></div>
     </div>
@@ -378,6 +394,15 @@ function render(){
   $('ms-total').textContent=done+' de '+tasks.length;
   const todayTasks=byDay(today);
   $('ms-hoje').textContent=todayTasks.filter(isDone).length+' de '+todayTasks.length;
+  /* Fase 2: contador do dia no topo da lista — mesma fonte (byDay + isDone). */
+  const todayDone=todayTasks.filter(isDone).length;
+  const todayPct=todayTasks.length?Math.round(100*todayDone/todayTasks.length):0;
+  $('mkt-today-count').textContent=todayDone+' de '+todayTasks.length+' · '+todayPct+'%';
+  const todayBar=$('mkt-today-bar');todayBar.style.width=todayPct+'%';
+  if(todayBar.parentElement)todayBar.parentElement.setAttribute('aria-valuenow',String(todayPct));
+  $('mkt-today-note').textContent=todayTasks.length
+    ?(todayDone>=todayTasks.length?'Todas as tarefas de hoje foram concluídas.':'Falta(m) '+(todayTasks.length-todayDone)+' tarefa(s) para fechar o dia.')
+    :'Nenhuma tarefa marcada para hoje.';
   const overdue=tasks.filter(isOverdue);
   $('ms-atrasadas').textContent=overdue.length+(overdue.length===1?' atrasada':' atrasadas');
   const bA=$('bdg-atrasadas');bA.hidden=!overdue.length;bA.textContent=overdue.length;
