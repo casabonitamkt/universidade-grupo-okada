@@ -694,6 +694,21 @@
               <option value="ganho">Venda concluída</option><option value="perdido">Não convertido</option>
             </select>
           </div>
+          <div class="field" id="loss-reason-field" hidden>
+            <label for="lead-loss-reason">Motivo da perda (obrigatório para concluir como “Não convertido”)</label>
+            <select id="lead-loss-reason">
+              <option value="">Selecione o motivo</option>
+              <option value="preco">Preço</option>
+              <option value="concorrente">Concorrente</option>
+              <option value="prazo">Prazo</option>
+              <option value="cliente_desistiu">Cliente desistiu</option>
+              <option value="sem_resposta">Sem resposta</option>
+              <option value="outro">Outro</option>
+            </select>
+            <label for="lead-loss-note">Observação da perda (opcional)</label>
+            <textarea id="lead-loss-note" maxlength="1000" placeholder="Ex.: achou o prazo de entrega longo"></textarea>
+            <button id="save-loss" type="button" class="panel-button">Confirmar perda</button>
+          </div>
           <div class="field">
             <label for="lead-notes">Observações comerciais (visíveis somente ao consultor)</label>
             <textarea id="lead-notes" maxlength="2000" placeholder="Ex.: procurou sofá de 3 lugares, retorno na segunda-feira"></textarea>
@@ -3271,6 +3286,9 @@ function showLeadTools(lead){
   showBuilderLabel(lead);
   prepareComposer(lead);
   el('lead-stage').value=lead.stage||'novo';
+  el('lead-loss-reason').value=lead.loss_reason||'';
+  el('lead-loss-note').value=lead.loss_note||'';
+  el('loss-reason-field').hidden=lead.stage!=='perdido';
   el('lead-notes').value=lead.notes||'';
   renderCrmReturnStatus(el('contact-return-status'),lead);
   el('next-contact-on').value=lead.next_contact_on||'';
@@ -3284,17 +3302,20 @@ async function updateLeadFields(changes){
   const id=selected;
   const savingReturn=Object.hasOwn(changes,'next_contact_on');
   const status=el(savingReturn?'return-editor-status':'action-status');
-  const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder')];
+  const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder'),el('save-loss')];
   buttons.forEach(b=>b.disabled=true);
   status.textContent='Salvando...';
   try{
     const {data,error}=await sb.from('crm_pilot_leads').update(changes)
-      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder').single();
+      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note').single();
     if(error)throw error;
     if(!data || selected!==id)return;
     const current=leads.find(l=>l.id===id);
     if(current){
       Object.assign(current,data);
+      el('loss-reason-field').hidden=current.stage!=='perdido';
+      el('lead-loss-reason').value=current.loss_reason||'';
+      el('lead-loss-note').value=current.loss_note||'';
       renderThreadIdentity(current);
       showBuilderLabel(current);
       renderCrmReturnStatus(el('contact-return-status'),current);
@@ -3531,7 +3552,7 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction')
+      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,crm_last_message_direction')
       .eq('owner_consultant_id',owner)
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
@@ -3613,7 +3634,35 @@ el('send-content').addEventListener('keydown',event=>{
 });
 el('search').addEventListener('input',applyContactFilter);
 el('filter-stage').addEventListener('change',applyContactFilter);
-el('lead-stage').addEventListener('change',()=>updateLeadFields({stage:el('lead-stage').value}));
+el('lead-stage').addEventListener('change',()=>{
+  const stage=el('lead-stage').value;
+  const lead=leads.find(item=>item.id===selected);
+  if(stage==='perdido'){
+    // M2: mover para "perdido" exige o motivo da perda; a etapa so e gravada
+    // ao confirmar em "Confirmar perda" (botao save-loss).
+    el('loss-reason-field').hidden=false;
+    el('action-status').textContent='Para concluir como “Não convertido”, selecione o motivo da perda e clique em Confirmar perda.';
+    el('lead-loss-reason').focus();
+    return;
+  }
+  el('loss-reason-field').hidden=true;
+  if(lead&&(lead.loss_reason||lead.loss_note))return updateLeadFields({stage,loss_reason:null,loss_note:null});
+  return updateLeadFields({stage});
+});
+el('save-loss').addEventListener('click',()=>{
+  const reason=el('lead-loss-reason').value;
+  const note=el('lead-loss-note').value.trim();
+  if(!reason){
+    el('action-status').textContent='Selecione o motivo da perda para concluir a movimentação.';
+    el('lead-loss-reason').focus();
+    return;
+  }
+  const lead=leads.find(item=>item.id===selected);
+  const changes=lead&&lead.stage==='perdido'
+    ?{loss_reason:reason,loss_note:note||null}
+    :{stage:'perdido',loss_reason:reason,loss_note:note||null};
+  return updateLeadFields(changes);
+});
 el('save-notes').addEventListener('click',()=>updateLeadFields({notes:el('lead-notes').value.trim()}));
 el('toggle-builder').addEventListener('click',()=>{
   const lead=leads.find(item=>item.id===selected);
