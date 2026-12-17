@@ -315,6 +315,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const writes = [];
   const completions = [];
   let concurrentEcho;
+  let failMediaWriteFor;
   t.mock.method(console, 'info', (name, details) => logs.push({ name, ...details }));
   t.mock.method(console, 'warn', (name, details) => logs.push({ name, ...details }));
   t.mock.method(globalThis, 'fetch', async (input, options) => {
@@ -329,6 +330,10 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       assert.equal(url.searchParams.get('on_conflict'), 'message_id');
       assert.equal(options.headers.Prefer, 'resolution=merge-duplicates,return=minimal');
       const row = JSON.parse(options.body);
+      if (failMediaWriteFor === row.message_id) {
+        failMediaWriteFor = undefined;
+        return new Response(null, { status: 503 });
+      }
       media.set(row.message_id, { ...media.get(row.message_id), ...row });
       return new Response(null, { status: 201 });
     }
@@ -486,5 +491,35 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       assert.equal(attachment.file_length, metadata.file_length);
       assert.equal(writes.filter(value => value === id).length, 1);
     }
+  });
+
+  await t.test('confirma o vídeo no mesmo eco e recupera metadados em um reenvio após falha', async () => {
+    const id = 'fixture-video-confirmado';
+    const incomplete = incompleteEcho(id);
+    const confirmation = structuredClone(incomplete);
+    Object.assign(confirmation.payload.message, {
+      type: 'video', timestamp: '2026-12-12T18:16:00Z', caption: 'Legenda fictícia',
+      filename: 'demonstracao.mp4', mimetype: 'video/mp4', file_length: 1024,
+      direct_path: '/video-ficticio', media_key: 'fixture-media-key'
+    });
+    assert.equal((await deliver(incomplete)).body.status, 'stored');
+    const initial = { ...saved.get(id) };
+    failMediaWriteFor = initial.id;
+    assert.equal((await deliver(confirmation)).code, 503);
+    assert.deepEqual(saved.get(id), {
+      ...initial, kind: 'video', media_name: 'demonstracao.mp4', body: 'Legenda fictícia'
+    });
+    assert.equal(media.has(initial.id), false);
+
+    assert.equal((await deliver(confirmation)).body.status, 'duplicate');
+    assert.equal(media.get(initial.id).mime_type, 'video/mp4');
+    assert.equal(media.get(initial.id).file_length, 1024);
+    assert.equal((await deliver(incomplete)).body.status, 'duplicate');
+    const differentKind = structuredClone(confirmation);
+    differentKind.payload.message.type = 'image';
+    assert.equal((await deliver(differentKind)).body.status, 'duplicate');
+    assert.equal(media.get(initial.id).media_type, 'video');
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 1);
   });
 });

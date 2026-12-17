@@ -123,29 +123,35 @@ async function findMessage(message, config) {
     external_message_id: 'eq.' + message.messageId, limit: '1'
   }), { method: 'GET' }, config);
 }
-async function completeOutboundText(record, message, leadId, config) {
-  if (message.direction !== 'saida' || message.kind !== 'text' || !message.body.trim() ||
+async function completeOutboundMessage(record, message, leadId, config) {
+  const confirmedText = message.kind === 'text' && Boolean(message.body.trim());
+  if (message.direction !== 'saida' || (!confirmedText && !message.mediaDownload) ||
       record.lead_id !== leadId || record.direction !== 'saida' || record.kind !== 'unknown') return 'duplicate';
 
-  // A condição da atualização impede que duas confirmações sobrescrevam o texto.
+  // O primeiro evento confirmado completa o registro sem alterar seu horário.
   const updated = await supabase('crm_pilot_messages?' + new URLSearchParams({
     id: 'eq.' + record.id, lead_id: 'eq.' + leadId, direction: 'eq.saida', kind: 'eq.unknown', select: 'id'
   }), {
     method: 'PATCH', headers: { Prefer: 'return=representation' },
-    body: JSON.stringify({ kind: 'text', body: message.body })
+    body: JSON.stringify({
+      kind: message.kind,
+      ...(message.body ? { body: message.body } : {}),
+      ...(message.mediaName ? { media_name: message.mediaName } : {})
+    })
   }, config);
   return updated.length ? 'enriched' : 'duplicate';
 }
-async function persistMediaMetadata(message, config) {
+async function persistMediaMetadata(message, config, leadId) {
   if (!message.mediaDownload) return;
-  const records = await findMessage(message, config);
-  if (!records[0]?.id) throw new Error('crm_media_message_missing');
+  const [record] = await findMessage(message, config);
+  if (!record?.id) throw new Error('crm_media_message_missing');
+  if (record.lead_id !== leadId || record.direction !== message.direction || record.kind !== message.kind) return;
   // Nunca expor download_metadata no frontend. RLS bloqueia anon/authenticated.
   // O upsert atualiza apenas as colunas enviadas. O eco pode vir sem formato, nome ou tamanho.
   await supabase('crm_pilot_media?on_conflict=message_id', {
     method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({
-      message_id: records[0].id,
+      message_id: record.id,
       media_type: message.kind,
       ...(message.mimeType ? { mime_type: message.mimeType } : {}),
       ...(message.mediaName ? { filename: message.mediaName } : {}),
@@ -179,7 +185,7 @@ async function persist(message, config) {
     }
   }
   const [existing] = await findMessage(message, config);
-  if (existing) return completeOutboundText(existing, message, leadId, config);
+  if (existing) return { leadId, status: await completeOutboundMessage(existing, message, leadId, config) };
   try {
     await supabase('crm_pilot_messages', {
       method: 'POST', headers: { Prefer: 'return=minimal' },
@@ -194,9 +200,9 @@ async function persist(message, config) {
     // UNIQUE(source,instance_id,external_message_id) impede duplicata em corrida.
     const [concurrent] = await findMessage(message, config);
     if (!concurrent) throw error;
-    return completeOutboundText(concurrent, message, leadId, config);
+    return { leadId, status: await completeOutboundMessage(concurrent, message, leadId, config) };
   }
-  return 'stored';
+  return { leadId, status: 'stored' };
 }
 function webhookOrigin(requestUrl = '') {
   const query = requestUrl.split('?')[1] || '';
@@ -291,17 +297,17 @@ module.exports = async function handler(req, res) {
     return res.status(204).end();
   }
   try {
-    const result = await persist(message, config);
-    await persistMediaMetadata(message, config);
-    console.info('zappy_inbound_persisted', { ...logContext, status: result, direction: message.direction, kind: message.kind });
+    const { leadId, status } = await persist(message, config);
+    await persistMediaMetadata(message, config, leadId);
+    console.info('zappy_inbound_persisted', { ...logContext, status, direction: message.direction, kind: message.kind });
     // Ponte do pré-atendimento: só age em mensagem nova gravada, com a flag
     // ligada e o número na lista de teste (ver lib/zappy-bridge.cjs).
     // Nunca derruba a resposta do webhook.
-    if (result === 'stored') {
+    if (status === 'stored') {
       const bridgeStatus = await maybeBridgeReply(message);
       if (bridgeStatus !== 'disabled') console.info('zappy_bridge_result', { status: bridgeStatus });
     }
-    return res.status(200).json({ received: true, status: result });
+    return res.status(200).json({ received: true, status });
   } catch (error) {
     // Sem log de mensagens, telefones ou credenciais. 503 permite retry pelo provedor.
     console.error('zappy_inbound_storage_failed', error.message);
