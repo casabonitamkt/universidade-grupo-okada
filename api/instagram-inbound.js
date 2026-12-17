@@ -108,7 +108,25 @@ module.exports = async function handler(req, res) {
       console.error('instagram_bridge_failed', 'adapter_error');
     }
   }
-  if(!matched){
+  // Comentários (lib/instagram-comments.cjs): eventos chegam em
+  // entry[].changes[] com field === 'comments', separados do Direct.
+  // O receptor só chama o módulo com BRIDGE_INSTAGRAM_COMMENTS_ENABLED=true
+  // (e o módulo também nasce em dry-run: classifica e registra, sem enviar).
+  // Nunca quebra o receptor nem o fluxo de Direct acima.
+  let commentsHandled=false;
+  if(env.BRIDGE_INSTAGRAM_COMMENTS_ENABLED==='true'){
+    try {
+      const { maybeHandleComment } = require('../lib/instagram-comments.cjs');
+      const commentsStatus = await maybeHandleComment(event, env);
+      if(commentsStatus!=='no_comment_items'&&commentsStatus!=='disabled'){
+        commentsHandled=true;
+        console.info('instagram_comments_result', commentsStatus);
+      }
+    } catch {
+      console.error('instagram_comments_failed', 'handler_error');
+    }
+  }
+  if(!matched&&!commentsHandled){
     // Diagnostic categories only: never log message content or raw identifiers.
     if(!entries.length)logDelivery('signed_without_instagram_entries');
     else {
