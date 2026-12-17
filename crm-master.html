@@ -25,6 +25,14 @@ h1{font-size:clamp(23px,2.7vw,35px);line-height:1.2;margin:5px 0}h2{font-size:18
 .page-actions{display:flex;align-items:stretch;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 .page-actions .refresh,.login-link{align-items:center;justify-content:center;text-align:center}
 .page-actions .refresh,.login-link:not([hidden]){display:inline-flex}
+#view-as-marketing{font-weight:700}
+.mkt-menu-wrap{position:relative;display:inline-flex}
+.mkt-menu-wrap .refresh{width:100%}
+.mkt-menu{position:absolute;top:calc(100% + 6px);right:0;min-width:215px;background:#FFFFFF;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px rgba(39,51,40,.18);padding:6px;display:grid;gap:2px;z-index:60;text-align:left}
+.mkt-menu[hidden]{display:none}
+.mkt-menu a{display:block;padding:9px 12px;border-radius:8px;color:#273328;font-weight:600;text-decoration:none}
+.mkt-menu a:hover{background:#F2EFE3}
+.mkt-menu-note{display:block;padding:9px 12px;color:#4C594D;font-size:12px}
 .login-link{min-height:44px}
 .cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:18px 0 25px}
 .card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px}
@@ -266,6 +274,7 @@ tbody tr:hover td{background:#FBFAF6}
     <a class="refresh" href="/crm-acesso.html">Acesso e notificações no celular</a>
     <a class="refresh" href="/crm-ajuda.html">Ajuda do CRM</a>
     <a class="refresh" href="/crm-piloto.html?visao=demonstracao">Ver como consultor</a>
+    <span class="mkt-menu-wrap"><button type="button" class="refresh" id="view-as-marketing" aria-haspopup="true" aria-expanded="false">Ver como marketing</button><span class="mkt-menu" id="marketing-menu" hidden role="menu" aria-label="Ver como marketing — escolha a pessoa"></span></span>
     <button type="button" class="refresh" id="refresh">Atualizar ↻</button>
   </div>
 </div>
@@ -816,6 +825,33 @@ async function loadMarketing(){
     $('marketing-status').textContent='Falha ao consultar as tarefas de marketing. Clique em Atualizar para tentar novamente.';
   }
 }
+function renderMarketingMenu(people){
+  const menu=$('marketing-menu');if(!menu)return;
+  menu.innerHTML='';
+  if(!people||!people.length){
+    menu.append(node('span','Nenhuma pessoa de marketing encontrada.','mkt-menu-note'));
+    return;
+  }
+  for(const person of people){
+    const link=node('a',person.full_name);
+    link.href='/marketing-tarefas.html?supervisao='+encodeURIComponent(person.id);
+    link.setAttribute('role','menuitem');
+    link.setAttribute('aria-label','Ver a tela de tarefas como '+person.full_name+' (supervisão, somente leitura)');
+    menu.append(link);
+  }
+}
+function toggleMarketingMenu(force){
+  const menu=$('marketing-menu'),btn=$('view-as-marketing');
+  if(!menu||!btn)return;
+  const open=force!=null?force:menu.hidden;
+  if(open){
+    if(!marketingData)void loadMarketing();
+    else if(!menu.children.length)renderMarketingMenu(marketingData.people||[]);
+    if(!menu.children.length)menu.append(node('span','Consultando…','mkt-menu-note'));
+  }
+  menu.hidden=!open;
+  btn.setAttribute('aria-expanded',String(open));
+}
 let dailySummariesRequest=0;
 async function loadDailySummaries(){
   const request=++dailySummariesRequest;
@@ -951,6 +987,7 @@ function renderMarketing(){
   const people=marketingData?.people||[];
   const day=marketingData?.day||'';
   $('marketing-status').textContent=people.length?'Progresso do mês, tarefas de hoje, atrasadas e links de post de cada um.':'Nenhuma pessoa de marketing encontrada.';
+  renderMarketingMenu(people);
   if(!people.length)return;
   /* ----- KPIs gerais ----- */
   const totT=people.reduce((s,p)=>s+(p.total||0),0);
@@ -1743,6 +1780,10 @@ $('goal-form').addEventListener('submit',async event=>{
 
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
+$('view-as-marketing').addEventListener('click',event=>{event.stopPropagation();toggleMarketingMenu();});
+$('marketing-menu').addEventListener('click',()=>toggleMarketingMenu(false));
+document.addEventListener('click',event=>{const menu=$('marketing-menu');if(menu&&!menu.hidden&&!event.target.closest('.mkt-menu-wrap'))toggleMarketingMenu(false);});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=$('marketing-menu');if(menu&&!menu.hidden)toggleMarketingMenu(false);}});
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
 window.addEventListener('pagehide',()=>{musePanel?.dispose();accessPanel?.dispose();for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();});
 $('global-more').addEventListener('click',()=>loadGlobalActivity(true));
