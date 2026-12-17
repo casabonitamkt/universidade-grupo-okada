@@ -1,6 +1,8 @@
 (() => {
   if (globalThis.okadaCopilotListenerInstalled) return;
 let matchedHistory;
+const chatIdPattern=/^\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter)$/;
+const canonicalChatId=id=>id.replace(/@s\.whatsapp\.net$/,'@c.us');
 function* visibleContactHeadings(){
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   for(let heading=walker.nextNode();heading;heading=walker.nextNode()){
@@ -51,15 +53,19 @@ function readActiveChat(){
   const rowTitles=row?[...row.querySelectorAll('[title]')].map(node=>node.getAttribute('title')).filter(Boolean):[];
   const rowMatches=rowTitles.includes(label);
   if(selected.length>1||(rowTitles.length>0&&!rowMatches))return {reason:'changing'};
-  const rowIds=rowMatches?conversationRowIds(row):[];
+  const rowIds=rowMatches?conversationRowIds(row).filter(id=>chatIdPattern.test(id||'')):[];
+  const rowKeys=rowIds.map(canonicalChatId);
   const messages=[...main.querySelectorAll('[data-id]')];
   const remoteIds=messages.map(node=>node.getAttribute('data-id')?.match(/^(?:(?:true|false)_)?(\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter))(?:_|$)/)?.[1]).filter(Boolean);
-  // Two contacts can share a title while the selected row switches before the history.
-  const selectionChanged=matchedHistory&&(matchedHistory.label!==label||
+  const remoteKeys=remoteIds.map(canonicalChatId);
+  // Reused rows can keep the same title while switching to a different chat.
+  const rowIdentityChanged=matchedHistory?.rowKeys.size&&rowKeys.length&&
+    !rowKeys.some(id=>matchedHistory.rowKeys.has(id));
+  const selectionChanged=matchedHistory&&(matchedHistory.label!==label||rowIdentityChanged||
     (row&&matchedHistory.row&&row!==matchedHistory.row));
-  const oldHistory=selectionChanged&&remoteIds.some(id=>matchedHistory.ids.has(id));
-  if(oldHistory&&!rowIds.some(id=>remoteIds.includes(id)))return {reason:'changing'};
-  const ids=[...new Set([...rowIds,...remoteIds].filter(id=>/^\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter)$/.test(id||'')))];
+  const oldHistory=selectionChanged&&remoteKeys.some(id=>matchedHistory.ids.has(id));
+  if(oldHistory&&!rowKeys.some(id=>remoteKeys.includes(id)))return {reason:'changing'};
+  const ids=[...new Set([...rowIds,...remoteIds])];
   if(ids.some(id=>/@(?:g\.us|broadcast|newsletter)$/.test(id)))return {reason:'unsupported'};
   const phones=new Set(ids.map(id=>id.match(/^(\d{10,15})@(?:c\.us|s\.whatsapp\.net)$/)?.[1]).filter(Boolean));
   if(/^\+?[\d() -]{10,23}$/.test(label)){
@@ -74,14 +80,14 @@ function readActiveChat(){
   if(detailsPhone&&rowMatches&&details.label===label)phones.add(detailsPhone);
   const privateIds=ids.filter(id=>/^\d+@lid$/.test(id));
   if(phones.size===0&&privateIds.length===1){
-    if(remoteIds.length)matchedHistory={label,row,ids:new Set(remoteIds)};
+    if(remoteKeys.length)matchedHistory={label,row,ids:new Set(remoteKeys),rowKeys:new Set(rowKeys)};
     return {reason:'private-id',privateId:privateIds[0],label};
   }
   if(phones.size!==1){
     if(phones.size||privateIds.length)return {reason:'ambiguous'};
     return {reason:'no-phone',label};
   }
-  if(remoteIds.length)matchedHistory={label,row,ids:new Set(remoteIds)};
+  if(remoteKeys.length)matchedHistory={label,row,ids:new Set(remoteKeys),rowKeys:new Set(rowKeys)};
   return {phone:[...phones][0],...(rowMatches||selected.length===0?{label}:{})};
 }
 
@@ -268,9 +274,15 @@ document.addEventListener('click',event=>{
 },true);
 if(typeof MutationObserver==='function'){
   new MutationObserver(records=>{
-    if(records.some(record=>record.target.closest?.('#pane-side')&&
-      record.oldValue!==record.target.getAttribute('aria-selected')))notifyChatChange();
-  }).observe(document.documentElement,{subtree:true,attributes:true,attributeOldValue:true,attributeFilter:['aria-selected']});
+    if(records.some(({target,attributeName,oldValue})=>{
+      const current=target.getAttribute(attributeName);
+      if(oldValue===current)return false;
+      if(attributeName==='aria-selected')return Boolean(target.closest?.('#pane-side'));
+      if(!target.closest?.('#pane-side [aria-selected="true"]'))return false;
+      return chatIdPattern.test(current||'')&&canonicalChatId(current)!==canonicalChatId(oldValue||'');
+    }))notifyChatChange();
+  }).observe(document.documentElement,{subtree:true,attributes:true,attributeOldValue:true,
+    attributeFilter:['aria-selected','data-jid','data-id']});
 }
 document.addEventListener('pointerdown',event=>{
   const row=event.target?.closest?.(chatRowSelector);

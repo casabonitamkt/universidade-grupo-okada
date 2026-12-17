@@ -453,6 +453,90 @@
     .training-copy ol{padding-left:20px;margin:9px 0 0}
     .training-copy li+li{margin-top:8px}
     .training-copy li strong{display:block}
+
+    /* ============================================================
+       POLIMENTO VISUAL — padrão do layout aprovado pelo Bruno em
+       16/12/2026 (PDF "Proposta visual do novo Início"): cartões
+       brancos com respiro, cabeçalhos de coluna tintados por
+       urgência, chips de etapa nas cores do desenho, próximo passo
+       vencido em faixa vermelha, cartão do Copiloto em verde e a
+       frase/dica do dia em destaque. Somente apresentação.
+       ============================================================ */
+    :root{--cb-ink:#1C1C1E;--cb-red:#B02028;--cb-red-bg:#FCEEEE;--cb-amber:#9A6206;--cb-amber-bg:#FCF4E4;--cb-blue:#265C9E;--cb-blue-bg:#EBF2FA;--cb-green:#1E784C;--cb-green-bg:#E9F6EE;--cb-purple:#6E46A0;--cb-purple-bg:#F3EEFA;--cb-shadow:0 1px 2px rgba(32,42,34,.04),0 14px 34px rgba(32,42,34,.05)}
+    .today-queue-panel{padding:20px 22px;border-radius:16px;border-color:#D8E0D2;box-shadow:var(--cb-shadow)}
+    .today-queue-panel>h2{font-size:1.22rem;letter-spacing:-.02em}
+    .crm-overview>section{margin-bottom:16px}
+    .kpi-card{border-radius:16px;padding:16px;box-shadow:var(--cb-shadow)}
+    /* Botão do Copiloto no topo: a pílula vermelha do desenho aprovado */
+    #copilot-top{background:var(--cb-red);border-color:var(--cb-red);color:#FFFFFF;border-radius:999px;padding:9px 17px;font-weight:700}
+    #copilot-top:hover,#copilot-top:focus-visible{background:#8F1A21;border-color:#8F1A21;color:#FFFFFF}
+    /* Seu dia: saudação maior, progresso e faixa da regra */
+    #day-start .day-start-head h2{font-size:1.6rem;font-weight:750;letter-spacing:-.025em}
+    #day-progress-label{font-size:.95rem;color:#273328}
+    .day-progress{height:12px;background:#E7EBE0}
+    .day-progress span{background:linear-gradient(90deg,#486247,#5F7D5C)}
+    .day-rule{border-radius:12px;padding:11px 14px}
+    /* Colunas do dia: cabeçalho tintado por urgência (Atrasadas/Hoje/Próximas) */
+    .day-columns{gap:16px}
+    .day-column>h3{padding:9px 12px;border-radius:10px;font-size:.8rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;margin:0 0 10px}
+    .day-column>h3 .day-dot{display:none}
+    .day-column:nth-child(1)>h3{background:var(--cb-red-bg);color:var(--cb-red)}
+    .day-column:nth-child(2)>h3{background:var(--cb-amber-bg);color:var(--cb-amber)}
+    .day-column:nth-child(3)>h3{background:var(--cb-blue-bg);color:var(--cb-blue)}
+    .day-count{margin-left:auto;background:rgba(255,255,255,.65);border-radius:99px;padding:1px 9px;font-weight:700;color:inherit}
+    /* Cartão do lead no dia: respiro, barra lateral por coluna e próximo passo legível */
+    .day-column .followup-item{border-radius:13px;padding:13px 14px;gap:5px;border-color:#D8E0D2;box-shadow:0 1px 2px rgba(32,42,34,.04)}
+    .day-column:nth-child(1) .followup-item{box-shadow:inset 3px 0 0 var(--cb-red),0 1px 2px rgba(32,42,34,.04)}
+    .day-column:nth-child(2) .followup-item{box-shadow:inset 3px 0 0 #D97706,0 1px 2px rgba(32,42,34,.04)}
+    .day-column:nth-child(3) .followup-item{box-shadow:inset 3px 0 0 var(--cb-blue),0 1px 2px rgba(32,42,34,.04)}
+    .day-column .followup-item:hover{border-color:#839780}
+    .day-column .followup-item strong{font-size:.98rem}
+    .day-column .followup-item small{font-size:.82rem;color:#535E53;line-height:1.45}
+    .day-next{font-weight:650;font-size:.86rem;color:#273328}
+    .day-next.is-overdue{display:block;background:var(--cb-red-bg);color:var(--cb-red);font-weight:750;border-radius:8px;padding:6px 9px}
+    /* Chips de etapa e selos nas cores do desenho aprovado */
+    .day-chip{padding:3px 9px;font-weight:700;font-size:10.5px;letter-spacing:.03em}
+    .day-chip[data-stage="novo"]{background:var(--cb-blue-bg);color:var(--cb-blue)}
+    .day-chip[data-stage="proposta"]{background:var(--cb-purple-bg);color:var(--cb-purple)}
+    .day-chip[data-stage="followup"]{background:var(--cb-amber-bg);color:var(--cb-amber)}
+    .day-badge{background:#F2F2F4;color:#273328;border:1px solid #E1E1E6}
+    .day-badge.is-soft{background:var(--cb-green-bg);color:var(--cb-green);border-color:#CDE8D6}
+    /* Frase/dica do dia: destaque real no topo do Início */
+    #daily-phrase{background:linear-gradient(125deg,#FFFFFF 0%,#FBF6E9 100%);border:1px solid #E7DCC0;border-left:6px solid var(--cb-red);border-radius:16px;padding:22px 26px;box-shadow:0 14px 34px rgba(176,32,40,.07)}
+    #daily-phrase h2{font-size:.78rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--cb-red);margin:0}
+    #daily-phrase h2::before{content:"\201C";font-size:1.5rem;line-height:0;vertical-align:-6px;margin-right:7px;letter-spacing:0}
+    .daily-phrase-text{font-size:1.32rem;line-height:1.5;font-weight:650;color:var(--cb-ink);letter-spacing:-.01em;margin:7px 0 0}
+    /* Metas da consultora: cada meta vira uma linha suave */
+    #my-goals-list p{background:var(--surface-2);border:1px solid #E1E7DB;border-radius:10px;padding:10px 13px;margin:8px 0;font-size:.92rem}
+    /* Arquitetos de hoje: faixa verde do desenho + barra lateral nos cartões */
+    .architects-today .day-start-head{background:var(--cb-green-bg);border:1px solid #CDE8D6;border-radius:12px;padding:12px 14px}
+    .architects-today h2{color:var(--cb-green)}
+    .architect-today-card{box-shadow:inset 3px 0 0 #34714A,0 1px 2px rgba(32,42,34,.04);border-radius:12px;padding:13px 14px}
+    .architect-today-card strong{font-size:.95rem}
+    /* Contadores do dia: feitos de total + percentual, sempre visíveis */
+    .day-counter{margin:12px 0 4px}
+    .day-counter-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.86rem;color:#4C594D}
+    .day-counter-head strong{font-size:.95rem;color:var(--cb-ink)}
+    .day-counter-bar{flex:none;max-width:none;width:100%;height:10px;margin-top:6px}
+    .arch-counter{margin:2px 0 12px}
+    /* O Copiloto organizou: o cartão verde do desenho aprovado */
+    #copilot-actions{background:var(--cb-green-bg);border-color:#BFE0CC}
+    #copilot-actions h2{color:var(--cb-green)}
+    .copilot-action-card{background:#FFFFFF;border-color:#CBE3D2;border-radius:12px;padding:13px 14px}
+    .copilot-action-card .architect-today-actions .workspace-button{border-radius:99px}
+    .copilot-action-card .architect-today-actions button:last-child{color:var(--cb-red);border-color:#E3B7B7}
+    /* Agenda: hoje em vermelho suave, células com mais respiro */
+    .calendar-grid{gap:6px}
+    .calendar-grid button{border-radius:11px;min-height:56px;padding:6px 4px}
+    .calendar-grid button[aria-current="date"]{background:var(--cb-red-bg);border-color:var(--cb-red);color:var(--cb-red)}
+    /* Lista de conversas: etapa como selo */
+    .layout .lead-stage{display:inline-block;background:#EDF1EA;color:#486247;border-radius:99px;padding:1px 8px;font-weight:650}
+    @media(max-width:740px){
+      .today-queue-panel{padding:16px}
+      #daily-phrase{padding:18px 18px}
+      .daily-phrase-text{font-size:1.15rem}
+      #day-start .day-start-head h2{font-size:1.35rem}
+    }
 </style>
 </head>
 <body>
@@ -504,7 +588,7 @@
 <h2>Retornos do dia</h2><p id="supervision-execution-status" role="status"></p>
 <a href="/crm-master.html">Voltar ao CRM Master</a>
 </section>
-<section id="day-start" class="today-queue-panel day-start" hidden aria-labelledby="day-greeting">
+<section id="day-start" class="today-queue-panel day-start" aria-labelledby="day-greeting">
         <div class="day-start-head">
           <div>
             <h2 id="day-greeting">Seu dia</h2>
@@ -512,11 +596,16 @@
           </div>
           <div class="day-progress" role="progressbar" aria-label="Progresso do dia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="day-progress-bar"></span></div>
         </div>
+        <div class="day-counter" id="day-returns-counter">
+          <div class="day-counter-head"><span>Retornos de hoje</span><strong id="day-returns-count">Consultando…</strong></div>
+          <div class="day-progress day-counter-bar" role="progressbar" aria-label="Retornos de hoje concluídos" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="day-returns-bar"></span></div>
+          <p class="small-note" id="day-returns-note"></p>
+        </div>
         <p class="day-rule">Regra do dia: <strong>primeiro quem está atrasado, depois quem chegou hoje, depois os próximos.</strong> Um atendimento de cada vez, até concluir.</p>
         <div class="day-columns">
-          <div class="day-column"><h3><span class="day-dot is-late" aria-hidden="true"></span>Atrasadas <span id="day-count-late" class="day-count"></span></h3><div id="day-col-late" class="followup-list"></div></div>
-          <div class="day-column"><h3><span class="day-dot is-today" aria-hidden="true"></span>Hoje <span id="day-count-today" class="day-count"></span></h3><div id="day-col-today" class="followup-list"></div></div>
-          <div class="day-column"><h3><span class="day-dot is-next" aria-hidden="true"></span>Próximas <span id="day-count-next" class="day-count"></span></h3><div id="day-col-next" class="followup-list"></div></div>
+          <div class="day-column"><h3><span class="day-dot is-late" aria-hidden="true"></span>Atrasadas <span id="day-count-late" class="day-count"></span></h3><div id="day-col-late" class="followup-list"><p class="day-empty">Nada atrasado. Bom sinal.</p></div></div>
+          <div class="day-column"><h3><span class="day-dot is-today" aria-hidden="true"></span>Hoje <span id="day-count-today" class="day-count"></span></h3><div id="day-col-today" class="followup-list"><p class="day-empty">Nada para hoje por aqui.</p></div></div>
+          <div class="day-column"><h3><span class="day-dot is-next" aria-hidden="true"></span>Próximas <span id="day-count-next" class="day-count"></span></h3><div id="day-col-next" class="followup-list"><p class="day-empty">Nenhuma próxima pendência.</p></div></div>
         </div>
       </section>
       <section id="daily-phrase" class="today-queue-panel daily-phrase" hidden aria-labelledby="daily-phrase-heading">
@@ -528,7 +617,7 @@
         <div id="my-goals-list"></div>
         <p class="small-note">Realizado calculado dos seus leads no CRM (sem testes): leads atendidos = leads criados no período; propostas enviadas = leads do período já na etapa de proposta ou além; vendas = etapa Venda concluída.</p>
       </section>
-      <section id="architects-today" class="today-queue-panel architects-today" hidden aria-labelledby="architects-today-heading">
+      <section id="architects-today" class="today-queue-panel architects-today" aria-labelledby="architects-today-heading">
         <div class="day-start-head">
           <div>
             <h2 id="architects-today-heading">Arquitetos de hoje</h2>
@@ -536,10 +625,14 @@
           </div>
           <span id="architects-today-cycle" class="period-chip"></span>
         </div>
-        <div id="architects-today-list" class="followup-list"></div>
+        <div class="day-counter arch-counter">
+          <div class="day-counter-head"><span>Contatados hoje</span><strong id="architects-today-count">…</strong></div>
+          <div class="day-progress day-counter-bar" role="progressbar" aria-label="Arquitetos contatados hoje" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="architects-today-bar"></span></div>
+        </div>
+        <div id="architects-today-list" class="followup-list"><p class="day-empty">Carregando a rotação do mês…</p></div>
         <p id="architects-today-footer" class="small-note"></p>
       </section>
-      <section id="copilot-actions" class="today-queue-panel copilot-actions" hidden aria-labelledby="copilot-actions-heading">
+      <section id="copilot-actions" class="today-queue-panel copilot-actions" aria-labelledby="copilot-actions-heading">
         <div class="day-start-head">
           <div>
             <h2 id="copilot-actions-heading">O Copiloto organizou</h2>
@@ -547,7 +640,7 @@
           </div>
         </div>
         <p id="copilot-actions-status" class="small-note" role="status"></p>
-        <div id="copilot-actions-list" class="followup-list"></div>
+        <div id="copilot-actions-list" class="followup-list"><p class="day-empty">Consultando as ações do Copiloto…</p></div>
       </section>
       <details id="today-queue-fold" class="today-queue-fold">
         <summary>Fila detalhada — filtros e pastas do dia</summary>
@@ -1278,11 +1371,63 @@ async function loadDayUploads(ids){
   }
   dayStartSignature='';
 }
+/* Contador de retornos de hoje: fonte crm_return_tasks do próprio CRM
+   (owner_consultant_id + scheduled_on = hoje; concluído = completed_at).
+   Sem tarefas, o estado honesto é 0 de 0 — nunca estimamos número. */
+let dayReturnsState={key:'',status:'idle',done:0,total:0},dayReturnsLoading=false,dayReturnsLoadedAt=0;
+function renderDayReturns(){
+  const count=el('day-returns-count'),bar=el('day-returns-bar'),note=el('day-returns-note');
+  if(!count||!bar||!note)return;
+  const state=dayReturnsState;
+  if(state.status==='ok'){
+    const pct=state.total?Math.round(100*state.done/state.total):0;
+    count.textContent=state.done+' de '+state.total+' · '+pct+'%';
+    bar.style.width=pct+'%';
+    if(bar.parentElement)bar.parentElement.setAttribute('aria-valuenow',String(pct));
+    note.textContent=state.total
+      ?(state.done>=state.total?'Todos os retornos de hoje foram concluídos.':'Falta(m) '+(state.total-state.done)+' retorno(s) para fechar o dia.')
+      :'Nenhum retorno marcado para hoje.';
+  }else if(state.status==='error'){
+    count.textContent='—';
+    bar.style.width='0%';
+    note.textContent='Não foi possível carregar os retornos de hoje.';
+  }else{
+    count.textContent='Consultando…';
+    note.textContent='';
+  }
+}
+async function loadDayReturns(today){
+  const owner=isSupervision?(supervisionId||''):dayOwnerId;
+  const key=today+'|'+owner;
+  if(dayReturnsLoading)return;
+  if(!owner){
+    if(!isSupervision){renderDayReturns();return;}
+    if(dayReturnsState.key!==key||dayReturnsState.status!=='ok'){dayReturnsState={key,status:'ok',done:0,total:0};}
+    renderDayReturns();
+    return;
+  }
+  if(dayReturnsState.key===key&&dayReturnsState.status==='ok'&&Date.now()-dayReturnsLoadedAt<60000){renderDayReturns();return;}
+  dayReturnsLoading=true;
+  if(dayReturnsState.key!==key)dayReturnsState={key,status:'loading',done:0,total:0};
+  renderDayReturns();
+  try{
+    const {data,error}=await sb.from('crm_return_tasks').select('id,completed_at')
+      .eq('owner_consultant_id',owner).eq('scheduled_on',today).limit(500);
+    if(error)throw error;
+    const rows=data||[];
+    dayReturnsState={key,status:'ok',done:rows.filter(row=>row.completed_at).length,total:rows.length};
+    dayReturnsLoadedAt=Date.now();
+  }catch{
+    dayReturnsState={key,status:'error',done:0,total:0};
+  }
+  dayReturnsLoading=false;
+  renderDayReturns();
+}
 function renderDayStart(today){
   const section=el('day-start');
-  if(isSupervision){section.hidden=true;return;}
   section.hidden=false;
-  if(!dayNameRequested){dayNameRequested=true;void loadDayConsultantName();}
+  if(!isSupervision&&!dayNameRequested){dayNameRequested=true;void loadDayConsultantName();}
+  void loadDayReturns(today);
   const now=Date.now();
   const hour=Number(new Intl.DateTimeFormat('pt-BR',{hour:'numeric',hour12:false,timeZone:'America/Sao_Paulo'}).format(now));
   const greeting=(hour<12?'Bom dia':hour<18?'Boa tarde':'Boa noite')+(dayConsultantName?', '+dayConsultantName:'')+'!';
@@ -1346,7 +1491,7 @@ function renderDayStart(today){
   const empties={late:'Nada atrasado. Bom sinal.',today:'Nada para hoje por aqui.',next:'Nenhuma próxima pendência.'};
   for(const key of ['late','today','next']){
     const items=buckets[key].sort(sorters[key]);
-    el('day-count-'+key).textContent=items.length?'· '+items.length:'';
+    el('day-count-'+key).textContent='· '+items.length;
     const empty=node('p',empties[key]);empty.className='day-empty';
     el('day-col-'+key).replaceChildren(...(items.length?items.map(renderCard):[empty]));
   }
@@ -1487,9 +1632,9 @@ function architectTodayCard(row,today){
 }
 function renderArchitectsToday(today){
   const section=el('architects-today');
-  if(isSupervision||!dayOwnerId||dayOwnerId===THIAGO_PROSPECTING_ID){section.hidden=true;return;}
+  if(dayOwnerId===THIAGO_PROSPECTING_ID){section.hidden=true;return;}
   section.hidden=false;
-  if(!architectsTodayRows||Date.now()-architectsTodayLoadedAt>60000)void loadArchitectsToday(dayOwnerId);
+  if(dayOwnerId&&(!architectsTodayRows||Date.now()-architectsTodayLoadedAt>60000))void loadArchitectsToday(dayOwnerId);
   const rows=architectsTodayRows||[];
   const [year,month]=today.split('-').map(Number);
   const cycle=architectCycleDays(year,month);
@@ -1514,7 +1659,10 @@ function renderArchitectsToday(today){
   const list=el('architects-today-list');
   if(!cycle.length||dayIndex<0){
     status.textContent='O ciclo deste mês terminou. A rotação recomeça no próximo mês.';
-    list.replaceChildren(node('p','Nenhum arquiteto para hoje.'));
+    el('architects-today-count').textContent='0 de 0';
+    el('architects-today-bar').style.width='0%';
+    const cycleEmpty=node('p','Nenhum arquiteto programado para hoje.');cycleEmpty.className='day-empty';
+    list.replaceChildren(cycleEmpty);
     footer.textContent='Cobertura do ciclo: '+covered+' de '+withPhone.length+' arquitetos com telefone já falados.';
     return;
   }
@@ -1524,10 +1672,17 @@ function renderArchitectsToday(today){
     const block=[...architectDayBlock(relationship,cycle.length,idx),...architectDayBlock(prospecting,cycle.length,idx)];
     return count+block.filter(row=>!(row.last_contact_at&&row.last_contact_at>=cycle[idx])).length;
   },0);
+  const archDone=todays.filter(row=>row.last_contact_at===today).length;
+  const archPct=todays.length?Math.round(100*archDone/todays.length):0;
+  el('architects-today-count').textContent=archDone+' de '+todays.length+' · '+archPct+'%';
+  const archBar=el('architects-today-bar');
+  archBar.style.width=archPct+'%';
+  if(archBar.parentElement)archBar.parentElement.setAttribute('aria-valuenow',String(archPct));
   status.textContent=todays.length
-    ?todays.length+' arquiteto(s) para falar '+dayLabel+' — '+todays.filter(row=>row.last_contact_at===today).length+' já registrado(s) hoje.'
+    ?todays.length+' arquiteto(s) para falar '+dayLabel+' — '+archDone+' já registrado(s) hoje.'
     :'Nenhum arquiteto na rotação de '+dayLabel+'.';
-  list.replaceChildren(...(todays.length?todays.map(row=>architectTodayCard(row,today)):[node('p','Nada por aqui hoje.')]));
+  const archEmpty=node('p','Nenhum arquiteto programado para hoje.');archEmpty.className='day-empty';
+  list.replaceChildren(...(todays.length?todays.map(row=>architectTodayCard(row,today)):[archEmpty]));
   footer.textContent='Cobertura do ciclo: '+covered+' de '+withPhone.length+' arquitetos com telefone já falados neste mês.'+
     (pendingBefore?' Pendentes de dias anteriores: '+pendingBefore+' — veja todos na aba Arquitetos.':' Sem pendências de dias anteriores.');
 }
@@ -1539,7 +1694,8 @@ function renderArchitectsToday(today){
    - action_type='return_created': {next_contact_on, next_contact_action, reason?}
    O Desfazer só age se o estado atual ainda for exatamente o que a ação
    deixou (trava por igualdade); se o atendimento já andou, ele avisa e não
-   mexe em nada. Sem linhas, a faixa fica oculta. */
+   mexe em nada. A faixa é estrutural: fica sempre visível no Início,
+   com estado vazio honesto enquanto não há ações no dia. */
 let copilotActionsRows=null,copilotActionsLoadedAt=0,copilotActionsLoading=false,copilotActionsSignature='';
 async function loadCopilotActions(){
   if(copilotActionsLoading)return;
@@ -1635,14 +1791,19 @@ function copilotActionCard(row,lead){
 }
 function renderCopilotActions(){
   const section=el('copilot-actions');
-  if(isSupervision){section.hidden=true;return;}
+  section.hidden=false;
   if(!copilotActionsRows||Date.now()-copilotActionsLoadedAt>60000)void loadCopilotActions();
-  const rows=copilotActionsRows||[];
-  const signature=JSON.stringify(rows.map(row=>[row.id,row.action_type,row.lead_id]));
+  const allRows=copilotActionsRows||[];
+  const rows=isSupervision?allRows.filter(row=>leads.some(item=>item.id===row.lead_id)):allRows;
+  const signature=JSON.stringify([copilotActionsRows===null,rows.map(row=>[row.id,row.action_type,row.lead_id])]);
   if(signature===copilotActionsSignature)return;
   copilotActionsSignature=signature;
-  section.hidden=!rows.length;
-  if(!rows.length)return;
+  if(!rows.length){
+    const empty=node('p',copilotActionsRows===null?'Consultando as ações do Copiloto…':'O Copiloto ainda não organizou nada hoje.');
+    empty.className='day-empty';
+    el('copilot-actions-list').replaceChildren(empty);
+    return;
+  }
   el('copilot-actions-list').replaceChildren(...rows.map(row=>
     copilotActionCard(row,leads.find(item=>item.id===row.lead_id)||null)));
 }
@@ -1894,10 +2055,25 @@ function renderCalendar(){
   });
   el('calendar-items').replaceChildren(...(items.length?items:[node('p','Nenhum retorno registrado neste dia.','empty')]));
 }
+/* Painéis estruturais do dia (Fila do dia, Arquitetos de hoje e "O Copiloto
+   organizou"): nascem visíveis no HTML e esta chamada defensiva garante o
+   preenchimento deles mesmo quando a carga principal falha ou é descartada.
+   Uma consulta que falhe mostra o estado honesto do painel — nunca o remove. */
+function renderDayPanelsSafe(){
+  const today=calendarToday();
+  try{renderDayStart(today);}catch(error){console.warn('Fila do dia indisponível nesta atualização.',error);}
+  try{renderArchitectsToday(today);}catch(error){console.warn('Arquitetos de hoje indisponível nesta atualização.',error);}
+  try{renderCopilotActions();}catch(error){console.warn('Faixa do Copiloto indisponível nesta atualização.',error);}
+}
 function renderBusinessPanels(){
   if(crmView==='calendar')renderCalendar();
-  renderReturnAgenda();
-  renderCopilotActions();
+  const today=calendarToday();
+  // Cada painel do dia renderiza isolado: uma exceção na fila detalhada não
+  // pode derrubar a Fila do dia, os Arquitetos de hoje nem a faixa do Copiloto.
+  try{renderReturnAgenda();}catch(error){console.warn('Fila detalhada: não foi possível atualizar.',error);}
+  try{renderDayStart(today);}catch(error){console.warn('Fila do dia: não foi possível atualizar.',error);}
+  try{renderArchitectsToday(today);}catch(error){console.warn('Arquitetos de hoje: não foi possível atualizar.',error);}
+  try{renderCopilotActions();}catch(error){console.warn('O Copiloto organizou: não foi possível atualizar.',error);}
   const commercial=businessLeads();
   const total=commercial.length;
   const stageCount=stage=>commercial.filter(l=>l.stage===stage).length;
@@ -1910,7 +2086,6 @@ function renderBusinessPanels(){
   el('result-total').textContent=total;
   el('result-quotes-pending').textContent=stageCount('orcamento_a_elaborar');
   el('result-quotes-sent').textContent=proposals;
-  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   el('result-followups').textContent=commercial.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today&&
     !['ganho','perdido'].includes(lead.stage)).length;
   el('result-won').textContent=won;
@@ -3532,9 +3707,12 @@ async function loadSupervision(){
     readSupervision('summary'),
     readSupervision('return-execution').catch(()=>null)
   ]);
-  if(portfolioVersion!==architectPortfolioVersion)return;
+  if(portfolioVersion!==architectPortfolioVersion){renderDayPanelsSafe();return;}
   const consultant=result.consultants?.find(c=>c.id===supervisionId);
   if(!consultant)throw new Error('Consultor indisponível na supervisão.');
+  dayOwnerId=consultant.id;
+  dayConsultantName=String(consultant.full_name||'').trim().split(/\s+/)[0]||'';
+  dayNameRequested=true;
   renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
   el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
   el('supervision-execution').hidden=false;
@@ -3649,11 +3827,13 @@ async function loadConsultantDemo(){
   const token=data?.session?.access_token;
   if(!token){
     el('status').textContent='Entre com sua conta Master para abrir a demonstração.';
+    renderDayPanelsSafe();
     return;
   }
   const response=await fetch('/api/crm-master?view=summary',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
   if(!response.ok){
     el('status').textContent='A demonstração está disponível com acesso Master.';
+    renderDayPanelsSafe();
     return;
   }
   const now=new Date().toISOString();
@@ -3703,7 +3883,7 @@ async function loadDailyPhrase(){
     heading.textContent=item.kind==='dica'?'Dica do dia':'Frase do dia';
     textEl.textContent=item.text;
     panel.hidden=false;
-  }catch{panel.hidden=true}
+  }catch(error){console.warn('Frase do dia: não foi possível carregar.',error);panel.hidden=true}
 }
 
 // ===== Metas do mês da consultora (M3) — tabela crm_monthly_goals =====
@@ -3755,7 +3935,7 @@ async function load(){
   if(navigator.onLine===false){setSync('Sem internet. Atualizaremos quando a conexão voltar.');return}
   loading=true;
   try{
-    if(isSupervision){await loadSupervision();return;}
+    if(isSupervision){void loadDailyPhrase();await loadSupervision();return;}
     const {data:{user},error:authError}=await sb.auth.getUser();
     if(authError||!user){
       clearInbox();
@@ -3800,7 +3980,7 @@ async function load(){
     setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
       new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   }catch(error){
-    if(isSupervision)clearArchitectPortfolio();
+    if(isSupervision){clearArchitectPortfolio();renderDayPanelsSafe();}
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
   }finally{
@@ -3923,6 +4103,7 @@ if(isSupervision&&!demoMode){
 }
 if(window.location?.hash==='#videos')navigateCRM('videos');
 if(demoMode){
+  void loadDailyPhrase();
   loadConsultantDemo().catch(()=>{el('status').textContent='Não foi possível abrir a demonstração agora.';});
 }else{
   load();

@@ -9,9 +9,10 @@ const folder = path.join(__dirname, '../extensions/copiloto-whatsapp');
 
 test('clicar na conversa já selecionada não invalida o rascunho ou a confirmação pelo nome',()=>{
   const events=new Map(),notifications=[];
-  let value='true',observe,options;
+  let value='true',jid='5500000000001@c.us',observe,options;
   const title={getAttribute:()=> 'Contato fictício'};
-  const selected={querySelectorAll:()=>[title],contains:()=>false,getAttribute:()=>value,closest:()=>selected};
+  const selected={querySelectorAll:()=>[title],contains:()=>false,
+    getAttribute:name=>name==='data-jid'?jid:value,closest:()=>selected};
   const other={contains:()=>false};
   const anchor={getAttribute:()=> 'mensagem-ficticia'};
   const main={contains:node=>node===anchor,querySelector:()=>anchor};
@@ -31,7 +32,7 @@ test('clicar na conversa já selecionada não invalida o rascunho ou a confirma�
   assert.ok(key);
   events.get('pointerdown')({target:{closest:()=>selected}});
   events.get('click')({target:{closest:()=>selected}});
-  observe([{target:selected,oldValue:'true'}]);
+  observe([{target:selected,attributeName:'aria-selected',oldValue:'true'}]);
   assert.deepEqual(notifications,[]);
   assert.equal(context.confirmSelection().contextKey,key);
   assert.equal(options.attributeOldValue,true);
@@ -40,8 +41,15 @@ test('clicar na conversa já selecionada não invalida o rascunho ou a confirma�
   events.get('click')({target:{closest:()=>other}});
   assert.deepEqual(notifications,['okada-selection-changing']);
   assert.notEqual(context.confirmSelection().contextKey,key);
-  value='false';observe([{target:selected,oldValue:'true'}]);
+  value='false';observe([{target:selected,attributeName:'aria-selected',oldValue:'true'}]);
   assert.equal(notifications.length,2);
+  value='true';
+  jid='5500000000001@s.whatsapp.net';
+  observe([{target:selected,attributeName:'data-jid',oldValue:'5500000000001@c.us'}]);
+  assert.equal(notifications.length,2);
+  jid='1000000000999@lid';
+  observe([{target:selected,attributeName:'data-jid',oldValue:'5500000000001@s.whatsapp.net'}]);
+  assert.equal(notifications.length,3);
 });
 
 test('reads a single private chat ID without treating it as a phone', () => {
@@ -851,13 +859,13 @@ test('preserva o nome do cabeçalho quando a lista não expõe uma linha selecio
   assert.equal(result.phone,undefined);
 });
 
-test('espera pelo histórico correto ao trocar a seleção, inclusive entre homônimos',()=>{
+test('espera pelo histórico correto inclusive quando o WhatsApp reutiliza a linha de um homônimo',()=>{
   let label='Contato A',rowLabel=label;
-  let historyPhone='5544999990001',rowPhone=null;
+  let historyPhone='5544999990001',rowPhone=null,rowPrivateId=null;
   const title={getAttribute:()=>label};
   const header={querySelector:()=>title,querySelectorAll:()=>[]};
   const main={querySelector:()=>header,querySelectorAll:()=>[{getAttribute:()=> 'true_'+historyPhone+'@c.us_msg'}]};
-  const row={getAttribute:key=>key==='data-jid'&&rowPhone?rowPhone+'@c.us':null,
+  const row={getAttribute:key=>key==='data-jid'?(rowPhone?rowPhone+'@c.us':rowPrivateId):null,
     querySelectorAll:selector=>selector==='[title]'?[{getAttribute:()=>rowLabel}]:[]};
   let selectedRow=row;
   let handle;
@@ -894,6 +902,15 @@ test('espera pelo histórico correto ao trocar a seleção, inclusive entre hom�
   // Uma linha renovada que comprova o mesmo número continua selecionável.
   rowPhone=historyPhone;
   selectedRow=row;
+  assert.equal(read().phone,historyPhone);
+
+  // A lista reaproveita a mesma linha e o título é igual. O histórico da
+  // conversa anterior ainda está aberto enquanto o novo contato carrega.
+  rowPhone=null;
+  rowPrivateId='1000000000999@lid';
+  assert.equal(read().reason,'changing');
+  assert.equal(read().phone,undefined);
+  historyPhone='5544999990004';
   assert.equal(read().phone,historyPhone);
 });
 

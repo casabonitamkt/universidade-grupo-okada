@@ -77,6 +77,17 @@
 .mkt-sechead{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 9px}
 .mkt-sechead h3{font-family:Fraunces,Georgia,serif;font-size:17.5px;margin:0;color:var(--mkt-ink)}
 .mkt-sechead span{font-size:11.5px;color:var(--mkt-muted);font-weight:600}
+/* Contador do dia (Fase 2): feitos de total + percentual, sempre visível na lista */
+.mkt-day-progress{background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:16px;padding:13px 15px;margin-top:14px;box-shadow:0 4px 14px #202a2208}
+.mkt-day-progress-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.86rem;color:var(--mkt-muted)}
+.mkt-day-progress-head strong{font-size:.98rem;color:var(--mkt-ink)}
+.mkt-day-progress-bar{height:10px;border-radius:99px;background:#E9E4D2;margin-top:7px;overflow:hidden}
+.mkt-day-progress-bar i{display:block;height:100%;width:0;background:var(--mkt-green);border-radius:99px}
+.mkt-day-progress-note{font-size:11.5px;color:var(--mkt-muted);font-weight:600;margin:7px 0 0}
+.mkt-day-progress-note:empty{display:none}
+/* Cabeçalhos das seções no padrão tintado do desenho aprovado (só apresentação) */
+.mkt-sechead{background:#EEF2E6;border:1px solid #DCE5D2;border-radius:12px;padding:8px 12px;margin:0 0 9px}
+.mkt-section.late .mkt-sechead{background:var(--mkt-amberbg);border-color:#EBCDBB}
 .mkt-section.late .mkt-sechead h3{color:var(--mkt-amber)}
 .mkt-segbar{display:flex;gap:5px;margin:0 2px 13px}
 .mkt-segbar i{flex:1;height:7px;border-radius:99px;background:#E4DFCE}
@@ -254,6 +265,11 @@
     </div>
 
     <div id="mkt-listwrap">
+      <div class="mkt-day-progress" id="mkt-today-progress">
+        <div class="mkt-day-progress-head"><span>Tarefas de hoje</span><strong id="mkt-today-count">Consultando…</strong></div>
+        <div class="mkt-day-progress-bar" role="progressbar" aria-label="Tarefas de hoje concluídas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="mkt-today-bar"></i></div>
+        <p class="mkt-day-progress-note" id="mkt-today-note"></p>
+      </div>
       <div class="mkt-weekstrip" id="mkt-weekstrip" aria-label="Semana atual"></div>
       <div id="mkt-listview"></div>
     </div>
@@ -378,6 +394,15 @@ function render(){
   $('ms-total').textContent=done+' de '+tasks.length;
   const todayTasks=byDay(today);
   $('ms-hoje').textContent=todayTasks.filter(isDone).length+' de '+todayTasks.length;
+  /* Fase 2: contador do dia no topo da lista — mesma fonte (byDay + isDone). */
+  const todayDone=todayTasks.filter(isDone).length;
+  const todayPct=todayTasks.length?Math.round(100*todayDone/todayTasks.length):0;
+  $('mkt-today-count').textContent=todayDone+' de '+todayTasks.length+' · '+todayPct+'%';
+  const todayBar=$('mkt-today-bar');todayBar.style.width=todayPct+'%';
+  if(todayBar.parentElement)todayBar.parentElement.setAttribute('aria-valuenow',String(todayPct));
+  $('mkt-today-note').textContent=todayTasks.length
+    ?(todayDone>=todayTasks.length?'Todas as tarefas de hoje foram concluídas.':'Falta(m) '+(todayTasks.length-todayDone)+' tarefa(s) para fechar o dia.')
+    :'Nenhuma tarefa marcada para hoje.';
   const overdue=tasks.filter(isOverdue);
   $('ms-atrasadas').textContent=overdue.length+(overdue.length===1?' atrasada':' atrasadas');
   const bA=$('bdg-atrasadas');bA.hidden=!overdue.length;bA.textContent=overdue.length;
