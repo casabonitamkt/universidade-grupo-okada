@@ -700,6 +700,26 @@
           </div>
           <button id="save-notes" type="button" class="panel-button">Salvar observações</button>
           <div class="field">
+            <label for="lead-proposal-value">Valor da proposta (R$)</label>
+            <input id="lead-proposal-value" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 45000">
+          </div>
+          <div class="field">
+            <label for="lead-sale-value">Valor da venda (R$)</label>
+            <input id="lead-sale-value" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preencha ao concluir a venda">
+          </div>
+          <div class="field">
+            <label for="lead-order-ref">Referência do pedido (sistema da loja, opcional)</label>
+            <input id="lead-order-ref" type="text" maxlength="120" placeholder="Nº do pedido, quando houver">
+          </div>
+          <button id="save-values" type="button" class="panel-button">Salvar valores</button>
+          <p class="small-note" id="value-source-note" role="status"></p>
+          <div class="field">
+            <label for="lead-proposal-pdf">PDF do orçamento (Modelo 7)</label>
+            <input id="lead-proposal-pdf" type="file" accept="application/pdf,.pdf">
+          </div>
+          <button id="upload-proposal-pdf" type="button" class="panel-button">Anexar PDF ao lead</button>
+          <div id="proposal-attachments" class="field"></div>
+          <div class="field">
             <p id="contact-return-status" class="small-note" role="status" hidden></p>
           </div>
           <div class="field">
@@ -853,10 +873,11 @@
         <article class="result-card"><span>Retornos para hoje e atrasados</span><strong id="result-followups">—</strong><small>Contatos ativos com data de retorno cadastrada</small></article>
         <article class="result-card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong><small>Etapa “Venda concluída”</small></article>
         <article class="result-card"><span>Conversão registrada no CRM</span><strong id="result-conversion">—</strong><small>Vendas concluídas ÷ contatos cadastrados</small></article>
-        <article class="result-card"><span>Conversão por valor</span><strong>—</strong><small>Aguardando integração de propostas e vendas</small></article>
+        <article class="result-card"><span>Conversão por valor</span><strong id="result-value-conversion">—</strong><small id="result-value-conversion-note">Sem valores registrados ainda</small></article>
+        <article class="result-card"><span>Ticket médio</span><strong id="result-ticket">—</strong><small id="result-ticket-note">Sem valores registrados ainda</small></article>
       </div>
       <div class="pipeline-card"><h3>Funil dos atendimentos</h3><div id="pipeline-rows" class="pipeline-rows"></div></div>
-      <p class="data-note">Os valores de orçamentos, ticket médio e faturamento não são calculados até existir uma fonte validada de propostas e vendas. Não exibimos estimativas como vendas reais.</p>
+      <p class="data-note">Ticket médio e conversão por valor usam somente os valores de proposta e venda registrados no lead (lançamento manual ou, no futuro, sincronizados do sistema de pedidos). Sem valores registrados, os indicadores mostram estado vazio — nunca estimativas como vendas reais.</p>
     </section>
     <section id="training-panel" class="crm-workspace" hidden aria-label="Vídeos explicativos">
       <p class="training-description">Aprenda com demonstrações do CRM em português. Os vídeos têm instruções na tela e cada aula tem um roteiro para consulta.</p>
@@ -1862,6 +1883,19 @@ function renderBusinessPanels(){
     !['ganho','perdido'].includes(lead.stage)).length;
   el('result-won').textContent=won;
   el('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
+  const money=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const salesWithValue=commercial.filter(l=>l.stage==='ganho'&&l.sale_value!=null&&Number(l.sale_value)>=0);
+  const proposalsWithValue=commercial.filter(l=>l.proposal_value!=null&&Number(l.proposal_value)>0);
+  if(salesWithValue.length){
+    el('result-ticket').textContent=money(salesWithValue.reduce((a,l)=>a+Number(l.sale_value),0)/salesWithValue.length);
+    el('result-ticket-note').textContent='Média de '+salesWithValue.length+' venda(s) com valor registrado';
+  }else{el('result-ticket').textContent='—';el('result-ticket-note').textContent='Sem valores registrados ainda';}
+  if(proposalsWithValue.length&&salesWithValue.length){
+    const sold=salesWithValue.filter(l=>l.proposal_value!=null&&Number(l.proposal_value)>0);
+    const base=sold.reduce((a,l)=>a+Number(l.proposal_value),0),got=sold.reduce((a,l)=>a+Number(l.sale_value),0);
+    el('result-value-conversion').textContent=base?(100*got/base).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
+    el('result-value-conversion-note').textContent='Vendido ÷ proposto em '+sold.length+' venda(s) com os dois valores';
+  }else{el('result-value-conversion').textContent='—';el('result-value-conversion-note').textContent='Sem valores registrados ainda';}
   const groups=followupAlertGroups();
   renderFollowupAlerts(groups);
   for(const [hours,containerId,countId] of [[24,'fu-24','fu-24-count'],[72,'fu-3','fu-3-count'],[168,'fu-7','fu-7-count']]){
@@ -3272,6 +3306,11 @@ function showLeadTools(lead){
   prepareComposer(lead);
   el('lead-stage').value=lead.stage||'novo';
   el('lead-notes').value=lead.notes||'';
+  el('lead-proposal-value').value=lead.proposal_value??'';
+  el('lead-sale-value').value=lead.sale_value??'';
+  el('lead-order-ref').value=lead.external_order_ref||'';
+  el('value-source-note').textContent=lead.value_source==='sistema'?'Origem dos valores: sistema de pedidos da loja.':lead.value_source==='manual'?'Origem dos valores: lançamento manual no CRM.':'';
+  void loadProposalAttachments(lead);
   renderCrmReturnStatus(el('contact-return-status'),lead);
   el('next-contact-on').value=lead.next_contact_on||'';
   el('next-contact-action').value=lead.next_contact_action||'';
@@ -3289,7 +3328,7 @@ async function updateLeadFields(changes){
   status.textContent='Salvando...';
   try{
     const {data,error}=await sb.from('crm_pilot_leads').update(changes)
-      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder').single();
+      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder,proposal_value,sale_value,value_source,external_order_ref').single();
     if(error)throw error;
     if(!data || selected!==id)return;
     const current=leads.find(l=>l.id===id);
@@ -3531,7 +3570,7 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction')
+      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
       .eq('owner_consultant_id',owner)
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
@@ -3614,6 +3653,52 @@ el('send-content').addEventListener('keydown',event=>{
 el('search').addEventListener('input',applyContactFilter);
 el('filter-stage').addEventListener('change',applyContactFilter);
 el('lead-stage').addEventListener('change',()=>updateLeadFields({stage:el('lead-stage').value}));
+el('save-values').addEventListener('click',()=>{
+  const parse=v=>{const t=String(v).trim().replace(',','.');if(!t)return null;const n=Number(t);return Number.isFinite(n)&&n>=0?n:null;};
+  const changes={proposal_value:parse(el('lead-proposal-value').value),sale_value:parse(el('lead-sale-value').value),external_order_ref:el('lead-order-ref').value.trim()||null,value_source:'manual'};
+  void updateLeadFields(changes);
+});
+async function proposalApi(path,options={}){
+  const {data,error}=await sb.auth.getSession();
+  const token=error?null:(data?.session?.access_token||null);
+  if(!token)throw new Error('Sessão expirada. Entre novamente.');
+  return fetch('/api/crm-proposal'+path,{...options,headers:{Authorization:'Bearer '+token,...(options.headers||{})}});
+}
+async function loadProposalAttachments(lead){
+  const box=el('proposal-attachments');if(!box)return;
+  box.replaceChildren(node('span','Carregando anexos...'));
+  try{
+    const r=await proposalApi('?lead_id='+encodeURIComponent(lead.id));
+    if(!r.ok)throw new Error('load');
+    const {attachments}=await r.json();
+    box.replaceChildren();
+    if(!attachments?.length){box.append(node('span','Nenhum PDF anexado ainda.'));return;}
+    for(const a of attachments){
+      const link=node('a','Baixar PDF · '+a.filename);
+      link.href='#';link.className='media-link';
+      link.addEventListener('click',async ev=>{ev.preventDefault();
+        const d=await proposalApi('?attachment_id='+encodeURIComponent(a.id));
+        if(!d.ok){el('action-status').textContent='Não foi possível baixar o PDF.';return;}
+        const url=URL.createObjectURL(await d.blob());
+        const tmp=document.createElement('a');tmp.href=url;tmp.download=a.filename;tmp.click();
+        setTimeout(()=>URL.revokeObjectURL(url),5000);
+      });
+      box.append(link);
+    }
+  }catch{box.replaceChildren(node('span','Não foi possível carregar os anexos.'));}
+}
+el('upload-proposal-pdf').addEventListener('click',async()=>{
+  const lead=leads.find(l=>l.id===selected);const file=el('lead-proposal-pdf').files?.[0];
+  if(!lead||!file){el('action-status').textContent='Selecione um arquivo PDF primeiro.';return;}
+  el('action-status').textContent='Enviando PDF...';
+  try{
+    const r=await proposalApi('?lead_id='+encodeURIComponent(lead.id),{method:'POST',headers:{'Content-Type':'application/pdf','x-file-name':file.name},body:file});
+    if(!r.ok)throw new Error('upload');
+    el('lead-proposal-pdf').value='';
+    el('action-status').textContent='PDF anexado ao lead.';
+    void loadProposalAttachments(lead);
+  }catch{el('action-status').textContent='Não foi possível anexar o PDF. Confira o arquivo e tente novamente.';}
+});
 el('save-notes').addEventListener('click',()=>updateLeadFields({notes:el('lead-notes').value.trim()}));
 el('toggle-builder').addEventListener('click',()=>{
   const lead=leads.find(item=>item.id===selected);
