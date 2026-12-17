@@ -961,7 +961,7 @@ function renderMarketing(){
   };
   kpis.append(
     kpi('Progresso geral do mês',totPct+'%',totD+' de '+totT+' tarefas concluídas',{bar:totPct}),
-    kpi('Tarefas de hoje',totTodayDone+' de '+totToday+(totToday?' · '+Math.round(100*totTodayDone/totToday)+'%':''),people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
+    kpi('Tarefas de hoje',totTodayDone+' de '+totToday+' · '+(totToday?Math.round(100*totTodayDone/totToday):0)+'%',people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
     kpi('Atrasadas',String(totOver),totOver?people.filter(p=>p.overdue).map(p=>p.overdue+' de '+p.full_name.split(' ')[0]).join(' · ')+' — ver alertas':'Nenhuma tarefa atrasada',{warn:totOver>0}),
     kpi('Links de post registrados',String(totLinks),'no mês · '+totLinksToday+' hoje')
   );
@@ -1009,7 +1009,7 @@ function renderMarketing(){
     const todayPctP=todayTotalP?Math.round(100*todayDoneP/todayTotalP):0;
     const dayCounter=node('div',null,'mktm-day-counter');
     const dcHead=node('div',null,'mktm-day-counter-head');
-    dcHead.append(node('span','Tarefas de hoje'),node('strong',todayDoneP+' de '+todayTotalP+(todayTotalP?' · '+todayPctP+'%':'')));
+    dcHead.append(node('span','Tarefas de hoje'),node('strong',todayDoneP+' de '+todayTotalP+' · '+todayPctP+'%'));
     dayCounter.append(dcHead);
     const dcBar=node('div',null,'mktm-day-counter-bar');
     dcBar.setAttribute('role','progressbar');dcBar.setAttribute('aria-label','Tarefas de hoje concluídas de '+person.full_name);
@@ -1154,7 +1154,7 @@ function renderDayExecution(owner,records,pendingContacts){
         if(metrics){teamPlanned+=metrics.planned;teamDone+=metrics.done;}
       }
       const teamPct=teamPlanned?Math.round(100*teamDone/teamPlanned):0;
-      teamCount.textContent=teamDone+' de '+teamPlanned+(teamPlanned?' · '+teamPct+'%':'');
+      teamCount.textContent=teamDone+' de '+teamPlanned+' · '+teamPct+'%';
       teamBar.value=teamPct;
       teamNote.textContent=teamPlanned
         ?(teamDone>=teamPlanned?'Todos os retornos de hoje da equipe foram concluídos.':'Falta(m) '+(teamPlanned-teamDone)+' retorno(s) para a equipe fechar o dia.')

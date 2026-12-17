@@ -397,7 +397,7 @@ function render(){
   /* Fase 2: contador do dia no topo da lista — mesma fonte (byDay + isDone). */
   const todayDone=todayTasks.filter(isDone).length;
   const todayPct=todayTasks.length?Math.round(100*todayDone/todayTasks.length):0;
-  $('mkt-today-count').textContent=todayDone+' de '+todayTasks.length+(todayTasks.length?' · '+todayPct+'%':'');
+  $('mkt-today-count').textContent=todayDone+' de '+todayTasks.length+' · '+todayPct+'%';
   const todayBar=$('mkt-today-bar');todayBar.style.width=todayPct+'%';
   if(todayBar.parentElement)todayBar.parentElement.setAttribute('aria-valuenow',String(todayPct));
   $('mkt-today-note').textContent=todayTasks.length
