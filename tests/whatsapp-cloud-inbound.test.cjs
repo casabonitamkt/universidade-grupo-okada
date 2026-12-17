@@ -106,15 +106,37 @@ test('falha de envio mantém os códigos Graph e exclui texto do log', async t =
   const processEvent = t.mock.method(bridge, 'processEvent', async () => ({ reply: 'Resposta fictícia' }));
   const logs = t.mock.method(console, 'error', () => {});
 
-  for (let call = 0; call < 3; call++)assert.equal((await receive({ event: eventFor() })).code, 200);
+  for (let call = 0; call < 3; call++) {
+    assert.equal((await receive({ event: eventFor() })).code, 200);
+  }
   processEvent.mock.mockImplementation(async () => { throw Error('mensagem-ficticia-privada'); });
   assert.equal((await receive({ event: eventFor() })).code, 200);
 
   assert.equal(network.mock.callCount(), 3);
+  const results = console.info.mock.calls.map(call => call.arguments)
+    .filter(([name]) => name === 'whatsapp_cloud_bridge_result');
+  assert.deepEqual(results.map(([, result]) => result), Array(4).fill('failed'));
   assert.deepEqual(logs.mock.calls.map(call => call.arguments), [
     ['whatsapp_cloud_bridge_failed', { reason: 'graph_send_failed', status: 400, code: 10, subcode: 123, type: 'OAuthException' }],
     ['whatsapp_cloud_bridge_failed', { reason: 'graph_send_failed', status: 403 }],
     ['whatsapp_cloud_bridge_failed', { reason: 'graph_send_failed', status: 502 }],
     ['whatsapp_cloud_bridge_failed', { reason: 'adapter_error' }],
+  ]);
+});
+
+test('envio aceito pelo Graph simulado tem resultado distinto do ACK do webhook', async t => {
+  const network = configure(t, async () => Response.json({
+    messages: [{ id: 'resposta-ficticia' }],
+  }));
+  t.mock.method(integration, 'cfg', () => ({}));
+  t.mock.method(bridge, 'processEvent', async () => ({ reply: 'Resposta fictícia' }));
+  const errors = t.mock.method(console, 'error', () => {});
+
+  assert.equal((await receive({ event: eventFor() })).code, 200);
+  assert.equal(network.mock.callCount(), 1);
+  assert.equal(errors.mock.callCount(), 0);
+  assert.deepEqual(console.info.mock.calls.map(call => call.arguments), [
+    ['whatsapp_cloud_message_received', 1],
+    ['whatsapp_cloud_bridge_result', 'replied'],
   ]);
 });
