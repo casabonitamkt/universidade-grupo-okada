@@ -27,8 +27,8 @@ async function readBody(req) {
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const logDelivery = reason => {
-    if (req.method === 'POST') console.info('instagram_webhook_delivery', reason);
+  const logDelivery = (reason, detail) => {
+    if (req.method === 'POST') console.info('instagram_webhook_delivery', reason, detail || '');
   };
   const env = process.env;
   if (env.INSTAGRAM_WEBHOOK_ENABLED !== 'true') {
@@ -138,8 +138,8 @@ module.exports = async function handler(req, res) {
         const valid = items.filter(({item,pair})=>item?.recipient?.id===pair.account &&
           typeof item?.sender?.id==='string' && ACCOUNT_ID.test(item.sender.id) &&
           typeof item?.message?.mid==='string' && !item.message.is_echo);
-        if(valid.length)logDelivery('signed_unauthorized_sender');
-        else logDelivery('signed_unsupported_message');
+        if(valid.length)logDelivery('signed_unauthorized_sender', valid.map(({item,pair})=>pair.label+':'+item.sender.id).join(','));
+        else logDelivery('signed_unsupported_message', known.map(entry=>entry.id).join(','));
       }
     }
   }
