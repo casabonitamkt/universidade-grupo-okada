@@ -1381,7 +1381,7 @@ function renderDayReturns(){
   const state=dayReturnsState;
   if(state.status==='ok'){
     const pct=state.total?Math.round(100*state.done/state.total):0;
-    count.textContent=state.done+' de '+state.total+(state.total?' · '+pct+'%':'');
+    count.textContent=state.done+' de '+state.total+' · '+pct+'%';
     bar.style.width=pct+'%';
     if(bar.parentElement)bar.parentElement.setAttribute('aria-valuenow',String(pct));
     note.textContent=state.total
@@ -1674,7 +1674,7 @@ function renderArchitectsToday(today){
   },0);
   const archDone=todays.filter(row=>row.last_contact_at===today).length;
   const archPct=todays.length?Math.round(100*archDone/todays.length):0;
-  el('architects-today-count').textContent=archDone+' de '+todays.length+(todays.length?' · '+archPct+'%':'');
+  el('architects-today-count').textContent=archDone+' de '+todays.length+' · '+archPct+'%';
   const archBar=el('architects-today-bar');
   archBar.style.width=archPct+'%';
   if(archBar.parentElement)archBar.parentElement.setAttribute('aria-valuenow',String(archPct));
