@@ -87,9 +87,9 @@ test('devolve imagem sem expor chave de mídia ao navegador',async()=>{
  }finally{h.restore()}
 });
 test('PNG recebido como documento mantém a origem e retorna imagem para a prévia',async()=>{
- const png=Buffer.from([137,80,78,71,13,10,26,10]);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8DA8B+MgBgAHfAD/dPQfSYAAAAASUVORK5CYII=','base64');
  for(const user of [owner,master]){
-  const h=setup({kind:'document',mime:'image/png',bytes:png,user});
+  const h=setup({kind:'document',mime:'image/png',bytes:png,fileLength:png.length,user});
   try{
    const x=res();await handler(req(),x);
    assert.equal(x.code,200);
