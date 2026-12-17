@@ -211,6 +211,11 @@ video.media-preview{width:min(100%,580px)}
 h1{letter-spacing:-.02em}
 h2{letter-spacing:-.015em}
 .nav button.active{box-shadow:inset 3px 0 0 #486247}
+/* Lateral do Master: rótulos em preto — regra tardia e mais específica
+   (0,2,1 > 0,1,1 da regra base), para o preto vencer em qualquer ordem
+   de cascata; ativo/hover preservados com a cor que já tinham. */
+.sidebar .nav button{color:#000000}
+.sidebar .nav button.active,.sidebar .nav button:hover{color:#273328}
 .badge{background:#F0F2EB;font-weight:650}
 th{padding:12px 10px}
 td{padding:13px 10px}
