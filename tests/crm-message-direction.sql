@@ -1,6 +1,15 @@
 \set ON_ERROR_STOP on
 
-CREATE TABLE public.crm_pilot_leads (id integer PRIMARY KEY);
+CREATE SCHEMA auth;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+  SELECT nullif(current_setting('crm_fixture.user_id', true), '')::uuid;
+$$;
+GRANT USAGE ON SCHEMA auth TO authenticated;
+
+CREATE TABLE public.crm_pilot_leads (
+  id integer PRIMARY KEY,
+  owner_consultant_id uuid NOT NULL
+);
 CREATE TABLE public.crm_pilot_messages (
   id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   lead_id integer NOT NULL REFERENCES public.crm_pilot_leads,
@@ -10,10 +19,27 @@ CREATE TABLE public.crm_pilot_messages (
   event_at timestamptz NOT NULL
 );
 
+ALTER TABLE public.crm_pilot_leads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.crm_pilot_messages ENABLE ROW LEVEL SECURITY;
+GRANT SELECT ON public.crm_pilot_leads, public.crm_pilot_messages TO authenticated;
+CREATE POLICY crm_pilot_leads_owner_read ON public.crm_pilot_leads FOR SELECT TO authenticated
+  USING (owner_consultant_id = (SELECT auth.uid()));
+CREATE POLICY crm_pilot_messages_owner_read ON public.crm_pilot_messages FOR SELECT TO authenticated
+  USING (EXISTS (
+    SELECT 1 FROM public.crm_pilot_leads l
+    WHERE l.id = crm_pilot_messages.lead_id AND l.owner_consultant_id = (SELECT auth.uid())
+  ));
+
 \ir ../migrations/2026-11-27-crm-ultima-direcao.sql
+CREATE TEMP TABLE crm_direction_before AS
+  SELECT pg_get_functiondef('public.crm_last_message_direction(public.crm_pilot_leads)'::regprocedure) AS definition;
 \ir ../supabase/migrations/20261216030000_crm_latest_commercial_direction.sql
 
-INSERT INTO public.crm_pilot_leads VALUES (1), (2), (3), (4);
+INSERT INTO public.crm_pilot_leads VALUES
+  (1, '11111111-1111-4111-8111-111111111111'),
+  (2, '11111111-1111-4111-8111-111111111111'),
+  (3, '22222222-2222-4222-8222-222222222222'),
+  (4, '22222222-2222-4222-8222-222222222222');
 INSERT INTO public.crm_pilot_messages (lead_id, source, direction, kind, event_at) VALUES
   (1, 'zapi', 'entrada', 'text', '2026-12-16 12:00Z'),
   (1, 'zapi', 'saida', 'reaction', '2026-12-16 12:01Z'),
@@ -42,6 +68,42 @@ BEGIN
      OR NOT has_function_privilege('authenticated', 'public.crm_last_message_direction(public.crm_pilot_leads)', 'EXECUTE')
      OR (SELECT prosecdef FROM pg_proc WHERE oid = 'public.crm_last_message_direction(public.crm_pilot_leads)'::regprocedure) THEN
     RAISE EXCEPTION 'The migration changed access to the computed direction';
+  END IF;
+END;
+$$;
+
+SET ROLE authenticated;
+DO $$
+DECLARE
+  scenario record;
+  actual text[];
+BEGIN
+  FOR scenario IN
+    SELECT * FROM (VALUES
+      ('11111111-1111-4111-8111-111111111111', ARRAY['1:entrada', '2:saida']),
+      ('22222222-2222-4222-8222-222222222222', ARRAY['3:sem histórico', '4:entrada'])
+    ) AS cases(user_id, expected)
+  LOOP
+    PERFORM set_config('crm_fixture.user_id', scenario.user_id, true);
+    SELECT array_agg(lead.id || ':' || coalesce(public.crm_last_message_direction(lead), 'sem histórico') ORDER BY lead.id)
+    INTO actual FROM public.crm_pilot_leads AS lead;
+    IF actual IS DISTINCT FROM scenario.expected THEN
+      RAISE EXCEPTION 'Unexpected directions for the authenticated portfolio: %', actual;
+    END IF;
+  END LOOP;
+END;
+$$;
+RESET ROLE;
+
+DO $$
+DECLARE
+  actual text[];
+BEGIN
+  EXECUTE (SELECT definition FROM crm_direction_before);
+  SELECT array_agg(public.crm_last_message_direction(lead) ORDER BY lead.id)
+  INTO actual FROM public.crm_pilot_leads AS lead;
+  IF actual IS DISTINCT FROM ARRAY['saida', 'entrada', 'entrada', 'entrada']::text[] THEN
+    RAISE EXCEPTION 'Rollback did not restore the previous directions: %', actual;
   END IF;
 END;
 $$;
