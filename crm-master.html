@@ -170,6 +170,17 @@ video.media-preview{width:min(100%,580px)}
 .mktm-alerts p{font-size:12.5px;color:#6E4634;line-height:1.55;margin:2px 0 0}
 .mktm-alerts p b{color:#5C2E1B}
 @media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}}
+/* ===== Contadores do dia (Fase 3): X de Y · Z% + barra ===== */
+.mktm-day-counter{margin-top:13px;border-top:1px dashed var(--line);padding-top:11px}
+.mktm-day-counter-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:11.5px;color:var(--muted,#5C665C);font-weight:600}
+.mktm-day-counter-head strong{font-size:14px;color:var(--text)}
+.mktm-day-counter-bar{height:9px;border-radius:99px;background:#E9E4D2;overflow:hidden;margin-top:7px}
+.mktm-day-counter-bar i{display:block;height:100%;background:linear-gradient(90deg,#486247,#5F7D5C);border-radius:99px}
+.day-team-total{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:14px 16px;margin:12px 0 4px;box-shadow:var(--cb-shadow)}
+.day-team-total-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.86rem;color:var(--muted)}
+.day-team-total-head strong{font-size:.98rem;color:var(--text)}
+.day-team-total progress{display:block;width:100%;margin:9px 0 4px;accent-color:var(--gold)}
+.day-team-total .note{margin:4px 0 0}
 /* ===== Resumo diário das consultoras ===== */
 .dsm-day{margin:0 0 16px;padding:18px 20px}
 .dsm-day-title{margin:0 0 12px;font-size:17px;text-transform:capitalize}
@@ -276,6 +287,11 @@ tbody tr:hover td{background:#FBFAF6}
 <div class="toolbar"><label for="day-owner">Consultor</label><select id="day-owner"><option value="">Todos os consultores</option></select><a class="refresh" id="day-consultant-crm" hidden>Abrir CRM do consultor</a></div>
 <h2>Execução dos retornos do dia</h2>
 <p class="note" id="day-execution-status" role="status"></p>
+<div id="day-execution-team" class="day-team-total">
+  <div class="day-team-total-head"><span>Retornos de hoje · equipe</span><strong id="day-execution-team-count">Consultando…</strong></div>
+  <progress id="day-execution-team-bar" max="100" value="0" aria-label="Retornos de hoje concluídos pela equipe"></progress>
+  <p class="note" id="day-execution-team-note"></p>
+</div>
 <div id="day-execution" class="day-execution-grid" role="group" aria-label="Execução por consultor"></div>
 <details id="day-execution-detail" class="panel day-chart" hidden>
   <summary id="day-execution-detail-title">Ver registros dos retornos</summary>
@@ -945,7 +961,7 @@ function renderMarketing(){
   };
   kpis.append(
     kpi('Progresso geral do mês',totPct+'%',totD+' de '+totT+' tarefas concluídas',{bar:totPct}),
-    kpi('Tarefas de hoje',totTodayDone+' de '+totToday,people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
+    kpi('Tarefas de hoje',totTodayDone+' de '+totToday+(totToday?' · '+Math.round(100*totTodayDone/totToday)+'%':''),people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
     kpi('Atrasadas',String(totOver),totOver?people.filter(p=>p.overdue).map(p=>p.overdue+' de '+p.full_name.split(' ')[0]).join(' · ')+' — ver alertas':'Nenhuma tarefa atrasada',{warn:totOver>0}),
     kpi('Links de post registrados',String(totLinks),'no mês · '+totLinksToday+' hoje')
   );
@@ -988,6 +1004,20 @@ function renderMarketing(){
       stat((person.links||0)+((person.links||0)===1?' link':' links'),'de post no período')
     );
     card.append(statrow);
+    /* Fase 3: contador do dia por pessoa — fonte today_done/today_total da API. */
+    const todayTotalP=person.today_total||0,todayDoneP=person.today_done||0;
+    const todayPctP=todayTotalP?Math.round(100*todayDoneP/todayTotalP):0;
+    const dayCounter=node('div',null,'mktm-day-counter');
+    const dcHead=node('div',null,'mktm-day-counter-head');
+    dcHead.append(node('span','Tarefas de hoje'),node('strong',todayDoneP+' de '+todayTotalP+(todayTotalP?' · '+todayPctP+'%':'')));
+    dayCounter.append(dcHead);
+    const dcBar=node('div',null,'mktm-day-counter-bar');
+    dcBar.setAttribute('role','progressbar');dcBar.setAttribute('aria-label','Tarefas de hoje concluídas de '+person.full_name);
+    dcBar.setAttribute('aria-valuemin','0');dcBar.setAttribute('aria-valuemax','100');dcBar.setAttribute('aria-valuenow',String(todayPctP));
+    const dcFill=document.createElement('i');dcFill.style.width=todayPctP+'%';dcBar.append(dcFill);
+    dayCounter.append(dcBar);
+    if(!todayTotalP)dayCounter.append(node('p','Nenhuma tarefa marcada para hoje.','mktm-mlabel'));
+    card.append(dayCounter);
     /* lista: hoje + atrasadas, com status e selo de post */
     const mine=person.tasks||[];
     const todayTasks=mine.filter(t=>t.scheduled_on===day);
@@ -1112,6 +1142,29 @@ function countPendingContacts(items){
 }
 function renderDayExecution(owner,records,pendingContacts){
   renderDayExecutionDetails(owner,records);
+  /* Fase 3: total da equipe — soma dos planned/done que summarizeDayExecution
+     já calcula por consultora a partir da view return-execution de hoje.
+     Sem registros (records nulo/parcial), o total fica indisponível: nada é estimado. */
+  const teamCount=$('day-execution-team-count'),teamBar=$('day-execution-team-bar'),teamNote=$('day-execution-team-note');
+  if(teamCount&&teamBar&&teamNote){
+    if(records){
+      let teamPlanned=0,teamDone=0;
+      for(const consultant of consultants){
+        const metrics=summarizeDayExecution(records[consultant.id]);
+        if(metrics){teamPlanned+=metrics.planned;teamDone+=metrics.done;}
+      }
+      const teamPct=teamPlanned?Math.round(100*teamDone/teamPlanned):0;
+      teamCount.textContent=teamDone+' de '+teamPlanned+(teamPlanned?' · '+teamPct+'%':'');
+      teamBar.value=teamPct;
+      teamNote.textContent=teamPlanned
+        ?(teamDone>=teamPlanned?'Todos os retornos de hoje da equipe foram concluídos.':'Falta(m) '+(teamPlanned-teamDone)+' retorno(s) para a equipe fechar o dia.')
+        :'Nenhum retorno marcado para hoje.';
+    }else{
+      teamCount.textContent='—';
+      teamBar.value=0;
+      teamNote.textContent='Total da equipe indisponível para a data atual.';
+    }
+  }
   $('day-execution-status').textContent=records
     ?'Selecione um consultor para abrir a fila do dia e os registros de retorno.'
     :'Execução indisponível para a data atual.';
