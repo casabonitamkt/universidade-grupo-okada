@@ -21,6 +21,7 @@ function configure(t, fetchFixture = async () => { throw Error('A simulação n�
     BRIDGE_WHATSAPP_CLOUD_ENABLED: 'true',
     BRIDGE_WHATSAPP_CLOUD_TEST_PHONES: testPhone,
     BRIDGE_WHATSAPP_CLOUD_LIVE: 'false',
+    BRIDGE_REPLY_DELAY_MS: '0',
   };
   const saved = Object.fromEntries(Object.keys(fixture).map(key => [key, process.env[key]]));
   Object.assign(process.env, fixture);

@@ -2,14 +2,20 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
     {
-      "source": "/login",
       "destination": "/",
-      "permanent": true
+      "permanent": true,
+      "source": "/login"
     },
     {
-      "source": "/crm.html",
       "destination": "/crm-piloto.html",
-      "permanent": true
+      "permanent": true,
+      "source": "/crm.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/bridge-dispatch",
+      "schedule": "* * * * *"
     }
   ]
 }

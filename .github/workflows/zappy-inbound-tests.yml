@@ -5,11 +5,13 @@ on:
       - 'api/zappy-inbound.js'
       - 'api/zappy-bridge-inbound.js'
       - 'api/whatsapp-inbound.js'
+      - 'api/bridge-dispatch.js'
       - 'lib/zappy-bridge.cjs'
       - 'lib/whatsapp-cloud-bridge.cjs'
       - 'lib/muse-bridge.cjs'
       - 'lib/muse-integration.cjs'
       - 'tests/whatsapp-cloud-inbound.test.cjs'
+      - 'tests/bridge-dispatch.test.cjs'
       - 'tests/zappy-bridge.test.cjs'
       - 'tests/zappy-inbound.test.cjs'
       - 'tests/zappy-signature-diagnostics.test.cjs'
@@ -21,11 +23,13 @@ on:
       - 'api/zappy-inbound.js'
       - 'api/zappy-bridge-inbound.js'
       - 'api/whatsapp-inbound.js'
+      - 'api/bridge-dispatch.js'
       - 'lib/zappy-bridge.cjs'
       - 'lib/whatsapp-cloud-bridge.cjs'
       - 'lib/muse-bridge.cjs'
       - 'lib/muse-integration.cjs'
       - 'tests/whatsapp-cloud-inbound.test.cjs'
+      - 'tests/bridge-dispatch.test.cjs'
       - 'tests/zappy-bridge.test.cjs'
       - 'tests/zappy-inbound.test.cjs'
       - 'tests/zappy-signature-diagnostics.test.cjs'
@@ -43,4 +47,5 @@ jobs:
       - run: node --check api/zappy-inbound.js
       - run: node --check api/zappy-bridge-inbound.js
       - run: node --check api/whatsapp-inbound.js
-      - run: node --test tests/zappy-inbound.test.cjs tests/zappy-signature-diagnostics.test.cjs tests/zappy-bridge.test.cjs tests/whatsapp-cloud-inbound.test.cjs
+      - run: node --check api/bridge-dispatch.js
+      - run: node --test tests/zappy-inbound.test.cjs tests/zappy-signature-diagnostics.test.cjs tests/zappy-bridge.test.cjs tests/whatsapp-cloud-inbound.test.cjs tests/bridge-dispatch.test.cjs
