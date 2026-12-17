@@ -133,6 +133,8 @@
     .head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
     .fullscreen-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #839780;background:#FFFFFF;color:#273328;border-radius:9px;padding:8px 12px;cursor:pointer;font-weight:650;font-size:13.5px}
     .fullscreen-toggle:hover,.fullscreen-toggle:focus-visible{background:#FFFFFF;outline-color:#839780}
+    .master-back-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #486247;background:#486247;color:#FFFFFF;border-radius:9px;padding:8px 12px;cursor:pointer;font-weight:700;font-size:13.5px;text-decoration:none}
+    .master-back-link:hover,.master-back-link:focus-visible{background:#3B523B;outline-color:#486247}
     :fullscreen .layout{height:calc(100dvh - 152px)}
     @media(max-width:1100px){
       .layout{grid-template-columns:minmax(200px,31%) minmax(0,1fr);height:auto;min-height:0}
@@ -570,7 +572,7 @@
           <h1 id="page-title">CRM de Vendas</h1>
           <p class="subtitle" id="page-subtitle">Seus atendimentos, oportunidades e resultados em um só lugar.</p>
         </div>
-        <div class="head-actions"><span class="auto-tag"><span class="sync-light" aria-hidden="true"></span>Atualização automática</span><button id="copilot-top" class="fullscreen-toggle" type="button">✧ Copiloto</button><button id="fullscreen-toggle" class="fullscreen-toggle" type="button" aria-label="Expandir CRM em tela cheia" aria-pressed="false">⛶ Tela cheia</button></div>
+        <div class="head-actions"><span class="auto-tag"><span class="sync-light" aria-hidden="true"></span>Atualização automática</span><a id="back-to-master" class="master-back-link" href="/crm-master.html" hidden>← Voltar ao CRM Master</a><button id="copilot-top" class="fullscreen-toggle" type="button">✧ Copiloto</button><button id="fullscreen-toggle" class="fullscreen-toggle" type="button" aria-label="Expandir CRM em tela cheia" aria-pressed="false">⛶ Tela cheia</button></div>
       </div>
     </div>
   </header>
@@ -586,7 +588,7 @@
     <section id="overview" class="crm-overview" aria-label="Indicadores comerciais">
       <section id="supervision-execution" class="today-queue-panel" hidden>
 <h2>Retornos do dia</h2><p id="supervision-execution-status" role="status"></p>
-<a href="/crm-master.html">Voltar ao CRM Master</a>
+<a class="master-back-link" href="/crm-master.html">← Voltar ao CRM Master</a>
 </section>
 <section id="day-start" class="today-queue-panel day-start" aria-labelledby="day-greeting">
         <div class="day-start-head">
@@ -4127,6 +4129,7 @@ setInterval(()=>{if(!document.hidden)load()},REFRESH_MS);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 window.addEventListener('focus',()=>{if(!document.hidden)load()});
 window.addEventListener('online',()=>load());
+if(isSupervision)el('back-to-master').hidden=false;
 if(isSupervision&&!demoMode){
   let supervisionUser=null;
   sb.auth.onAuthStateChange?.((event,session)=>{
