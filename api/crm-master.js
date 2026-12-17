@@ -27,7 +27,7 @@ async function fetchPortfolio(cfg,ids){
   const leads=new Map();
   for(let offset=0;offset<=maxLeads;offset+=pageSize){
     const rows=await rest(cfg,'crm_pilot_leads',{
-      select:'id,display_name,phone,store,source,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction',
+      select:'id,display_name,phone,store,source,owner_consultant_id,stage,last_message_at,last_read_at,created_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref',
       owner_consultant_id:'in.('+ids.join(',')+')',order:'last_message_at.desc.nullslast,id.asc',
       offset:String(offset),limit:String(offset===maxLeads?1:pageSize)
     });
@@ -58,7 +58,7 @@ module.exports=async function handler(req,res){
   try{authorized=await verifyMaster(cfg,token)}catch{return reply(res,503,{error:'authentication_unavailable'})}
   if(!authorized)return reply(res,403,{error:'forbidden'});
   const view=typeof req.query?.view==='string'?req.query.view:'summary';
-  if(!['summary','messages','builders','return-execution','marketing','global','global-listings'].includes(view))return reply(res,400,{error:'invalid_view'});
+  if(!['summary','messages','builders','return-execution','marketing','daily-summaries','copilot-scores','global','global-listings'].includes(view))return reply(res,400,{error:'invalid_view'});
   try{
     if((view==='global'||view==='global-listings') && authorized!==GLOBAL_DIRECTOR_ID)
       return reply(res,403,{error:'forbidden'});
@@ -124,6 +124,53 @@ module.exports=async function handler(req,res){
           tasks:mine};
       });
       return reply(res,200,{day,people:byPerson});
+    }
+    if(view==='daily-summaries'){
+      // Resumo diário das consultoras: linhas gravadas pela rotina das 08:00
+      // da Muse em crm_daily_consultant_summaries (uma por dia x consultora).
+      const daysRaw=req.query?.days;
+      const days=daysRaw===undefined?14:Number(daysRaw);
+      if(!Number.isInteger(days)||days<1||days>62)return reply(res,400,{error:'invalid_days'});
+      const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+      const sinceDate=new Date(day+'T12:00:00-03:00');
+      sinceDate.setDate(sinceDate.getDate()-(days-1));
+      const since=sinceDate.toISOString().slice(0,10);
+      const rows=await rest(cfg,'crm_daily_consultant_summaries',{
+        select:'summary_date,consultant_id,consultant_slug,returns_planned,returns_done,returns_missed,clients_attended,new_leads,new_leads_test,new_leads_detail,next_steps,has_activity,note,generated_at',
+        summary_date:'gte.'+since,order:'summary_date.desc,consultant_slug.asc',limit:'200'
+      });
+      const ids=[...new Set(rows.map(r=>r.consultant_id).filter(id=>UUID.test(id||'')))];
+      const people=ids.length?await rest(cfg,'profiles',{select:'id,full_name',id:'in.('+ids.join(',')+')',limit:'10'}):[];
+      const names=new Map(people.map(p=>[p.id,p.full_name]));
+      const summaries=rows.map(r=>({...r,consultant_name:names.get(r.consultant_id)||r.consultant_slug}));
+      return reply(res,200,{day,summaries});
+    }
+    if(view==='copilot-scores'){
+      // M4: média da nota do atendimento (crm_copilot_analyses, Fase 2 do
+      // Copiloto) por consultora no mês corrente (America/Sao_Paulo).
+      const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+      const monthStart=day.slice(0,8)+'01';
+      const rows=await rest(cfg,'crm_copilot_analyses',{
+        select:'consultant_id,score,created_at',
+        created_at:'gte.'+monthStart+'T00:00:00-03:00',order:'created_at.desc',limit:'1000'
+      });
+      const byConsultant=new Map();
+      for(const r of rows){
+        const item=byConsultant.get(r.consultant_id)||{consultant_id:r.consultant_id,count:0,total:0,last_at:null};
+        item.count+=1;item.total+=Number(r.score)||0;
+        if(!item.last_at||r.created_at>item.last_at)item.last_at=r.created_at;
+        byConsultant.set(r.consultant_id,item);
+      }
+      const ids=[...byConsultant.keys()].filter(id=>UUID.test(id||''));
+      const people=ids.length?await rest(cfg,'profiles',{select:'id,full_name',id:'in.('+ids.join(',')+')',limit:'20'}):[];
+      const names=new Map(people.map(x=>[x.id,x.full_name]));
+      const scores=[...byConsultant.values()].map(item=>({
+        consultant_id:item.consultant_id,
+        consultant_name:names.get(item.consultant_id)||'Consultora',
+        count:item.count,last_at:item.last_at,
+        average:Math.round((item.total/item.count)*10)/10
+      })).sort((x,y)=>y.average-x.average);
+      return reply(res,200,{day,month:day.slice(0,7),scores});
     }
     if(view==='builders')return reply(res,200,{contacts:await rest(cfg,'rpc/crm_thiago_builder_prospecting',{})});
     // Somente os 4 consultores comerciais registrados, nunca usuários administrativos.
