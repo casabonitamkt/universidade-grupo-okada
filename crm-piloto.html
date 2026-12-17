@@ -547,7 +547,7 @@
     <nav class="crm-nav" id="crm-nav" aria-label="Seções do CRM">
       <button type="button" class="crm-nav-link active" data-crm-view="inicio" aria-current="page"><span>◫</span> Início</button>
       <button type="button" class="crm-nav-link" data-crm-view="conversas"><span>◉</span> Conversas</button>
-      <button type="button" class="crm-nav-link" id="prospecting-nav" data-crm-view="prospeccao" hidden>Prospecção</button>
+      <button type="button" class="crm-nav-link" id="prospecting-nav" data-crm-view="prospeccao" hidden><span>⌂</span> Prospecção</button>
       <button type="button" class="crm-nav-link" data-crm-view="leads"><span>♧</span> Leads</button>
       <button type="button" class="crm-nav-link" data-crm-view="clientes"><span>♙</span> Clientes</button>
       <button type="button" class="crm-nav-link" data-crm-view="propostas"><span>▤</span> Propostas</button>
@@ -3724,7 +3724,7 @@ async function loadSupervision(){
     (tasks.length?' · '+Math.round(100*done/tasks.length)+'% concluído':''):
     'Execução dos retornos indisponível.';
   if(consultant.id!==THIAGO_PROSPECTING_ID){
-    el('prospecting-nav').textContent='Arquitetos';
+    el('prospecting-nav').innerHTML='<span>⌂</span> Arquitetos';
     el('prospecting-nav').hidden=false;
     el('architect-portfolio').hidden=false;
     if(crmView==='prospeccao')await refreshArchitectPortfolio(consultant.id);
@@ -3949,7 +3949,7 @@ async function load(){
     if(openNotificationLead){const target=leads.find(l=>l.id===openNotificationLead);openNotificationLead=null;if(target)await openLead(target);else setSync('O lead da notificação não está mais nesta carteira.');}
     const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
     el('prospecting-nav').hidden=false;
-    el('prospecting-nav').textContent=builderPortfolio?'Construtoras':'Arquitetos';
+    el('prospecting-nav').innerHTML='<span>⌂</span> '+(builderPortfolio?'Construtoras':'Arquitetos');
     el('builder-prospecting').hidden=!builderPortfolio;
     el('architect-portfolio').hidden=builderPortfolio;
     if(crmView==='prospeccao'){
