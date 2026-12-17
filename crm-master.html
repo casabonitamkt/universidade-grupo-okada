@@ -333,9 +333,10 @@ video.media-preview{width:min(100%,580px)}
 <article class="card"><span>Leads</span><strong id="result-total">—</strong></article>
 <article class="card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong></article>
 <article class="card"><span>Conversão registrada no CRM</span><strong id="result-conversion">—</strong></article>
-<article class="card"><span>Ticket médio</span><strong>—</strong><small>Aguardando valores de vendas</small></article>
-<article class="card"><span>Orçamentos em R$</span><strong>—</strong><small>Aguardando integração de PDFs</small></article>
-</div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados. A integração de orçamentos em PDF e valores efetivos ainda será necessária.</p></section>
+<article class="card"><span>Ticket médio</span><strong id="result-ticket">—</strong><small id="result-ticket-note">Sem valores registrados ainda</small></article>
+<article class="card"><span>Orçamentos em R$</span><strong id="result-proposals-value">—</strong><small id="result-proposals-value-note">Sem valores registrados ainda</small></article>
+<article class="card"><span>Conversão por valor</span><strong id="result-value-conversion">—</strong><small id="result-value-conversion-note">Sem valores registrados ainda</small></article>
+</div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados: ticket médio, orçamentos em R$ e conversão por valor usam somente os valores de proposta e venda registrados nos leads (lançamento manual ou, no futuro, sincronizados do sistema de pedidos). Sem valores registrados, os cartões mostram estado vazio.</p></section>
 <section id="global" class="section" hidden>
 <article class="panel">
 <h2>Histórico comercial</h2>
@@ -1267,6 +1268,17 @@ function renderSummary(){
   $('result-coverage').textContent=(partial?'Carteira parcial. ':'')+newLeads+' de '+total+
     ' contatos na etapa Novo lead. Os resultados refletem as etapas cadastradas no CRM. Testes da Muse ficam fora dos indicadores comerciais.';
   $('result-total').textContent=total;$('result-won').textContent=won;
+  const money=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const salesWithValue=commercial.filter(l=>l.stage==='ganho'&&l.sale_value!=null&&Number(l.sale_value)>=0);
+  const proposalsWithValue=commercial.filter(l=>l.proposal_value!=null&&Number(l.proposal_value)>0);
+  if(salesWithValue.length){$('result-ticket').textContent=money(salesWithValue.reduce((a,l)=>a+Number(l.sale_value),0)/salesWithValue.length);$('result-ticket-note').textContent='Média de '+salesWithValue.length+' venda(s) com valor registrado';}
+  else{$('result-ticket').textContent='—';$('result-ticket-note').textContent='Sem valores registrados ainda';}
+  if(proposalsWithValue.length){$('result-proposals-value').textContent=money(proposalsWithValue.reduce((a,l)=>a+Number(l.proposal_value),0));$('result-proposals-value-note').textContent='Soma de '+proposalsWithValue.length+' proposta(s) com valor registrado';}
+  else{$('result-proposals-value').textContent='—';$('result-proposals-value-note').textContent='Sem valores registrados ainda';}
+  const soldBoth=salesWithValue.filter(l=>l.proposal_value!=null&&Number(l.proposal_value)>0);
+  const convBase=soldBoth.reduce((a,l)=>a+Number(l.proposal_value),0),convGot=soldBoth.reduce((a,l)=>a+Number(l.sale_value),0);
+  if(soldBoth.length&&convBase){$('result-value-conversion').textContent=(100*convGot/convBase).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';$('result-value-conversion-note').textContent='Vendido ÷ proposto em '+soldBoth.length+' venda(s) com os dois valores';}
+  else{$('result-value-conversion').textContent='—';$('result-value-conversion-note').textContent='Sem valores registrados ainda';}
   $('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
   const overview=[],table=[];
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
