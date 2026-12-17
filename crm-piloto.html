@@ -694,6 +694,21 @@
               <option value="ganho">Venda concluída</option><option value="perdido">Não convertido</option>
             </select>
           </div>
+          <div class="field" id="loss-reason-field" hidden>
+            <label for="lead-loss-reason">Motivo da perda (obrigatório para concluir como “Não convertido”)</label>
+            <select id="lead-loss-reason">
+              <option value="">Selecione o motivo</option>
+              <option value="preco">Preço</option>
+              <option value="concorrente">Concorrente</option>
+              <option value="prazo">Prazo</option>
+              <option value="cliente_desistiu">Cliente desistiu</option>
+              <option value="sem_resposta">Sem resposta</option>
+              <option value="outro">Outro</option>
+            </select>
+            <label for="lead-loss-note">Observação da perda (opcional)</label>
+            <textarea id="lead-loss-note" maxlength="1000" placeholder="Ex.: achou o prazo de entrega longo"></textarea>
+            <button id="save-loss" type="button" class="panel-button">Confirmar perda</button>
+          </div>
           <div class="field">
             <label for="lead-notes">Observações comerciais (visíveis somente ao consultor)</label>
             <textarea id="lead-notes" maxlength="2000" placeholder="Ex.: procurou sofá de 3 lugares, retorno na segunda-feira"></textarea>
@@ -772,6 +787,13 @@
             <button id="suggestion-use" class="suggestion-copy" type="button" disabled>Usar resposta da IA</button>
             <button id="suggestion-copy" class="suggestion-copy" type="button" disabled>Copiar mensagem sugerida</button>
             <details id="ai-analysis-details" hidden><summary style="cursor:pointer;font-size:11px;margin-top:8px">Ver análise comercial e cuidados</summary><p id="ai-analysis" style="white-space:pre-wrap;font-size:12px"></p></details>
+                        <details id="copilot-closing-panel">
+              <summary>Fechamento do atendimento · nota do Copiloto</summary>
+              <p class="small-note">Ao encerrar, o Copiloto avalia o atendimento pela rubrica da loja (nota de 0 a 100, só sobre os critérios que se aplicam), organiza a etapa e o retorno combinado na conversa — você pode desfazer em “O Copiloto organizou”, no Início. Nenhuma mensagem é enviada ao cliente.</p>
+              <button id="copilot-closing-run" class="suggestion-copy" type="button">✧ Analisar e organizar o atendimento</button>
+              <p id="copilot-closing-status" class="small-note" role="status" aria-live="polite"></p>
+              <div id="copilot-closing-result" hidden></div>
+            </details>
             <details id="quick-scripts">
               <summary>Roteiros rápidos</summary>
               <div class="field">
@@ -2398,6 +2420,68 @@ el('ai-generate').addEventListener('click',async()=>{
     }
   }
 });
+
+/* Fase 2 — fechamento: chama a função oficial (action='fechamento'), que
+   grava a análise em crm_copilot_analyses, executa as ações supervisionadas
+   (etapa/retorno) e as registra em crm_copilot_generations para a faixa
+   "O Copiloto organizou" exibir com Desfazer. */
+function copilotResponseTiming(){
+  const gaps=[];
+  let pendingSince=null;
+  for(const row of renderedMessages){
+    const at=Date.parse(row.eventAt);
+    if(!Number.isFinite(at))continue;
+    if(row.direction==='entrada'){if(pendingSince===null)pendingSince=at;}
+    else if(row.direction==='saida'&&pendingSince!==null){
+      const gap=(at-pendingSince)/60000;
+      if(gap>=0&&gap<=7*24*60)gaps.push(gap);
+      pendingSince=null;
+    }
+  }
+  if(!gaps.length)return null;
+  return {count:gaps.length,avg_minutes:Math.round(gaps.reduce((a,b)=>a+b,0)/gaps.length),max_minutes:Math.round(Math.max(...gaps))};
+}
+function renderCopilotClosing(data){
+  const box=el('copilot-closing-result');box.hidden=false;box.replaceChildren();
+  box.append(node('p','Nota do atendimento: '+String(data.score).replace('.',',')+' de 100 ('+data.obtained_points+' de '+data.applicable_points+' pontos aplicáveis)'));
+  if(data.summary)box.append(node('p',data.summary,'small-note'));
+  const list=node('ul','');
+  for(const c of data.criteria||[]){
+    list.append(node('li',c.applicable
+      ? c.label+': '+c.obtained_points+'/'+c.max_points+' — '+c.evidence
+      : c.label+': não se aplica — '+c.evidence));
+  }
+  box.append(list);
+  for(const a of data.actions_applied||[]){
+    const p=a.action_payload||{};
+    box.append(node('p',a.action_type==='stage_change'
+      ? 'Copiloto moveu a etapa de '+(STAGE_LABELS[p.from_stage]||p.from_stage)+' para '+(STAGE_LABELS[p.to_stage]||p.to_stage)+'. Desfaça no Início, em “O Copiloto organizou”.'
+      : 'Copiloto criou o retorno de '+String(p.next_contact_on||'').split('-').reverse().join('/')+(p.next_contact_action?': '+p.next_contact_action:'')+'. Desfaça no Início, em “O Copiloto organizou”.','small-note'));
+  }
+  if(!(data.actions_applied||[]).length)box.append(node('p','Nenhuma ação automática: a conversa não sustentou mudança de etapa nem retorno combinado.','small-note'));
+}
+el('copilot-closing-run').addEventListener('click',async()=>{
+  if(isSupervision||!selected||isMuseSelection())return;
+  const lead=leads.find(item=>item.id===selected);if(!lead)return;
+  const button=el('copilot-closing-run'),status=el('copilot-closing-status');
+  button.disabled=true;status.textContent='Analisando o atendimento…';
+  try{
+    const {data:{session},error:sessionError}=await sb.auth.getSession();
+    if(sessionError||!session?.access_token)throw new Error('Sessão expirada. Entre novamente.');
+    const briefing=buildCopilotBriefing(lead);
+    const {data,error}=await sb.functions.invoke('crm-copiloto',{body:{action:'fechamento',lead_id:lead.id,briefing,timing:copilotResponseTiming()}});
+    if(error||data?.error)throw new Error('A análise não foi concluída agora. Tente novamente.');
+    renderCopilotClosing(data);
+    for(const a of data.actions_applied||[]){
+      const p=a.action_payload||{};
+      if(a.action_type==='stage_change'){lead.stage=p.to_stage;}
+      if(a.action_type==='return_created'){lead.next_contact_on=p.next_contact_on;lead.next_contact_action=p.next_contact_action;}
+    }
+    if((data.actions_applied||[]).length){copilotActionsRows=null;copilotActionsLoadedAt=0;copilotActionsSignature='';renderCopilotActions();if(typeof renderReturnAgenda==='function')renderReturnAgenda();}
+    status.textContent=data.saved?'Análise registrada. A nota também entra na média do Master.':'Análise gerada, mas não foi possível registrar agora.';
+  }catch(error){status.textContent=error.message||'Falha na análise. Tente novamente.';}
+  finally{button.disabled=false;}
+});
 el('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
 el('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
 el('calendar-today').addEventListener('click',()=>{calendarDay=calendarToday();renderCalendar()});
@@ -3305,6 +3389,9 @@ function showLeadTools(lead){
   showBuilderLabel(lead);
   prepareComposer(lead);
   el('lead-stage').value=lead.stage||'novo';
+  el('lead-loss-reason').value=lead.loss_reason||'';
+  el('lead-loss-note').value=lead.loss_note||'';
+  el('loss-reason-field').hidden=lead.stage!=='perdido';
   el('lead-notes').value=lead.notes||'';
   el('lead-proposal-value').value=lead.proposal_value??'';
   el('lead-sale-value').value=lead.sale_value??'';
@@ -3323,17 +3410,20 @@ async function updateLeadFields(changes){
   const id=selected;
   const savingReturn=Object.hasOwn(changes,'next_contact_on');
   const status=el(savingReturn?'return-editor-status':'action-status');
-  const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder')];
+  const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder'),el('save-loss')];
   buttons.forEach(b=>b.disabled=true);
   status.textContent='Salvando...';
   try{
     const {data,error}=await sb.from('crm_pilot_leads').update(changes)
-      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder,proposal_value,sale_value,value_source,external_order_ref').single();
+      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,proposal_value,sale_value,value_source,external_order_ref').single();
     if(error)throw error;
     if(!data || selected!==id)return;
     const current=leads.find(l=>l.id===id);
     if(current){
       Object.assign(current,data);
+      el('loss-reason-field').hidden=current.stage!=='perdido';
+      el('lead-loss-reason').value=current.loss_reason||'';
+      el('lead-loss-note').value=current.loss_note||'';
       renderThreadIdentity(current);
       showBuilderLabel(current);
       renderCrmReturnStatus(el('contact-return-status'),current);
@@ -3570,7 +3660,7 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
+      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
       .eq('owner_consultant_id',owner)
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
@@ -3652,7 +3742,6 @@ el('send-content').addEventListener('keydown',event=>{
 });
 el('search').addEventListener('input',applyContactFilter);
 el('filter-stage').addEventListener('change',applyContactFilter);
-el('lead-stage').addEventListener('change',()=>updateLeadFields({stage:el('lead-stage').value}));
 el('save-values').addEventListener('click',()=>{
   const parse=v=>{const t=String(v).trim().replace(',','.');if(!t)return null;const n=Number(t);return Number.isFinite(n)&&n>=0?n:null;};
   const changes={proposal_value:parse(el('lead-proposal-value').value),sale_value:parse(el('lead-sale-value').value),external_order_ref:el('lead-order-ref').value.trim()||null,value_source:'manual'};
@@ -3698,6 +3787,35 @@ el('upload-proposal-pdf').addEventListener('click',async()=>{
     el('action-status').textContent='PDF anexado ao lead.';
     void loadProposalAttachments(lead);
   }catch{el('action-status').textContent='Não foi possível anexar o PDF. Confira o arquivo e tente novamente.';}
+});
+el('lead-stage').addEventListener('change',()=>{
+  const stage=el('lead-stage').value;
+  const lead=leads.find(item=>item.id===selected);
+  if(stage==='perdido'){
+    // M2: mover para "perdido" exige o motivo da perda; a etapa so e gravada
+    // ao confirmar em "Confirmar perda" (botao save-loss).
+    el('loss-reason-field').hidden=false;
+    el('action-status').textContent='Para concluir como “Não convertido”, selecione o motivo da perda e clique em Confirmar perda.';
+    el('lead-loss-reason').focus();
+    return;
+  }
+  el('loss-reason-field').hidden=true;
+  if(lead&&(lead.loss_reason||lead.loss_note))return updateLeadFields({stage,loss_reason:null,loss_note:null});
+  return updateLeadFields({stage});
+});
+el('save-loss').addEventListener('click',()=>{
+  const reason=el('lead-loss-reason').value;
+  const note=el('lead-loss-note').value.trim();
+  if(!reason){
+    el('action-status').textContent='Selecione o motivo da perda para concluir a movimentação.';
+    el('lead-loss-reason').focus();
+    return;
+  }
+  const lead=leads.find(item=>item.id===selected);
+  const changes=lead&&lead.stage==='perdido'
+    ?{loss_reason:reason,loss_note:note||null}
+    :{stage:'perdido',loss_reason:reason,loss_note:note||null};
+  return updateLeadFields(changes);
 });
 el('save-notes').addEventListener('click',()=>updateLeadFields({notes:el('lead-notes').value.trim()}));
 el('toggle-builder').addEventListener('click',()=>{
