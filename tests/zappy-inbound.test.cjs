@@ -493,6 +493,28 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     }
   });
 
+  await t.test('ignora dados de download inutilizáveis no eco posterior de um vídeo', async () => {
+    const id = 'fixture-video-download-preservado';
+    const event = incompleteEcho(id);
+    Object.assign(event.payload.message, {
+      type: 'video', caption: 'Legenda fictícia',
+      filename: 'demonstracao.mp4', mimetype: 'video/mp4', file_length: 1024,
+      direct_path: '/video-ficticio', media_key: 'fixture-media-key'
+    });
+    assert.equal((await deliver(event)).body.status, 'stored');
+    const stored = { ...saved.get(id) };
+    const attachment = structuredClone(media.get(stored.id));
+
+    for (const partial of [{ direct_path: '' }, { direct_path: 'video-sem-barra' }, { media_key: ' ' }]) {
+      const retry = structuredClone(event);
+      Object.assign(retry.payload.message, partial);
+      assert.equal((await deliver(retry)).body.status, 'duplicate');
+      assert.deepEqual(media.get(stored.id), attachment);
+    }
+    assert.deepEqual(saved.get(id), stored);
+    assert.equal(writes.filter(value => value === id).length, 1);
+  });
+
   await t.test('confirma o vídeo no mesmo eco e recupera metadados em um reenvio após falha', async () => {
     const id = 'fixture-video-confirmado';
     const incomplete = incompleteEcho(id);

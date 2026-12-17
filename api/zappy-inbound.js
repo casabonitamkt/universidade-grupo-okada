@@ -48,8 +48,8 @@ function normalizeEvent(event, expectedInstance) {
   const mediaName = typeof rawName === 'string' ? rawName.slice(0, 180) : null;
   let mediaDownload = null;
   if (['image','audio','video','document','sticker'].includes(kind) &&
-      typeof m.direct_path === 'string' && m.direct_path.length <= 4096 &&
-      typeof m.media_key === 'string' && m.media_key.length <= 1024) {
+      typeof m.direct_path === 'string' && m.direct_path.startsWith('/') && m.direct_path.length <= 4096 &&
+      typeof m.media_key === 'string' && m.media_key.trim() && m.media_key.length <= 1024) {
     mediaDownload = {
       direct_path:m.direct_path,media_key:m.media_key,
       file_sha256:typeof m.file_sha256 === 'string' ? m.file_sha256.slice(0,512) : null,
