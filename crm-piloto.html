@@ -4001,6 +4001,7 @@ if(isSupervision&&!demoMode){
 }
 if(window.location?.hash==='#videos')navigateCRM('videos');
 if(demoMode){
+  void loadDailyPhrase();
   loadConsultantDemo().catch(()=>{el('status').textContent='Não foi possível abrir a demonstração agora.';});
 }else{
   load();
