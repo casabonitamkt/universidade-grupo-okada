@@ -588,7 +588,7 @@
 <h2>Retornos do dia</h2><p id="supervision-execution-status" role="status"></p>
 <a href="/crm-master.html">Voltar ao CRM Master</a>
 </section>
-<section id="day-start" class="today-queue-panel day-start" hidden aria-labelledby="day-greeting">
+<section id="day-start" class="today-queue-panel day-start" aria-labelledby="day-greeting">
         <div class="day-start-head">
           <div>
             <h2 id="day-greeting">Seu dia</h2>
@@ -603,9 +603,9 @@
         </div>
         <p class="day-rule">Regra do dia: <strong>primeiro quem está atrasado, depois quem chegou hoje, depois os próximos.</strong> Um atendimento de cada vez, até concluir.</p>
         <div class="day-columns">
-          <div class="day-column"><h3><span class="day-dot is-late" aria-hidden="true"></span>Atrasadas <span id="day-count-late" class="day-count"></span></h3><div id="day-col-late" class="followup-list"></div></div>
-          <div class="day-column"><h3><span class="day-dot is-today" aria-hidden="true"></span>Hoje <span id="day-count-today" class="day-count"></span></h3><div id="day-col-today" class="followup-list"></div></div>
-          <div class="day-column"><h3><span class="day-dot is-next" aria-hidden="true"></span>Próximas <span id="day-count-next" class="day-count"></span></h3><div id="day-col-next" class="followup-list"></div></div>
+          <div class="day-column"><h3><span class="day-dot is-late" aria-hidden="true"></span>Atrasadas <span id="day-count-late" class="day-count"></span></h3><div id="day-col-late" class="followup-list"><p class="day-empty">Nada atrasado. Bom sinal.</p></div></div>
+          <div class="day-column"><h3><span class="day-dot is-today" aria-hidden="true"></span>Hoje <span id="day-count-today" class="day-count"></span></h3><div id="day-col-today" class="followup-list"><p class="day-empty">Nada para hoje por aqui.</p></div></div>
+          <div class="day-column"><h3><span class="day-dot is-next" aria-hidden="true"></span>Próximas <span id="day-count-next" class="day-count"></span></h3><div id="day-col-next" class="followup-list"><p class="day-empty">Nenhuma próxima pendência.</p></div></div>
         </div>
       </section>
       <section id="daily-phrase" class="today-queue-panel daily-phrase" hidden aria-labelledby="daily-phrase-heading">
@@ -617,7 +617,7 @@
         <div id="my-goals-list"></div>
         <p class="small-note">Realizado calculado dos seus leads no CRM (sem testes): leads atendidos = leads criados no período; propostas enviadas = leads do período já na etapa de proposta ou além; vendas = etapa Venda concluída.</p>
       </section>
-      <section id="architects-today" class="today-queue-panel architects-today" hidden aria-labelledby="architects-today-heading">
+      <section id="architects-today" class="today-queue-panel architects-today" aria-labelledby="architects-today-heading">
         <div class="day-start-head">
           <div>
             <h2 id="architects-today-heading">Arquitetos de hoje</h2>
@@ -629,10 +629,10 @@
           <div class="day-counter-head"><span>Contatados hoje</span><strong id="architects-today-count">…</strong></div>
           <div class="day-progress day-counter-bar" role="progressbar" aria-label="Arquitetos contatados hoje" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="architects-today-bar"></span></div>
         </div>
-        <div id="architects-today-list" class="followup-list"></div>
+        <div id="architects-today-list" class="followup-list"><p class="day-empty">Carregando a rotação do mês…</p></div>
         <p id="architects-today-footer" class="small-note"></p>
       </section>
-      <section id="copilot-actions" class="today-queue-panel copilot-actions" hidden aria-labelledby="copilot-actions-heading">
+      <section id="copilot-actions" class="today-queue-panel copilot-actions" aria-labelledby="copilot-actions-heading">
         <div class="day-start-head">
           <div>
             <h2 id="copilot-actions-heading">O Copiloto organizou</h2>
@@ -640,7 +640,7 @@
           </div>
         </div>
         <p id="copilot-actions-status" class="small-note" role="status"></p>
-        <div id="copilot-actions-list" class="followup-list"></div>
+        <div id="copilot-actions-list" class="followup-list"><p class="day-empty">Consultando as ações do Copiloto…</p></div>
       </section>
       <details id="today-queue-fold" class="today-queue-fold">
         <summary>Fila detalhada — filtros e pastas do dia</summary>
@@ -2055,10 +2055,25 @@ function renderCalendar(){
   });
   el('calendar-items').replaceChildren(...(items.length?items:[node('p','Nenhum retorno registrado neste dia.','empty')]));
 }
+/* Painéis estruturais do dia (Fila do dia, Arquitetos de hoje e "O Copiloto
+   organizou"): nascem visíveis no HTML e esta chamada defensiva garante o
+   preenchimento deles mesmo quando a carga principal falha ou é descartada.
+   Uma consulta que falhe mostra o estado honesto do painel — nunca o remove. */
+function renderDayPanelsSafe(){
+  const today=calendarToday();
+  try{renderDayStart(today);}catch(error){console.warn('Fila do dia indisponível nesta atualização.',error);}
+  try{renderArchitectsToday(today);}catch(error){console.warn('Arquitetos de hoje indisponível nesta atualização.',error);}
+  try{renderCopilotActions();}catch(error){console.warn('Faixa do Copiloto indisponível nesta atualização.',error);}
+}
 function renderBusinessPanels(){
   if(crmView==='calendar')renderCalendar();
-  renderReturnAgenda();
-  renderCopilotActions();
+  const today=calendarToday();
+  // Cada painel do dia renderiza isolado: uma exceção na fila detalhada não
+  // pode derrubar a Fila do dia, os Arquitetos de hoje nem a faixa do Copiloto.
+  try{renderReturnAgenda();}catch(error){console.warn('Fila detalhada: não foi possível atualizar.',error);}
+  try{renderDayStart(today);}catch(error){console.warn('Fila do dia: não foi possível atualizar.',error);}
+  try{renderArchitectsToday(today);}catch(error){console.warn('Arquitetos de hoje: não foi possível atualizar.',error);}
+  try{renderCopilotActions();}catch(error){console.warn('O Copiloto organizou: não foi possível atualizar.',error);}
   const commercial=businessLeads();
   const total=commercial.length;
   const stageCount=stage=>commercial.filter(l=>l.stage===stage).length;
@@ -2071,7 +2086,6 @@ function renderBusinessPanels(){
   el('result-total').textContent=total;
   el('result-quotes-pending').textContent=stageCount('orcamento_a_elaborar');
   el('result-quotes-sent').textContent=proposals;
-  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   el('result-followups').textContent=commercial.filter(lead=>lead.next_contact_on&&lead.next_contact_on<=today&&
     !['ganho','perdido'].includes(lead.stage)).length;
   el('result-won').textContent=won;
@@ -3693,7 +3707,7 @@ async function loadSupervision(){
     readSupervision('summary'),
     readSupervision('return-execution').catch(()=>null)
   ]);
-  if(portfolioVersion!==architectPortfolioVersion)return;
+  if(portfolioVersion!==architectPortfolioVersion){renderDayPanelsSafe();return;}
   const consultant=result.consultants?.find(c=>c.id===supervisionId);
   if(!consultant)throw new Error('Consultor indisponível na supervisão.');
   dayOwnerId=consultant.id;
@@ -3813,11 +3827,13 @@ async function loadConsultantDemo(){
   const token=data?.session?.access_token;
   if(!token){
     el('status').textContent='Entre com sua conta Master para abrir a demonstração.';
+    renderDayPanelsSafe();
     return;
   }
   const response=await fetch('/api/crm-master?view=summary',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
   if(!response.ok){
     el('status').textContent='A demonstração está disponível com acesso Master.';
+    renderDayPanelsSafe();
     return;
   }
   const now=new Date().toISOString();
@@ -3964,7 +3980,7 @@ async function load(){
     setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
       new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   }catch(error){
-    if(isSupervision)clearArchitectPortfolio();
+    if(isSupervision){clearArchitectPortfolio();renderDayPanelsSafe();}
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
   }finally{
