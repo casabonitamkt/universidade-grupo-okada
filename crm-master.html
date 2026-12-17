@@ -122,6 +122,54 @@ video.media-preview{width:min(100%,580px)}
 .calendar-grid small,.calendar-grid strong{display:block}
 .calendar-grid small{color:var(--gold)}
 .listing-card{display:grid;grid-template-columns:minmax(14rem,2fr) minmax(11rem,1.2fr) minmax(10rem,1fr);gap:10px;border-top:1px solid var(--line);padding:16px 0;align-items:center}.listing-card h3{margin:0 0 4px;font-size:1rem}.listing-card p{margin:2px 0;overflow-wrap:anywhere}.listing-card a,#global-listings a{color:var(--green,#325a43);text-underline-offset:.18em}.listing-links{display:flex;flex-wrap:wrap;gap:12px}.listing-note{font-size:.84rem;color:#526157}.listing-status{font-weight:650}.listing-filters select{max-width:100%}@media(max-width:700px){.listing-card{grid-template-columns:1fr;gap:5px}}
+/* ===== Marketing · Janeiro — novo layout (propostas 03) ===== */
+.mktm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+.mktm-kpi{background:var(--panel,#fff);border:1px solid var(--line);border-radius:16px;padding:14px 17px}
+.mktm-kpi span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted,#5C665C);font-weight:700}
+.mktm-kpi b{display:block;font-size:27px;margin-top:3px;font-weight:800}
+.mktm-kpi small{font-size:11.5px;color:var(--muted,#5C665C)}
+.mktm-kpi.warn b{color:#B3402A}
+.mktm-kpi .bar{height:7px;border-radius:99px;background:#E9E4D2;margin-top:9px;overflow:hidden}
+.mktm-kpi .bar i{display:block;height:100%;background:#486247;border-radius:99px}
+.mktm-people{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mktm-person{background:var(--panel,#fff);border:1px solid var(--line);border-radius:20px;padding:19px 20px 15px}
+.mktm-phead{display:flex;gap:13px;align-items:center}
+.mktm-avatar{width:50px;height:50px;flex:none;border-radius:15px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#22392A;background:linear-gradient(140deg,#C9A86A,#A37F45)}
+.mktm-avatar.alt{background:linear-gradient(140deg,#9DBE9A,#6E8F6A);color:#1E3320}
+.mktm-phead h3{margin:0;font-size:18.5px;line-height:1.15}
+.mktm-phead .area{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#B08D57}
+.mktm-ring{margin-left:auto;position:relative;width:66px;height:66px;flex:none}
+.mktm-ring svg{transform:rotate(-90deg)}
+.mktm-ring .pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15.5px}
+.mktm-mbar{height:9px;border-radius:99px;background:#E9E4D2;overflow:hidden;margin-top:15px}
+.mktm-mbar i{display:block;height:100%;background:linear-gradient(90deg,#486247,#5F7D5C);border-radius:99px}
+.mktm-mlabel{font-size:11.5px;color:var(--muted,#5C665C);margin-top:6px}
+.mktm-mlabel b{color:var(--text)}
+.mktm-plan{font-size:12.5px;color:var(--muted,#5C665C);line-height:1.5;margin-top:8px}
+.mktm-statrow{display:flex;gap:8px;margin-top:13px}
+.mktm-stat{flex:1;border:1px solid var(--line);border-radius:12px;padding:8px 11px;background:#FBFAF6}
+.mktm-stat b{display:block;font-size:14px}
+.mktm-stat span{font-size:10.5px;color:var(--muted,#5C665C);font-weight:600}
+.mktm-stat.bad{border-color:#E5B7A6;background:#FAEAE3}
+.mktm-stat.bad b{color:#B3402A}
+.mktm-today{margin-top:15px;border-top:1px dashed var(--line);padding-top:12px}
+.mktm-today h4{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#5C665C);margin:0 0 9px}
+.mktm-trow{display:flex;align-items:center;gap:9px;padding:6.5px 0;font-size:13px}
+.mktm-trow .dot{width:9px;height:9px;border-radius:50%;flex:none;background:#C9CFC0}
+.mktm-trow .dot.cb{background:#3E5C3F}.mktm-trow .dot.sierra{background:#A05C36}.mktm-trow .dot.outlet{background:#B8862B}.mktm-trow .dot.late{background:#B3402A}.mktm-trow .dot.done{background:#486247}
+.mktm-trow .st{margin-left:auto;font-size:11px;font-weight:700;flex:none}
+.mktm-trow .st.done{color:#486247}.mktm-trow .st.pend{color:#A6AC9E}.mktm-trow .st.late{color:#B3402A}
+.mktm-trow.done .tt{color:#8A9184;text-decoration:line-through}
+.mktm-trow .lk{font-size:11px;color:#486247;font-weight:700;background:#EFF3E9;border-radius:99px;padding:2.5px 9px;flex:none;text-decoration:none}
+.mktm-trow .when{font-size:11px;color:var(--muted,#5C665C);flex:none;font-weight:600}
+.mktm-person details{margin-top:12px}
+.mktm-person summary{cursor:pointer;font-weight:700;font-size:13px;color:#486247}
+.mktm-alerts{margin-top:14px;background:#FDF3EC;border:1px solid #EBCDBB;border-radius:16px;padding:14px 18px;display:flex;gap:12px;align-items:flex-start}
+.mktm-alerts .ic{flex:none;width:30px;height:30px;border-radius:50%;background:#B3402A;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+.mktm-alerts h4{font-size:13px;color:#8A3B22;margin:4px 0 0}
+.mktm-alerts p{font-size:12.5px;color:#6E4634;line-height:1.55;margin:2px 0 0}
+.mktm-alerts p b{color:#5C2E1B}
+@media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -220,7 +268,9 @@ video.media-preview{width:min(100%,580px)}
 <section id="marketing" class="section" hidden>
 <h2>Marketing · Janeiro</h2>
 <p class="note" id="marketing-status" role="status">Consultando as tarefas de marketing…</p>
-<div id="marketing-people"></div>
+<div id="marketing-kpis" class="mktm-kpis"></div>
+<div id="marketing-people" class="mktm-people"></div>
+<div id="marketing-alerts"></div>
 </section>
 <section id="calendar" class="section" hidden>
 <article class="panel"><div class="toolbar"><label for="calendar-owner">Consultor</label><select id="calendar-owner"><option value="">Todos os consultores</option></select></div>
@@ -651,28 +701,118 @@ async function loadMarketing(){
     $('marketing-status').textContent='Falha ao consultar as tarefas de marketing. Clique em Atualizar para tentar novamente.';
   }
 }
+function mktStoreKey(task){
+  const text=(task.title+' '+(task.details||'')).toLowerCase();
+  if(text.includes('sierra'))return 'sierra';
+  if(text.includes('outlet'))return 'outlet';
+  if(text.includes('casa bonita'))return 'cb';
+  return '';
+}
+function mktInitials(name){
+  const parts=String(name||'').trim().split(/\s+/);
+  if(!parts.length)return '··';
+  return (parts[0][0]+(parts.length>1?parts[parts.length-1][0]:'')).toUpperCase();
+}
 function renderMarketing(){
   const box=$('marketing-people');box.innerHTML='';
+  const kpis=$('marketing-kpis');kpis.innerHTML='';
+  const alertsBox=$('marketing-alerts');alertsBox.innerHTML='';
   const people=marketingData?.people||[];
-  $('marketing-status').textContent=people.length?'Tarefa geral do mês, tarefas de hoje, atrasadas e o progresso de cada um.':'Nenhuma pessoa de marketing encontrada.';
-  for(const person of people){
-    const card=node('article',null,'panel');
-    const head=node('h3',person.full_name+' — '+(person.plan?.area||'Marketing'));
+  const day=marketingData?.day||'';
+  $('marketing-status').textContent=people.length?'Progresso do mês, tarefas de hoje, atrasadas e links de post de cada um.':'Nenhuma pessoa de marketing encontrada.';
+  if(!people.length)return;
+  /* ----- KPIs gerais ----- */
+  const totT=people.reduce((s,p)=>s+(p.total||0),0);
+  const totD=people.reduce((s,p)=>s+(p.completed||0),0);
+  const totPct=totT?Math.round(100*totD/totT):0;
+  const totToday=people.reduce((s,p)=>s+(p.today_total||0),0);
+  const totTodayDone=people.reduce((s,p)=>s+(p.today_done||0),0);
+  const totOver=people.reduce((s,p)=>s+(p.overdue||0),0);
+  const totLinks=people.reduce((s,p)=>s+(p.links||0),0);
+  const totLinksToday=people.reduce((s,p)=>s+(p.links_today||0),0);
+  const kpi=(label,value,small,opts={})=>{
+    const k=node('div',null,'mktm-kpi'+(opts.warn?' warn':''));
+    k.append(node('span',label),node('b',value));
+    if(opts.bar!=null){const bar=node('div',null,'bar');const fill=document.createElement('i');fill.style.width=opts.bar+'%';bar.append(fill);k.append(bar);}
+    if(small)k.append(node('small',small));
+    return k;
+  };
+  kpis.append(
+    kpi('Progresso geral do mês',totPct+'%',totD+' de '+totT+' tarefas concluídas',{bar:totPct}),
+    kpi('Tarefas de hoje',totTodayDone+' de '+totToday,people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
+    kpi('Atrasadas',String(totOver),totOver?people.filter(p=>p.overdue).map(p=>p.overdue+' de '+p.full_name.split(' ')[0]).join(' · ')+' — ver alertas':'Nenhuma tarefa atrasada',{warn:totOver>0}),
+    kpi('Links de post registrados',String(totLinks),'no mês · '+totLinksToday+' hoje')
+  );
+  /* ----- cards por pessoa ----- */
+  const overdueNamed=[];
+  people.forEach((person,idx)=>{
+    const card=node('article',null,'mktm-person');
+    const head=node('div',null,'mktm-phead');
+    head.append(node('div',mktInitials(person.full_name),'mktm-avatar'+(idx%2?' alt':'')));
+    const who=node('div');
+    who.append(node('div',person.plan?.area||'Marketing','area'),node('h3',person.full_name));
+    head.append(who);
+    const pct=person.percent??0;
+    const ring=node('div',null,'mktm-ring');
+    const circ=2*Math.PI*27.5;
+    ring.innerHTML='<svg width="66" height="66" viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="27.5" fill="none" stroke="#E9E4D2" stroke-width="6.5"/><circle cx="33" cy="33" r="27.5" fill="none" stroke="'+(idx%2?'#B08D57':'#486247')+'" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="'+circ.toFixed(1)+'" stroke-dashoffset="'+(circ*(1-pct/100)).toFixed(1)+'"/></svg>';
+    ring.append(node('div',pct+'%','pct'));
+    head.append(ring);
     card.append(head);
+    const mbar=node('div',null,'mktm-mbar');const mfill=document.createElement('i');mfill.style.width=pct+'%';mbar.append(mfill);card.append(mbar);
+    const mlabel=node('p',null,'mktm-mlabel');
+    const mb=document.createElement('b');mb.textContent=person.completed+' de '+person.total;
+    mlabel.append(mb,document.createTextNode(' tarefas do período concluídas'));
+    card.append(mlabel);
     if(person.plan){
-      const plan=node('p',null,'note');
+      const plan=node('p',null,'mktm-plan');
       const strong=document.createElement('strong');strong.textContent=person.plan.title+'. ';
       plan.append(strong,document.createTextNode(person.plan.description||''));
       card.append(plan);
     }
-    const stats=node('p',null,'note');
-    stats.textContent='Progresso do período: '+person.completed+' de '+person.total+' tarefas ('+(person.percent??0)+'%) · Hoje: '+person.today_done+' de '+person.today_total+' · Atrasadas: '+person.overdue;
-    card.append(stats);
+    const statrow=node('div',null,'mktm-statrow');
+    const stat=(value,label,bad)=>{
+      const s=node('div',null,'mktm-stat'+(bad?' bad':''));
+      s.append(node('b',value),node('span',label));
+      return s;
+    };
+    statrow.append(
+      stat(person.today_done+' de '+person.today_total,'feitas hoje'),
+      stat(person.overdue+(person.overdue===1?' atrasada':' atrasadas'),'pendentes vencidas',person.overdue>0),
+      stat((person.links||0)+((person.links||0)===1?' link':' links'),'de post no período')
+    );
+    card.append(statrow);
+    /* lista: hoje + atrasadas, com status e selo de post */
+    const mine=person.tasks||[];
+    const todayTasks=mine.filter(t=>t.scheduled_on===day);
+    const overdueTasks=mine.filter(t=>!t.completed_at&&t.scheduled_on<day);
+    for(const t of overdueTasks)overdueNamed.push({person:person.full_name.split(' ')[0],task:t});
+    const listRows=[...overdueTasks.map(t=>({t,late:true})),...todayTasks.map(t=>({t,late:false}))];
+    const todayBox=node('div',null,'mktm-today');
+    todayBox.append(node('h4','Hoje e atrasadas'));
+    if(!listRows.length)todayBox.append(node('p','Nenhuma tarefa hoje.','note'));
+    for(const {t,late} of listRows){
+      const row=node('div',null,'mktm-trow'+(t.completed_at?' done':''));
+      const dot=node('span',null,'dot '+(late?'late':(t.completed_at?'done':mktStoreKey(t))));
+      row.append(dot);
+      if(late)row.append(node('span',String(t.scheduled_on||'').split('-').reverse().join('/').slice(0,5),'when'));
+      row.append(node('span',t.title,'tt'));
+      if(t.post_url){
+        const link=node('a','🔗 post','lk');link.href=t.post_url;link.target='_blank';link.rel='noopener';
+        row.append(link);
+      }
+      const st=node('span',null,'st '+(t.completed_at?'done':(late?'late':'pend')));
+      st.textContent=t.completed_at?'✓ '+new Date(t.completed_at).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'}):(late?'atrasada':'pendente');
+      row.append(st);
+      todayBox.append(row);
+    }
+    card.append(todayBox);
+    /* lista completa (comportamento anterior preservado) */
     const details=document.createElement('details');
-    const summary=document.createElement('summary');summary.textContent='Ver tarefas de '+person.full_name;
+    const summary=document.createElement('summary');summary.textContent='Ver todas as tarefas de '+person.full_name;
     details.append(summary);
     const list=node('div',null,'follow-list');
-    for(const task of person.tasks||[]){
+    for(const task of mine){
       const row=node('div',null,'follow-button');
       const when=String(task.scheduled_on||'').split('-').reverse().join('/');
       const state=task.completed_at?'✅ Concluída':'⬜ Pendente';
@@ -686,6 +826,23 @@ function renderMarketing(){
     }
     details.append(list);card.append(details);
     box.append(card);
+  });
+  /* ----- faixa de alertas ----- */
+  if(overdueNamed.length){
+    const alerts=node('section',null,'mktm-alerts');
+    alerts.append(node('div','!','ic'));
+    const body=node('div');
+    body.append(node('h4','Precisa da sua atenção'));
+    const p=node('p');
+    overdueNamed.slice(0,6).forEach((item,i)=>{
+      if(i)p.append(document.createTextNode('  ·  '));
+      const b=document.createElement('b');b.textContent=item.person;
+      p.append(b,document.createTextNode(' — "'+item.task.title+'" ('+String(item.task.scheduled_on||'').split('-').reverse().join('/')+') segue pendente.'));
+    });
+    if(overdueNamed.length>6)p.append(document.createTextNode(' E mais '+(overdueNamed.length-6)+' atrasadas.'));
+    body.append(p);
+    alerts.append(body);
+    alertsBox.append(alerts);
   }
 }
 async function loadDayExecution(){
