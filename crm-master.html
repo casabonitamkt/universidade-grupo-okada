@@ -122,6 +122,66 @@ video.media-preview{width:min(100%,580px)}
 .calendar-grid small,.calendar-grid strong{display:block}
 .calendar-grid small{color:var(--gold)}
 .listing-card{display:grid;grid-template-columns:minmax(14rem,2fr) minmax(11rem,1.2fr) minmax(10rem,1fr);gap:10px;border-top:1px solid var(--line);padding:16px 0;align-items:center}.listing-card h3{margin:0 0 4px;font-size:1rem}.listing-card p{margin:2px 0;overflow-wrap:anywhere}.listing-card a,#global-listings a{color:var(--green,#325a43);text-underline-offset:.18em}.listing-links{display:flex;flex-wrap:wrap;gap:12px}.listing-note{font-size:.84rem;color:#526157}.listing-status{font-weight:650}.listing-filters select{max-width:100%}@media(max-width:700px){.listing-card{grid-template-columns:1fr;gap:5px}}
+/* ===== Marketing · Janeiro — novo layout (propostas 03) ===== */
+.mktm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+.mktm-kpi{background:var(--panel,#fff);border:1px solid var(--line);border-radius:16px;padding:14px 17px}
+.mktm-kpi span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted,#5C665C);font-weight:700}
+.mktm-kpi b{display:block;font-size:27px;margin-top:3px;font-weight:800}
+.mktm-kpi small{font-size:11.5px;color:var(--muted,#5C665C)}
+.mktm-kpi.warn b{color:#B3402A}
+.mktm-kpi .bar{height:7px;border-radius:99px;background:#E9E4D2;margin-top:9px;overflow:hidden}
+.mktm-kpi .bar i{display:block;height:100%;background:#486247;border-radius:99px}
+.mktm-people{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mktm-person{background:var(--panel,#fff);border:1px solid var(--line);border-radius:20px;padding:19px 20px 15px}
+.mktm-phead{display:flex;gap:13px;align-items:center}
+.mktm-avatar{width:50px;height:50px;flex:none;border-radius:15px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#22392A;background:linear-gradient(140deg,#C9A86A,#A37F45)}
+.mktm-avatar.alt{background:linear-gradient(140deg,#9DBE9A,#6E8F6A);color:#1E3320}
+.mktm-phead h3{margin:0;font-size:18.5px;line-height:1.15}
+.mktm-phead .area{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#B08D57}
+.mktm-ring{margin-left:auto;position:relative;width:66px;height:66px;flex:none}
+.mktm-ring svg{transform:rotate(-90deg)}
+.mktm-ring .pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15.5px}
+.mktm-mbar{height:9px;border-radius:99px;background:#E9E4D2;overflow:hidden;margin-top:15px}
+.mktm-mbar i{display:block;height:100%;background:linear-gradient(90deg,#486247,#5F7D5C);border-radius:99px}
+.mktm-mlabel{font-size:11.5px;color:var(--muted,#5C665C);margin-top:6px}
+.mktm-mlabel b{color:var(--text)}
+.mktm-plan{font-size:12.5px;color:var(--muted,#5C665C);line-height:1.5;margin-top:8px}
+.mktm-statrow{display:flex;gap:8px;margin-top:13px}
+.mktm-stat{flex:1;border:1px solid var(--line);border-radius:12px;padding:8px 11px;background:#FBFAF6}
+.mktm-stat b{display:block;font-size:14px}
+.mktm-stat span{font-size:10.5px;color:var(--muted,#5C665C);font-weight:600}
+.mktm-stat.bad{border-color:#E5B7A6;background:#FAEAE3}
+.mktm-stat.bad b{color:#B3402A}
+.mktm-today{margin-top:15px;border-top:1px dashed var(--line);padding-top:12px}
+.mktm-today h4{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#5C665C);margin:0 0 9px}
+.mktm-trow{display:flex;align-items:center;gap:9px;padding:6.5px 0;font-size:13px}
+.mktm-trow .dot{width:9px;height:9px;border-radius:50%;flex:none;background:#C9CFC0}
+.mktm-trow .dot.cb{background:#3E5C3F}.mktm-trow .dot.sierra{background:#A05C36}.mktm-trow .dot.outlet{background:#B8862B}.mktm-trow .dot.late{background:#B3402A}.mktm-trow .dot.done{background:#486247}
+.mktm-trow .st{margin-left:auto;font-size:11px;font-weight:700;flex:none}
+.mktm-trow .st.done{color:#486247}.mktm-trow .st.pend{color:#A6AC9E}.mktm-trow .st.late{color:#B3402A}
+.mktm-trow.done .tt{color:#8A9184;text-decoration:line-through}
+.mktm-trow .lk{font-size:11px;color:#486247;font-weight:700;background:#EFF3E9;border-radius:99px;padding:2.5px 9px;flex:none;text-decoration:none}
+.mktm-trow .when{font-size:11px;color:var(--muted,#5C665C);flex:none;font-weight:600}
+.mktm-person details{margin-top:12px}
+.mktm-person summary{cursor:pointer;font-weight:700;font-size:13px;color:#486247}
+.mktm-alerts{margin-top:14px;background:#FDF3EC;border:1px solid #EBCDBB;border-radius:16px;padding:14px 18px;display:flex;gap:12px;align-items:flex-start}
+.mktm-alerts .ic{flex:none;width:30px;height:30px;border-radius:50%;background:#B3402A;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+.mktm-alerts h4{font-size:13px;color:#8A3B22;margin:4px 0 0}
+.mktm-alerts p{font-size:12.5px;color:#6E4634;line-height:1.55;margin:2px 0 0}
+.mktm-alerts p b{color:#5C2E1B}
+@media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}}
+/* ===== Resumo diário das consultoras ===== */
+.dsm-day{margin:0 0 16px;padding:18px 20px}
+.dsm-day-title{margin:0 0 12px;font-size:17px;text-transform:capitalize}
+.dsm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.dsm-card{border:1px solid var(--line);border-radius:14px;padding:13px 15px;background:#FBFAF6}
+.dsm-card h4{margin:0 0 8px;font-size:15.5px}
+.dsm-line{font-size:13px;margin:5px 0;line-height:1.45}
+.dsm-sub{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#5C665C);margin:10px 0 4px}
+.dsm-list{margin:0;padding-left:17px;font-size:12.5px;line-height:1.5}
+.dsm-none{font-size:13px;color:var(--muted,#5C665C);font-style:italic;margin:5px 0}
+.dsm-note{font-size:12.5px;color:#526157;line-height:1.5;margin-top:10px;border-top:1px dashed var(--line);padding-top:9px}
+@media(max-width:900px){.dsm-grid{grid-template-columns:1fr}}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -133,6 +193,8 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span>Consultores</button>
 <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
 <button type="button" data-view="team-day">Meu dia da equipe</button>
+<button type="button" data-view="daily-summaries">Resumo diário consultoras</button>
+<button type="button" data-view="metas">Metas mensais</button>
 <button type="button" data-view="marketing">Marketing · Janeiro</button>
 <button type="button" data-view="copiloto">Copiloto · Temas e argumentos</button>
 <button type="button" data-view="calendar">Calendário</button>
@@ -166,6 +228,7 @@ video.media-preview{width:min(100%,580px)}
 </div>
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
+<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída. Cadastro e edição na seção Metas mensais.</p></article>
 </section>
 <section id="access" class="section" hidden></section>
 <section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
@@ -192,6 +255,15 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h2 id="day-title">Fila de hoje</h2>
 <p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
 </section>
+<section id="daily-summaries" class="section" hidden>
+<h2>Resumo diário das consultoras</h2>
+<p class="note" id="dsm-status" role="status">Consultando os resumos diários…</p>
+<article class="panel"><h3>Nota média do atendimento · Copiloto (mês atual)</h3>
+<p class="note" id="csm-status" role="status">Consultando as notas do Copiloto…</p>
+<div id="csm-list"></div>
+</article>
+<div id="dsm-days"></div>
+</section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
 <article class="panel">
 <h3>Prospecção do Thiago · Construtoras</h3>
@@ -216,11 +288,41 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
 </div></section>
+<section id="metas" class="section" hidden>
+<h2>Metas mensais e diárias</h2>
+<p class="sub">Uma meta por escopo, mês e métrica, com alvo mensal e alvo diário em campos separados. A estrutura aceita todos os meses de 2027; preencha só o que já estiver decidido — os demais campos ficam vazios.</p>
+<article class="panel">
+<form id="goal-form">
+<input type="hidden" id="goal-id">
+<div class="toolbar">
+<label>Escopo <select id="goal-scope"><option value="loja">Loja (toda a equipe)</option><option value="consultora">Consultora</option></select></label>
+<label>Consultora <select id="goal-consultant" disabled><option value="">Selecione</option></select></label>
+<label>Mês <input type="month" id="goal-month" required></label>
+<label>Métrica <select id="goal-metric"><option value="leads_atendidos">Leads atendidos</option><option value="propostas_enviadas">Propostas enviadas</option><option value="vendas">Vendas</option></select></label>
+</div>
+<div class="toolbar">
+<label>Meta mensal <input type="number" id="goal-monthly" min="0" step="1" required placeholder="Ex.: 60"></label>
+<label>Meta diária <input type="number" id="goal-daily" min="0" step="1" placeholder="Opcional"></label>
+<label>Observação <input type="text" id="goal-note" maxlength="2000" placeholder="Opcional"></label>
+<button type="submit" class="refresh" id="goal-save">Salvar meta</button>
+<button type="button" class="refresh" id="goal-cancel" hidden>Cancelar edição</button>
+</div>
+<p class="note" id="goal-form-status" role="status"></p>
+</form>
+</article>
+<article class="panel"><h3>Metas cadastradas</h3>
+<p class="note" id="goals-status" role="status">Consultando as metas…</p>
+<div class="table-wrap"><table><thead><tr><th>Escopo</th><th>Mês</th><th>Métrica</th><th>Meta mensal</th><th>Meta diária</th><th>Realizado no mês</th><th>Observação</th><th>Ações</th></tr></thead><tbody id="goals-rows"></tbody></table></div>
+<p class="note">Realizado: leads reais do CRM (sem testes) criados no mês da meta — leads atendidos = total criado; propostas = etapa atual em proposta ou além; vendas = etapa Venda concluída.</p>
+</article>
+</section>
 <section id="copiloto" class="section" hidden></section>
 <section id="marketing" class="section" hidden>
 <h2>Marketing · Janeiro</h2>
 <p class="note" id="marketing-status" role="status">Consultando as tarefas de marketing…</p>
-<div id="marketing-people"></div>
+<div id="marketing-kpis" class="mktm-kpis"></div>
+<div id="marketing-people" class="mktm-people"></div>
+<div id="marketing-alerts"></div>
 </section>
 <section id="calendar" class="section" hidden>
 <article class="panel"><div class="toolbar"><label for="calendar-owner">Consultor</label><select id="calendar-owner"><option value="">Todos os consultores</option></select></div>
@@ -231,9 +333,10 @@ video.media-preview{width:min(100%,580px)}
 <article class="card"><span>Leads</span><strong id="result-total">—</strong></article>
 <article class="card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong></article>
 <article class="card"><span>Conversão registrada no CRM</span><strong id="result-conversion">—</strong></article>
-<article class="card"><span>Ticket médio</span><strong>—</strong><small>Aguardando valores de vendas</small></article>
-<article class="card"><span>Orçamentos em R$</span><strong>—</strong><small>Aguardando integração de PDFs</small></article>
-</div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados. A integração de orçamentos em PDF e valores efetivos ainda será necessária.</p></section>
+<article class="card"><span>Ticket médio</span><strong id="result-ticket">—</strong><small id="result-ticket-note">Sem valores registrados ainda</small></article>
+<article class="card"><span>Orçamentos em R$</span><strong id="result-proposals-value">—</strong><small id="result-proposals-value-note">Sem valores registrados ainda</small></article>
+<article class="card"><span>Conversão por valor</span><strong id="result-value-conversion">—</strong><small id="result-value-conversion-note">Sem valores registrados ainda</small></article>
+</div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados: ticket médio, orçamentos em R$ e conversão por valor usam somente os valores de proposta e venda registrados nos leads (lançamento manual ou, no futuro, sincronizados do sistema de pedidos). Sem valores registrados, os cartões mostram estado vazio.</p></section>
 <section id="global" class="section" hidden>
 <article class="panel">
 <h2>Histórico comercial</h2>
@@ -397,7 +500,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -410,6 +513,8 @@ function setView(next){
   if(next==='access')void accessPanel?.load();
   if(next==='copiloto')void copilotAdminPanel?.load();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
+  if(next==='daily-summaries')void loadDailySummaries();
+  if(next==='metas')void loadMonthlyGoals();
   if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
@@ -649,28 +754,234 @@ async function loadMarketing(){
     $('marketing-status').textContent='Falha ao consultar as tarefas de marketing. Clique em Atualizar para tentar novamente.';
   }
 }
+let dailySummariesRequest=0;
+async function loadDailySummaries(){
+  const request=++dailySummariesRequest;
+  $('dsm-status').textContent='Consultando os resumos diários…';
+  try{
+    const result=await api('/api/crm-master?view=daily-summaries&days=14');
+    if(request!==dailySummariesRequest)return;
+    renderDailySummaries(result);
+    void loadCopilotScores();
+  }catch{
+    if(request!==dailySummariesRequest)return;
+    $('dsm-status').textContent='Falha ao consultar os resumos diários. Clique em Atualizar para tentar novamente.';
+  }
+}
+let copilotScoresRequest=0;
+async function loadCopilotScores(){
+  const request=++copilotScoresRequest;
+  try{
+    const result=await api('/api/crm-master?view=copilot-scores');
+    if(request!==copilotScoresRequest)return;
+    const box=$('csm-list');box.innerHTML='';
+    const scores=Array.isArray(result.scores)?result.scores:[];
+    if(!scores.length){
+      $('csm-status').textContent='Ainda não há análises de atendimento registradas neste mês. As notas aparecem aqui quando uma consultora encerrar um atendimento com o Copiloto.';
+      return;
+    }
+    $('csm-status').textContent='Média das análises pós-atendimento gravadas pelo Copiloto em '+result.month+'.';
+    const table=node('table',null,'');const tbody=node('tbody');
+    for(const item of scores){
+      const tr=node('tr');
+      tr.append(node('td',item.consultant_name),node('td',String(item.average).replace('.',',')),node('td',item.count+' análise(s)'));
+      tbody.append(tr);
+    }
+    table.append(tbody);box.append(table);
+  }catch{
+    if(request!==copilotScoresRequest)return;
+    $('csm-status').textContent='Falha ao consultar as notas do Copiloto. Clique em Atualizar para tentar novamente.';
+  }
+}
+function dsmDayLabel(day){
+  const label=new Date(day+'T12:00:00-03:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric',timeZone:'America/Sao_Paulo'});
+  return label.charAt(0).toUpperCase()+label.slice(1);
+}
+function dsmShortDate(day){
+  const parts=String(day||'').split('-');
+  return parts.length===3?parts[2]+'/'+parts[1]:String(day||'');
+}
+function dsmCard(item){
+  const card=node('article',null,'dsm-card');
+  card.append(node('h4',item.consultant_name||item.consultant_slug));
+  const missed=Array.isArray(item.returns_missed)?item.returns_missed:[];
+  const detail=Array.isArray(item.new_leads_detail)?item.new_leads_detail:[];
+  const steps=Array.isArray(item.next_steps)?item.next_steps:[];
+  if(!item.has_activity){
+    card.append(node('p','Sem movimento de clientes registrado neste dia.','dsm-none'));
+    const tests=detail.filter(d=>d.is_test);
+    if(item.new_leads_test>0){
+      card.append(node('p','Registro de teste da ponte: '+item.new_leads_test+' lead(s) de teste'+(tests.length?' ('+tests.map(d=>d.name).join(', ')+')':'')+'.','dsm-line'));
+    }
+  }else{
+    const ret=node('p',null,'dsm-line');
+    ret.append(document.createTextNode('Retornos: '),node('b',String(item.returns_planned)+' previstos'),document.createTextNode(' · '+item.returns_done+' feitos · '+(item.returns_planned-item.returns_done)+' não feitos'));
+    card.append(ret);
+    if(missed.length){
+      card.append(node('p','Não feitos','dsm-sub'));
+      const list=node('ul',null,'dsm-list');
+      for(const m of missed)list.append(node('li',m.client+' — '+m.action));
+      card.append(list);
+    }
+    const att=node('p',null,'dsm-line');
+    att.append(document.createTextNode('Clientes atendidos: '),node('b',String(item.clients_attended)));
+    card.append(att);
+    const leads=node('p',null,'dsm-line');
+    leads.append(document.createTextNode('Leads novos: '),node('b',String(item.new_leads)));
+    if(item.new_leads_test>0)leads.append(document.createTextNode(' (+'+item.new_leads_test+' de teste)'));
+    card.append(leads);
+    const real=detail.filter(d=>!d.is_test);
+    if(real.length){
+      const list=node('ul',null,'dsm-list');
+      for(const d of real)list.append(node('li',d.name+(d.source?' · '+d.source:'')));
+      card.append(list);
+    }
+    card.append(node('p','Próximos passos agendados','dsm-sub'));
+    if(steps.length){
+      const list=node('ul',null,'dsm-list');
+      for(const st of steps)list.append(node('li',dsmShortDate(st.scheduled_on)+' · '+st.client+' — '+st.action));
+      card.append(list);
+    }else{
+      card.append(node('p','Nenhum retorno novo agendado neste dia.','dsm-line'));
+    }
+  }
+  if(item.note)card.append(node('p',item.note,'dsm-note'));
+  return card;
+}
+function renderDailySummaries(result){
+  const box=$('dsm-days');box.innerHTML='';
+  const rows=Array.isArray(result?.summaries)?result.summaries:[];
+  if(!rows.length){
+    $('dsm-status').textContent='Nenhum resumo diário registrado ainda. A rotina das 08:00 grava aqui o resumo do dia anterior de cada consultora.';
+    return;
+  }
+  $('dsm-status').textContent='Um bloco por dia: retornos previstos x feitos, clientes atendidos, leads novos e próximos passos de cada consultora.';
+  const byDay=new Map();
+  for(const row of rows){
+    if(!byDay.has(row.summary_date))byDay.set(row.summary_date,[]);
+    byDay.get(row.summary_date).push(row);
+  }
+  for(const [day,items] of byDay){
+    const wrap=node('article',null,'panel dsm-day');
+    wrap.append(node('h3',dsmDayLabel(day),'dsm-day-title'));
+    const grid=node('div',null,'dsm-grid');
+    for(const item of items)grid.append(dsmCard(item));
+    wrap.append(grid);
+    box.append(wrap);
+  }
+}
+function mktStoreKey(task){
+  const text=(task.title+' '+(task.details||'')).toLowerCase();
+  if(text.includes('sierra'))return 'sierra';
+  if(text.includes('outlet'))return 'outlet';
+  if(text.includes('casa bonita'))return 'cb';
+  return '';
+}
+function mktInitials(name){
+  const parts=String(name||'').trim().split(/\s+/);
+  if(!parts.length)return '··';
+  return (parts[0][0]+(parts.length>1?parts[parts.length-1][0]:'')).toUpperCase();
+}
 function renderMarketing(){
   const box=$('marketing-people');box.innerHTML='';
+  const kpis=$('marketing-kpis');kpis.innerHTML='';
+  const alertsBox=$('marketing-alerts');alertsBox.innerHTML='';
   const people=marketingData?.people||[];
-  $('marketing-status').textContent=people.length?'Tarefa geral do mês, tarefas de hoje, atrasadas e o progresso de cada um.':'Nenhuma pessoa de marketing encontrada.';
-  for(const person of people){
-    const card=node('article',null,'panel');
-    const head=node('h3',person.full_name+' — '+(person.plan?.area||'Marketing'));
+  const day=marketingData?.day||'';
+  $('marketing-status').textContent=people.length?'Progresso do mês, tarefas de hoje, atrasadas e links de post de cada um.':'Nenhuma pessoa de marketing encontrada.';
+  if(!people.length)return;
+  /* ----- KPIs gerais ----- */
+  const totT=people.reduce((s,p)=>s+(p.total||0),0);
+  const totD=people.reduce((s,p)=>s+(p.completed||0),0);
+  const totPct=totT?Math.round(100*totD/totT):0;
+  const totToday=people.reduce((s,p)=>s+(p.today_total||0),0);
+  const totTodayDone=people.reduce((s,p)=>s+(p.today_done||0),0);
+  const totOver=people.reduce((s,p)=>s+(p.overdue||0),0);
+  const totLinks=people.reduce((s,p)=>s+(p.links||0),0);
+  const totLinksToday=people.reduce((s,p)=>s+(p.links_today||0),0);
+  const kpi=(label,value,small,opts={})=>{
+    const k=node('div',null,'mktm-kpi'+(opts.warn?' warn':''));
+    k.append(node('span',label),node('b',value));
+    if(opts.bar!=null){const bar=node('div',null,'bar');const fill=document.createElement('i');fill.style.width=opts.bar+'%';bar.append(fill);k.append(bar);}
+    if(small)k.append(node('small',small));
+    return k;
+  };
+  kpis.append(
+    kpi('Progresso geral do mês',totPct+'%',totD+' de '+totT+' tarefas concluídas',{bar:totPct}),
+    kpi('Tarefas de hoje',totTodayDone+' de '+totToday,people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
+    kpi('Atrasadas',String(totOver),totOver?people.filter(p=>p.overdue).map(p=>p.overdue+' de '+p.full_name.split(' ')[0]).join(' · ')+' — ver alertas':'Nenhuma tarefa atrasada',{warn:totOver>0}),
+    kpi('Links de post registrados',String(totLinks),'no mês · '+totLinksToday+' hoje')
+  );
+  /* ----- cards por pessoa ----- */
+  const overdueNamed=[];
+  people.forEach((person,idx)=>{
+    const card=node('article',null,'mktm-person');
+    const head=node('div',null,'mktm-phead');
+    head.append(node('div',mktInitials(person.full_name),'mktm-avatar'+(idx%2?' alt':'')));
+    const who=node('div');
+    who.append(node('div',person.plan?.area||'Marketing','area'),node('h3',person.full_name));
+    head.append(who);
+    const pct=person.percent??0;
+    const ring=node('div',null,'mktm-ring');
+    const circ=2*Math.PI*27.5;
+    ring.innerHTML='<svg width="66" height="66" viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="27.5" fill="none" stroke="#E9E4D2" stroke-width="6.5"/><circle cx="33" cy="33" r="27.5" fill="none" stroke="'+(idx%2?'#B08D57':'#486247')+'" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="'+circ.toFixed(1)+'" stroke-dashoffset="'+(circ*(1-pct/100)).toFixed(1)+'"/></svg>';
+    ring.append(node('div',pct+'%','pct'));
+    head.append(ring);
     card.append(head);
+    const mbar=node('div',null,'mktm-mbar');const mfill=document.createElement('i');mfill.style.width=pct+'%';mbar.append(mfill);card.append(mbar);
+    const mlabel=node('p',null,'mktm-mlabel');
+    const mb=document.createElement('b');mb.textContent=person.completed+' de '+person.total;
+    mlabel.append(mb,document.createTextNode(' tarefas do período concluídas'));
+    card.append(mlabel);
     if(person.plan){
-      const plan=node('p',null,'note');
+      const plan=node('p',null,'mktm-plan');
       const strong=document.createElement('strong');strong.textContent=person.plan.title+'. ';
       plan.append(strong,document.createTextNode(person.plan.description||''));
       card.append(plan);
     }
-    const stats=node('p',null,'note');
-    stats.textContent='Progresso do período: '+person.completed+' de '+person.total+' tarefas ('+(person.percent??0)+'%) · Hoje: '+person.today_done+' de '+person.today_total+' · Atrasadas: '+person.overdue;
-    card.append(stats);
+    const statrow=node('div',null,'mktm-statrow');
+    const stat=(value,label,bad)=>{
+      const s=node('div',null,'mktm-stat'+(bad?' bad':''));
+      s.append(node('b',value),node('span',label));
+      return s;
+    };
+    statrow.append(
+      stat(person.today_done+' de '+person.today_total,'feitas hoje'),
+      stat(person.overdue+(person.overdue===1?' atrasada':' atrasadas'),'pendentes vencidas',person.overdue>0),
+      stat((person.links||0)+((person.links||0)===1?' link':' links'),'de post no período')
+    );
+    card.append(statrow);
+    /* lista: hoje + atrasadas, com status e selo de post */
+    const mine=person.tasks||[];
+    const todayTasks=mine.filter(t=>t.scheduled_on===day);
+    const overdueTasks=mine.filter(t=>!t.completed_at&&t.scheduled_on<day);
+    for(const t of overdueTasks)overdueNamed.push({person:person.full_name.split(' ')[0],task:t});
+    const listRows=[...overdueTasks.map(t=>({t,late:true})),...todayTasks.map(t=>({t,late:false}))];
+    const todayBox=node('div',null,'mktm-today');
+    todayBox.append(node('h4','Hoje e atrasadas'));
+    if(!listRows.length)todayBox.append(node('p','Nenhuma tarefa hoje.','note'));
+    for(const {t,late} of listRows){
+      const row=node('div',null,'mktm-trow'+(t.completed_at?' done':''));
+      const dot=node('span',null,'dot '+(late?'late':(t.completed_at?'done':mktStoreKey(t))));
+      row.append(dot);
+      if(late)row.append(node('span',String(t.scheduled_on||'').split('-').reverse().join('/').slice(0,5),'when'));
+      row.append(node('span',t.title,'tt'));
+      if(t.post_url){
+        const link=node('a','🔗 post','lk');link.href=t.post_url;link.target='_blank';link.rel='noopener';
+        row.append(link);
+      }
+      const st=node('span',null,'st '+(t.completed_at?'done':(late?'late':'pend')));
+      st.textContent=t.completed_at?'✓ '+new Date(t.completed_at).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'}):(late?'atrasada':'pendente');
+      row.append(st);
+      todayBox.append(row);
+    }
+    card.append(todayBox);
+    /* lista completa (comportamento anterior preservado) */
     const details=document.createElement('details');
-    const summary=document.createElement('summary');summary.textContent='Ver tarefas de '+person.full_name;
+    const summary=document.createElement('summary');summary.textContent='Ver todas as tarefas de '+person.full_name;
     details.append(summary);
     const list=node('div',null,'follow-list');
-    for(const task of person.tasks||[]){
+    for(const task of mine){
       const row=node('div',null,'follow-button');
       const when=String(task.scheduled_on||'').split('-').reverse().join('/');
       const state=task.completed_at?'✅ Concluída':'⬜ Pendente';
@@ -684,6 +995,23 @@ function renderMarketing(){
     }
     details.append(list);card.append(details);
     box.append(card);
+  });
+  /* ----- faixa de alertas ----- */
+  if(overdueNamed.length){
+    const alerts=node('section',null,'mktm-alerts');
+    alerts.append(node('div','!','ic'));
+    const body=node('div');
+    body.append(node('h4','Precisa da sua atenção'));
+    const p=node('p');
+    overdueNamed.slice(0,6).forEach((item,i)=>{
+      if(i)p.append(document.createTextNode('  ·  '));
+      const b=document.createElement('b');b.textContent=item.person;
+      p.append(b,document.createTextNode(' — "'+item.task.title+'" ('+String(item.task.scheduled_on||'').split('-').reverse().join('/')+') segue pendente.'));
+    });
+    if(overdueNamed.length>6)p.append(document.createTextNode(' E mais '+(overdueNamed.length-6)+' atrasadas.'));
+    body.append(p);
+    alerts.append(body);
+    alertsBox.append(alerts);
   }
 }
 async function loadDayExecution(){
@@ -940,6 +1268,17 @@ function renderSummary(){
   $('result-coverage').textContent=(partial?'Carteira parcial. ':'')+newLeads+' de '+total+
     ' contatos na etapa Novo lead. Os resultados refletem as etapas cadastradas no CRM. Testes da Muse ficam fora dos indicadores comerciais.';
   $('result-total').textContent=total;$('result-won').textContent=won;
+  const money=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const salesWithValue=commercial.filter(l=>l.stage==='ganho'&&l.sale_value!=null&&Number(l.sale_value)>=0);
+  const proposalsWithValue=commercial.filter(l=>l.proposal_value!=null&&Number(l.proposal_value)>0);
+  if(salesWithValue.length){$('result-ticket').textContent=money(salesWithValue.reduce((a,l)=>a+Number(l.sale_value),0)/salesWithValue.length);$('result-ticket-note').textContent='Média de '+salesWithValue.length+' venda(s) com valor registrado';}
+  else{$('result-ticket').textContent='—';$('result-ticket-note').textContent='Sem valores registrados ainda';}
+  if(proposalsWithValue.length){$('result-proposals-value').textContent=money(proposalsWithValue.reduce((a,l)=>a+Number(l.proposal_value),0));$('result-proposals-value-note').textContent='Soma de '+proposalsWithValue.length+' proposta(s) com valor registrado';}
+  else{$('result-proposals-value').textContent='—';$('result-proposals-value-note').textContent='Sem valores registrados ainda';}
+  const soldBoth=salesWithValue.filter(l=>l.proposal_value!=null&&Number(l.proposal_value)>0);
+  const convBase=soldBoth.reduce((a,l)=>a+Number(l.proposal_value),0),convGot=soldBoth.reduce((a,l)=>a+Number(l.sale_value),0);
+  if(soldBoth.length&&convBase){$('result-value-conversion').textContent=(100*convGot/convBase).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';$('result-value-conversion-note').textContent='Vendido ÷ proposto em '+soldBoth.length+' venda(s) com os dois valores';}
+  else{$('result-value-conversion').textContent='—';$('result-value-conversion-note').textContent='Sem valores registrados ainda';}
   $('result-conversion').textContent=total?(100*won/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
   const overview=[],table=[];
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -963,6 +1302,7 @@ function renderSummary(){
   }
   fillTable('overview-consultants',overview);fillTable('consultants-table',table);
   $('overview-activity').textContent=commercial.filter(unread).length+' contato(s) com nova atividade · '+commercial.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=72).length+' contato(s) ativos sem movimentação há pelo menos 3 dias.';
+  renderGoalsProgress();
   const pipeline=[];
   for(const [stage,label] of Object.entries(labels)){
     const row=node('div',null,'pipeline-row');row.append(node('span',label));
@@ -1031,9 +1371,12 @@ function renderConversations(){
   $('conversation-list').replaceChildren(...(nodes.length?nodes:[node('p','Nenhum contato encontrado.','empty')]));
 }
 let activeConversation=null;
+function pauseMasterMedia(container=$('messages')){
+  container.querySelectorAll('audio,video').forEach(player=>player.pause());
+}
 async function selectLead(lead){
   musePanel?.reset();
-  $('messages').querySelectorAll('audio,video').forEach(player=>player.pause());
+  pauseMasterMedia();
   for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
   selectedLead=lead.id;setView('conversations');renderConversations();
   $('conversation-title').textContent=clientName(lead);
@@ -1093,7 +1436,11 @@ async function refreshConversation(conversation){
     });
     const wanted=nodes.length?nodes:[node('p',lead.source==='muse'?'Qualificação recebida da Muse. O histórico do canal ainda não está conectado.':'Nenhuma mensagem registrada.','empty')];
     const retained=new Set(wanted);
-    for(const child of [...messages.children])if(!retained.has(child))child.remove();
+    for(const child of [...messages.children]){
+      if(retained.has(child))continue;
+      pauseMasterMedia(child);
+      child.remove();
+    }
     wanted.forEach((child,index)=>{
       if(messages.children[index]!==child)messages.insertBefore(child,messages.children[index]||null);
     });
@@ -1136,7 +1483,7 @@ async function load(){
     }
     $('global-nav').hidden=$('global-listings-nav').hidden=data.canViewGlobal!==true;
     if((view==='global'||view==='global-listings')&&$('global-nav').hidden){clearGlobalActivity();resetListings();setView('overview')}
-    populateFilters();renderSummary();renderConversations();
+    populateFilters();renderSummary();renderConversations();void loadMonthlyGoals();
     $('master-data').hidden=false;$('nav').hidden=false;
     if(view==='access')void accessPanel?.load();
     if(view==='team-day')void loadDayExecution();
@@ -1158,6 +1505,120 @@ async function load(){
     $('master-login').hidden=e.status!==401;
   }finally{$('refresh').disabled=false}
 }
+
+// ===== Metas mensais e diárias (M3) — tabela crm_monthly_goals =====
+const goalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propostas enviadas',vendas:'Vendas'};
+const goalSlugs=['aline','juliana','grasiele'];
+const goalSlugOf=c=>{const slug=(c?.full_name||'').trim().split(/\s+/)[0].normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();return goalSlugs.includes(slug)?slug:null};
+let monthlyGoals=[],goalsLoaded=false;
+const goalMonthKeyOf=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(d);
+const goalDayKeyOf=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(d);
+const goalMonthLabel=key=>{const [y,m]=key.split('-');return new Date(Date.UTC(+y,+m-1,1)).toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'})};
+function goalCount(goal,dayOnly){
+  const monthKey=String(goal.reference_month).slice(0,7);
+  return businessLeads().filter(l=>{
+    if(!l.created_at)return false;
+    const created=new Date(l.created_at);
+    if(goalMonthKeyOf(created)!==monthKey)return false;
+    if(dayOnly&&goalDayKeyOf(created)!==goalDayKeyOf(new Date()))return false;
+    if(goal.scope==='consultora'&&l.owner_consultant_id!==goal.consultant_id)return false;
+    if(goal.metric==='leads_atendidos')return true;
+    if(goal.metric==='propostas_enviadas')return ['proposta','followup','negociacao','ganho'].includes(l.stage);
+    return l.stage==='ganho';
+  }).length;
+}
+const goalScopeLabel=g=>g.scope==='loja'?'Loja':(consultants.find(c=>c.id===g.consultant_id)?.full_name||'Consultora');
+function renderGoalsProgress(){
+  const box=$('overview-goals');if(!box)return;
+  if(!goalsLoaded){box.replaceChildren(node('p','Carregando metas…','empty'));return}
+  const mk=goalMonthKeyOf(new Date());
+  const current=monthlyGoals.filter(g=>String(g.reference_month).slice(0,7)===mk);
+  if(!current.length){box.replaceChildren(node('p','Nenhuma meta cadastrada para '+goalMonthLabel(mk)+'. Cadastre na seção Metas mensais.','empty'));return}
+  const list=node('div');
+  for(const g of current){
+    const done=goalCount(g,false),target=Number(g.monthly_target||0);
+    const pct=target?Math.min(100,Math.round(100*done/target)):0;
+    const row=node('p');
+    row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(done+' de '+target+' no mês ('+pct+'%)'));
+    if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalCount(g,true)+' de '+g.daily_target));
+    list.append(row);
+  }
+  box.replaceChildren(list);
+}
+function renderGoalsTable(){
+  const status=$('goals-status'),tbody=$('goals-rows');if(!status||!tbody)return;
+  const sel=$('goal-consultant');const prev=sel.value;
+  sel.replaceChildren(node('option','Selecione'));sel.children[0].value='';
+  for(const c of consultants){if(!goalSlugOf(c))continue;const o=node('option',c.full_name);o.value=c.id;sel.append(o)}
+  if([...sel.options].some(o=>o.value===prev))sel.value=prev;
+  if(!goalsLoaded){status.textContent='Consultando as metas…';return}
+  status.textContent=monthlyGoals.length?monthlyGoals.length+' meta(s) cadastrada(s).':'Nenhuma meta cadastrada ainda. Use o formulário acima para criar a primeira.';
+  const rows=[];
+  const sorted=[...monthlyGoals].sort((a,b)=>String(b.reference_month).localeCompare(String(a.reference_month))||goalScopeLabel(a).localeCompare(goalScopeLabel(b))||a.metric.localeCompare(b.metric));
+  for(const g of sorted){
+    const tr=node('tr');
+    const isCurrent=String(g.reference_month).slice(0,7)===goalMonthKeyOf(new Date());
+    tr.append(td(goalScopeLabel(g)),td(goalMonthLabel(String(g.reference_month).slice(0,7))),td(goalMetrics[g.metric]||g.metric),td(g.monthly_target),td(g.daily_target==null?'—':g.daily_target),td(isCurrent?goalCount(g,false):'—'),td(g.note||'—'));
+    const actions=td('');
+    const edit=node('button','Editar','refresh');edit.type='button';edit.onclick=()=>fillGoalForm(g);
+    const del=node('button','Excluir','refresh');del.type='button';del.onclick=()=>void deleteGoal(g);
+    actions.append(edit,document.createTextNode(' '),del);
+    tr.append(actions);rows.push(tr);
+  }
+  tbody.replaceChildren(...rows);
+}
+async function loadMonthlyGoals(){
+  try{
+    const {data,error}=await sb.from('crm_monthly_goals').select('*').order('reference_month',{ascending:false});
+    if(error)throw error;
+    monthlyGoals=data||[];goalsLoaded=true;
+  }catch{goalsLoaded=true;monthlyGoals=[];const st=$('goals-status');if(st)st.textContent='Não foi possível consultar as metas agora.';}
+  renderGoalsTable();renderGoalsProgress();
+}
+function fillGoalForm(g){
+  $('goal-id').value=g.id;$('goal-scope').value=g.scope;
+  $('goal-consultant').disabled=g.scope!=='consultora';
+  if(g.scope==='consultora')$('goal-consultant').value=g.consultant_id;
+  $('goal-month').value=String(g.reference_month).slice(0,7);
+  $('goal-metric').value=g.metric;$('goal-monthly').value=g.monthly_target;
+  $('goal-daily').value=g.daily_target==null?'':g.daily_target;$('goal-note').value=g.note||'';
+  $('goal-save').textContent='Salvar alterações';$('goal-cancel').hidden=false;
+  $('goal-form-status').textContent='Editando a meta de '+goalScopeLabel(g)+' · '+goalMetrics[g.metric]+'.';
+  $('goal-form').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function resetGoalForm(){
+  $('goal-form').reset();$('goal-id').value='';$('goal-consultant').disabled=true;
+  $('goal-save').textContent='Salvar meta';$('goal-cancel').hidden=true;$('goal-form-status').textContent='';
+}
+async function deleteGoal(g){
+  if(!confirm('Excluir a meta de '+goalScopeLabel(g)+' · '+goalMetrics[g.metric]+' ('+goalMonthLabel(String(g.reference_month).slice(0,7))+')?'))return;
+  const {error}=await sb.from('crm_monthly_goals').delete().eq('id',g.id);
+  $('goal-form-status').textContent=error?'Não foi possível excluir: '+error.message:'Meta excluída.';
+  if(!error){resetGoalForm();await loadMonthlyGoals()}
+}
+$('goal-scope').addEventListener('change',()=>{$('goal-consultant').disabled=$('goal-scope').value!=='consultora'});
+$('goal-cancel').addEventListener('click',resetGoalForm);
+$('goal-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const scope=$('goal-scope').value,month=$('goal-month').value,metric=$('goal-metric').value;
+  const monthly=Number($('goal-monthly').value);
+  const dailyRaw=$('goal-daily').value;const daily=dailyRaw===''?null:Number(dailyRaw);
+  if(!month||!Number.isInteger(monthly)||monthly<0){$('goal-form-status').textContent='Informe o mês e uma meta mensal válida (número inteiro a partir de 0).';return}
+  if(daily!==null&&(!Number.isInteger(daily)||daily<0)){$('goal-form-status').textContent='A meta diária precisa ser um número inteiro a partir de 0, ou ficar vazia.';return}
+  const payload={scope,reference_month:month+'-01',metric,monthly_target:monthly,daily_target:daily,note:$('goal-note').value.trim()||null,updated_at:new Date().toISOString()};
+  if(scope==='consultora'){
+    const c=consultants.find(x=>x.id===$('goal-consultant').value);
+    const slug=c?goalSlugOf(c):null;
+    if(!c||!slug){$('goal-form-status').textContent='Selecione a consultora da meta.';return}
+    payload.consultant_id=c.id;payload.consultant_slug=slug;
+  }else{payload.consultant_id=null;payload.consultant_slug=null}
+  const id=$('goal-id').value;
+  const {error}=id?await sb.from('crm_monthly_goals').update(payload).eq('id',id):await sb.from('crm_monthly_goals').insert(payload);
+  if(error){$('goal-form-status').textContent='Não foi possível salvar: '+error.message;return}
+  resetGoalForm();$('goal-form-status').textContent='Meta salva.';
+  await loadMonthlyGoals();
+});
+
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});

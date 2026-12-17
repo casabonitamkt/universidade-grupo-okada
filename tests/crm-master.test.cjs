@@ -43,6 +43,35 @@ test('Master pausa os players antes de liberar a mídia ao trocar de contato',as
   assert.equal(context.mediaUrls.size,0);
 });
 
+test('Master pausa somente o player retirado durante a atualização do histórico',async()=>{
+  const historyStart=html.indexOf('let activeConversation=null;');
+  const historyEnd=html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",historyStart);
+  const source=html.slice(historyStart,historyEnd);
+  const removed={id:'video-removido',direction:'entrada',kind:'video'};
+  const kept={id:'video-mantido',direction:'entrada',kind:'video'};
+  const events=[];
+  const thread={children:[],scrollHeight:10,scrollTop:0,clientHeight:10};
+  const makeCard=id=>({
+    querySelectorAll(){return [{pause(){events.push('pausa '+id)}}];},
+    remove(){events.push('remove '+id);thread.children.splice(thread.children.indexOf(this),1);}
+  });
+  const removedCard=makeCard(removed.id),keptCard=makeCard(kept.id);
+  thread.children=[removedCard,keptCard];
+  const messages=new Map([[JSON.stringify(removed),removedCard],[JSON.stringify(kept),keptCard]]);
+  const refresh=new Function('thread','history','leadId',`
+    const $=id=>id==='messages'?thread:{};
+    const api=async()=>({messages:history});
+    const musePanel=null,view='conversations',selectedLead=leadId,requestCounter=1,masterCopilotConfig=null;
+    const hasClientName=()=>true,renderCrmChecklist=()=>{};
+    ${source}
+    return refreshConversation;
+  `)(thread,[kept],LEAD);
+
+  await refresh({lead:{id:LEAD},req:1,pending:false,historyKey:JSON.stringify([removed,kept]),nodes:messages});
+  assert.deepEqual(events,['pausa video-removido','remove video-removido']);
+  assert.deepEqual(thread.children,[keptCard]);
+});
+
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
   const h=harness(BRUNO,'global',undefined,rows);
@@ -142,7 +171,7 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="conversation-list"/);
   assert.match(html,/id="followup"/);
   assert.match(html,/id="result-conversion"/);
-  assert.match(html,/Aguardando integração de PDFs/);
+  assert.match(html,/id="result-value-conversion-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
 test('Master exige sessão e não aceita POST',async()=>{
