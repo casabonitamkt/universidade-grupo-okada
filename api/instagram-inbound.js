@@ -8,6 +8,15 @@ const { configuredPilotPairs } = require('../lib/instagram-pilot.cjs');
 const MAX_BODY = 256 * 1024;
 const ACCOUNT_ID = /^\d{1,30}$/;
 
+// Item de DM com anexo de ÁUDIO de voz (attachments type 'audio'/'voice'):
+// é item VÁLIDO desde 17/12/2026, mesmo quando vem sem mid — antes caía em
+// signed_unsupported_message e a conversa morria em silêncio. Mesma regra
+// do adaptador (lib/instagram-bridge.cjs).
+function hasAudioAttachment(message) {
+  const attachments = Array.isArray(message?.attachments) ? message.attachments : [];
+  return attachments.some(a => a && (a.type === 'audio' || a.type === 'voice'));
+}
+
 function sameToken(actual, expected) {
   if (typeof actual !== 'string' || actual.length > 512) return false;
   const hash = value => createHash('sha256').update(value).digest();
@@ -97,7 +106,7 @@ module.exports = async function handler(req, res) {
   for(const {account,tester,label} of pairs){
     const received=entries.some(entry=>entry?.id===account&&Array.isArray(entry.messaging)&&
       entry.messaging.some(item=>item?.recipient?.id===account&&
-        typeof item.message?.mid==='string'&&!item.message.is_echo&&
+        (typeof item.message?.mid==='string'||hasAudioAttachment(item.message))&&!item.message.is_echo&&
         (live?ACCOUNT_ID.test(item?.sender?.id||''):item?.sender?.id===tester)));
     if(received){
       matched=true;
@@ -146,7 +155,7 @@ module.exports = async function handler(req, res) {
           entry.messaging.map(item=>({item,pair:pairs.find(pair=>pair.account===entry.id)})):[]);
         const valid = items.filter(({item,pair})=>item?.recipient?.id===pair.account &&
           typeof item?.sender?.id==='string' && ACCOUNT_ID.test(item.sender.id) &&
-          typeof item?.message?.mid==='string' && !item.message.is_echo);
+          (typeof item?.message?.mid==='string' || hasAudioAttachment(item.message)) && !item.message.is_echo);
         if(valid.length)logDelivery('signed_unauthorized_sender', valid.map(({item,pair})=>pair.label+':'+item.sender.id).join(','));
         else logDelivery('signed_unsupported_message', known.map(entry=>entry.id).join(','));
       }
