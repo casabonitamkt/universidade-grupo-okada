@@ -13,7 +13,7 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:#273328;text-deco
 .brand{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:4px 8px 24px}
 .brand-logo{display:block;width:100px;height:54px;object-fit:cover;border-radius:7px;flex:none}.brand small{font-size:9px;color:#4C594D;letter-spacing:.12em}
 .side-caption{font-size:10px;letter-spacing:.15em;color:#4C594D;margin:24px 11px 12px}
-.nav{display:grid;gap:6px}.nav[hidden]{display:none}.nav button{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000;padding:12px 14px;border-radius:10px;font-weight:600}
+.nav{display:grid;gap:6px}.nav[hidden]{display:none}.nav button{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000 !important;padding:12px 14px;border-radius:10px;font-weight:600}
 .nav button.active,.nav button:hover{background:#FFFFFF;border-color:#CED5C8;color:#273328}
 .sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding:18px 12px 0;display:grid;gap:8px;font-size:12px}
 .sidebar-bottom small{color:#4C594D}
@@ -214,8 +214,8 @@ h2{letter-spacing:-.015em}
 /* Lateral do Master: rótulos em preto — regra tardia e mais específica
    (0,2,1 > 0,1,1 da regra base), para o preto vencer em qualquer ordem
    de cascata; ativo/hover preservados com a cor que já tinham. */
-.sidebar .nav button{color:#000000}
-.sidebar .nav button.active,.sidebar .nav button:hover{color:#273328}
+.sidebar .nav button{color:#000000 !important}
+.sidebar .nav button.active,.sidebar .nav button:hover{color:#273328 !important}
 .badge{background:#F0F2EB;font-weight:650}
 th{padding:12px 10px}
 td{padding:13px 10px}
