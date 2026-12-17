@@ -4,6 +4,8 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'tests/supabase-migration-versions.test.cjs'
+      - 'tests/crm-homologation-foundation.sql'
+      - 'tests/fixtures/20261026194408_crm_zapi_piloto.sql'
       - 'tests/consultant-coexistence.test.cjs'
       - 'lib/consultant-coexistence.cjs'
       - '.github/workflows/supabase-migration-versions.yml'
@@ -19,3 +21,34 @@ jobs:
           node-version: '24'
       - run: node --test tests/supabase-migration-versions.test.cjs
       - run: node tests/consultant-coexistence.test.cjs
+  crm-foundation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild the CRM foundation and check the remaining Muse prerequisite
+        env:
+          PGURL: postgresql://postgres:fixture@127.0.0.1:5432/postgres
+        run: |
+          migration=supabase/migrations/20261212052604_muse_lead_integration.sql
+          log="$RUNNER_TEMP/crm-foundation.log"
+          if psql "$PGURL" -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -f "$migration" > "$log" 2>&1; then
+            exit 1
+          fi
+          grep -q '42P01.*crm_pilot_leads' "$log"
+          psql "$PGURL" -f tests/crm-homologation-foundation.sql
+          if psql "$PGURL" -v ON_ERROR_STOP=1 -f "$migration" > "$log" 2>&1; then
+            exit 1
+          fi
+          grep -q 'muse_consultant_seed_mismatch' "$log"
