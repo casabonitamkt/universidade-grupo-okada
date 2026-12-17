@@ -27,6 +27,138 @@ Deno.serve(async (req)=>{
     if (!key) return send({
       error: "AI_NOT_CONFIGURED"
     }, 503);
+    // ------------------------------------------------------------------
+    // Fase 2 — fechamento do atendimento: motor de automação supervisionada
+    // + análise pós-atendimento com nota (rubrica aprovada em 16/12/2026).
+    // Regras invioláveis: nunca envia mensagem; nunca passa/inventa valores;
+    // nunca marca ganho/perdido; nunca apaga; retorno só com data/ação
+    // sustentadas pela conversa; sem evidência -> sem ação.
+    if (b.action === "fechamento") {
+      const supabaseUrl = Deno.env.get("SUPABASE_URL");
+      const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+      const auth = req.headers.get("Authorization") || "";
+      if (!supabaseUrl || !anonKey || !auth) return send({ error: "SESSION_REQUIRED" }, 401);
+      const leadId = String(b.lead_id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(leadId)) return send({ error: "LEAD_REQUIRED" }, 400);
+      const restHeaders = { apikey: <redacted>, Authorization: <redacted>, "Content-Type": "application/json" };
+      const rest = async (path, opts = {}) => {
+        const r = await fetch(`${supabaseUrl}/rest/v1/${path}`, { headers: restHeaders, signal: AbortSignal.timeout(6000), ...opts });
+        const text = await r.text();
+        let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+        return { ok: r.ok, status: r.status, data };
+      };
+      const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, { headers: restHeaders, signal: AbortSignal.timeout(6000) });
+      if (!userRes.ok) return send({ error: "SESSION_REQUIRED" }, 401);
+      const user = await userRes.json();
+      const leadRes = await rest(`crm_pilot_leads?id=eq.${leadId}&select=id,stage,next_contact_on,next_contact_action,owner_consultant_id`);
+      const lead = Array.isArray(leadRes.data) ? leadRes.data[0] : null;
+      if (!leadRes.ok || !lead) return send({ error: "LEAD_NOT_FOUND" }, 404);
+      if (lead.owner_consultant_id !== user.id) return send({ error: "LEAD_NOT_OWNED" }, 403);
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+      const trocaVigente = today >= "2027-01-04" && today <= "2027-01-31";
+      // Tempo de resposta: só entra com dados reais passados pelo navegador
+      // (gaps cliente->consultora calculados dos horários das mensagens).
+      let timing = null;
+      if (b.timing && Number.isFinite(Number(b.timing.count)) && Number(b.timing.count) >= 1 && Number.isFinite(Number(b.timing.avg_minutes)) && Number.isFinite(Number(b.timing.max_minutes))) {
+        timing = { count: Math.floor(Number(b.timing.count)), avg: Math.max(0, Number(b.timing.avg_minutes)), max: Math.max(0, Number(b.timing.max_minutes)) };
+      }
+      const materialRecebido = /foto\/projeto RECEBIDO/.test(briefing);
+      const prompt = [
+        "Você é o Copiloto da Casa Bonita avaliando o FECHAMENTO de um atendimento já realizado por uma consultora. Responda SOMENTE com um JSON válido, sem markdown, neste formato exato:",
+        '{"criteria":[{"key":"apresentacao","applicable":true,"obtained":0,"evidence":"trecho curto que sustenta"}], "stage_change":null, "return_created":null, "summary":"uma frase"}',
+        "CRITÉRIOS (key, peso): apresentacao 10 (consultora se apresentou com nome+loja no início); foto 10 (buscou/obteve foto do ambiente; se o ESTADO DA COLETA diz foto/projeto RECEBIDO, obtained=10); projeto 10 (buscou/obteve projeto/medidas; idem se já constava); troca 10 (falou da Troca de Mostruário usando só a frase oficial: produtos com até 50% de desconto, a pronta entrega, entrega para todo o Brasil); entendeu 20 (entendeu o que o cliente precisa com perguntas certas e indicou a solução direta para o caso, não um monte de fotos aleatórias; se pediu de novo foto/projeto que já constava, obtained deve ser baixo); objecoes 10 (applicable=false se NÃO houve objeção nenhuma; se houve, avaliou se quebrou com argumentos sem inventar valor/condição); tempo 10 (NÃO avalie: deixe applicable=false, obtained=0, evidence vazia — é calculado pelo sistema); proximo_passo 10 (não fechou na hora -> deixou próximo passo agendado COM DATA combinada com o cliente; applicable=false se a venda foi concluída na conversa); fechamento 10 (conduziu ao fechamento: apresentou proposta e perguntou pela decisão).",
+        "obtained é inteiro de 0 até o peso do critério. evidence: trecho/momento curto do atendimento que sustenta a nota (obrigatório quando applicable=true). Sem evidência no briefing, obtained=0.",
+        "A nota é do ATENDIMENTO, não da venda: cliente que não fechou pode ter nota alta se o processo foi bem feito.",
+        "AÇÕES AUTOMÁTICAS (supervisionadas, a consultora pode desfazer):",
+        "- stage_change: {\"to_stage\":\"...\",\"reason\":\"motivo curto com evidência\"} SOMENTE se a conversa sustenta mover a etapa. Etapas válidas: novo, em_atendimento, levantamento, orcamento_a_elaborar, proposta, followup, negociacao. NUNCA ganho, NUNCA perdido. Etapa atual do lead: " + lead.stage + ". Se a etapa atual já reflete a conversa, null.",
+        "- return_created: {\"next_contact_on\":\"AAAA-MM-DD\",\"next_contact_action\":\"ação curta\",\"reason\":\"motivo com evidência\"} SOMENTE se o cliente COMBINOU uma data/ação de retorno na conversa (data explícita ou dia da semana inequívoco a partir de hoje, " + today + "). Nunca invente combinado. Se já existe retorno registrado no CRM ou a conversa não combinou data, null.",
+        "Nunca sugira enviar mensagem, valores, descontos ou condições: isso não faz parte desta análise.",
+        "BRIEFING DO ATENDIMENTO:",
+        briefing
+      ].join("\n");
+      const ai = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { Authorization: <redacted>, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "gpt-4.1-mini", store: false, max_output_tokens: 950, instructions: "Você avalia atendimentos comerciais com rigor e só afirma o que o briefing sustenta. Sua saída é exclusivamente o JSON pedido, sem texto fora dele.", input: prompt })
+      });
+      const aiData = await ai.json();
+      if (!ai.ok) return send({ error: "PROVIDER_ERROR" }, 502);
+      const rawText = aiData.output_text || aiData.output?.flatMap((x) => x.content || []).map((x) => x.text || "").join("") || "";
+      let parsed = null;
+      try { parsed = JSON.parse(rawText.replace(/```json|```/g, "").trim()); } catch { parsed = null; }
+      if (!parsed || !Array.isArray(parsed.criteria)) return send({ error: "ANALYSIS_INVALID" }, 502);
+      const DEFS = [
+        ["apresentacao", "Apresentação", 10], ["foto", "Foto do ambiente", 10], ["projeto", "Projeto", 10],
+        ["troca", "Troca de Mostruário", 10], ["entendeu", "Entendeu e indicou a solução direta", 20],
+        ["objecoes", "Quebra de objeções", 10], ["tempo", "Tempo de resposta", 10],
+        ["proximo_passo", "Próximo passo agendado", 10], ["fechamento", "Tentativa de fechamento", 10]
+      ];
+      const byKey = new Map(parsed.criteria.map((c) => [String(c?.key || ""), c]));
+      const criteria = [];
+      let applicablePoints = 0, obtainedPoints = 0;
+      for (const [ckey, label, max] of DEFS) {
+        const m = byKey.get(ckey) || {};
+        let applicable = m.applicable !== false;
+        let obtained = Math.max(0, Math.min(max, Math.round(Number(m.obtained) || 0)));
+        let evidence = String(m.evidence || "").slice(0, 400);
+        if (ckey === "troca" && !trocaVigente) { applicable = false; obtained = 0; evidence = "Fora da vigência da Troca de Mostruário (janeiro/2027): critério fora da conta."; }
+        if (ckey === "tempo") {
+          if (!timing) { applicable = false; obtained = 0; evidence = "Sem horários de mensagens suficientes para medir: critério fora da conta."; }
+          else {
+            applicable = true;
+            obtained = timing.avg <= 15 ? 10 : timing.avg <= 60 ? 8 : timing.avg <= 180 ? 5 : timing.avg <= 360 ? 3 : 0;
+            evidence = `Tempo médio de resposta de ${Math.round(timing.avg)} min em ${timing.count} resposta(s) da consultora; maior espera de ${Math.round(timing.max)} min (medido dos horários reais das mensagens).`;
+          }
+        }
+        if ((ckey === "foto" || ckey === "projeto") && materialRecebido) {
+          applicable = true; obtained = max;
+          evidence = "Foto/projeto já constava no atendimento (ESTADO DA COLETA: recebido) — critério cumprido sem precisar pedir de novo.";
+        }
+        if (applicable && !evidence) evidence = "Não identificado no atendimento.";
+        if (!applicable) obtained = 0;
+        if (applicable) { applicablePoints += max; obtainedPoints += obtained; }
+        criteria.push({ key: ckey, label, max_points: max, applicable, obtained_points: applicable ? obtained : 0, evidence });
+      }
+      if (!applicablePoints) return send({ error: "ANALYSIS_INVALID" }, 502);
+      const score = Math.round((obtainedPoints / applicablePoints) * 10000) / 100;
+      // ------------------------- motor: validar e executar ações
+      const actionsApplied = [];
+      const closed = ["ganho", "perdido"].includes(lead.stage);
+      if (!closed && parsed.stage_change && typeof parsed.stage_change === "object") {
+        const toStage = String(parsed.stage_change.to_stage || "");
+        const reason = String(parsed.stage_change.reason || "").trim().slice(0, 300);
+        const allowed = ["novo", "em_atendimento", "levantamento", "orcamento_a_elaborar", "proposta", "followup", "negociacao"];
+        if (allowed.includes(toStage) && toStage !== lead.stage && reason) {
+          const patch = await rest(`crm_pilot_leads?id=eq.${leadId}`, { method: "PATCH", headers: { ...restHeaders, Prefer: "return=representation" }, body: JSON.stringify({ stage: toStage }) });
+          if (patch.ok && Array.isArray(patch.data) && patch.data.length) {
+            const payload = { from_stage: lead.stage, to_stage: toStage, reason };
+            const log = await rest("crm_copilot_generations", { method: "POST", headers: { ...restHeaders, Prefer: "return=representation" }, body: JSON.stringify({ consultant_id: user.id, lead_id: leadId, event_type: "acao_automatica", action_type: "stage_change", action_payload: payload }) });
+            if (log.ok) { actionsApplied.push({ action_type: "stage_change", action_payload: payload }); lead.stage = toStage; }
+          }
+        }
+      }
+      if (!closed && !lead.next_contact_on && parsed.return_created && typeof parsed.return_created === "object") {
+        const on = String(parsed.return_created.next_contact_on || "");
+        const actionText = String(parsed.return_created.next_contact_action || "").trim().slice(0, 120);
+        const reason = String(parsed.return_created.reason || "").trim().slice(0, 300);
+        const validDate = /^\d{4}-\d{2}-\d{2}$/.test(on) && on >= today && on <= "2027-12-31" && !Number.isNaN(Date.parse(on + "T12:00:00Z"));
+        if (validDate && actionText && reason) {
+          const patch = await rest(`crm_pilot_leads?id=eq.${leadId}`, { method: "PATCH", headers: { ...restHeaders, Prefer: "return=representation" }, body: JSON.stringify({ next_contact_on: on, next_contact_action: actionText }) });
+          if (patch.ok && Array.isArray(patch.data) && patch.data.length) {
+            // O trigger crm_record_return_task cria a linha em crm_return_tasks
+            // a partir de next_contact_on/next_contact_action do lead.
+            const payload = { next_contact_on: on, next_contact_action: actionText, reason };
+            const log = await rest("crm_copilot_generations", { method: "POST", headers: { ...restHeaders, Prefer: "return=representation" }, body: JSON.stringify({ consultant_id: user.id, lead_id: leadId, event_type: "acao_automatica", action_type: "return_created", action_payload: payload }) });
+            if (log.ok) actionsApplied.push({ action_type: "return_created", action_payload: payload });
+          }
+        }
+      }
+      const summary = String(parsed.summary || "").slice(0, 400);
+      let saved = false;
+      const ins = await rest("crm_copilot_analyses", { method: "POST", headers: { ...restHeaders, Prefer: "return=minimal" }, body: JSON.stringify({ lead_id: leadId, consultant_id: user.id, score, applicable_points: applicablePoints, obtained_points: obtainedPoints, criteria, summary }) });
+      saved = ins.ok;
+      return send({ mode: "fechamento", score, applicable_points: applicablePoints, obtained_points: obtainedPoints, criteria, summary, actions_applied: actionsApplied, saved, sent: false });
+    }
     // Fase 1: base configurável do Copiloto (objeções e argumentos vigentes),
     // lida com o JWT da consultora (RLS libera leitura para autenticados).
     // Se a leitura falhar, a geração segue sem a base — nunca bloqueia.

@@ -752,6 +752,13 @@
             <button id="suggestion-use" class="suggestion-copy" type="button" disabled>Usar resposta da IA</button>
             <button id="suggestion-copy" class="suggestion-copy" type="button" disabled>Copiar mensagem sugerida</button>
             <details id="ai-analysis-details" hidden><summary style="cursor:pointer;font-size:11px;margin-top:8px">Ver análise comercial e cuidados</summary><p id="ai-analysis" style="white-space:pre-wrap;font-size:12px"></p></details>
+                        <details id="copilot-closing-panel">
+              <summary>Fechamento do atendimento · nota do Copiloto</summary>
+              <p class="small-note">Ao encerrar, o Copiloto avalia o atendimento pela rubrica da loja (nota de 0 a 100, só sobre os critérios que se aplicam), organiza a etapa e o retorno combinado na conversa — você pode desfazer em “O Copiloto organizou”, no Início. Nenhuma mensagem é enviada ao cliente.</p>
+              <button id="copilot-closing-run" class="suggestion-copy" type="button">✧ Analisar e organizar o atendimento</button>
+              <p id="copilot-closing-status" class="small-note" role="status" aria-live="polite"></p>
+              <div id="copilot-closing-result" hidden></div>
+            </details>
             <details id="quick-scripts">
               <summary>Roteiros rápidos</summary>
               <div class="field">
@@ -2363,6 +2370,68 @@ el('ai-generate').addEventListener('click',async()=>{
       el('ai-generate').textContent='✧ Gerar novamente com IA';
     }
   }
+});
+
+/* Fase 2 — fechamento: chama a função oficial (action='fechamento'), que
+   grava a análise em crm_copilot_analyses, executa as ações supervisionadas
+   (etapa/retorno) e as registra em crm_copilot_generations para a faixa
+   "O Copiloto organizou" exibir com Desfazer. */
+function copilotResponseTiming(){
+  const gaps=[];
+  let pendingSince=null;
+  for(const row of renderedMessages){
+    const at=Date.parse(row.eventAt);
+    if(!Number.isFinite(at))continue;
+    if(row.direction==='entrada'){if(pendingSince===null)pendingSince=at;}
+    else if(row.direction==='saida'&&pendingSince!==null){
+      const gap=(at-pendingSince)/60000;
+      if(gap>=0&&gap<=7*24*60)gaps.push(gap);
+      pendingSince=null;
+    }
+  }
+  if(!gaps.length)return null;
+  return {count:gaps.length,avg_minutes:Math.round(gaps.reduce((a,b)=>a+b,0)/gaps.length),max_minutes:Math.round(Math.max(...gaps))};
+}
+function renderCopilotClosing(data){
+  const box=el('copilot-closing-result');box.hidden=false;box.replaceChildren();
+  box.append(node('p','Nota do atendimento: '+String(data.score).replace('.',',')+' de 100 ('+data.obtained_points+' de '+data.applicable_points+' pontos aplicáveis)'));
+  if(data.summary)box.append(node('p',data.summary,'small-note'));
+  const list=node('ul','');
+  for(const c of data.criteria||[]){
+    list.append(node('li',c.applicable
+      ? c.label+': '+c.obtained_points+'/'+c.max_points+' — '+c.evidence
+      : c.label+': não se aplica — '+c.evidence));
+  }
+  box.append(list);
+  for(const a of data.actions_applied||[]){
+    const p=a.action_payload||{};
+    box.append(node('p',a.action_type==='stage_change'
+      ? 'Copiloto moveu a etapa de '+(STAGE_LABELS[p.from_stage]||p.from_stage)+' para '+(STAGE_LABELS[p.to_stage]||p.to_stage)+'. Desfaça no Início, em “O Copiloto organizou”.'
+      : 'Copiloto criou o retorno de '+String(p.next_contact_on||'').split('-').reverse().join('/')+(p.next_contact_action?': '+p.next_contact_action:'')+'. Desfaça no Início, em “O Copiloto organizou”.','small-note'));
+  }
+  if(!(data.actions_applied||[]).length)box.append(node('p','Nenhuma ação automática: a conversa não sustentou mudança de etapa nem retorno combinado.','small-note'));
+}
+el('copilot-closing-run').addEventListener('click',async()=>{
+  if(isSupervision||!selected||isMuseSelection())return;
+  const lead=leads.find(item=>item.id===selected);if(!lead)return;
+  const button=el('copilot-closing-run'),status=el('copilot-closing-status');
+  button.disabled=true;status.textContent='Analisando o atendimento…';
+  try{
+    const {data:{session},error:sessionError}=await sb.auth.getSession();
+    if(sessionError||!session?.access_token)throw new Error('Sessão expirada. Entre novamente.');
+    const briefing=buildCopilotBriefing(lead);
+    const {data,error}=await sb.functions.invoke('crm-copiloto',{body:{action:'fechamento',lead_id:lead.id,briefing,timing:copilotResponseTiming()}});
+    if(error||data?.error)throw new Error('A análise não foi concluída agora. Tente novamente.');
+    renderCopilotClosing(data);
+    for(const a of data.actions_applied||[]){
+      const p=a.action_payload||{};
+      if(a.action_type==='stage_change'){lead.stage=p.to_stage;}
+      if(a.action_type==='return_created'){lead.next_contact_on=p.next_contact_on;lead.next_contact_action=p.next_contact_action;}
+    }
+    if((data.actions_applied||[]).length){copilotActionsRows=null;copilotActionsLoadedAt=0;copilotActionsSignature='';renderCopilotActions();if(typeof renderReturnAgenda==='function')renderReturnAgenda();}
+    status.textContent=data.saved?'Análise registrada. A nota também entra na média do Master.':'Análise gerada, mas não foi possível registrar agora.';
+  }catch(error){status.textContent=error.message||'Falha na análise. Tente novamente.';}
+  finally{button.disabled=false;}
 });
 el('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
 el('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
