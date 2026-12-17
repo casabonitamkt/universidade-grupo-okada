@@ -209,6 +209,10 @@
   .mkt-day .dstat{display:none}
   .mkt-miletag{display:none}
 }
+.mkt-supbar{position:sticky;top:0;z-index:80;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#B02028;color:#fff;padding:10px 18px;font-size:13.5px;line-height:1.45}
+.mkt-supbar[hidden]{display:none}
+.mkt-supbar a{margin-left:auto;background:#fff;color:#B02028;font-weight:700;text-decoration:none;padding:7px 14px;border-radius:99px;font-size:13px;white-space:nowrap}
+.mkt-checkbtn:disabled{cursor:default}
 </style>
 </head><body>
 <main class="access-wrap" id="mkt-pre">
@@ -220,6 +224,7 @@
 </main>
 
 <section id="mkt-app" hidden>
+<div class="mkt-supbar" id="mkt-supbar" hidden><span>👁 <b>Supervisão · somente leitura</b> — você está vendo a tela de <b id="mkt-sup-name">marketing</b> exatamente como a pessoa vê. Nada pode ser alterado nesta visão.</span><a href="/crm-master.html">← Voltar ao CRM Master</a></div>
 <div class="mkt-layout">
   <aside class="mkt-side">
     <div class="mkt-brandrow"><span class="mkt-brand">GRUPO OKADA · <b>CRM</b></span><span class="mkt-sync"><i></i>Suas tarefas</span></div>
@@ -316,6 +321,8 @@ const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agos
 const DOWS=['seg','ter','qua','qui','sex','sáb','dom'];
 let me=null,tasks=[],plan=null;
 let filter='hoje',viewMode='lista',selDay=null,monthCursor=null,flashId=null;
+const SUP_PARAM=new URLSearchParams(location.search).get('supervisao');
+const READONLY=Boolean(SUP_PARAM);
 
 function status(text,error){const e=$('mkt-status');e.textContent=text||'';e.classList.toggle('error',Boolean(error));}
 /* ---------- datas (aritmética por componentes, sem fuso) ---------- */
@@ -357,7 +364,45 @@ const isDone=t=>Boolean(t.completed_at);
 const isOverdue=t=>!t.completed_at&&t.scheduled_on<todaySP();
 const byDay=iso=>tasks.filter(t=>t.scheduled_on===iso);
 
+function supFail(msg){
+  $('mkt-loading').hidden=true;$('mkt-pre').hidden=false;
+  const d=$('mkt-denied');d.hidden=false;
+  d.querySelector('h1').textContent='Supervisão do marketing';
+  d.querySelector('p').textContent=msg;
+  d.querySelector('.access-actions').innerHTML='<a class="access-button" href="/crm-master.html">← Voltar ao CRM Master</a>';
+}
+async function loadSupervision(){
+  const {data:sessionData}=await client.auth.getSession();
+  const session=sessionData?.session;
+  if(!session){supFail('Entre com a sua conta do CRM Master e volte a esta página para ver a tela do marketing.');return;}
+  let data=null;
+  try{
+    const r=await fetch('/api/crm-master?view=marketing',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});
+    if(!r.ok)throw new Error('http '+r.status);
+    data=await r.json();
+  }catch(e){supFail('Não foi possível carregar os dados do marketing agora. Volte ao CRM Master e tente de novo.');return;}
+  const person=(data&&Array.isArray(data.people)?data.people:[]).find(p=>p.id===SUP_PARAM);
+  if(!person){supFail('Pessoa de marketing não encontrada para esta supervisão.');return;}
+  me={id:person.id,full_name:person.full_name,role:'marketing'};
+  plan=person.plan||null;
+  tasks=Array.isArray(person.tasks)?person.tasks.slice():[];
+  $('mkt-avatar').textContent=initials(me.full_name);
+  $('mkt-name').textContent=me.full_name;
+  $('mkt-area').textContent=plan?.area||'Marketing';
+  if(plan){$('mkt-plan').hidden=false;$('mkt-plan-title').textContent=plan.title;$('mkt-plan-desc').textContent=plan.description||'';}
+  $('mkt-sup-name').textContent=me.full_name;
+  $('mkt-supbar').hidden=false;
+  const sync=document.querySelector('.mkt-sync');if(sync)sync.innerHTML='<i></i>Supervisão';
+  $('mkt-signout').hidden=true;
+  const foot=document.querySelector('.mkt-foot');
+  if(foot)foot.innerHTML='Supervisão do CRM Master · somente leitura<br>Você está vendo a tela de tarefas de '+me.full_name+' exatamente como ela aparece para a equipe de marketing.';
+  const today=todaySP();
+  monthCursor=tasks.some(t=>t.scheduled_on.slice(0,7)===today.slice(0,7))?today.slice(0,7):(tasks.length?tasks[0].scheduled_on.slice(0,7):today.slice(0,7));
+  $('mkt-pre').hidden=true;$('mkt-loading').hidden=true;$('mkt-app').hidden=false;
+  render();
+}
 async function load(){
+  if(SUP_PARAM){await loadSupervision();return;}
   const {data:sessionData}=await client.auth.getSession();
   const session=sessionData?.session;
   if(!session){$('mkt-loading').hidden=true;$('mkt-denied').hidden=false;return;}
@@ -544,15 +589,18 @@ function taskCard(task){
   btn.type='button';
   btn.setAttribute('aria-label',isDone(task)?'Tarefa concluída':'Concluir tarefa');
   btn.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12.5l5.2 5L20 6.5" stroke="'+(isDone(task)?'#fff':'#486247')+'" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  if(!isDone(task))btn.onclick=()=>void act('mkt_complete_task',task,btn);
+  if(READONLY)btn.disabled=true;
+  else if(!isDone(task))btn.onclick=()=>void act('mkt_complete_task',task,btn);
   top.append(main,btn);
   card.append(top);
   if(isDone(task)){
     const info=el('div','mkt-doneinfo');
     info.append(el('span',null,'✓ Concluída em '+new Date(task.completed_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})));
-    const reopen=el('button','mkt-reopen','↩ Reabrir');reopen.type='button';
-    reopen.onclick=()=>void act('mkt_reopen_task',task,reopen);
-    info.append(reopen);
+    if(!READONLY){
+      const reopen=el('button','mkt-reopen','↩ Reabrir');reopen.type='button';
+      reopen.onclick=()=>void act('mkt_reopen_task',task,reopen);
+      info.append(reopen);
+    }
     card.append(info);
   }
   card.append(linkRow(task));
@@ -582,13 +630,20 @@ function linkRow(task){
   if(task.post_url){
     const a=el('a','lk');a.href=task.post_url;a.target='_blank';a.rel='noopener';
     a.append(document.createTextNode('🔗 '),el('span','lkpill','post'),document.createTextNode(task.post_url.replace(/^https?:\/\//,'').slice(0,42)));
-    const edit=el('button','edit','editar');edit.type='button';
-    edit.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());}};
-    row.append(a,edit);
+    row.append(a);
+    if(!READONLY){
+      const edit=el('button','edit','editar');edit.type='button';
+      edit.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());}};
+      row.append(edit);
+    }
   }else{
-    const add=el('button',null,'＋ Adicionar link do post após publicar');add.type='button';
-    add.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());add.remove();}};
-    row.append(add);
+    if(READONLY){
+      row.append(el('span',null,'Sem link do post registrado.'));
+    }else{
+      const add=el('button',null,'＋ Adicionar link do post após publicar');add.type='button';
+      add.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());add.remove();}};
+      row.append(add);
+    }
   }
   wrap.append(row);
   return wrap;
@@ -669,6 +724,7 @@ function renderMonth(){
 }
 
 async function act(rpc,task,btn){
+  if(READONLY){status('Visão de supervisão: somente leitura.');return;}
   btn.disabled=true;status('');
   const {data,error}=await client.rpc(rpc,{task_id:task.id});
   btn.disabled=false;
