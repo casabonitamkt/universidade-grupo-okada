@@ -249,6 +249,7 @@
     .day-progress{flex:1 1 180px;max-width:320px;height:10px;border-radius:99px;background:#E4E9DF;overflow:hidden}
     .day-progress span{display:block;height:100%;width:0;background:#486247;border-radius:99px;transition:width .4s ease}
     .day-rule{margin:10px 0 14px;padding:9px 12px;background:#F2F5EE;border:1px solid #D8E0D2;border-radius:10px;font-size:.9rem;color:#273328}
+    .daily-phrase-text{margin:2px 0 0;font-size:1.02rem;line-height:1.55;color:#273328}
     .day-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
     .day-column h3{margin:0 0 8px;font-size:.95rem;display:flex;align-items:center;gap:7px}
     .day-dot{width:9px;height:9px;border-radius:50%;background:#839780;display:inline-block}
@@ -517,6 +518,10 @@
           <div class="day-column"><h3><span class="day-dot is-today" aria-hidden="true"></span>Hoje <span id="day-count-today" class="day-count"></span></h3><div id="day-col-today" class="followup-list"></div></div>
           <div class="day-column"><h3><span class="day-dot is-next" aria-hidden="true"></span>Próximas <span id="day-count-next" class="day-count"></span></h3><div id="day-col-next" class="followup-list"></div></div>
         </div>
+      </section>
+      <section id="daily-phrase" class="today-queue-panel daily-phrase" hidden aria-labelledby="daily-phrase-heading">
+        <h2 id="daily-phrase-heading">Frase do dia</h2>
+        <p id="daily-phrase-text" class="daily-phrase-text"></p>
       </section>
       <section id="my-goals" class="today-queue-panel" hidden aria-labelledby="my-goals-heading">
         <h2 id="my-goals-heading">Suas metas do mês</h2>
@@ -3678,6 +3683,29 @@ async function loadConsultantLeads(owner){
 }
 let prospectingRefreshPending=false;
 
+// ===== Frase/dica do dia — tabela crm_daily_phrases =====
+// Rotação determinística: itens ativos ordenados por `position`; o índice
+// do dia é (dias corridos no fuso America/Sao_Paulo) módulo o total de
+// itens. Todas as consultoras veem o mesmo item no mesmo dia, e o ciclo
+// só repete depois de esgotar o banco — sem aleatoriedade por sessão.
+async function loadDailyPhrase(){
+  const panel=el('daily-phrase'),heading=el('daily-phrase-heading'),textEl=el('daily-phrase-text');
+  if(!panel||!heading||!textEl)return;
+  try{
+    const {data,error}=await sb.from('crm_daily_phrases').select('kind,text').eq('active',true).order('position',{ascending:true});
+    if(error)throw error;
+    const items=data||[];
+    if(!items.length){panel.hidden=true;return}
+    const dayKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+    const parts=dayKey.split('-').map(Number);
+    const dayNumber=Math.floor(Date.UTC(parts[0],parts[1]-1,parts[2])/86400000);
+    const item=items[((dayNumber%items.length)+items.length)%items.length];
+    heading.textContent=item.kind==='dica'?'Dica do dia':'Frase do dia';
+    textEl.textContent=item.text;
+    panel.hidden=false;
+  }catch{panel.hidden=true}
+}
+
 // ===== Metas do mês da consultora (M3) — tabela crm_monthly_goals =====
 const myGoalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propostas enviadas',vendas:'Vendas'};
 function myGoalCount(metric,dayOnly){
@@ -3737,6 +3765,7 @@ async function load(){
     }
     renderLeads(await loadConsultantLeads(user.id));
     void loadMyGoals(user.id);
+    void loadDailyPhrase();
     if(openNotificationLead){const target=leads.find(l=>l.id===openNotificationLead);openNotificationLead=null;if(target)await openLead(target);else setSync('O lead da notificação não está mais nesta carteira.');}
     const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
     el('prospecting-nav').hidden=false;
