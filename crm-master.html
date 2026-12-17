@@ -170,6 +170,18 @@ video.media-preview{width:min(100%,580px)}
 .mktm-alerts p{font-size:12.5px;color:#6E4634;line-height:1.55;margin:2px 0 0}
 .mktm-alerts p b{color:#5C2E1B}
 @media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}}
+/* ===== Resumo diário das consultoras ===== */
+.dsm-day{margin:0 0 16px;padding:18px 20px}
+.dsm-day-title{margin:0 0 12px;font-size:17px;text-transform:capitalize}
+.dsm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.dsm-card{border:1px solid var(--line);border-radius:14px;padding:13px 15px;background:#FBFAF6}
+.dsm-card h4{margin:0 0 8px;font-size:15.5px}
+.dsm-line{font-size:13px;margin:5px 0;line-height:1.45}
+.dsm-sub{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#5C665C);margin:10px 0 4px}
+.dsm-list{margin:0;padding-left:17px;font-size:12.5px;line-height:1.5}
+.dsm-none{font-size:13px;color:var(--muted,#5C665C);font-style:italic;margin:5px 0}
+.dsm-note{font-size:12.5px;color:#526157;line-height:1.5;margin-top:10px;border-top:1px dashed var(--line);padding-top:9px}
+@media(max-width:900px){.dsm-grid{grid-template-columns:1fr}}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -181,6 +193,7 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span>Consultores</button>
 <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
 <button type="button" data-view="team-day">Meu dia da equipe</button>
+<button type="button" data-view="daily-summaries">Resumo diário consultoras</button>
 <button type="button" data-view="marketing">Marketing · Janeiro</button>
 <button type="button" data-view="copiloto">Copiloto · Temas e argumentos</button>
 <button type="button" data-view="calendar">Calendário</button>
@@ -239,6 +252,11 @@ video.media-preview{width:min(100%,580px)}
 </section>
 <article class="panel"><h2 id="day-title">Fila de hoje</h2>
 <p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
+</section>
+<section id="daily-summaries" class="section" hidden>
+<h2>Resumo diário das consultoras</h2>
+<p class="note" id="dsm-status" role="status">Consultando os resumos diários…</p>
+<div id="dsm-days"></div>
 </section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
 <article class="panel">
@@ -447,7 +465,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -460,6 +478,7 @@ function setView(next){
   if(next==='access')void accessPanel?.load();
   if(next==='copiloto')void copilotAdminPanel?.load();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
+  if(next==='daily-summaries')void loadDailySummaries();
   if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
@@ -697,6 +716,96 @@ async function loadMarketing(){
   }catch{
     if(request!==marketingRequest)return;
     $('marketing-status').textContent='Falha ao consultar as tarefas de marketing. Clique em Atualizar para tentar novamente.';
+  }
+}
+let dailySummariesRequest=0;
+async function loadDailySummaries(){
+  const request=++dailySummariesRequest;
+  $('dsm-status').textContent='Consultando os resumos diários…';
+  try{
+    const result=await api('/api/crm-master?view=daily-summaries&days=14');
+    if(request!==dailySummariesRequest)return;
+    renderDailySummaries(result);
+  }catch{
+    if(request!==dailySummariesRequest)return;
+    $('dsm-status').textContent='Falha ao consultar os resumos diários. Clique em Atualizar para tentar novamente.';
+  }
+}
+function dsmDayLabel(day){
+  const label=new Date(day+'T12:00:00-03:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric',timeZone:'America/Sao_Paulo'});
+  return label.charAt(0).toUpperCase()+label.slice(1);
+}
+function dsmShortDate(day){
+  const parts=String(day||'').split('-');
+  return parts.length===3?parts[2]+'/'+parts[1]:String(day||'');
+}
+function dsmCard(item){
+  const card=node('article',null,'dsm-card');
+  card.append(node('h4',item.consultant_name||item.consultant_slug));
+  const missed=Array.isArray(item.returns_missed)?item.returns_missed:[];
+  const detail=Array.isArray(item.new_leads_detail)?item.new_leads_detail:[];
+  const steps=Array.isArray(item.next_steps)?item.next_steps:[];
+  if(!item.has_activity){
+    card.append(node('p','Sem movimento de clientes registrado neste dia.','dsm-none'));
+    const tests=detail.filter(d=>d.is_test);
+    if(item.new_leads_test>0){
+      card.append(node('p','Registro de teste da ponte: '+item.new_leads_test+' lead(s) de teste'+(tests.length?' ('+tests.map(d=>d.name).join(', ')+')':'')+'.','dsm-line'));
+    }
+  }else{
+    const ret=node('p',null,'dsm-line');
+    ret.append(document.createTextNode('Retornos: '),node('b',String(item.returns_planned)+' previstos'),document.createTextNode(' · '+item.returns_done+' feitos · '+(item.returns_planned-item.returns_done)+' não feitos'));
+    card.append(ret);
+    if(missed.length){
+      card.append(node('p','Não feitos','dsm-sub'));
+      const list=node('ul',null,'dsm-list');
+      for(const m of missed)list.append(node('li',m.client+' — '+m.action));
+      card.append(list);
+    }
+    const att=node('p',null,'dsm-line');
+    att.append(document.createTextNode('Clientes atendidos: '),node('b',String(item.clients_attended)));
+    card.append(att);
+    const leads=node('p',null,'dsm-line');
+    leads.append(document.createTextNode('Leads novos: '),node('b',String(item.new_leads)));
+    if(item.new_leads_test>0)leads.append(document.createTextNode(' (+'+item.new_leads_test+' de teste)'));
+    card.append(leads);
+    const real=detail.filter(d=>!d.is_test);
+    if(real.length){
+      const list=node('ul',null,'dsm-list');
+      for(const d of real)list.append(node('li',d.name+(d.source?' · '+d.source:'')));
+      card.append(list);
+    }
+    card.append(node('p','Próximos passos agendados','dsm-sub'));
+    if(steps.length){
+      const list=node('ul',null,'dsm-list');
+      for(const st of steps)list.append(node('li',dsmShortDate(st.scheduled_on)+' · '+st.client+' — '+st.action));
+      card.append(list);
+    }else{
+      card.append(node('p','Nenhum retorno novo agendado neste dia.','dsm-line'));
+    }
+  }
+  if(item.note)card.append(node('p',item.note,'dsm-note'));
+  return card;
+}
+function renderDailySummaries(result){
+  const box=$('dsm-days');box.innerHTML='';
+  const rows=Array.isArray(result?.summaries)?result.summaries:[];
+  if(!rows.length){
+    $('dsm-status').textContent='Nenhum resumo diário registrado ainda. A rotina das 08:00 grava aqui o resumo do dia anterior de cada consultora.';
+    return;
+  }
+  $('dsm-status').textContent='Um bloco por dia: retornos previstos x feitos, clientes atendidos, leads novos e próximos passos de cada consultora.';
+  const byDay=new Map();
+  for(const row of rows){
+    if(!byDay.has(row.summary_date))byDay.set(row.summary_date,[]);
+    byDay.get(row.summary_date).push(row);
+  }
+  for(const [day,items] of byDay){
+    const wrap=node('article',null,'panel dsm-day');
+    wrap.append(node('h3',dsmDayLabel(day),'dsm-day-title'));
+    const grid=node('div',null,'dsm-grid');
+    for(const item of items)grid.append(dsmCard(item));
+    wrap.append(grid);
+    box.append(wrap);
   }
 }
 function mktStoreKey(task){
