@@ -182,6 +182,43 @@ video.media-preview{width:min(100%,580px)}
 .dsm-none{font-size:13px;color:var(--muted,#5C665C);font-style:italic;margin:5px 0}
 .dsm-note{font-size:12.5px;color:#526157;line-height:1.5;margin-top:10px;border-top:1px dashed var(--line);padding-top:9px}
 @media(max-width:900px){.dsm-grid{grid-template-columns:1fr}}
+
+/* ============================================================
+   POLIMENTO VISUAL — mesma linguagem do layout aprovado pelo
+   Bruno em 16/12/2026 (PDF "Proposta visual do novo Início"):
+   cartões brancos com respiro e sombra suave, hierarquia clara
+   nas visões principais (Visão geral, Resumo diário, Metas).
+   Somente apresentação.
+   ============================================================ */
+:root{--cb-red:#B02028;--cb-red-bg:#FCEEEE;--cb-green:#1E784C;--cb-green-bg:#E9F6EE;--cb-shadow:0 1px 2px rgba(32,42,34,.04),0 12px 30px rgba(32,42,34,.05)}
+.card,.panel{border-radius:16px;box-shadow:var(--cb-shadow)}
+.card{padding:19px}
+.card span{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+.card.gold{background:linear-gradient(125deg,#FFFFFF,#F2F5EE)}
+.panel{padding:20px 22px}
+h1{letter-spacing:-.02em}
+h2{letter-spacing:-.015em}
+.nav button.active{box-shadow:inset 3px 0 0 #486247}
+.badge{background:#F0F2EB;font-weight:650}
+th{padding:12px 10px}
+td{padding:13px 10px}
+tbody tr:hover td{background:#FBFAF6}
+/* Visão geral: metas do mês como linhas suaves */
+#overview-goals p{background:#F0F2EB;border:1px solid #E1E7DB;border-radius:10px;padding:10px 13px;margin:8px 0;font-size:13px}
+#overview-goals p.empty{background:transparent;border:0;padding:0;margin:0}
+/* Resumo diário: cartões das consultoras em branco, com respiro */
+.dsm-day{padding:20px 22px}
+.dsm-card{background:#FFFFFF;border-color:#D8E0D2;border-radius:16px;padding:16px 18px;box-shadow:var(--cb-shadow)}
+.dsm-card h4{font-size:16px}
+.dsm-sub{color:var(--gold)}
+/* Execução do dia e gráficos */
+.day-execution-card{border-radius:16px;padding:16px;box-shadow:var(--cb-shadow)}
+.day-chart-row{border-radius:10px;padding:10px 12px}
+/* Calendário do Master: hoje em vermelho suave, como nas consultoras */
+.calendar-grid{gap:6px}
+.calendar-grid button{border-radius:11px;min-height:54px}
+.calendar-grid button[aria-current="date"]{background:var(--cb-red-bg);border-color:var(--cb-red);color:var(--cb-red)}
+@media(max-width:800px){.panel{padding:14px}.dsm-day{padding:14px}}
 </style></head>
 <body>
 <aside class="sidebar">
@@ -766,8 +803,9 @@ async function loadDailySummaries(){
     if(request!==dailySummariesRequest)return;
     renderDailySummaries(result);
     void loadCopilotScores();
-  }catch{
+  }catch(error){
     if(request!==dailySummariesRequest)return;
+    if(showMasterAccessError(error))return;
     $('dsm-status').textContent='Falha ao consultar os resumos diários. Clique em Atualizar para tentar novamente.';
   }
 }
@@ -791,8 +829,9 @@ async function loadCopilotScores(){
       tbody.append(tr);
     }
     table.append(tbody);box.append(table);
-  }catch{
+  }catch(error){
     if(request!==copilotScoresRequest)return;
+    if(showMasterAccessError(error))return;
     $('csm-status').textContent='Falha ao consultar as notas do Copiloto. Clique em Atualizar para tentar novamente.';
   }
 }
@@ -1520,6 +1559,13 @@ function clearMasterSession(){
   setView('overview');
   populateFilters();renderSummary();renderConversations();renderTeamDay();renderCalendar();
 }
+function showMasterAccessError(error){
+  if(error?.status!==401&&error?.status!==403)return false;
+  clearMasterSession();
+  $('status').textContent=error.message;
+  $('master-login').hidden=error.status!==401;
+  return true;
+}
 async function load(){
   if($('refresh').disabled)return;
   const sessionVersion=masterSessionVersion;
@@ -1543,9 +1589,7 @@ async function load(){
     $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){
     if(sessionVersion!==masterSessionVersion)return;
-    if(e.status===401||e.status===403)clearMasterSession();
-    $('status').textContent=e.message;
-    $('master-login').hidden=e.status!==401;
+    if(!showMasterAccessError(e))$('status').textContent=e.message;
   }finally{if(sessionVersion===masterSessionVersion)$('refresh').disabled=false}
 }
 

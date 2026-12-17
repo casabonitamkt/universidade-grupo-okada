@@ -458,7 +458,7 @@ test('Master esvazia os painéis e descarta resumos, notas e metas da sessão an
   const reports=html.slice(html.indexOf('let dailySummariesRequest=0;'),html.indexOf('function dsmDayLabel('));
   const goals=html.slice(html.indexOf('async function loadMonthlyGoals(){'),html.indexOf('function fillGoalForm('));
   const pending=new Map();
-  const read=path=>new Promise(resolve=>pending.set(path,resolve));
+  const read=path=>new Promise((resolve,reject)=>pending.set(path,{resolve,reject}));
   const sb={from:table=>{
     assert.equal(table,'crm_monthly_goals');
     return {select(){return this},order(){return read('goals')}};
@@ -487,14 +487,32 @@ test('Master esvazia os painéis e descarta resumos, notas e metas da sessão an
   for(const id of ['dsm-days','csm-list','goals-rows','overview-goals'])$(id).textContent='Sessão anterior';
   const requests=[runtime.loadDailySummaries(),runtime.loadCopilotScores(),runtime.loadMonthlyGoals()];
   runtime.clearMasterSession();
-  pending.get('/api/crm-master?view=daily-summaries&days=14')({label:'Resumo anterior entregue tarde'});
-  pending.get('/api/crm-master?view=copilot-scores')({scores:[]});
-  pending.get('goals')({data:[{note:'Meta anterior entregue tarde'}],error:null});
+  pending.get('/api/crm-master?view=daily-summaries&days=14').resolve({label:'Resumo anterior entregue tarde'});
+  pending.get('/api/crm-master?view=copilot-scores').resolve({scores:[]});
+  pending.get('goals').resolve({data:[{note:'Meta anterior entregue tarde'}],error:null});
   await Promise.all(requests);
   for(const id of ['dsm-days','csm-list','goals-rows','overview-goals'])assert.equal($(id).textContent,'',id);
 
   const newGoal=runtime.loadMonthlyGoals();
-  pending.get('goals')({data:[{note:'Meta da sessão atual'}],error:null});
+  pending.get('goals').resolve({data:[{note:'Meta da sessão atual'}],error:null});
   await newGoal;
   assert.equal($('goals-rows').textContent,'Meta da sessão atual');
+
+  for(const [load,path,status] of [
+    [runtime.loadDailySummaries,'/api/crm-master?view=daily-summaries&days=14',403],
+    [runtime.loadCopilotScores,'/api/crm-master?view=copilot-scores',401],
+  ]){
+    $('master-data').hidden=$('nav').hidden=false;
+    $('dsm-days').textContent='Resumo privado fictício';
+    $('csm-list').textContent='Nota privada fictícia';
+    const request=load();
+    pending.get(path).reject(Object.assign(new Error('Acesso recusado'),{status}));
+    await request;
+    assert.equal($('master-data').hidden,true);
+    assert.equal($('nav').hidden,true);
+    assert.equal($('master-login').hidden,status!==401);
+    assert.equal($('dsm-days').textContent,'');
+    assert.equal($('csm-list').textContent,'');
+    assert.equal($('status').textContent,'Acesso recusado');
+  }
 });
