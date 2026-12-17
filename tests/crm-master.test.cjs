@@ -8,6 +8,70 @@ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
+test('Master pausa os players antes de liberar a mídia ao trocar de contato',async()=>{
+  const source=html.slice(html.indexOf('let activeConversation=null;'),html.indexOf('async function refreshConversation(conversation)'));
+  const calls=[];
+  const elements=new Map();
+  const players=[{pause(){calls.push('pausa áudio')}},{pause(){calls.push('pausa vídeo')}}];
+  const thread={
+    querySelectorAll(selector){assert.equal(selector,'audio,video');return players},
+    replaceChildren(){calls.push('substituição do histórico')}
+  };
+  const context={
+    $:id=>{
+      if(id==='messages')return thread;
+      if(!elements.has(id))elements.set(id,{});
+      return elements.get(id);
+    },
+    mediaUrls:new Map([['video','blob:video-ficticio']]),
+    URL:{revokeObjectURL(url){assert.equal(url,'blob:video-ficticio');calls.push('liberação da mídia')}},
+    refreshConversation(conversation){assert.equal(conversation.lead.id,LEAD);calls.push('histórico do próximo contato')}
+  };
+  const selectLead=new Function('context',`
+    const {$,mediaUrls,URL,refreshConversation}=context;
+    const musePanel=null,labels={novo:'Novo'};
+    let selectedLead='outro-contato',requestCounter=0;
+    const clientName=lead=>lead.display_name;
+    const consultantName=()=> 'Consultora fictícia';
+    const setView=()=>{},renderConversations=()=>{},renderCrmReturnStatus=()=>{},node=()=>({});
+    ${source}
+    return selectLead;
+  `)(context);
+
+  await selectLead({id:LEAD,display_name:'Próximo contato',stage:'novo'});
+  assert.deepEqual(calls,['pausa áudio','pausa vídeo','liberação da mídia','substituição do histórico','histórico do próximo contato']);
+  assert.equal(context.mediaUrls.size,0);
+});
+
+test('Master pausa somente o player retirado durante a atualização do histórico',async()=>{
+  const historyStart=html.indexOf('let activeConversation=null;');
+  const historyEnd=html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",historyStart);
+  const source=html.slice(historyStart,historyEnd);
+  const removed={id:'video-removido',direction:'entrada',kind:'video'};
+  const kept={id:'video-mantido',direction:'entrada',kind:'video'};
+  const events=[];
+  const thread={children:[],scrollHeight:10,scrollTop:0,clientHeight:10};
+  const makeCard=id=>({
+    querySelectorAll(){return [{pause(){events.push('pausa '+id)}}];},
+    remove(){events.push('remove '+id);thread.children.splice(thread.children.indexOf(this),1);}
+  });
+  const removedCard=makeCard(removed.id),keptCard=makeCard(kept.id);
+  thread.children=[removedCard,keptCard];
+  const messages=new Map([[JSON.stringify(removed),removedCard],[JSON.stringify(kept),keptCard]]);
+  const refresh=new Function('thread','history','leadId',`
+    const $=id=>id==='messages'?thread:{};
+    const api=async()=>({messages:history});
+    const musePanel=null,view='conversations',selectedLead=leadId,requestCounter=1,masterCopilotConfig=null;
+    const hasClientName=()=>true,renderCrmChecklist=()=>{};
+    ${source}
+    return refreshConversation;
+  `)(thread,[kept],LEAD);
+
+  await refresh({lead:{id:LEAD},req:1,pending:false,historyKey:JSON.stringify([removed,kept]),nodes:messages});
+  assert.deepEqual(events,['pausa video-removido','remove video-removido']);
+  assert.deepEqual(thread.children,[keptCard]);
+});
+
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
   const h=harness(BRUNO,'global',undefined,rows);
@@ -107,7 +171,7 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="conversation-list"/);
   assert.match(html,/id="followup"/);
   assert.match(html,/id="result-conversion"/);
-  assert.match(html,/Aguardando integração de PDFs/);
+  assert.match(html,/id="result-value-conversion-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
 test('Master exige sessão e não aceita POST',async()=>{
@@ -325,8 +389,8 @@ test('Master limpa o histórico apenas quando a conversa sai da carteira selecio
 });
 
 test('Master descarta o resumo antigo sem interferir na consulta da nova sessão',async()=>{
-  const helpers=html.slice(html.indexOf('function clearMasterConversation('),html.indexOf('async function selectLead('));
-  const loader=html.slice(html.indexOf('function clearMasterSession(){'),html.indexOf("document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener"));
+  const helpers=html.slice(html.indexOf('function pauseMasterMedia('),html.indexOf('async function selectLead('));
+  const loader=html.slice(html.indexOf('function clearMasterSession(){'),html.indexOf('// ===== Metas mensais'));
   const auth=html.slice(html.indexOf('let lastGlobalUser='),html.indexOf("$('calendar-owner').addEventListener"));
   const elements=new Map();
   const $=id=>{
@@ -344,9 +408,11 @@ test('Master descarta o resumo antigo sem interferir na consulta da nova sessão
     let consultants=[],leads=[{id:'old'}],selectedLead='old',activeConversation={},partial=false,requestCounter=0;
     let masterSessionVersion=0,dayExecutionRequest=0,dayExecutionRecords={},dayExecutionDay='',dayFolder='todos';
     let dayExecutionNotice='',globalRequest=0,globalContact=null,globalLabel='',view='conversations',openGlobalOnEntry=null;
+    let dailySummariesRequest=0,copilotScoresRequest=0,monthlyGoals=[],goalsLoaded=false;
     const conversationNames=new Map(),mediaUrls=new Map(),accessPanel=null,musePanel=null;
     const clearGlobalActivity=()=>{},resetListings=()=>{},populateFilters=()=>{},renderSummary=()=>{},renderConversations=()=>{};
     const renderTeamDay=()=>{},renderCalendar=()=>{};
+    const loadMonthlyGoals=()=>{},resetGoalForm=()=>{};
     const setView=next=>{view=next;};
     ${helpers}
     ${loader}
@@ -384,4 +450,51 @@ test('Master descarta o resumo antigo sem interferir na consulta da nova sessão
   assert.equal($('master-data').hidden,true);
   assert.equal($('master-login').hidden,false);
   assert.deepEqual(master.ids(),[]);
+});
+
+test('Master esvazia os painéis e descarta resumos, notas e metas da sessão anterior',async()=>{
+  const start=html.indexOf('function clearMasterSession(){');
+  const reset=html.slice(start,html.indexOf('async function load(){',start));
+  const reports=html.slice(html.indexOf('let dailySummariesRequest=0;'),html.indexOf('function dsmDayLabel('));
+  const goals=html.slice(html.indexOf('async function loadMonthlyGoals(){'),html.indexOf('function fillGoalForm('));
+  const pending=new Map();
+  const read=path=>new Promise(resolve=>pending.set(path,resolve));
+  const sb={from:table=>{
+    assert.equal(table,'crm_monthly_goals');
+    return {select(){return this},order(){return read('goals')}};
+  }};
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{textContent:'',replaceChildren(){this.textContent='';}});
+    return elements.get(id);
+  };
+  const runtime=new Function('$','api','sb',`
+    let masterSessionVersion=0,dayExecutionRequest=0,consultants=[],leads=[],partial=false;
+    let dayExecutionRecords=null,dayExecutionDay=null,dayExecutionNotice='',dayFolder='todos';
+    let globalContact=null,globalLabel='',monthlyGoals=[],goalsLoaded=false;
+    const accessPanel=null,conversationNames=new Map();
+    const clearMasterConversation=()=>{},resetGoalForm=()=>{},clearGlobalActivity=()=>{},resetListings=()=>{};
+    const setView=()=>{},populateFilters=()=>{},renderSummary=()=>{},renderConversations=()=>{};
+    const renderTeamDay=()=>{},renderCalendar=()=>{};
+    const renderDailySummaries=result=>{$('dsm-days').textContent=result.label};
+    const renderGoalsTable=()=>{$('goals-rows').textContent=monthlyGoals[0]?.note||''};
+    const renderGoalsProgress=()=>{};
+    ${reset}
+    ${reports}
+    ${goals}
+    return {clearMasterSession,loadDailySummaries,loadCopilotScores,loadMonthlyGoals};
+  `)($,read,sb);
+  for(const id of ['dsm-days','csm-list','goals-rows','overview-goals'])$(id).textContent='Sessão anterior';
+  const requests=[runtime.loadDailySummaries(),runtime.loadCopilotScores(),runtime.loadMonthlyGoals()];
+  runtime.clearMasterSession();
+  pending.get('/api/crm-master?view=daily-summaries&days=14')({label:'Resumo anterior entregue tarde'});
+  pending.get('/api/crm-master?view=copilot-scores')({scores:[]});
+  pending.get('goals')({data:[{note:'Meta anterior entregue tarde'}],error:null});
+  await Promise.all(requests);
+  for(const id of ['dsm-days','csm-list','goals-rows','overview-goals'])assert.equal($(id).textContent,'',id);
+
+  const newGoal=runtime.loadMonthlyGoals();
+  pending.get('goals')({data:[{note:'Meta da sessão atual'}],error:null});
+  await newGoal;
+  assert.equal($('goals-rows').textContent,'Meta da sessão atual');
 });
