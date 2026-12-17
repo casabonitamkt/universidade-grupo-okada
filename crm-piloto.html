@@ -501,11 +501,11 @@
     .day-chip[data-stage="followup"]{background:var(--cb-amber-bg);color:var(--cb-amber)}
     .day-badge{background:#F2F2F4;color:#273328;border:1px solid #E1E1E6}
     .day-badge.is-soft{background:var(--cb-green-bg);color:var(--cb-green);border-color:#CDE8D6}
-    /* Frase/dica do dia: destaque real no topo do Início */
-    #daily-phrase{background:linear-gradient(125deg,#FFFFFF 0%,#FBF6E9 100%);border:1px solid #E7DCC0;border-left:6px solid var(--cb-red);border-radius:16px;padding:22px 26px;box-shadow:0 14px 34px rgba(176,32,40,.07)}
+    /* Frase/dica do dia: junto da saudação, dentro do bloco do topo */
+    #daily-phrase{background:linear-gradient(125deg,#FFFFFF 0%,#FBF6E9 100%);border:1px solid #E7DCC0;border-left:6px solid var(--cb-red);border-radius:12px;padding:14px 18px;margin:14px 0 2px;box-shadow:0 8px 20px rgba(176,32,40,.06)}
     #daily-phrase h2{font-size:.78rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--cb-red);margin:0}
     #daily-phrase h2::before{content:"\201C";font-size:1.5rem;line-height:0;vertical-align:-6px;margin-right:7px;letter-spacing:0}
-    .daily-phrase-text{font-size:1.32rem;line-height:1.5;font-weight:650;color:var(--cb-ink);letter-spacing:-.01em;margin:7px 0 0}
+    .daily-phrase-text{font-size:1.22rem;line-height:1.45;font-weight:650;color:var(--cb-ink);letter-spacing:-.01em;margin:7px 0 0}
     /* Metas da consultora: cada meta vira uma linha suave */
     #my-goals-list p{background:var(--surface-2);border:1px solid #E1E7DB;border-radius:10px;padding:10px 13px;margin:8px 0;font-size:.92rem}
     /* Arquitetos de hoje: faixa verde do desenho + barra lateral nos cartões */
@@ -533,8 +533,8 @@
     .layout .lead-stage{display:inline-block;background:#EDF1EA;color:#486247;border-radius:99px;padding:1px 8px;font-weight:650}
     @media(max-width:740px){
       .today-queue-panel{padding:16px}
-      #daily-phrase{padding:18px 18px}
-      .daily-phrase-text{font-size:1.15rem}
+      #daily-phrase{padding:12px 14px}
+      .daily-phrase-text{font-size:1.08rem}
       #day-start .day-start-head h2{font-size:1.35rem}
     }
 </style>
@@ -551,7 +551,7 @@
       <button type="button" class="crm-nav-link" data-crm-view="leads"><span>♧</span> Leads</button>
       <button type="button" class="crm-nav-link" data-crm-view="clientes"><span>♙</span> Clientes</button>
       <button type="button" class="crm-nav-link" data-crm-view="propostas"><span>▤</span> Propostas</button>
-      <button type="button" class="crm-nav-link" data-crm-view="calendar">Calendário</button>
+      <button type="button" class="crm-nav-link" data-crm-view="calendar"><span>▦</span> Calendário</button>
       <button type="button" class="crm-nav-link" data-crm-view="followup"><span>◷</span> Follow-up</button>
       <button type="button" class="crm-nav-link" data-crm-view="busca"><span>⌕</span> Buscar clientes</button>
       <button type="button" class="crm-nav-link" data-crm-view="resultados"><span>▥</span> Resultados</button>
@@ -596,6 +596,10 @@
           </div>
           <div class="day-progress" role="progressbar" aria-label="Progresso do dia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="day-progress-bar"></span></div>
         </div>
+        <div id="daily-phrase" class="daily-phrase" hidden role="group" aria-labelledby="daily-phrase-heading">
+          <h2 id="daily-phrase-heading">Frase do dia</h2>
+          <p id="daily-phrase-text" class="daily-phrase-text"></p>
+        </div>
         <div class="day-counter" id="day-returns-counter">
           <div class="day-counter-head"><span>Retornos de hoje</span><strong id="day-returns-count">Consultando…</strong></div>
           <div class="day-progress day-counter-bar" role="progressbar" aria-label="Retornos de hoje concluídos" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="day-returns-bar"></span></div>
@@ -607,10 +611,6 @@
           <div class="day-column"><h3><span class="day-dot is-today" aria-hidden="true"></span>Hoje <span id="day-count-today" class="day-count"></span></h3><div id="day-col-today" class="followup-list"><p class="day-empty">Nada para hoje por aqui.</p></div></div>
           <div class="day-column"><h3><span class="day-dot is-next" aria-hidden="true"></span>Próximas <span id="day-count-next" class="day-count"></span></h3><div id="day-col-next" class="followup-list"><p class="day-empty">Nenhuma próxima pendência.</p></div></div>
         </div>
-      </section>
-      <section id="daily-phrase" class="today-queue-panel daily-phrase" hidden aria-labelledby="daily-phrase-heading">
-        <h2 id="daily-phrase-heading">Frase do dia</h2>
-        <p id="daily-phrase-text" class="daily-phrase-text"></p>
       </section>
       <section id="my-goals" class="today-queue-panel" hidden aria-labelledby="my-goals-heading">
         <h2 id="my-goals-heading">Suas metas do mês</h2>
