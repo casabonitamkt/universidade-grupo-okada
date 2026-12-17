@@ -20,7 +20,7 @@
 const { createHash, timingSafeEqual } = require('node:crypto');
 const integration = require('../lib/muse-integration.cjs');
 const { sendInstagramText } = require('../lib/instagram-bridge.cjs');
-const { sendCloudText } = require('../lib/whatsapp-cloud-bridge.cjs');
+const { sendCloudText, whatsappCloudFailure, formatWhatsAppCloudFailure } = require('../lib/whatsapp-cloud-bridge.cjs');
 const { sendZappyText } = require('../lib/zappy-bridge.cjs');
 
 const PENDING_TABLE = 'crm_bridge_pending_sends';
@@ -112,8 +112,10 @@ module.exports = async function handler(req, res) {
         failed += 1;
         const attempts = (Number.isInteger(row.attempts) ? row.attempts : 0) + 1;
         // last_error: só o código curto do erro, nunca conteúdo nem credencial.
-        const code = String(error?.code || error?.message || 'send_failed').slice(0, 120);
-        const patch = { attempts, last_error: code };
+        const code = row.channel === 'whatsapp_cloud'
+          ? formatWhatsAppCloudFailure(whatsappCloudFailure(error))
+          : String(error?.code || error?.message || 'send_failed');
+        const patch = { attempts, last_error: code.slice(0, 120) };
         if (attempts >= MAX_ATTEMPTS) patch.status = 'failed';
         try { await markRow(config, row.id, patch); } catch { /* a próxima rodada tenta de novo */ }
       }
