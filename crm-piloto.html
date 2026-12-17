@@ -547,9 +547,9 @@
     <nav class="crm-nav" id="crm-nav" aria-label="Seções do CRM">
       <button type="button" class="crm-nav-link active" data-crm-view="inicio" aria-current="page"><span>◫</span> Início</button>
       <button type="button" class="crm-nav-link" data-crm-view="conversas"><span>◉</span> Conversas</button>
-      <button type="button" class="crm-nav-link" id="prospecting-nav" data-crm-view="prospeccao" hidden><span>⌂</span> Prospecção</button>
       <button type="button" class="crm-nav-link" data-crm-view="leads"><span>♧</span> Leads</button>
       <button type="button" class="crm-nav-link" data-crm-view="clientes"><span>♙</span> Clientes</button>
+      <button type="button" class="crm-nav-link" id="prospecting-nav" data-crm-view="prospeccao" hidden><span>⌂</span> Meus arquitetos</button>
       <button type="button" class="crm-nav-link" data-crm-view="propostas"><span>▤</span> Propostas</button>
       <button type="button" class="crm-nav-link" data-crm-view="calendar"><span>▦</span> Calendário</button>
       <button type="button" class="crm-nav-link" data-crm-view="followup"><span>◷</span> Follow-up</button>
@@ -956,14 +956,14 @@
 <p id="client-search-status" class="small-note" role="status"></p>
 <div id="client-search-results" class="followup-list"></div>
 </article></section>
-    <section id="prospecting-panel" class="crm-workspace" hidden aria-label="Prospecção">
+    <section id="prospecting-panel" class="crm-workspace" hidden aria-label="Meus arquitetos">
       <section id="builder-prospecting" aria-label="Prospecção de construtoras" hidden>
         <h3>Construtoras contatadas nesta semana</h3>
         <p id="builder-progress" role="status"></p>
         <div id="builder-list" class="followup-list"></div>
       </section>
-      <section id="architect-portfolio" aria-label="Prospecção de arquitetos" hidden>
-          <h3>Prospecção de arquitetos</h3>
+      <section id="architect-portfolio" aria-label="Carteira de arquitetos" hidden>
+          <h3>Carteira completa de arquitetos</h3>
           <p id="architect-status" role="status">Carregando carteira…</p>
           <p id="architect-feedback" role="status"></p>
           <ul id="architect-list"></ul>
@@ -1214,7 +1214,7 @@ if(fullscreenToggle){
 
 /* Navegação e métricas do CRM: sempre derivadas dos dados reais da conta. */
 let crmView='inicio';
-const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Prospecção','Acompanhe a carteira de prospecção atribuída à sua conta.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],busca:['Buscar clientes','Quem procurou um produto e não fechou: encontre na sua carteira e retome um a um.'],resultados:['Resultados','Indicadores comerciais da sua carteira.'],videos:['Vídeos explicativos','Tutoriais do CRM Casa Bonita']};
+const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Meus arquitetos','Sua carteira completa de arquitetos — relacionamento e prospecção.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],busca:['Buscar clientes','Quem procurou um produto e não fechou: encontre na sua carteira e retome um a um.'],resultados:['Resultados','Indicadores comerciais da sua carteira.'],videos:['Vídeos explicativos','Tutoriais do CRM Casa Bonita']};
 function navigateCRM(view){
   el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
@@ -1242,7 +1242,8 @@ function navigateCRM(view){
   applyContactFilter();
   if(view==='followup'||view==='resultados'||view==='calendar')renderBusinessPanels();
   if(view==='prospeccao'){
-    if(loading)prospectingRefreshPending=true;
+    if(demoMode)renderDemoArchitectPortfolio();
+    else if(loading)prospectingRefreshPending=true;
     else void load();
   }
 }
@@ -1684,7 +1685,7 @@ function renderArchitectsToday(today){
   const archEmpty=node('p','Nenhum arquiteto programado para hoje.');archEmpty.className='day-empty';
   list.replaceChildren(...(todays.length?todays.map(row=>architectTodayCard(row,today)):[archEmpty]));
   footer.textContent='Cobertura do ciclo: '+covered+' de '+withPhone.length+' arquitetos com telefone já falados neste mês.'+
-    (pendingBefore?' Pendentes de dias anteriores: '+pendingBefore+' — veja todos na aba Arquitetos.':' Sem pendências de dias anteriores.');
+    (pendingBefore?' Pendentes de dias anteriores: '+pendingBefore+' — veja todos na aba Meus arquitetos.':' Sem pendências de dias anteriores.');
 }
 /* Faixa "O Copiloto organizou": expõe as ações automáticas da Fase 2 do
    Copiloto gravadas em crm_copilot_generations (event_type='acao_automatica',
@@ -3724,7 +3725,7 @@ async function loadSupervision(){
     (tasks.length?' · '+Math.round(100*done/tasks.length)+'% concluído':''):
     'Execução dos retornos indisponível.';
   if(consultant.id!==THIAGO_PROSPECTING_ID){
-    el('prospecting-nav').innerHTML='<span>⌂</span> Arquitetos';
+    el('prospecting-nav').innerHTML='<span>⌂</span> Meus arquitetos';
     el('prospecting-nav').hidden=false;
     el('architect-portfolio').hidden=false;
     if(crmView==='prospeccao')await refreshArchitectPortfolio(consultant.id);
@@ -3794,26 +3795,26 @@ async function refreshArchitectPortfolio(owner){
     const architects=data||[];
     const pending=architects.filter(row=>row.last_contact_at?.slice(0,7)!==month);
     const newProspects=architects.filter(isNewProspectArchitect).length;
-    status.textContent=pending.length+' de '+architects.length+' contatos pendentes neste mês.'+(isSupervision?' · '+newProspects+(newProspects===1?' novo para prospectar':' novos para prospectar')+' · Supervisão: somente leitura':'');
-    list.replaceChildren(...(isSupervision?architects:pending).map(row=>{
+    status.textContent='Carteira completa: '+architects.length+' arquiteto(s) · '+pending.length+' pendente(s) de contato neste mês.'+(isSupervision?' · '+newProspects+(newProspects===1?' novo para prospectar':' novos para prospectar')+' · Supervisão: somente leitura':'');
+    list.replaceChildren(...architects.map(row=>{
       const item=node('li','');
       item.append(node('span',row.architect_name));
       if(isNewProspectArchitect(row))item.append(' ',newProspectArchitectBadge());
-      if(isSupervision){
-        const contacted=row.last_contact_at?.slice(0,7)===month;
-        const contactDate=row.last_contact_at?row.last_contact_at.slice(8,10)+'/'+row.last_contact_at.slice(5,7)+'/'+row.last_contact_at.slice(0,4):null;
-        item.append(' · ',node('span',contacted?'Contato feito neste mês · '+contactDate:contactDate?'Pendente neste mês · último contato em '+contactDate:'Pendente neste mês · sem contato registrado'));
-        if(row.relationship_stage)item.append(' · ',node('span',row.relationship_stage));
-        if(row.city)item.append(' · ',node('span',row.city));
-        if(row.phone)item.append(' · ',node('span',row.phone));
-        return item;
+      const contacted=row.last_contact_at?.slice(0,7)===month;
+      const contactDate=row.last_contact_at?row.last_contact_at.slice(8,10)+'/'+row.last_contact_at.slice(5,7)+'/'+row.last_contact_at.slice(0,4):null;
+      item.append(' · ',node('span',contacted?'Contato feito neste mês · '+contactDate:contactDate?'Pendente neste mês · último contato em '+contactDate:'Pendente neste mês · sem contato registrado'));
+      const type=row.relationship_stage||(row.is_prospect?'Prospecção':'Relacionamento');
+      if(type)item.append(' · ',node('span',type));
+      if(row.city)item.append(' · ',node('span',row.city));
+      if(row.phone)item.append(' · ',node('span',row.phone));
+      if(!isSupervision&&!contacted){
+        const button=node('button','Registrar contato');
+        button.type='button';
+        button.className='workspace-button';
+        button.setAttribute('aria-label','Registrar contato com '+row.architect_name);
+        button.onclick=()=>recordArchitectContact(owner,row,button);
+        item.append(' ',button);
       }
-      const button=node('button','Registrar contato');
-      button.type='button';
-      button.className='workspace-button';
-      button.setAttribute('aria-label','Registrar contato com '+row.architect_name);
-      button.onclick=()=>recordArchitectContact(owner,row,button);
-      item.append(' ',button);
       return item;
     }));
   }catch{
@@ -3822,7 +3823,35 @@ async function refreshArchitectPortfolio(owner){
     status.textContent='Não foi possível carregar a carteira. Tente novamente.';
   }
 }
+/* Demonstração: carteira fictícia de arquitetos da visão "Meus arquitetos".
+   Somente leitura e sem consulta ao banco — os dados são exemplos, como os
+   leads fictícios da demonstração. */
+function renderDemoArchitectPortfolio(){
+  el('builder-prospecting').hidden=true;
+  el('architect-portfolio').hidden=false;
+  el('architect-status').textContent='Carteira completa: 4 arquitetos de exemplo · Demonstração: somente leitura.';
+  el('architect-feedback').textContent='';
+  const demoRows=[
+    {name:'Arquiteta exemplo · Ana Ribeiro',status:'Contato feito neste mês',type:'Relacionamento',city:'Umuarama',phone:'(44) 90000-1001'},
+    {name:'Arquiteto exemplo · Bruno Martins',status:'Pendente neste mês · sem contato registrado',type:'Prospecção',city:'Maringá',phone:'(44) 90000-1002'},
+    {name:'Arquiteta exemplo · Carla Nunes',status:'Pendente neste mês · sem contato registrado',type:'Relacionamento',city:'Cianorte',phone:'(44) 90000-1003'},
+    {name:'Arquiteto exemplo · Diego Prado',status:'Pendente neste mês · sem contato registrado',type:'Prospecção',city:'Paranavaí',phone:''}
+  ];
+  el('architect-list').replaceChildren(...demoRows.map(row=>{
+    const item=node('li','');
+    item.append(node('span',row.name));
+    item.append(' · ',node('span',row.status));
+    item.append(' · ',node('span',row.type));
+    if(row.city)item.append(' · ',node('span',row.city));
+    if(row.phone)item.append(' · ',node('span',row.phone));
+    return item;
+  }));
+}
 async function loadConsultantDemo(){
+  // A demonstração usa uma consultora fictícia: a saudação do topo mostra o
+  // nome dela, como no login real e na supervisão mostram o da consultora.
+  dayConsultantName='Marina';
+  dayNameRequested=true;
   const {data}=await sb.auth.getSession();
   const token=data?.session?.access_token;
   if(!token){
@@ -3843,6 +3872,11 @@ async function loadConsultantDemo(){
     {id:'demo-prospeccao',display_name:'Cliente exemplo · Prospecção',stage:'novo'}
   ]);
   el('status').textContent='Demonstração · carteira fictícia e somente leitura';
+  el('prospecting-nav').innerHTML='<span>⌂</span> Meus arquitetos';
+  el('prospecting-nav').hidden=false;
+  el('builder-prospecting').hidden=true;
+  el('architect-portfolio').hidden=false;
+  if(crmView==='prospeccao')renderDemoArchitectPortfolio();
   setSync('Demonstração · os dados são exemplos.');
 }
 async function loadConsultantLeads(owner){
@@ -3949,7 +3983,7 @@ async function load(){
     if(openNotificationLead){const target=leads.find(l=>l.id===openNotificationLead);openNotificationLead=null;if(target)await openLead(target);else setSync('O lead da notificação não está mais nesta carteira.');}
     const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
     el('prospecting-nav').hidden=false;
-    el('prospecting-nav').innerHTML='<span>⌂</span> '+(builderPortfolio?'Construtoras':'Arquitetos');
+    el('prospecting-nav').innerHTML='<span>⌂</span> '+(builderPortfolio?'Construtoras':'Meus arquitetos');
     el('builder-prospecting').hidden=!builderPortfolio;
     el('architect-portfolio').hidden=builderPortfolio;
     if(crmView==='prospeccao'){
