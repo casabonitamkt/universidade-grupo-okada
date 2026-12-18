@@ -2215,12 +2215,14 @@ function followUpGuidance(now,lastEventAt){
 // objeções gerenciáveis pelo Master, com vigência). Sem a tabela, o checklist
 // usa a lista de reserva do assets/crm-checklist.js.
 let copilotConfig={topics:null,arguments:null,objections:null};
-let copilotLogId=null;
+let copilotSuggestionLog=null;
 // Varredura automática do Copiloto (decisão do Bruno, 18/12/2026): ao abrir
 // uma conversa, o painel já apresenta contexto, onde a conversa parou e a
 // sugestão gerada uma única vez. Estes mapas guardam, por conversa, a
 // sugestão já gerada (para não repetir custo a cada abertura) e a
-// qualificação recebida da Muse nos leads da ponte.
+// qualificação recebida da Muse nos leads da ponte. O cache guarda também
+// o registro (log) da sugestão, para a confirmação de uso cair sempre no
+// registro da sugestão exibida, mesmo quando ela vem do cache.
 const copilotSuggestionCache=new Map();
 const copilotQualificationCache=new Map();
 function effectiveCopilotItems(items){return typeof crmCopilotEffectiveItems==='function'?crmCopilotEffectiveItems(items||[]):[]}
@@ -2248,16 +2250,22 @@ async function loadCopilotConfig(){
 }
 void loadCopilotConfig();
 async function logCopilotGeneration(leadId,purpose){
-  copilotLogId=null;
-  if(isSupervision)return;
+  if(isSupervision)return null;
   try{
     const {data,error}=await sb.from('crm_copilot_generations')
       .insert({lead_id:leadId,purpose,outcome:'gerada'}).select('id').single();
-    if(!error&&data)copilotLogId=data.id;
+    if(!error&&data)return data.id;
   }catch{/* a medição nunca bloqueia o atendimento */}
+  return null;
 }
-async function markCopilotOutcome(outcome){
-  const id=copilotLogId;copilotLogId=null;
+async function markCopilotOutcome(log,outcome){
+  if(!log||log.reported)return;
+  if(outcome==='descartada'&&log.copyPending){
+    log.discardAfterCopy=true;
+    return;
+  }
+  log.reported=true;
+  const id=await log.idPromise;
   if(!id)return;
   try{await sb.from('crm_copilot_generations').update({outcome}).eq('id',id);}catch{}
 }
@@ -2268,7 +2276,12 @@ function copilotCollectionFacts(){
   const incoming=renderedMessages.filter(row=>row.direction==='entrada');
   const incomingText=incoming.map(row=>row.content||'').join('\n');
   const normalized=incomingText.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-  const material=incoming.some(row=>row.mediaKind==='image'||row.mediaKind==='document');
+  const attachments=[];
+  if(incoming.some(row=>row.mediaKind==='image'))attachments.push('imagem');
+  if(incoming.some(row=>row.mediaKind==='document'))attachments.push('documento');
+  const attachmentState=attachments.length
+    ? 'O histórico registra '+attachments.join(' e ')+' do cliente.'
+    : 'O histórico consultado não registra imagem ou documento do cliente.';
   const dimensions=/\b\d+(?:[.,]\d+)?\s*(?:m|cm|metros?|centimetros?)\b/.test(normalized);
   const deadline=/(?:preciso|quero|necessito)[^.\n]{0,40}(?:dia|semana|mes|prazo)|\burgente\b|\bdata limite\b/.test(normalized);
   const style=/\b(?:estilo|moderno|classico|rustico|minimalista|contemporaneo|industrial|escandinavo|tecido|couro|veludo|linho)\b/.test(normalized);
@@ -2281,11 +2294,14 @@ function copilotCollectionFacts(){
     const coverage=crmChecklistCoverage(copilotHistoryRows(),items);
     missing=coverage.filter(item=>!item.evidence).map(item=>item.name);
   }
-  return {material,dimensions,deadline,style,city,missing};
+  return {attachments,attachmentState,dimensions,deadline,style,city,missing};
 }
 function copilotCollectionStateLines(){
-  const {material,dimensions,deadline,style,city,missing}=copilotCollectionFacts();
-  const lines=['ESTADO DA COLETA (não peça de novo o que já consta como recebido; reconheça e use o que o cliente já enviou): foto/projeto '+(material?'RECEBIDO':'não recebido')+'; medidas '+(dimensions?'informadas':'não informadas')+'; cidade '+(city||'não informada')+'; prazo '+(deadline?'mencionado':'não mencionado')+'; estilo '+(style?'mencionado':'não mencionado')+'.'];
+  const {attachments,attachmentState,dimensions,deadline,style,city,missing}=copilotCollectionFacts();
+  const lines=['ESTADO DA COLETA. '+attachmentState+
+    ' Medidas '+(dimensions?'informadas':'não informadas')+'. Cidade '+(city||'não informada')+
+    '. Prazo '+(deadline?'mencionado':'não mencionado')+'. Estilo '+(style?'mencionado':'não mencionado')+'.'];
+  if(attachments.length)lines.push('Identifique a finalidade do anexo pela legenda ou pela conversa antes de afirmar que recebeu uma foto do ambiente ou um projeto. Evite pedir o mesmo material quando estiver identificado.');
   if(missing!==null){
     lines.push(missing.length
       ? 'Temas ainda não cobertos neste atendimento (priorize o mais relevante para avançar): '+missing.join('; ')+'.'
@@ -2345,7 +2361,8 @@ function getCopilotHistory(){
   return JSON.stringify(renderedMessages.slice(-12).map(row=>[row.id,row.direction,row.content,row.eventAt]));
 }
 function discardOutdatedSuggestion(){
-  void markCopilotOutcome('descartada');
+  void markCopilotOutcome(copilotSuggestionLog,'descartada');
+  copilotSuggestionLog=null;
   copilotLastMessage='';copilotLastContext='';copilotLastHistory=null;
   el('suggestion-text').textContent='Gere uma nova sugestão para este contexto.';
   el('suggestion-copy').disabled=true;
@@ -2565,7 +2582,7 @@ function updateCopilotClosingLock(lead){
 function updateSuggestion(){
   const lead=leads.find(l=>l.id===selected);
   if(copilotForLead!==selected){
-    copilotLogId=null;
+    copilotSuggestionLog=null;
     copilotForLead=selected;copilotGeneration++;copilotDirty=false;
     copilotBusy=false;questionInFlight=false;
     el('ai-generate').textContent='✧ Gerar com IA';
@@ -2698,8 +2715,8 @@ async function generateCopilotSuggestion(origin){
     const match=analysis.match(/Mensagem para WhatsApp:\s*([\s\S]*?)(?=\n\s*Cuidado:|$)/i);
     const message=(match?.[1]||'').trim().replace(/^["'“”]+|["'“”]+$/g,'');
     if(!message)throw new Error('A IA não retornou uma mensagem válida. Gere novamente.');
-    void logCopilotGeneration(leadId,el('ai-purpose').value);
-    copilotSuggestionCache.set(leadId,{history,context:briefing,message,analysis});
+    copilotSuggestionLog={idPromise:logCopilotGeneration(leadId,el('ai-purpose').value),reported:false};
+    copilotSuggestionCache.set(leadId,{history,context:briefing,message,analysis,log:copilotSuggestionLog});
     showCopilotSuggestion(message,analysis,briefing,history);
     el('ai-status').textContent=(message.length>260
       ?'Sugestão gerada, mas ultrapassa 260 caracteres. Revise antes de usar.'
@@ -2731,6 +2748,7 @@ function maybeAutoGenerateCopilot(lead){
   if(cached){
     if(cached.history===getCopilotHistory()){
       if(!copilotLastMessage){
+        copilotSuggestionLog=cached.log||null;
         showCopilotSuggestion(cached.message,cached.analysis,cached.context,cached.history);
         el('ai-generate').textContent='✧ Gerar nova sugestão';
         el('ai-status').textContent='Sugestão preparada na abertura desta conversa. Confira os fatos e aprove manualmente.';
@@ -2794,7 +2812,8 @@ function renderCopilotScan(lead){
     state.append(node('p','Última mensagem: '+(latest.direction==='entrada'?'do cliente':'da consultora')+(Number.isFinite(at)?' · '+messageClock.format(at):'')+'.'));
     const facts=copilotCollectionFacts();
     const collected=[],missingList=[];
-    (facts.material?collected:missingList).push('foto ou projeto do ambiente');
+    if(facts.attachments.length)collected.push('anexo do cliente ('+facts.attachments.join(' e ')+') — confirmar se é foto do ambiente ou projeto');
+    missingList.push('foto ou projeto do ambiente');
     (facts.dimensions?collected:missingList).push('medidas');
     (facts.city?collected:missingList).push('cidade');
     (facts.deadline?collected:missingList).push('prazo');
@@ -2903,17 +2922,28 @@ el('suggestion-use').addEventListener('click',()=>{
     return;
   }
   field.value=copilotLastMessage;
-  void markCopilotOutcome('usada');
+  void markCopilotOutcome(copilotSuggestionLog,'usada');
   field.focus();
   field.setSelectionRange(field.value.length,field.value.length);
 });
 el('suggestion-copy').addEventListener('click',async()=>{
   const content=copilotLastMessage;
   if(!selected||!content)return;
-  try{await navigator.clipboard.writeText(content);el('suggestion-copy').textContent='Copiado ✓'}
-  catch{el('suggestion-copy').textContent='Selecione e copie o texto acima'}
-  void markCopilotOutcome('usada');
-  setTimeout(()=>{el('suggestion-copy').textContent='Copiar sugestão'},2400);
+  const log=copilotSuggestionLog;
+  if(!log||log.copyPending)return;
+  const button=el('suggestion-copy');
+  log.copyPending=true;
+  try{
+    await navigator.clipboard.writeText(content);
+    void markCopilotOutcome(log,'usada');
+    if(log===copilotSuggestionLog)button.textContent='Copiado ✓';
+  }catch{
+    if(log===copilotSuggestionLog)button.textContent='Selecione e copie o texto acima';
+  }finally{
+    log.copyPending=false;
+    if(log.discardAfterCopy)void markCopilotOutcome(log,'descartada');
+  }
+  setTimeout(()=>{if(log===copilotSuggestionLog)button.textContent='Copiar sugestão'},2400);
 });
 
 function node(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
