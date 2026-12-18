@@ -1,0 +1,226 @@
+'use strict';
+// Fase 1 da ponte (18/12/2026): anti-repetição v2, frase cortada,
+// despachante com juízo e varredor de conversas paradas.
+//
+// Harness 100% simulado: o fetch global é substituído por um roteador que
+// responde como a Anthropic (script por teste) e como o PostgREST do
+// Supabase (tabelas em memória). NENHUM cliente real, nenhuma rede: as
+// "personas" são eventos is_test=true dirigidos ao processEvent de verdade,
+// no mesmo espírito das personas sim-* do endpoint /api/muse-bridge.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.SUPABASE_URL = 'https://mjtphztvjnfjlhtxtwjz.supabase.co';
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
+process.env.ANTHROPIC_API_KEY = 'test-anthropic-key';
+
+const bridge = require('../lib/muse-bridge.cjs');
+
+// ---------------------------------------------------------------------------
+// PostgREST em memória
+// ---------------------------------------------------------------------------
+function createFakeDb() {
+  const tables = {
+    crm_bridge_conversations: [],
+    crm_bridge_messages: [],
+    crm_bridge_pending_sends: [],
+  };
+  const ingestCalls = [];
+  let seq = 0;
+  const nextId = prefix => `${prefix}-${++seq}`;
+
+  function matches(row, params) {
+    for (const [key, raw] of params.entries()) {
+      if (['select', 'order', 'limit', 'offset'].includes(key)) continue;
+      const value = String(raw);
+      if (value.startsWith('eq.')) { if (String(row[key] ?? '') !== value.slice(3)) return false; }
+      else if (value.startsWith('lte.')) { if (!(String(row[key] ?? '') <= value.slice(4))) return false; }
+      else if (value.startsWith('gte.')) { if (!(String(row[key] ?? '') >= value.slice(4))) return false; }
+      else if (value === 'is.null') { if (row[key] !== null && row[key] !== undefined) return false; }
+      else throw new Error('fake_db_unsupported_filter_' + key + '=' + value);
+    }
+    return true;
+  }
+
+  function applyOrder(rows, order) {
+    if (!order) return rows;
+    const [col, dir] = String(order).split('.');
+    const sorted = [...rows].sort((a, b) => String(a[col] ?? '').localeCompare(String(b[col] ?? '')));
+    return dir === 'desc' ? sorted.reverse() : sorted;
+  }
+
+  async function handle(path, options = {}) {
+    const [tablePart, queryPart] = path.split('?');
+    const params = new URLSearchParams(queryPart || '');
+    const method = (options.method || 'GET').toUpperCase();
+    if (tablePart === 'rpc/crm_muse_ingest') {
+      const body = JSON.parse(options.body || '{}');
+      ingestCalls.push(body);
+      return { lead_id: 'lead-' + body.p_event_id, consultant: 'aline', duplicate: false };
+    }
+    const table = tables[tablePart];
+    if (!table) throw new Error('fake_db_unknown_table_' + tablePart);
+    if (method === 'GET') {
+      let rows = table.filter(row => matches(row, params));
+      rows = applyOrder(rows, params.get('order'));
+      const limit = Number(params.get('limit'));
+      if (Number.isFinite(limit) && limit > 0) rows = rows.slice(0, limit);
+      return rows.map(row => ({ ...row }));
+    }
+    if (method === 'POST') {
+      const body = JSON.parse(options.body || '{}');
+      const row = { id: nextId('row'), created_at: new Date().toISOString(), ...body };
+      table.push(row);
+      return [row];
+    }
+    if (method === 'PATCH') {
+      const body = JSON.parse(options.body || '{}');
+      let count = 0;
+      for (const row of table) {
+        if (matches(row, params)) { Object.assign(row, body); count += 1; }
+      }
+      return count ? [] : null;
+    }
+    throw new Error('fake_db_unsupported_method_' + method);
+  }
+
+  return { tables, ingestCalls, handle };
+}
+
+// ---------------------------------------------------------------------------
+// Roteador de fetch: Anthropic (script) + Supabase (fake)
+// ---------------------------------------------------------------------------
+function installFetch({ db, anthropic }) {
+  const anthropicCalls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    const href = String(url);
+    if (href.startsWith('https://api.anthropic.com/')) {
+      const body = JSON.parse(options.body || '{}');
+      anthropicCalls.push(body);
+      const out = await anthropic(body, anthropicCalls.length);
+      const payload = {
+        content: [{ type: 'text', text: out.text }],
+        stop_reason: out.stop_reason || 'end_turn',
+      };
+      return { ok: true, status: 200, json: async () => payload, text: async () => JSON.stringify(payload) };
+    }
+    if (href.includes('/rest/v1/')) {
+      const path = href.split('/rest/v1/')[1];
+      try {
+        const data = await db.handle(path, options);
+        const text = data === null || data === undefined ? '' : JSON.stringify(data);
+        return { ok: true, status: options.method === 'POST' ? 201 : 200, json: async () => JSON.parse(text || 'null'), text: async () => text };
+      } catch (error) {
+        return { ok: false, status: 400, json: async () => ({ message: error.message }), text: async () => JSON.stringify({ message: error.message }) };
+      }
+    }
+    throw new Error('fake_fetch_unexpected_url_' + href);
+  };
+  return { anthropicCalls, restore: () => { globalThis.fetch = original; } };
+}
+
+const waEvent = (over = {}) => ({
+  channel: 'whatsapp',
+  channel_account_id: '962779933595006',
+  external_contact_id: '5544999990000',
+  external_conversation_id: '5544999990000',
+  text: '',
+  profile_name: 'Persona Sim',
+  has_media: false,
+  has_audio: false,
+  project_described: false,
+  phone: '5544999990000',
+  is_test: true,
+  ...over,
+});
+
+const replyJson = (reply, collected = {}, ready = false) => JSON.stringify({ reply, collected, ready });
+
+// ---------------------------------------------------------------------------
+// Item 1 — anti-repetição v2 (unidades)
+// ---------------------------------------------------------------------------
+test('v2: countAskedQuestions e lastAskedField leem o histórico da agente', () => {
+  const history = [
+    { role: 'user', text: 'Oi, quero um sofá' },
+    { role: 'assistant', text: 'Que ótimo! De qual cidade você é?' },
+    { role: 'user', text: 'Vocês têm loja física?' },
+    { role: 'assistant', text: 'Temos sim! E pra quando você está precisando da peça?' },
+    { role: 'user', text: 'Entendi' },
+  ];
+  assert.deepEqual(bridge.countAskedQuestions(history), { city: 1, purchase_timing: 1 });
+  assert.equal(bridge.lastAskedField(history), 'purchase_timing');
+  assert.deepEqual(bridge.countAskedQuestions([]), {});
+  assert.equal(bridge.lastAskedField([]), null);
+});
+
+test('v2: repetitionViolation barra repetir a última pergunta de campo vazio', () => {
+  const collected = { name: 'Persona Sim', product_interest: 'sofá' };
+  const ctx = { lastAskedField: 'city', askedQuestions: { city: 1 } };
+  assert.equal(
+    bridge.repetitionViolation('Entendi! E de qual cidade você é?', collected, ctx),
+    'pergunta_repetida_city',
+  );
+  // Perguntar OUTRA coisa (campo diferente) não é violação.
+  assert.equal(
+    bridge.repetitionViolation('Entendi! Seria um projeto novo ou a troca de uma peça?', collected, ctx),
+    null,
+  );
+  // Sem contexto v2 (chamadas antigas), o comportamento v1 se mantém.
+  assert.equal(bridge.repetitionViolation('De qual cidade você é?', collected, {}), null);
+  // Campo já coletado continua violação v1, com prioridade.
+  assert.equal(
+    bridge.repetitionViolation('De qual cidade você é?', { ...collected, city: 'Umuarama' }, ctx),
+    'cidade_ja_coletada',
+  );
+});
+
+test('v2: buildContextNote expõe perguntas_feitas só de campos sem resposta', () => {
+  const history = [
+    { role: 'assistant', text: 'De qual cidade você é?' },
+    { role: 'assistant', text: 'De qual cidade você é?' },
+  ];
+  const note = bridge.buildContextNote({ collected: { name: 'Persona' } }, waEvent(), history);
+  assert.match(note, /perguntas_feitas=city:2/);
+  const answered = bridge.buildContextNote({ collected: { name: 'Persona', city: 'Umuarama' } }, waEvent(), history);
+  assert.match(answered, /perguntas_feitas=nenhuma/);
+});
+
+// ---------------------------------------------------------------------------
+// Item 1 — cenário (ii): persona muda de assunto 3x sem responder a cidade;
+// a cidade é perguntada NO MÁXIMO 1 vez (a regeneração corrige a repetição).
+// ---------------------------------------------------------------------------
+test('v2 cenário (ii): cidade perguntada uma única vez em 3 turnos de desvio', async () => {
+  const db = createFakeDb();
+  const { anthropicCalls, restore } = installFetch({
+    db,
+    anthropic: async body => {
+      const system = JSON.stringify(body.system || '');
+      const lastUser = [...body.messages].reverse().find(m => m.role === 'user')?.content || '';
+      // Regeneração com o lembrete v2: reconhece e avança sem repetir.
+      if (system.includes('NÃO repita a última pergunta')) {
+        return { text: replyJson('Sem problema! Quando quiser me contar a cidade, a gente continua daí. Você já tem algum estilo em mente?', { product_interest: 'sofá' }) };
+      }
+      if (lastUser.includes('quero um sofá')) {
+        return { text: replyJson('Que bom! Você procura um sofá — de qual cidade você é?', { product_interest: 'sofá' }) };
+      }
+      // Modelo "teimoso": tenta perguntar a cidade de novo a cada desvio.
+      return { text: replyJson('Entendi! E de qual cidade você é?', { product_interest: 'sofá' }) };
+    },
+  });
+  try {
+    const cfg = { url: process.env.SUPABASE_URL, service: 'test-service-key' };
+    const r1 = await bridge.processEvent(cfg, waEvent({ text: 'Oi, quero um sofá' }));
+    assert.match(r1.reply, /qual cidade/i);
+    const r2 = await bridge.processEvent(cfg, waEvent({ text: 'Vocês entregam para todo o Brasil?' }));
+    assert.doesNotMatch(r2.reply, /qual cidade|de onde você é/i);
+    const r3 = await bridge.processEvent(cfg, waEvent({ text: 'E parcela em quantas vezes?' }));
+    assert.doesNotMatch(r3.reply, /qual cidade|de onde você é/i);
+    const assistantTexts = db.tables.crm_bridge_messages.filter(m => m.role === 'assistant').map(m => m.text);
+    const cityAsks = assistantTexts.filter(t => bridge.askedFieldsInText(t).includes('city'));
+    assert.equal(cityAsks.length, 1, 'a cidade só pode ter sido perguntada uma vez');
+    assert.ok(anthropicCalls.length >= 4, 'a guarda deve ter forçado regenerações');
+  } finally {
+    restore();
+  }
+});
