@@ -1180,8 +1180,8 @@ if(!demoMode)window.CrmMobile?.init({getToken:async()=>{
   const {data,error}=await sb.auth.getSession();return error?null:data?.session?.access_token||null;
 }});
 const isMuseSelection=()=>leads.some(lead=>lead.id===selected&&lead.source==='muse');
-const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
-const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
+const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.display_name||'').startsWith('[TESTE MUSE]'));
+const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
 let museSessionUser=null;
 sb.auth.onAuthStateChange?.((event,session)=>{
@@ -1314,6 +1314,13 @@ function dayAgeText(ms){
   if(!Number.isFinite(minutes)||minutes<0)return '';
   return minutes<1?'menos de 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' h':Math.floor(minutes/1440)+' d';
 }
+function leadsAttendedOn(today){
+  const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+  return businessLeads().filter(lead=>{
+    const sent=Date.parse(lead.latest_outgoing?.[0]?.event_at);
+    return Number.isFinite(sent)&&localDate.format(sent)===today;
+  });
+}
 function dayBucketFor(lead,today,now){
   const activity=leadActivity(lead);
   const idleMs=activity?now-Date.parse(activity):null;
@@ -1443,11 +1450,7 @@ function renderDayStart(today){
   }
   const museIds=active.filter(lead=>lead.source==='muse').map(lead=>lead.id);
   if(museIds.length&&dayUploadsState==='idle'){dayUploadsState='loading';void loadDayUploads(museIds);}
-  const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
-  const doneIds=new Set(businessLeads().filter(lead=>{
-    const sent=Date.parse(lead.last_message_at);
-    return lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today;
-  }).map(lead=>lead.id));
+  const doneIds=new Set(leadsAttendedOn(today).map(lead=>lead.id));
   const workIds=new Set([...buckets.late,...buckets.today,...buckets.next].map(item=>item.lead.id));
   const universe=new Set([...workIds,...doneIds]);
   const total=universe.size,done=[...doneIds].filter(id=>universe.has(id)).length;
@@ -1900,11 +1903,8 @@ function renderTodayQueue(today){
   }
   if(filter==='atendidos'){
     items.clear();
-    const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
-    for(const lead of businessLeads()){
-      const sent=Date.parse(lead.last_message_at);
-      if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today)
-        items.set(lead.id,{lead,reasons:[['atendidos','Última mensagem enviada hoje']]});
+    for(const lead of leadsAttendedOn(today)){
+      items.set(lead.id,{lead,reasons:[['atendidos','Mensagem enviada hoje']]});
     }
   }
   if(['prospeccao','construtoras','aguardando'].includes(filter)){
@@ -1948,7 +1948,7 @@ function renderTodayQueue(today){
     });
     return button;
   });
-  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='atendidos'?'Nenhum cliente com última mensagem enviada hoje.':filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
+  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='atendidos'?'Nenhum cliente com envio registrado hoje.':filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
 }
 function renderReturnAgenda(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -3390,7 +3390,7 @@ function renderLeads(next){
     time.className='lead-time';top.append(name,time);
     const preview=node('span',previewCache.get(l.id)||(l.source==='muse'?'Lead qualificado pela Muse':l.phone?'WhatsApp • '+l.phone:'Sem telefone informado'));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
-    if(isMuseTest(l)){const test=node('span','TESTE FICTÍCIO');test.className='crm-muse-test';stage.append(' ',test);}
+    if(isTestLead(l)){const test=node('span','TESTE FICTÍCIO');test.className='crm-muse-test';stage.append(' ',test);}
     const active=l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at));
     if(active){const badge=node('span','Nova atividade');badge.className='lead-new';stage.append(' ',badge)}
     const avatar=node('span',contactInitials(clientName(l)));avatar.className='inbox-avatar';
@@ -3719,7 +3719,7 @@ async function loadSupervision(){
   renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
   el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
   el('supervision-execution').hidden=false;
-  const testLeadIds=new Set(leads.filter(isMuseTest).map(lead=>lead.id));
+  const testLeadIds=new Set(leads.filter(isTestLead).map(lead=>lead.id));
   const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks.filter(task=>!testLeadIds.has(task.lead_id)):null;
   const done=tasks?.filter(task=>task.completed_at).length;
   el('supervision-execution-status').textContent=tasks?
@@ -3869,7 +3869,7 @@ async function loadConsultantDemo(){
   }
   const now=new Date().toISOString();
   renderLeads([
-    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',stage:'proposta',last_message_at:now,crm_last_message_direction:'saida'},
+    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',stage:'proposta',last_message_at:now,crm_last_message_direction:'saida',latest_outgoing:[{event_at:now}]},
     {id:'demo-orcamento',display_name:'Cliente exemplo · Sala de jantar',stage:'orcamento_a_elaborar',last_message_at:now,crm_last_message_direction:'entrada'},
     {id:'demo-prospeccao',display_name:'Cliente exemplo · Prospecção',stage:'novo'}
   ]);
@@ -3886,8 +3886,13 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
+      .select('id,display_name,phone,stage,source,is_test,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref,latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at)')
       .eq('owner_consultant_id',owner)
+      .eq('latest_outgoing.source','zapi')
+      .eq('latest_outgoing.direction','saida')
+      .not('latest_outgoing.kind','in','(protocol,reaction,unknown)')
+      .order('event_at',{ascending:false,referencedTable:'latest_outgoing'})
+      .limit(1,{referencedTable:'latest_outgoing'})
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
     const {data,error}=await (offset?query.range(offset,offset+pageSize-1):query.limit(pageSize));
@@ -3927,8 +3932,8 @@ const myGoalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propo
 function myGoalCount(metric,dayOnly){
   const monthKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date());
   const dayKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
-  return leads.filter(l=>{
-    if(l.is_test===true||!l.created_at)return false;
+  return businessLeads().filter(l=>{
+    if(!l.created_at)return false;
     const created=new Date(l.created_at);
     if(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(created)!==monthKey)return false;
     if(dayOnly&&new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(created)!==dayKey)return false;

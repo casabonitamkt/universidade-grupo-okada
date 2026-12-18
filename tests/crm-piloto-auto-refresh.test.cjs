@@ -71,25 +71,42 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     },
     from:table=>{
       if(table==='architect_portfolio')return {
-        select(fields){assert.equal(fields,'id,architect_name,last_contact_at');return this;},
+        select(fields){this.fields=fields.split(',');return this;},
         eq(column,owner){assert.equal(column,'consultant_id');this.owner=owner;return this;},
-        async order(column){
+        order(column){
           assert.equal(column,'architect_name');
-          const owner=this.owner;
-          requests.push({table,owner});
-          await beforeArchitectRead?.();
-          return {data:architects[owner]||[],error:null};
+          const {owner,fields}=this;
+          let maximum=Infinity;
+          async function read(){
+            requests.push({table,owner});
+            await beforeArchitectRead?.();
+            const data=(architects[owner]||[]).slice(0,maximum).map(row=>
+              Object.fromEntries(fields.map(field=>[field,row[field]])));
+            return {data,error:null};
+          }
+          return {
+            limit(value){maximum=value;return this;},
+            then(resolve,reject){return read().then(resolve,reject);},
+          };
         },
         update(){assert.fail('A supervisão só pode consultar arquitetos');},
       };
       const q={filter:null,
         updated:null,
-        select(){return this},
+        select(fields){this.fields=fields?.split(',');return this},
         in(column,values){this.productLeadIds=values;return this},
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
         lt(column,value){this.toDate=value;return this},
-        eq(column,value){this.filter={column,value};return this},
+        eq(column,value){
+          if(column.includes('.'))this.embeddedFilters={...this.embeddedFilters,[column]:value};
+          else this.filter={column,value};
+          return this;
+        },
+        not(column,operator,value){
+          this.embeddedFilters={...this.embeddedFilters,[column]:'not.'+operator+'.'+value};
+          return this;
+        },
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
         async single(){
@@ -99,9 +116,21 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           Object.assign(lead,this.updated);
           return {data:{...lead},error:null};
         },
-        order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
-        limit(max){requests.push({table,filter:this.filter});
-          if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+        order(column,options){
+          if(options?.referencedTable){this.embeddedOrder={column,...options};return this}
+          this.orderColumn=column;this.ascending=options?.ascending!==false;return this;
+        },
+        limit(max,options){
+          if(options?.referencedTable){this.embeddedLimit={max,...options};return this}
+          requests.push({table,filter:this.filter,embeddedFilters:this.embeddedFilters,embeddedOrder:this.embeddedOrder,embeddedLimit:this.embeddedLimit});
+          if(table==='crm_pilot_leads'){
+            const data=leads.map(lead=>{
+              const row={...lead};
+              if(!this.fields?.includes('is_test'))delete row.is_test;
+              return row;
+            });
+            return Promise.resolve({data,error:null});
+          }
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
               const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
@@ -162,29 +191,39 @@ test('Master consulta todos os arquitetos da carteira supervisionada sem oferece
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const supervision={id:'carteira-a'};
   const h=harness({supervision,architects:{
-    'carteira-a':[{id:'a',architect_name:'Arquiteta pendente'},{id:'b',architect_name:'Arquiteta contatada',last_contact_at:today}],
-    'carteira-b':[{id:'c',architect_name:'Arquiteta da outra carteira'}],
+    'carteira-a':[
+      {id:'a',architect_name:'Arquiteta pendente',city:'Cidade da carteira A',phone:'00000000000',is_prospect:true},
+      {id:'b',architect_name:'Arquiteta contatada',last_contact_at:today},
+    ],
+    'carteira-b':[
+      {id:'c',architect_name:'Arquiteta da outra carteira',city:'Cidade da carteira B',phone:'11111111111'},
+    ],
   }});
   await settle();
   const nav=h.elements.get('prospecting-nav');
+  const portfolioReads=()=>h.requests.filter(request=>request.table==='architect_portfolio');
   assert.equal(nav.hidden,false);
-  assert.equal(nav.textContent,'Arquitetos');
-  assert.equal(h.requests.some(request=>request.table==='architect_portfolio'),false);
+  assert.match(nav.innerHTML,/Meus arquitetos/);
+  assert.ok(portfolioReads().length);
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
   nav.listeners.click();
   await settle();
   const list=h.elements.get('architect-list');
   assert.equal(list.children.length,2);
   assert.match(list.textContent,/Arquiteta pendente/);
   assert.match(list.textContent,/Arquiteta contatada/);
-  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Registrar contato/);
-  assert.deepEqual(h.requests.filter(request=>request.table==='architect_portfolio'),[{table:'architect_portfolio',owner:'carteira-a'}]);
+  assert.match(list.textContent,/Cidade da carteira A.*00000000000/);
+  assert.match(list.textContent,/NOVO · PROSPECTAR/);
+  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Cidade da carteira B|11111111111|Registrar contato/);
+  const readsBeforeDenial=portfolioReads().length;
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
 
   supervision.denied=true;
   await h.intervals[0].cb();
   await settle();
   assert.equal(nav.hidden,true);
   assert.equal(list.textContent,'');
-  assert.equal(h.requests.filter(request=>request.table==='architect_portfolio').length,1);
+  assert.equal(portfolioReads().length,readsBeforeDenial);
 });
 
 test('consulta de arquitetos em andamento é descartada ao encerrar a sessão Master',async()=>{
@@ -432,7 +471,7 @@ test('CRM premium oferece menu, visão geral, follow-up e resultados sem dados f
   assert.match(html,/CRM de Vendas/);
   assert.match(html,/CASA BONITA \| SIERRA/);
   assert.match(html,/Conversão por valor/);
-  assert.match(html,/Aguardando integração de propostas e vendas/);
+  assert.match(html,/id="result-value-conversion-note">Sem valores registrados ainda/);
   assert.match(html,/\.crm-sidebar\{position:fixed/);
 });
 test('indicadores premium derivam de contatos reais, não números de exemplo',async()=>{
@@ -446,6 +485,33 @@ test('indicadores premium derivam de contatos reais, não números de exemplo',a
   assert.equal(h.elements.get('result-total').textContent,'2');
   assert.equal(h.elements.get('kpi-won').textContent,'1');
   assert.equal(h.elements.get('result-conversion').textContent,'50%');
+});
+test('testes marcados ficam visíveis e fora dos indicadores comerciais da consultora',async()=>{
+  const h=harness();
+  h.leads.push(
+    {id:'test-muse-no-prefix',source:'muse',display_name:'Contato marcado para teste',is_test:true,stage:'novo'},
+    {id:'test-simulator',source:'simulador',display_name:'Contato do simulador',is_test:true,stage:'novo'},
+    {id:'legacy-test',source:'muse',display_name:'[TESTE MUSE] Contato de teste antigo',stage:'novo'}
+  );
+  await settle();
+  assert.equal(h.elements.get('result-total').textContent,'1');
+  const conversations=h.elements.get('leads').textContent;
+  assert.match(conversations,/Contato marcado para teste.*TESTE FICTÍCIO/);
+  assert.match(conversations,/Contato do simulador.*TESTE FICTÍCIO/);
+  assert.match(conversations,/Contato de teste antigo.*TESTE FICTÍCIO/);
+});
+test('meta do mês da consultora ignora testes marcados e o prefixo legado',()=>{
+  const definitions=js.split('\n').filter(line=>
+    /^(const isMuseTest=|const isTestLead=|const businessLeads=)/.test(line)).join('\n');
+  const goal=js.slice(js.indexOf('function myGoalCount('),js.indexOf('async function loadMyGoals('));
+  const now=new Date().toISOString();
+  const leads=[
+    {source:'zapi',created_at:now},
+    {source:'muse',is_test:true,created_at:now},
+    {source:'muse',display_name:'[TESTE MUSE] Contato de teste antigo',created_at:now}
+  ];
+  const count=new Function('leads',definitions+';'+goal+";return myGoalCount('leads_atendidos',false);")(leads);
+  assert.equal(count,1);
 });
 test('seleção de contato prepara contexto para IA sem enviar nem copiar mensagem automaticamente',async()=>{
   const h=harness();await settle();
@@ -740,7 +806,7 @@ test('conversa informa o retorno atrasado, de hoje e fechado',async()=>{
 test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
   const h=harness({userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}]});
   await settle();
-  assert.equal(h.elements.get('prospecting-nav').textContent,'Construtoras');
+  assert.match(h.elements.get('prospecting-nav').innerHTML,/Construtoras/);
   h.elements.get('prospecting-nav').listeners.click();
   await settle();
   assert.equal(h.elements.get('prospecting-panel').hidden,false);
@@ -903,6 +969,51 @@ test('fila de resposta inclui conversa lida com última mensagem do cliente',asy
   assert.equal(queue.children.length,1);
   assert.match(queue.textContent,/Lida ainda pendente.*Possível resposta pendente/);
   assert.doesNotMatch(queue.textContent,/Consultor já respondeu|Conversa não lida/);
+});
+
+test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a data de Umuarama',async()=>{
+  const h=harness();
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const beforeMidnight=new Date(Date.parse(today+'T00:00:00-03:00')-60000).toISOString();
+  h.leads.push(
+    {id:'replied',display_name:'Cliente que respondeu',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{event_at:today+'T11:00:00-03:00'}]},
+    {id:'closed',display_name:'Cliente venda concluída',stage:'ganho',crm_last_message_direction:'saida',last_message_at:today+'T10:00:00-03:00',latest_outgoing:[{event_at:today+'T10:00:00-03:00'}]},
+    {id:'yesterday',display_name:'Cliente enviado ontem',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{event_at:beforeMidnight}]},
+    {id:'late-confirmation',display_name:'Cliente com confirmação tardia',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[]},
+    {id:'test-muse',display_name:'[TESTE MUSE] Atendimento fictício',source:'muse',stage:'negociacao',latest_outgoing:[{event_at:today+'T11:30:00-03:00'}]},
+  );
+  await settle();
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='atendidos';
+  filter.listeners.change();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,2);
+  assert.match(queue.textContent,/Cliente que respondeu/);
+  assert.match(queue.textContent,/Cliente venda concluída/);
+  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente com confirmação tardia|Atendimento fictício/);
+  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 2 de/);
+  h.leads.push({
+    id:'outgoing-without-confirmation',display_name:'Cliente com evento sem envio confirmado',
+    stage:'negociacao',crm_last_message_direction:'saida',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[]
+  });
+  await h.intervals[0].cb();
+  await settle();
+  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 2 de/);
+  assert.doesNotMatch(queue.textContent,/Cliente com evento sem envio confirmado/);
+  const delayed=h.leads.find(lead=>lead.id==='late-confirmation');
+  delayed.latest_outgoing=[{event_at:today+'T11:45:00-03:00'}];
+  await h.intervals[0].cb();
+  await settle();
+  assert.match(queue.textContent,/Cliente com confirmação tardia/);
+  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 3 de/);
+  const query=h.requests.find(request=>request.table==='crm_pilot_leads');
+  assert.deepEqual(query.filter,{column:'owner_consultant_id',value:'thiago-test'});
+  assert.deepEqual(query.embeddedFilters,{'latest_outgoing.source':'zapi','latest_outgoing.direction':'saida','latest_outgoing.kind':'not.in.(protocol,reaction,unknown)'});
+  assert.equal(query.embeddedOrder.column,'event_at');
+  assert.equal(query.embeddedOrder.ascending,false);
+  assert.equal(query.embeddedOrder.referencedTable,'latest_outgoing');
+  assert.equal(query.embeddedLimit.max,1);
+  assert.equal(query.embeddedLimit.referencedTable,'latest_outgoing');
 });
 
 test('fila de amanhã mostra somente os retornos do próximo dia em Umuarama',async()=>{
