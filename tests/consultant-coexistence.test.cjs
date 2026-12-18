@@ -278,7 +278,8 @@ async function main() {
     assert.equal(signup.buildLaunchConfig({}), null, 'sem config_id não lança');
     const cfg = signup.buildLaunchConfig({ WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID: '123456', META_APP_ID: '3527283784145401' });
     assert.equal(cfg.extras.featureType, 'whatsapp_business_app_onboarding');
-    assert.equal(cfg.extras.sessionInfoVersion, 3);
+    assert.equal(cfg.extras.sessionInfoVersion, '3');
+    assert.equal(cfg.extras.version, 'v4', 'fluxo v4 do configurador da Meta (18/12/2026)');
     const parsed = signup.parseSessionInfo({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { phone_number_id: GRASIELE_PNID, waba_id: '1850697478969543' } });
     assert.equal(parsed.finished, true);
     assert.equal(parsed.phoneNumberId, GRASIELE_PNID);
