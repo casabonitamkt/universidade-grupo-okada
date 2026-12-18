@@ -41,7 +41,7 @@ function setup(options={}){
    assert.equal(args.headers.Authorization,'Bearer unit-api-key');
    const request=JSON.parse(args.body);
    assert.equal(request.media_key,'private-unit-key');
-   assert.equal(request.type,options.kind||'image');
+   assert.equal(options.failFirst && downloads===2 ? request.media_type : request.type,options.kind||'image');
    assert.equal(request.file_length,options.fileLength||9);
    assert.equal(request.file_sha256,'hash');
    if(options.failFirst&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
@@ -130,38 +130,51 @@ test('falha no download registra categoria fixa sem expor detalhes da exceção'
 
 
 const mediaViewers=[
- {file:'crm-piloto.html',name:'viewMedia',end:'function createMediaElement',user:owner,scope:[1,lead],help:/Abra o arquivo na conversa do WhatsApp/},
- {file:'crm-master.html',name:'openMasterMedia',end:'function setView',user:master,scope:[lead,1],help:/consultor.*abra o arquivo na conversa do WhatsApp/}
+ {file:'crm-piloto.html',name:'viewMedia',end:'function createMediaElement',user:owner,scope:[1,lead],help:/Abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Abra o arquivo no WhatsApp/},
+ {file:'crm-master.html',name:'openMasterMedia',end:'function setView',user:master,scope:[lead,1],help:/consultor.*abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Peça ao consultor que abra o arquivo no WhatsApp/}
+];
+const mediaScenarios=[
+ {name:'orienta ao abrir ZIP incompatível',mime:'application/zip',status:415,error:'media_format_not_supported',downloads:0,hideRetry:true},
+ {name:'distingue mídia sem configuração',status:503,error:'media_not_configured',downloads:0,hideRetry:true},
+ {name:'permite nova tentativa após falha temporária',status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false}
 ];
 for(const viewer of mediaViewers){
- test(`${viewer.file} orienta abrir ZIP no WhatsApp sem repetir a prévia`,async()=>{
-  const h=setup({user:viewer.user,kind:'document',mime:'application/zip'});
-  const token='unit-user-token-very-long';
-  const button={isConnected:true,hidden:false};
-  const notices=[];
-  const container={append:notice=>notices.push(notice)};
-  const context={
-   selected:lead,mediaGeneration:1,isSupervision:false,mediaUrls:new Map(),
-   selectedLead:lead,requestCounter:1,sessionToken:async()=>token,
-   sb:{auth:{getSession:async()=>({data:{session:{access_token:token}}})}},
-   node:(_tag,message)=>({message}),
-   fetch:async(url,options)=>{
-    assert.equal(url,'/api/crm-media?message_id='+mid);
-    assert.equal(options.headers.Authorization,'Bearer '+token);
-    const result=res();await handler(req(),result);
-    assert.equal(result.code,415);
-    return {ok:false,status:result.code,json:async()=>result.body};
-   }
-  };
-  try{
-   const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
-   const source=html.slice(html.indexOf('async function '+viewer.name),html.indexOf(viewer.end));
-   const open=vm.runInNewContext(source+';'+viewer.name,context);
-   await open(mid,'document',button,container,...viewer.scope);
-   assert.equal(h.downloads,0);
-   assert.equal(notices.length,1);
-   assert.match(notices[0].message,viewer.help,viewer.file);
-   assert.equal(button.hidden,true,viewer.file);
-  }finally{h.restore()}
- });
+ for(const scenario of mediaScenarios){
+  test(`${viewer.file} ${scenario.name}`,async()=>{
+   const h=setup({user:viewer.user,kind:'document',mime:scenario.mime||'application/pdf',
+    downloadError:scenario.downloads?new Error('falha simulada'):undefined});
+   const token='unit-user-token-very-long';
+   const button={isConnected:true,hidden:false};
+   const notices=[];
+   const container={append:notice=>notices.push(notice)};
+   const context={
+    selected:lead,mediaGeneration:1,isSupervision:false,mediaUrls:new Map(),
+    selectedLead:lead,requestCounter:1,sessionToken:async()=>token,
+    sb:{auth:{getSession:async()=>({data:{session:{access_token:token}}})}},
+    node:(_tag,message)=>({message}),
+    fetch:async(url,options)=>{
+     assert.equal(url,'/api/crm-media?message_id='+mid);
+     assert.equal(options.headers.Authorization,'Bearer '+token);
+     const result=res();await handler(req(),result);
+     assert.equal(result.code,scenario.status);
+     assert.deepEqual(result.body,{error:scenario.error});
+     return {ok:false,status:result.code,json:async()=>result.body};
+    }
+   };
+   try{
+    if(scenario.error==='media_not_configured')delete process.env.ZAPPY_API_KEY;
+    const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
+    const source=html.slice(html.indexOf('async function '+viewer.name),html.indexOf(viewer.end));
+    const open=vm.runInNewContext(source+';'+viewer.name,context);
+    await open(mid,'document',button,container,...viewer.scope);
+    assert.equal(h.downloads,scenario.downloads);
+    assert.equal(notices.length,1);
+    const expected=scenario.error==='media_not_configured'?viewer.missingConfig:
+     scenario.hideRetry?viewer.help:/código 503/;
+    assert.match(notices[0].message,expected,viewer.file);
+    assert.equal(button.hidden,scenario.hideRetry,viewer.file);
+    assert.equal(button.disabled,false);
+   }finally{h.restore()}
+  });
+ }
 }

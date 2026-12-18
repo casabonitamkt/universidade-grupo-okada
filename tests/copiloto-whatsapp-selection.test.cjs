@@ -1,0 +1,491 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const verifyNameConfirmation = require('./copiloto-nome-confirmado.cjs');
+
+const folder = path.join(__dirname, '../extensions/copiloto-whatsapp');
+
+test('reads a single private chat ID without treating it as a phone', () => {
+  let ids = ['true_123456789@lid_A'];
+  const title = { getAttribute: () => 'Bruno' };
+  const main = {
+    querySelector: () => ({ querySelector: () => title, querySelectorAll: () => [] }),
+    querySelectorAll: () => ids.map(id => ({ getAttribute: () => id })),
+  };
+  const context = vm.createContext({
+    chrome: { runtime: { onMessage: { addListener() {} } } },
+    document: { querySelector: () => main, querySelectorAll: () => [], addEventListener() {} },
+  });
+  vm.runInContext(fs.readFileSync(path.join(folder, 'active-chat.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'Object.assign(globalThis,{readActiveChat,readChatDiagnostic,followActiveChat,getProbeStatus:()=>probeStatus});})();'), context);
+  const read = () => vm.runInContext('readActiveChat()', context);
+  assert.equal(read().privateId, '123456789@lid');
+  const diagnostic = JSON.stringify(vm.runInContext('readChatDiagnostic()', context));
+  assert.match(diagnostic, /private-id/);
+  assert.doesNotMatch(diagnostic, /Bruno|123456789|@lid/);
+  assert.equal(read().phone, undefined);
+
+  ids = ['123456789@lid'];
+  assert.equal(read().privateId, '123456789@lid');
+
+  ids.push('false_987654321@lid_B');
+  assert.equal(read().reason, 'ambiguous');
+  assert.equal(read().privateId, undefined);
+
+  ids = ['false_123456-123@g.us_C'];
+  assert.equal(read().reason, 'unsupported');
+});
+
+test('remembers an explicitly linked chat and keeps live advice when switching', async () => {
+  const linked = {};
+  const elements = {};
+  const timers = {};
+  let holdAdvice;
+  let finishAdvice;
+  let priceObjection=false;
+  let lastBriefing;
+  let includePhoneCollision = false;
+  let emptyPortfolio = false;
+  let whatsappReads = 0;
+  let activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
+  const element = id => elements[id] ??= {
+    value: '',
+    dataset: {},
+    checked: ['follow-whatsapp', 'live-enabled'].includes(id),
+    events: {},
+    replaceChildren() { this.value = ''; },
+    querySelector() { return element('submit'); },
+    addEventListener(event, handler) { this.events[event] = handler; },
+  };
+  const chrome = {
+    tabs: { query: async () => [{ id: 1 }], sendMessage: async () => {
+      whatsappReads++;
+      return activeChat;
+    } },
+    storage: {
+      session: {
+        get: async () => ({
+          okadaCopilotSession: { accessToken: 'test', userId: 'pilot', expiresAt: Date.now() + 60000 },
+        }),
+      },
+      local: {
+        get: async key => ({ [key]: linked[key] }),
+        set: async values => Object.assign(linked, values),
+        remove: async key => { delete linked[key]; },
+      },
+    },
+  };
+  const context = {
+    chrome,
+    navigator:{locks:{request:async (_, callback)=>callback()}},
+    document: { getElementById: element },
+    confirm: () => true,
+    Option: function () {},
+    URLSearchParams,
+    AbortSignal,
+    supabaseUrl: 'https://example.test',
+    publicKey: 'fake',
+    setInterval: (handler, interval) => { timers[interval] = handler; },
+    fetch: async (url, options) => ({
+      ok: true,
+      json: async () => {
+        if(url.endsWith('/auth/v1/user'))return {id:'pilot',email:'pilot@example.test'};
+        if (url.includes('_leads')) {
+          assert.equal(new URL(url).searchParams.get('owner_consultant_id'), 'eq.pilot');
+          if (emptyPortfolio) return [];
+          return [
+            { id: 'bruno', display_name: 'Bruno' },
+            { id: 'ana-1', display_name: 'Ana' },
+            { id: 'ana-2', display_name: 'ANA' },
+            { id: 'lucas', display_name: 'Lucas', phone: '554499992222' },
+            ...(includePhoneCollision ? [{ id: 'outro', display_name: 'Outro', phone: '5544999992222' }] : []),
+          ];
+        }
+        if (url.includes('_messages')) return [
+          ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
+          { id: url, kind: 'text', body: 'Teste interno' }
+        ];
+        const { briefing } = JSON.parse(options.body);
+        lastBriefing=briefing;
+        assert.match(briefing, /Para projeto completo, peça o projeto/);
+        assert.match(briefing, /Para um item, peça uma foto do espaço/);
+        assert.match(briefing, /investimento, prazo e local de entrega/);
+        assert.match(briefing, /Não sugira enviar várias fotos/);
+        assert.match(briefing, /receio de comprar de outra cidade/);
+        assert.match(briefing, /12 anos de mercado, família há 70 anos/);
+        assert.match(briefing, /showroom de 2.000 m²/);
+        assert.ok(briefing.length <= 4500);
+        if(holdAdvice){
+          holdAdvice=false;
+          return new Promise(resolve=>{finishAdvice=resolve;});
+        }
+        if(briefing.includes('Achei caro'))return {analysis:'Próximo passo: revisar o que está incluído.'};
+        return { analysis: 'Próximo passo: combinar retorno.' };
+      },
+    }),
+  };
+  const source = fs.readFileSync(path.join(folder, 'panel.js'), 'utf8').split('\n').slice(1).join('\n');
+  vm.runInNewContext(source, context);
+  const flush = () => new Promise(setImmediate);
+  await flush();
+  assert.equal(element('contact').value, '');
+  assert.match(element('follow-status').textContent,/Possível contato pelo nome: Bruno/);
+  activeChat = { privateId: '999@lid', label: 'Fora da carteira', reason: 'private-id' };
+  await timers[900]();
+  assert.doesNotMatch(element('follow-status').textContent,/Possível contato pelo nome/);
+  assert.equal(element('contact').value,'');
+  activeChat = { privateId: '888@lid', label: 'Ana', reason: 'private-id' };
+  await timers[900]();
+  assert.doesNotMatch(element('follow-status').textContent,/Possível contato pelo nome/);
+  assert.equal(element('contact').value,'');
+  activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
+  await timers[900]();
+
+
+
+  element('contact').value = 'bruno';
+  element('contact').events.change();
+  await flush();
+  assert.match(element('live-advice').textContent, /combinar retorno/);
+  await element('link-chat').events.click();
+  await flush();
+  assert.equal(linked['okadaChatLink:pilot:123456789@lid'], 'bruno');
+
+  element('follow-whatsapp').checked=true;
+  activeChat = { source: 'crm', leadId: 'lucas' };
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value, 'lucas');
+  assert.match(element('live-advice').textContent, /combinar retorno/);
+
+  activeChat = { source: 'crm', leadId: 'foreign' };
+  await timers[900]();
+  assert.equal(element('contact').value, '');
+  assert.equal(element('live-advice').hidden, true);
+
+  activeChat = { phone: '5544999992222' };
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value, 'lucas', 'O celular salvo sem o nono dígito continua sendo o mesmo contato');
+
+  includePhoneCollision = true;
+  await element('refresh-contacts').events.click();
+  await timers[900]();
+  assert.equal(element('contact').value, '');
+  assert.equal(element('live-advice').hidden, true);
+  assert.match(element('follow-status').textContent, /Mais de um cadastro.*Selecione manualmente/);
+  includePhoneCollision = false;
+  await element('refresh-contacts').events.click();
+
+  activeChat={phone:'5500000000000'};
+  await timers[900]();
+  assert.match(element('follow-status').textContent,/Nenhum cadastro/);
+  assert.equal(element('live-advice').hidden,true);
+
+  activeChat = { reason: 'no-phone', label: 'Bruno' };
+  await timers[900]();
+  assert.match(element('follow-status').textContent, /Possível contato pelo nome: Bruno/);
+  assert.equal(element('contact').value, '');
+  assert.equal(element('live-advice').hidden, true);
+
+  activeChat = { privateId: '987654321@lid', label: 'Bruno' };
+  await timers[900]();
+  assert.equal(element('contact').value, '');
+  assert.equal(element('live-advice').hidden, true);
+
+  activeChat = { privateId: '123456789@lid', label: 'Bruno' };
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value, 'bruno');
+  assert.match(element('live-advice').textContent, /combinar retorno/);
+  assert.equal(element('unlink-chat').hidden, false);
+
+  // Start a request on one contact and switch before the AI responds.
+  holdAdvice=true;
+  activeChat = { source: 'crm', leadId: 'lucas' };
+  await timers[900]();
+  await flush();
+  assert.equal(typeof finishAdvice,'function');
+  activeChat = { privateId: '123456789@lid', label: 'Bruno' };
+  await timers[900]();
+  assert.equal(element('contact').value,'bruno');
+  assert.equal(element('live-advice').hidden,true);
+  finishAdvice({analysis:'Sugestão atrasada de Lucas'});
+  await flush();
+  assert.doesNotMatch(element('live-advice').textContent,/Sugestão atrasada de Lucas/);
+  assert.match(element('live-advice').textContent,/combinar retorno/);
+
+  priceObjection=true;
+  await timers[30000]();
+  await flush();
+  assert.match(lastBriefing,/Cliente: Achei caro/);
+  assert.match(element('live-advice').textContent,/revisar o que está incluído/);
+
+  await element('unlink-chat').events.click();
+  assert.equal(linked['okadaChatLink:pilot:123456789@lid'], undefined);
+  assert.equal(element('contact').value, '');
+  assert.equal(element('live-advice').hidden, true);
+  assert.equal(element('unlink-chat').hidden, true);
+
+  emptyPortfolio = true;
+  activeChat = { reason: 'no-phone', label: 'Bruno' };
+  const readsBeforeEmptyPortfolio = whatsappReads;
+  await element('refresh-contacts').events.click();
+  await timers[900]();
+  assert.equal(whatsappReads, readsBeforeEmptyPortfolio, 'Carteira vazia não precisa consultar a aba');
+  assert.equal(element('contact').value, '');
+  assert.match(element('follow-status').textContent, /Abra o painel com a conta do consultor responsável/);
+  assert.equal(element('confirm-chat').hidden, true);
+  assert.equal(element('live-advice').hidden, true);
+});
+
+test('reads the selected CRM conversation after a change', () => {
+  let handler;
+  let leadId = 'bruno';
+  let response;
+  const context = vm.createContext({
+    chrome: { runtime: { id: 'copilot', onMessage: { addListener(fn) { handler = fn; } } } },
+    document: { querySelector(selector) {
+      assert.equal(selector, '#leads button[data-lead-id][aria-pressed="true"]');
+      return leadId ? { dataset: { leadId } } : null;
+    } },
+  });
+  vm.runInContext(fs.readFileSync(path.join(folder, 'active-crm.js'), 'utf8'), context);
+  const read = () => {
+    handler({ type: 'okada-active-chat' }, { id: 'copilot' }, data => { response = data; });
+    return response.leadId;
+  };
+  assert.equal(read(), 'bruno');
+  handler({ type: 'okada-chat-diagnostic' }, { id: 'copilot' }, data => { response = data; });
+  assert.equal(response.status,'selected');
+  assert.equal(response.leadId,undefined);
+  leadId = 'lucas';
+  assert.equal(read(), 'lucas');
+  leadId = null;
+  assert.equal(read(), null);
+  handler({ type: 'okada-chat-diagnostic' }, { id: 'copilot' }, data => { response = data; });
+  assert.equal(response.status,'no-selection');
+});
+
+test('reads the visible contact details phone when that panel replaces the conversation', () => {
+  let rowTitle = 'Bruno - Casa Bonita';
+  const row = {getAttribute: () => null, querySelectorAll: selector => selector === '[title]' ? [{getAttribute: () => rowTitle}] : []};
+  const leaf = textContent => ({textContent, childElementCount: 0, getClientRects: () => [{}]});
+  const fields = [leaf('Bruno - Casa Bonita'), leaf('+55 44 99999-2222')];
+  const panel = {getClientRects: () => [{}], contains: () => false, querySelector: () => null, querySelectorAll: () => fields};
+  const heading = {nodeValue: 'Dados do contato', parentElement: panel};
+  let detailsOpen = true;
+  let titleOpensDetails = true;
+  let clock = 0;
+  let selectedRow = row;
+  const pendingChecks = [];
+  const close = {click(){detailsOpen = false;}};
+  panel.querySelector = selector => selector === '#pane-side' ? null : close;
+  const title = {get textContent(){return rowTitle;}, getAttribute:()=>null, click(){if(titleOpensDetails)detailsOpen = true;}};
+  const chatHeader = {querySelector: () => ({textContent: rowTitle, getAttribute: () => null}), querySelectorAll: () => []};
+  const chat = {querySelector: () => chatHeader, querySelectorAll: () => []};
+  const context = vm.createContext({
+    NodeFilter: {SHOW_TEXT: 4},
+    Date: {now: () => clock},
+    setTimeout: fn => pendingChecks.push(fn),
+    chrome: {runtime: {onMessage: {addListener() {}}}},
+    document: {
+      body: {},
+      addEventListener() {},
+      querySelector: selector => detailsOpen ? null : selector === '#main' ? chat : title,
+      querySelectorAll: selector => selector.includes('aria-selected') ? [selectedRow] : [],
+      createTreeWalker() {
+        let pending = detailsOpen;
+        return {nextNode() { if (!pending) return null; pending = false; return heading; }};
+      },
+    },
+  });
+  vm.runInContext(fs.readFileSync(path.join(folder, 'active-chat.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'Object.assign(globalThis,{readActiveChat,readChatDiagnostic,followActiveChat,getProbeStatus:()=>probeStatus});})();'), context);
+  const read = () => vm.runInContext('readActiveChat()', context);
+  assert.equal(read().phone, '5544999992222');
+  detailsOpen = false;
+  assert.equal(read().reason, 'no-phone');
+  detailsOpen = true;
+  assert.equal(read().phone, '5544999992222');
+  fields.push(leaf('+55 44 99999-3333'));
+  assert.equal(read().phone, undefined);
+  fields.pop();
+  fields[0] = leaf('Outro contato');
+  assert.equal(read().phone, undefined);
+
+  fields[0] = leaf('Bruno - Casa Bonita');
+  detailsOpen = false;
+  const follow = () => vm.runInContext('followActiveChat()', context);
+  assert.equal(follow().reason, 'no-phone');
+  assert.equal(detailsOpen, true);
+  pendingChecks.shift()();
+  assert.equal(detailsOpen, false);
+  assert.equal(follow().phone, '5544999992222');
+  assert.equal(vm.runInContext('getProbeStatus()', context),'close_requested');
+
+  rowTitle = 'Fernanda';
+  fields[0] = leaf(rowTitle);
+  fields[1] = leaf('+55 44 99999-3333');
+  assert.equal(follow().reason, 'no-phone');
+  pendingChecks.shift()();
+  assert.equal(detailsOpen, false);
+  assert.equal(follow().phone, '5544999993333');
+
+  rowTitle = 'Bruno - Casa Bonita';
+  fields[0] = leaf(rowTitle);
+  fields[1] = leaf('+55 44 99999-2222');
+  assert.equal(follow().reason, 'no-phone');
+  pendingChecks.shift()();
+  assert.equal(follow().phone, '5544999992222');
+
+  selectedRow = {...row};
+  assert.equal(follow().reason, 'no-phone');
+  rowTitle = 'Fernanda';
+  fields[0] = leaf(rowTitle);
+  fields[1] = leaf('+55 44 99999-3333');
+  pendingChecks.shift()();
+  assert.equal(detailsOpen, true, 'does not close the panel after the active row changes');
+  assert.equal(vm.runInContext('getProbeStatus()', context),'selection_changed');
+
+  // A slow panel can still be linked, and a click that never opens it is diagnosed.
+  detailsOpen = false;
+  titleOpensDetails = false;
+  assert.equal(follow().reason, 'no-phone');
+  pendingChecks.shift()();
+  assert.equal(vm.runInContext('getProbeStatus()', context),'opening');
+  clock = 2000;
+  pendingChecks.shift()();
+  assert.equal(vm.runInContext('getProbeStatus()', context),'no_phone_after_title_click');
+  assert.equal(follow().reason, 'no-phone');
+  assert.equal(pendingChecks.length, 0);
+
+});
+
+test('finds a private ID inside the selected row even without a phone or message IDs',()=>{
+  let rowTitle='Contato interno';
+  let ids=['123456789@lid'];
+  const title={getAttribute:()=> 'Contato interno'};
+  const header={querySelector:()=>title,querySelectorAll:()=>[]};
+  const main={querySelector:()=>header,querySelectorAll:()=>[]};
+  const row={getAttribute:()=>null,querySelectorAll(selector){
+    if(selector==='[title]')return [{getAttribute:()=>rowTitle}];
+    if(selector==='[data-jid]')return ids.map(id=>({getAttribute:()=>id}));
+    return [];
+  }};
+  let handle;
+  const context=vm.createContext({
+    chrome:{runtime:{id:'test',onMessage:{addListener:fn=>handle=fn}}},
+    NodeFilter:{SHOW_TEXT:4},
+    document:{body:{},addEventListener(){},createTreeWalker:()=>({nextNode:()=>null}),querySelector:selector=>selector==='#main'?main:null,
+      querySelectorAll:selector=>selector.includes('aria-selected')?[row]:[]}
+  });
+  vm.runInContext(fs.readFileSync(path.join(folder,'active-chat.js'),'utf8'),context);
+  const read=()=>{let value;handle({type:'okada-active-chat'},{id:'test'},v=>{value=v});return value};
+  assert.equal(read().privateId,'123456789@lid');
+  assert.equal(read().phone,undefined);
+  ids.push('987654321@lid');
+  assert.equal(read().reason,'ambiguous');
+  rowTitle='Outro contato';
+  assert.equal(read().reason,'no-phone');
+});
+
+test('preserva o nome do cabeçalho quando a lista não expõe uma linha selecionada', () => {
+  const title = { getAttribute: () => 'Contato de teste' };
+  const main = {
+    querySelector: () => ({ querySelector: () => title, querySelectorAll: () => [] }),
+    querySelectorAll: () => []
+  };
+  const context = vm.createContext({
+    chrome: { runtime: { onMessage: { addListener() {} } } },
+    document: { querySelector: () => main, querySelectorAll: () => [], addEventListener() {} }
+  });
+  const script = fs.readFileSync(path.join(folder,'active-chat.js'),'utf8');
+  vm.runInContext(script.replace(/\}\)\(\);\s*$/, 'globalThis.readActiveChat=readActiveChat;})();'),context);
+  const result = vm.runInContext('readActiveChat()', context);
+  assert.equal(result.reason,'no-phone');
+  assert.equal(result.label,'Contato de teste');
+  assert.equal(result.phone,undefined);
+});
+
+test('acompanha o contato confirmado pelo nome e descarta a sugestão ao trocar de conversa', verifyNameConfirmation);
+
+test('uses the contact info button and keeps only the verified active conversation', () => {
+  let name = 'Pessoa A';
+  let phone = '+55 11 99999 0011';
+  let drawerOpen = false;
+  let clicks = 0;
+  let messageId = 'opaque-history-a';
+  const timers = [];
+  const events = {};
+  const title = { getAttribute: () => name, click() { assert.fail('The header name is plain text'); } };
+  const leaf = textContent => ({textContent,childElementCount:0,getClientRects:()=>[{}]});
+  const anchor = {getAttribute: () => messageId};
+  const row = {querySelectorAll: s => s === '[title]' ? [title] : [], getAttribute: () => null};
+  const button = {
+    getAttribute: attribute => ['aria-label','title'].includes(attribute) ? 'Informações de contato' : null,
+    click() { clicks++; drawerOpen = true; }
+  };
+  const header = {
+    querySelector: () => title,
+    querySelectorAll: s => s.startsWith('button[') ? [button] : []
+  };
+  const main = {
+    contains: node => node === anchor,
+    querySelector: s => s === 'header' ? header : anchor,
+    querySelectorAll: s => s === '[data-id]' ? [anchor] : []
+  };
+  const panel = {
+    contains: () => false, getClientRects: () => [{}],
+    querySelectorAll: () => [leaf(name),leaf(phone)],
+    querySelector: s => s.startsWith('button[aria-label=') ? {click() { drawerOpen = false; }} : null
+  };
+  let listener;
+  const source = fs.readFileSync(path.join(folder,'active-chat.js'),'utf8');
+  vm.runInNewContext(source,{
+    NodeFilter: {SHOW_TEXT:4},
+    chrome:{runtime:{id:'fixture',onMessage:{addListener(fn){listener=fn;}}}},
+    document:{
+      body:{},querySelector:s=>s==='#main'?main:title,
+      querySelectorAll:()=>[row],addEventListener:(key,fn)=>{events[key]=fn;},
+      createTreeWalker(){
+        let next=drawerOpen?{nodeValue:'Dados do contato',parentElement:panel}:null;
+        return {nextNode(){const node=next;next=null;return node;}};
+      }
+    },
+    crypto: {randomUUID:()=> 'test-context'},
+    setTimeout: fn => timers.push(fn)
+  });
+  const follow = () => {
+    let chat;
+    listener({type:'okada-follow-chat'},{id:'fixture'},value=>{chat=value;});
+    return chat;
+  };
+
+  // A drawer opened manually must stay open. Closing it keeps the right lead.
+  drawerOpen = true;
+  assert.equal(follow().phone,'5511999990011');
+  drawerOpen = false;
+  assert.equal(follow().phone,'5511999990011');
+  assert.equal(clicks,0);
+
+  // A recycled row and label are insufficient if the actual history changed.
+  messageId = 'opaque-history-b';
+  phone = '+55 11 99999 0022';
+  assert.equal(follow().phone,undefined);
+  assert.equal(clicks,1);
+  timers.shift()();
+  assert.equal(drawerOpen,false);
+  assert.equal(follow().phone,'5511999990022');
+
+  events.pointerdown({target:{closest:()=>row}});
+  name = 'Pessoa C';
+  assert.equal(follow().phone,undefined);
+  // Another switch during the asynchronous lookup must invalidate the result.
+  events.keydown({target:{closest:()=>row}});
+  name = 'Pessoa D';
+  phone = '+55 11 99999 0044';
+  timers.shift()();
+  assert.equal(drawerOpen,true);
+  assert.equal(follow().phone,'5511999990044');
+});
