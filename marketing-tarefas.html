@@ -56,7 +56,7 @@
 /* ---------- área principal ---------- */
 .mkt-main{padding:16px 14px 26px;min-width:0}
 .mkt-mainhead{display:flex;justify-content:space-between;align-items:flex-end;gap:14px}
-.mkt-mainhead h2{font-family:Fraunces,Georgia,serif;font-size:22px;line-height:1.1;margin:0;color:var(--mkt-ink)}
+.mkt-mainhead h2{font-family:Fraunces,Georgia,serif;font-size:22px;line-height:1.1;margin:0;color:var(--mkt-ink);font-weight:700}
 .mkt-mainhead .sub{font-size:12px;color:var(--mkt-muted);font-weight:600;margin-top:4px}
 .mkt-toggle{display:flex;background:#E9E4D2;border-radius:99px;padding:4px;flex:none}
 .mkt-toggle button{border:0;background:none;font-size:12.5px;font-weight:700;color:var(--mkt-muted);padding:7px 16px;border-radius:99px;min-height:34px;cursor:pointer}
@@ -66,7 +66,7 @@
 .mkt-wd{flex:1;background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:12px;padding:7px 2px 8px;text-align:center;cursor:pointer;min-height:0}
 .mkt-wd .dow{display:block;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mkt-muted)}
 .mkt-wd .dnum{display:block;font-family:Fraunces,Georgia,serif;font-size:16px;font-weight:700;margin-top:1px}
-.mkt-wd .dstat{display:block;font-size:9px;font-weight:700;color:#9AA294;margin-top:1px}
+.mkt-wd .dstat{display:block;font-size:9px;font-weight:700;color:#68705F;margin-top:1px}
 .mkt-wd .dstat.ok{color:var(--mkt-green)}
 .mkt-wd .dstat.warn{color:var(--mkt-amber)}
 .mkt-wd.today{border:2px solid var(--mkt-deep);padding:6px 1px 7px}
@@ -75,20 +75,20 @@
 /* seções e colunas */
 .mkt-section{margin-top:18px}
 .mkt-sechead{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 9px}
-.mkt-sechead h3{font-family:Fraunces,Georgia,serif;font-size:17.5px;margin:0;color:var(--mkt-ink)}
+.mkt-sechead h3{font-family:Fraunces,Georgia,serif;font-size:17.5px;margin:0;color:var(--mkt-ink);font-weight:700}
 .mkt-sechead span{font-size:11.5px;color:var(--mkt-muted);font-weight:600}
 /* Contador do dia (Fase 2): feitos de total + percentual, sempre visível na lista */
 .mkt-day-progress{background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:16px;padding:13px 15px;margin-top:14px;box-shadow:0 4px 14px #202a2208}
 .mkt-day-progress-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.86rem;color:var(--mkt-muted)}
-.mkt-day-progress-head strong{font-size:.98rem;color:var(--mkt-ink)}
+.mkt-day-progress-head strong{font-size:1.12rem;font-weight:800;color:var(--mkt-ink)}
 .mkt-day-progress-bar{height:10px;border-radius:99px;background:#E9E4D2;margin-top:7px;overflow:hidden}
 .mkt-day-progress-bar i{display:block;height:100%;width:0;background:var(--mkt-green);border-radius:99px}
 .mkt-day-progress-note{font-size:11.5px;color:var(--mkt-muted);font-weight:600;margin:7px 0 0}
 .mkt-day-progress-note:empty{display:none}
 /* Cabeçalhos das seções no padrão tintado do desenho aprovado (só apresentação) */
 .mkt-sechead{background:#EEF2E6;border:1px solid #DCE5D2;border-radius:12px;padding:8px 12px;margin:0 0 9px}
-.mkt-section.late .mkt-sechead{background:var(--mkt-amberbg);border-color:#EBCDBB}
-.mkt-section.late .mkt-sechead h3{color:var(--mkt-amber)}
+.mkt-section.late .mkt-sechead{background:#FCEEEE;border-color:#EFC9C9}
+.mkt-section.late .mkt-sechead h3{color:#B02028}
 .mkt-segbar{display:flex;gap:5px;margin:0 2px 13px}
 .mkt-segbar i{flex:1;height:7px;border-radius:99px;background:#E4DFCE}
 .mkt-segbar i.f{background:var(--mkt-green)}
@@ -116,7 +116,7 @@
 .mkt-tag{font-size:9.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;padding:3px 8px;border-radius:99px;color:#fff;background:#8A9184}
 .mkt-tag.cb{background:var(--mkt-cb)} .mkt-tag.sierra{background:var(--mkt-sierra)} .mkt-tag.outlet{background:var(--mkt-outlet)}
 .mkt-tag.kind{background:#EFF0E6;color:#5C665C;border:1px solid var(--mkt-line)}
-.mkt-tag.latebadge{background:var(--mkt-amber)}
+.mkt-tag.latebadge{background:#B02028}
 .mkt-task h4{font-size:15px;line-height:1.3;margin:6px 0 0;font-weight:700;color:var(--mkt-ink)}
 .mkt-task .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:5px;font-size:11px;color:var(--mkt-muted);font-weight:500}
 .mkt-task .meta b{color:var(--mkt-ink);font-weight:600}
@@ -126,16 +126,16 @@
 .mkt-checkbtn svg{opacity:.25}
 .mkt-checkbtn:hover{border-color:var(--mkt-green)}
 .mkt-task.done{background:#FBFAF5}
-.mkt-task.done h4{text-decoration:line-through;color:#8A9184}
+.mkt-task.done h4{text-decoration:line-through;color:#68705F}
 .mkt-task.done .mkt-checkbtn{background:var(--mkt-green);border-color:var(--mkt-green)}
 .mkt-task.done .mkt-checkbtn svg{opacity:1}
-.mkt-task.late{border-color:#EBCDBB;background:#FFFaf6}
+.mkt-task.late{border-color:#EFC9C9;background:#FFF7F7}
 .mkt-doneinfo{display:flex;align-items:center;gap:10px;margin-top:9px;font-size:11.5px;color:var(--mkt-green);font-weight:600;flex-wrap:wrap}
 .mkt-reopen{background:#fff;border:1.5px solid var(--mkt-green);color:var(--mkt-green);border-radius:99px;padding:5px 12px;font-size:11.5px;font-weight:700;min-height:32px;cursor:pointer}
 .mkt-linkrow{display:flex;align-items:center;gap:7px;margin-top:10px;border-top:1px dashed var(--mkt-line);padding-top:9px;font-size:12px}
 .mkt-linkrow .lk{color:var(--mkt-green);font-weight:600;text-decoration:none;display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:0}
 .mkt-linkrow .lkpill{font-size:10.5px;color:var(--mkt-green);font-weight:700;background:#EFF3E9;border-radius:99px;padding:2.5px 9px;flex:none}
-.mkt-linkrow button{background:none;border:0;color:#9AA294;font-weight:600;font-size:12px;padding:0;min-height:0;cursor:pointer;text-align:left}
+.mkt-linkrow button{background:none;border:0;color:#4C594D;font-weight:700;font-size:12px;padding:0;min-height:0;cursor:pointer;text-align:left}
 .mkt-linkrow .edit{margin-left:auto;color:var(--mkt-green);font-weight:700;flex:none}
 .mkt-linkform{display:flex;gap:8px;margin-top:10px}
 .mkt-linkform input{flex:1;min-width:0;padding:9px 11px;border:1px solid #C9BDA6;border-radius:10px;font-size:13px;background:#fff}
@@ -163,7 +163,7 @@
 .mkt-day .dhead{display:flex;align-items:center;gap:5px}
 .mkt-day .dnum{font-family:Fraunces,Georgia,serif;font-size:15px;font-weight:700}
 .mkt-day.past .dnum{color:#8A9184}
-.mkt-day .dstat{margin-left:auto;font-size:9px;font-weight:700;color:#9AA294;text-align:right}
+.mkt-day .dstat{margin-left:auto;font-size:9px;font-weight:700;color:#68705F;text-align:right}
 .mkt-day .dstat.ok{color:var(--mkt-green)}
 .mkt-day .dstat.warn{color:var(--mkt-amber)}
 .mkt-hoje{background:var(--mkt-deep);color:#F3EFE3;font-size:8px;font-weight:800;letter-spacing:.08em;padding:2px 6px;border-radius:99px}
@@ -176,11 +176,11 @@
 .mkt-chip.sierra{border-left-color:var(--mkt-sierra);background:#F7EDE4;color:#5F3A22}
 .mkt-chip.outlet{border-left-color:var(--mkt-outlet);background:#F8F0DA;color:#6B4E14}
 .mkt-chip.done{opacity:.55}
-.mkt-chip.late{background:var(--mkt-amberbg);color:var(--mkt-amber);border-left-color:var(--mkt-amber);opacity:1}
+.mkt-chip.late{background:#FCEEEE;color:#B02028;border-left-color:#B02028;opacity:1}
 .mkt-chip.more{border-left-color:#C9CFC0;background:#F1EFE6;color:var(--mkt-muted);font-weight:600}
 .mkt-calfoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:11.5px;color:var(--mkt-muted);font-weight:600}
 .mkt-calfoot b{color:var(--mkt-ink)}
-.mkt-foot{font-size:11px;color:#A6AC9E;margin-top:22px;line-height:1.6;text-align:center}
+.mkt-foot{font-size:11px;color:#68705F;margin-top:22px;line-height:1.6;text-align:center}
 /* ---------- desktop ---------- */
 @media(min-width:1024px){
   .mkt-layout{flex-direction:row;align-items:stretch}
@@ -209,6 +209,10 @@
   .mkt-day .dstat{display:none}
   .mkt-miletag{display:none}
 }
+.mkt-supbar{position:sticky;top:0;z-index:80;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#B02028;color:#fff;padding:10px 18px;font-size:13.5px;line-height:1.45}
+.mkt-supbar[hidden]{display:none}
+.mkt-supbar a{margin-left:auto;background:#fff;color:#B02028;font-weight:700;text-decoration:none;padding:7px 14px;border-radius:99px;font-size:13px;white-space:nowrap}
+.mkt-checkbtn:disabled{cursor:default}
 </style>
 </head><body>
 <main class="access-wrap" id="mkt-pre">
@@ -220,6 +224,7 @@
 </main>
 
 <section id="mkt-app" hidden>
+<div class="mkt-supbar" id="mkt-supbar" hidden><span>👁 <b>Supervisão · somente leitura</b> — você está vendo a tela de <b id="mkt-sup-name">marketing</b> exatamente como a pessoa vê. Nada pode ser alterado nesta visão.</span><a href="/crm-master.html">← Voltar ao CRM Master</a></div>
 <div class="mkt-layout">
   <aside class="mkt-side">
     <div class="mkt-brandrow"><span class="mkt-brand">GRUPO OKADA · <b>CRM</b></span><span class="mkt-sync"><i></i>Suas tarefas</span></div>
@@ -316,6 +321,8 @@ const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agos
 const DOWS=['seg','ter','qua','qui','sex','sáb','dom'];
 let me=null,tasks=[],plan=null;
 let filter='hoje',viewMode='lista',selDay=null,monthCursor=null,flashId=null;
+const SUP_PARAM=new URLSearchParams(location.search).get('supervisao');
+const READONLY=Boolean(SUP_PARAM);
 
 function status(text,error){const e=$('mkt-status');e.textContent=text||'';e.classList.toggle('error',Boolean(error));}
 /* ---------- datas (aritmética por componentes, sem fuso) ---------- */
@@ -357,7 +364,45 @@ const isDone=t=>Boolean(t.completed_at);
 const isOverdue=t=>!t.completed_at&&t.scheduled_on<todaySP();
 const byDay=iso=>tasks.filter(t=>t.scheduled_on===iso);
 
+function supFail(msg){
+  $('mkt-loading').hidden=true;$('mkt-pre').hidden=false;
+  const d=$('mkt-denied');d.hidden=false;
+  d.querySelector('h1').textContent='Supervisão do marketing';
+  d.querySelector('p').textContent=msg;
+  d.querySelector('.access-actions').innerHTML='<a class="access-button" href="/crm-master.html">← Voltar ao CRM Master</a>';
+}
+async function loadSupervision(){
+  const {data:sessionData}=await client.auth.getSession();
+  const session=sessionData?.session;
+  if(!session){supFail('Entre com a sua conta do CRM Master e volte a esta página para ver a tela do marketing.');return;}
+  let data=null;
+  try{
+    const r=await fetch('/api/crm-master?view=marketing',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});
+    if(!r.ok)throw new Error('http '+r.status);
+    data=await r.json();
+  }catch(e){supFail('Não foi possível carregar os dados do marketing agora. Volte ao CRM Master e tente de novo.');return;}
+  const person=(data&&Array.isArray(data.people)?data.people:[]).find(p=>p.id===SUP_PARAM);
+  if(!person){supFail('Pessoa de marketing não encontrada para esta supervisão.');return;}
+  me={id:person.id,full_name:person.full_name,role:'marketing'};
+  plan=person.plan||null;
+  tasks=Array.isArray(person.tasks)?person.tasks.slice():[];
+  $('mkt-avatar').textContent=initials(me.full_name);
+  $('mkt-name').textContent=me.full_name;
+  $('mkt-area').textContent=plan?.area||'Marketing';
+  if(plan){$('mkt-plan').hidden=false;$('mkt-plan-title').textContent=plan.title;$('mkt-plan-desc').textContent=plan.description||'';}
+  $('mkt-sup-name').textContent=me.full_name;
+  $('mkt-supbar').hidden=false;
+  const sync=document.querySelector('.mkt-sync');if(sync)sync.innerHTML='<i></i>Supervisão';
+  $('mkt-signout').hidden=true;
+  const foot=document.querySelector('.mkt-foot');
+  if(foot)foot.innerHTML='Supervisão do CRM Master · somente leitura<br>Você está vendo a tela de tarefas de '+me.full_name+' exatamente como ela aparece para a equipe de marketing.';
+  const today=todaySP();
+  monthCursor=tasks.some(t=>t.scheduled_on.slice(0,7)===today.slice(0,7))?today.slice(0,7):(tasks.length?tasks[0].scheduled_on.slice(0,7):today.slice(0,7));
+  $('mkt-pre').hidden=true;$('mkt-loading').hidden=true;$('mkt-app').hidden=false;
+  render();
+}
 async function load(){
+  if(SUP_PARAM){await loadSupervision();return;}
   const {data:sessionData}=await client.auth.getSession();
   const session=sessionData?.session;
   if(!session){$('mkt-loading').hidden=true;$('mkt-denied').hidden=false;return;}
@@ -544,15 +589,18 @@ function taskCard(task){
   btn.type='button';
   btn.setAttribute('aria-label',isDone(task)?'Tarefa concluída':'Concluir tarefa');
   btn.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12.5l5.2 5L20 6.5" stroke="'+(isDone(task)?'#fff':'#486247')+'" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  if(!isDone(task))btn.onclick=()=>void act('mkt_complete_task',task,btn);
+  if(READONLY)btn.disabled=true;
+  else if(!isDone(task))btn.onclick=()=>void act('mkt_complete_task',task,btn);
   top.append(main,btn);
   card.append(top);
   if(isDone(task)){
     const info=el('div','mkt-doneinfo');
     info.append(el('span',null,'✓ Concluída em '+new Date(task.completed_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})));
-    const reopen=el('button','mkt-reopen','↩ Reabrir');reopen.type='button';
-    reopen.onclick=()=>void act('mkt_reopen_task',task,reopen);
-    info.append(reopen);
+    if(!READONLY){
+      const reopen=el('button','mkt-reopen','↩ Reabrir');reopen.type='button';
+      reopen.onclick=()=>void act('mkt_reopen_task',task,reopen);
+      info.append(reopen);
+    }
     card.append(info);
   }
   card.append(linkRow(task));
@@ -582,13 +630,20 @@ function linkRow(task){
   if(task.post_url){
     const a=el('a','lk');a.href=task.post_url;a.target='_blank';a.rel='noopener';
     a.append(document.createTextNode('🔗 '),el('span','lkpill','post'),document.createTextNode(task.post_url.replace(/^https?:\/\//,'').slice(0,42)));
-    const edit=el('button','edit','editar');edit.type='button';
-    edit.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());}};
-    row.append(a,edit);
+    row.append(a);
+    if(!READONLY){
+      const edit=el('button','edit','editar');edit.type='button';
+      edit.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());}};
+      row.append(edit);
+    }
   }else{
-    const add=el('button',null,'＋ Adicionar link do post após publicar');add.type='button';
-    add.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());add.remove();}};
-    row.append(add);
+    if(READONLY){
+      row.append(el('span',null,'Sem link do post registrado.'));
+    }else{
+      const add=el('button',null,'＋ Adicionar link do post após publicar');add.type='button';
+      add.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());add.remove();}};
+      row.append(add);
+    }
   }
   wrap.append(row);
   return wrap;
@@ -669,6 +724,7 @@ function renderMonth(){
 }
 
 async function act(rpc,task,btn){
+  if(READONLY){status('Visão de supervisão: somente leitura.');return;}
   btn.disabled=true;status('');
   const {data,error}=await client.rpc(rpc,{task_id:task.id});
   btn.disabled=false;

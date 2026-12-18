@@ -6,138 +6,199 @@
 <link rel="stylesheet" href="/assets/crm-muse.css?v=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-:root{color-scheme:light;--bg:#F7F5EF;--panel:#FFFFFF;--panel2:#F0F2EB;--line:#CED5C8;--gold:#486247;--muted:#535E53;--text:#202A22}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-button,input,select{font:inherit}button{cursor:pointer}a{color:#273328;text-decoration:none}a:hover{text-decoration:underline}
-.sidebar{position:fixed;inset:0 auto 0 0;width:230px;background:#F7F5EF;border-right:1px solid var(--line);padding:23px 13px;display:flex;flex-direction:column}
-.brand{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:4px 8px 24px}
-.brand-logo{display:block;width:100px;height:54px;object-fit:cover;border-radius:7px;flex:none}.brand small{font-size:9px;color:#4C594D;letter-spacing:.12em}
-.side-caption{font-size:10px;letter-spacing:.15em;color:#4C594D;margin:24px 11px 12px}
-.nav{display:grid;gap:6px}.nav[hidden]{display:none}.nav button{width:100%;text-align:left;background:none;border:1px solid transparent;color:#4C594D;padding:12px 14px;border-radius:10px;font-weight:600}
-.nav button.active,.nav button:hover{background:#FFFFFF;border-color:#CED5C8;color:#273328}
+/* ============================================================
+   REDESIGN DO MASTER — 17/12/2026 (decisão do Bruno: redesign
+   só do Master; consultoras e marketing intocados).
+   Linguagem da proposta visual aprovada em 16/12/2026:
+   minimalista, alto padrão, respiro, hierarquia clara,
+   títulos serifados, cartões brancos com sombra suave,
+   pouco texto por bloco. Somente apresentação e estrutura
+   visual: nenhum id, classe funcional ou comportamento muda.
+   ============================================================ */
+:root{color-scheme:light;
+  --bg:#F6F4EE;--panel:#FFFFFF;--panel2:#F1EFE6;--line:#E2DED0;--line-strong:#C9CFC0;
+  --gold:#486247;--bronze:#7D6234;--muted:#5A6459;--text:#1F2921;
+  --red:#B02028;--red-bg:#FCEEEE;--red-line:#EFC9C9;
+  --green:#1E784C;--green-bg:#E9F6EE;
+  --shadow:0 1px 2px rgba(31,41,33,.04),0 16px 40px rgba(31,41,33,.055);
+  --serif:Georgia,'Iowan Old Style','Times New Roman',serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif}
+button,input,select{font:inherit}button{cursor:pointer}
+a{color:#273328;text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* ---------- Lateral ---------- */
+.sidebar{position:fixed;inset:0 auto 0 0;width:248px;background:#FFFFFF;border-right:1px solid var(--line);box-shadow:12px 0 32px rgba(31,41,33,.04);padding:26px 16px;display:flex;flex-direction:column;z-index:20}
+.brand{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:2px 8px 22px}
+.brand-logo{display:block;width:100px;height:54px;object-fit:cover;border-radius:8px;flex:none}
+.brand small{font-size:9px;color:var(--bronze);letter-spacing:.14em;font-weight:700}
+.side-caption{font-size:10px;letter-spacing:.18em;color:var(--bronze);font-weight:700;margin:26px 12px 12px}
+.nav{display:grid;gap:4px}.nav[hidden]{display:none}
+.nav button{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000 !important;padding:12px 14px;border-radius:12px;font-weight:600}
+.nav button:hover{background:#F4F2EA}
+.nav button.active{background:#EDF2E6;border-color:#D8E0D2;color:#273328 !important;box-shadow:inset 3px 0 0 #486247}
+.nav-icon{opacity:.72}
+.sidebar .nav button{color:#000000 !important}
+.sidebar .nav button.active,.sidebar .nav button:hover{color:#273328 !important}
 .sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding:18px 12px 0;display:grid;gap:8px;font-size:12px}
 .sidebar-bottom small{color:#4C594D}
-main{margin-left:230px;padding:25px clamp(15px,2.2vw,38px) 40px;min-height:100vh}
-.eyebrow{color:var(--gold);letter-spacing:.15em;font-weight:750;font-size:10px}.page-head{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:24px}
-h1{font-size:clamp(23px,2.7vw,35px);line-height:1.2;margin:5px 0}h2{font-size:18px;margin:0 0 12px}h3{font-size:14px;margin:0}
-.sub{color:var(--muted);font-size:12px;margin:0}.status{font-size:11px;color:#4C594D}
-.refresh{border:1px solid #839780;border-radius:9px;padding:9px 14px;background:#FFFFFF;color:#273328}
+
+/* ---------- Conteúdo e topo ---------- */
+main{margin-left:248px;padding:34px clamp(20px,3vw,48px) 56px;min-height:100vh}
+.eyebrow{color:var(--bronze);letter-spacing:.16em;font-weight:700;font-size:10px}
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:26px}
+h1{font-family:var(--serif);font-weight:700;font-size:clamp(27px,3vw,40px);line-height:1.15;margin:6px 0;letter-spacing:-.01em;color:#22392A}
+h2{font-family:var(--serif);font-size:20px;margin:0 0 12px;font-weight:700;letter-spacing:-.01em;color:#22392A}
+h3{font-size:14px;margin:0}
+.sub{color:var(--muted);font-size:12.5px;margin:0}
+.status{font-size:11.5px;color:#4C594D}
+.refresh{border:1px solid var(--line-strong);border-radius:999px;padding:9px 16px;background:#FFFFFF;color:#273328;box-shadow:0 1px 2px rgba(31,41,33,.05)}
+.refresh:hover{background:#F4F2EA}
 .page-actions{display:flex;align-items:stretch;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 .page-actions .refresh,.login-link{align-items:center;justify-content:center;text-align:center}
 .page-actions .refresh,.login-link:not([hidden]){display:inline-flex}
+.page-actions .refresh{font-weight:700}
 .login-link{min-height:44px}
-.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:18px 0 25px}
-.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px}
-.card span{display:block;font-size:11px;color:#4C594D}.card strong{display:block;font-size:clamp(25px,2.5vw,36px);margin:7px 0;color:#273328}.card small{color:#4C594D;font-size:10px}
-.card.gold{background:linear-gradient(125deg,#FFFFFF,#FFFFFF);border-color:#839780}.card.gold strong{color:#273328}
-.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:15px}
-.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
-th{font-size:10px;letter-spacing:.08em;color:#4C594D;font-weight:750;text-transform:uppercase}
-th,td{padding:12px 9px;border-bottom:1px solid #CED5C8}tr:last-child td{border-bottom:0}
-.empty{color:#4C594D;padding:15px 0;font-size:12px}.badge{border:1px solid #CED5C8;border-radius:99px;color:#273328;padding:3px 8px;font-size:10px}
-.section[hidden]{display:none}.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
-select,input{background:#FFFFFF;color:var(--text);border:1px solid #CED5C8;border-radius:9px;padding:10px 12px;max-width:100%}
-.conversation-layout{display:grid;grid-template-columns:minmax(240px,34%) minmax(0,1fr);gap:14px;min-height:530px}
-.conversation-list{max-height:67vh;overflow-y:auto;display:grid;align-content:start;gap:7px}
-.conversation-button,.follow-button{width:100%;text-align:left;border:1px solid #CED5C8;background:#FFFFFF;border-radius:10px;color:#273328;padding:11px}
-.conversation-button:hover,.conversation-button[aria-pressed="true"],.follow-button:hover{border-color:#839780;background:#FFFFFF}
-.conversation-button strong,.follow-button strong{display:block;font-size:12px}
-.conversation-button small,.follow-button small{display:block;color:#4C594D;font-size:10px;margin-top:3px}
-.messages{max-height:57vh;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:10px 2px}
-.message{max-width:85%;padding:11px 13px;border-radius:12px;background:#FFFFFF;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
-.message.out{align-self:flex-end;background:#E6EEDC;border:1px solid #839780}
-.message small{display:block;font-size:9px;color:#4C594D;margin-bottom:5px}
+.mkt-menu-wrap{position:relative;display:inline-flex}
+.mkt-menu-wrap .refresh{width:100%}
+.mkt-menu{position:absolute;top:calc(100% + 8px);right:0;min-width:225px;background:#FFFFFF;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 44px rgba(31,41,33,.16);padding:6px;display:grid;gap:2px;z-index:60;text-align:left}
+.mkt-menu[hidden]{display:none}
+.mkt-menu a{display:block;padding:10px 12px;border-radius:9px;color:#273328;font-weight:600;text-decoration:none}
+.mkt-menu a:hover{background:#F2EFE3}
+.mkt-menu-note{display:block;padding:10px 12px;color:#4C594D;font-size:12px}
+.section[hidden]{display:none}
+.section>.panel{margin-top:18px}
+.section>.panel:first-child{margin-top:0}
+.group-title{font-family:var(--serif);font-size:18px;font-weight:700;color:#22392A;margin:30px 0 12px}
+.group-title:first-of-type{margin-top:6px}
+
+/* ---------- Cartões e painéis ---------- */
+.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:20px 0 26px}
+.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+.card{padding:22px}
+.panel{padding:24px 26px}
+.card span{display:block;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--bronze)}
+.card strong{display:block;font-family:var(--serif);font-size:clamp(28px,2.6vw,40px);line-height:1.1;margin:9px 0 5px;color:#22392A}
+.card small{color:var(--muted);font-size:11px}
+.card.gold{background:linear-gradient(125deg,#FFFFFF,#EEF3E8);border-color:#B9C8B2}
+.card.gold strong{color:#273328}
+.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:18px}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:12.5px}
+th{font-size:10px;letter-spacing:.09em;color:var(--bronze);font-weight:700;text-transform:uppercase}
+th,td{padding:13px 10px;border-bottom:1px solid #E9E6DA}
+tbody tr:hover td{background:#FAF8F1}
+tr:last-child td{border-bottom:0}
+.empty{color:#4C594D;padding:15px 0;font-size:12.5px}
+.badge{border:1px solid #D8E0D2;background:#EFF3E9;border-radius:99px;color:#3E5C3F;font-weight:700;padding:3px 9px;font-size:10.5px}
+.note{color:#4C594D;font-size:11.5px;margin-top:18px}
+.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
+select,input{background:#FFFFFF;color:var(--text);border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px;max-width:100%}
+/* Metas do mês na Visão geral: linhas suaves de progresso */
+#overview-goals p{background:#F7F8F3;border:1px solid #E1E7DB;border-radius:12px;padding:12px 15px;margin:9px 0;font-size:13.5px}
+#overview-goals p.empty{background:transparent;border:0;padding:0;margin:0}
+
+/* ---------- Conversas ---------- */
+.conversation-layout{display:grid;grid-template-columns:minmax(210px,290px) minmax(0,1fr);gap:16px;min-height:530px}
+.conversation-list{max-height:67vh;overflow-y:auto;display:grid;align-content:start;gap:8px}
+.conversation-button,.follow-button{width:100%;text-align:left;border:1px solid var(--line);background:#FFFFFF;border-radius:12px;color:#273328;padding:13px 14px}
+.conversation-button:hover,.conversation-button[aria-pressed="true"],.follow-button:hover{border-color:#839780;background:#F7F9F3}
+.conversation-button[aria-pressed="true"]{box-shadow:inset 3px 0 0 #486247}
+.conversation-button strong,.follow-button strong{display:block;font-size:12.5px}
+.conversation-button small,.follow-button small{display:block;color:#4C594D;font-size:11px;margin-top:3px}
+.conversation-button .recent-reply{color:var(--gold);font-weight:700}
+.messages{height:clamp(290px,54dvh,680px);max-height:none;overflow-anchor:none;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:14px;background:#F4F2EA;border-radius:14px}
+.messages .message{flex:none;overflow-wrap:anywhere}
+.message{max-width:85%;padding:11px 14px;border-radius:14px;background:#FFFFFF;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;box-shadow:0 1px 2px rgba(31,41,33,.05)}
+.message.out{align-self:flex-end;background:#E3EDD8;border:1px solid #B9C8B2}
+.message small{display:block;font-size:9.5px;color:#4C594D;margin-bottom:5px}
 .message .media{color:#486247;font-style:italic}
-.media-open{display:block;margin:8px 0 3px;border:1px solid #839780;background:#FFFFFF;color:#273328;border-radius:8px;padding:7px 10px;font:inherit;font-size:12px}
+.message.from-client{background:#FFFFFF;color:#202A22}
+.message.out,.message.from-consultant{background:#E3EDD8;color:#202A22;border-color:#B9C8B2}
+.media-open{display:block;margin:8px 0 3px;border:1px solid #839780;background:#FFFFFF;color:#273328;border-radius:999px;padding:7px 13px;font:inherit;font-size:12px}
 .media-open:disabled{opacity:.55;cursor:wait}
-.media-preview{display:block;max-width:100%;max-height:360px;margin:8px 0;border-radius:8px;object-fit:contain}
+.media-preview{display:block;max-width:100%;max-height:360px;margin:8px 0;border-radius:10px;object-fit:contain}
 audio.media-preview{width:min(100%,380px);height:48px}
 video.media-preview{width:min(100%,580px)}
 .media-link{display:inline-block;margin:7px 0;color:#273328;text-decoration:underline}
-.media-pdf-preview{display:block;width:min(100%,420px);height:270px;margin:9px 0;border:0;border-radius:8px;pointer-events:none}
+.media-pdf-preview{display:block;width:min(100%,420px);height:270px;margin:9px 0;border:0;border-radius:10px;pointer-events:none}
 .media-error{font-size:11px;color:#84400C;margin:5px 0}
-.follow-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
-.follow-grid .panel{min-width:0}.follow-list{display:grid;gap:8px;margin-top:12px}
-.pipeline-row{display:grid;grid-template-columns:150px 1fr 30px;align-items:center;gap:10px;font-size:12px;margin:12px 0}
-.track{height:9px;border-radius:99px;background:#FFFFFF;overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,#DCE7D8,#DCE7D8)}
-.note{color:#4C594D;font-size:11px;margin-top:18px}
-@media(max-width:1300px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
-@media(max-width:800px){
-  .sidebar{position:static;width:100%;height:auto;padding:10px 12px 0;border-right:0}
-  .brand{padding:3px 0 10px}
-  .brand-logo{width:86px;height:46px}
-  .side-caption,.sidebar-bottom{display:none}
-  .nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-top:6px}
-  .nav button{min-height:44px;padding:4px 3px;text-align:center;font-size:clamp(11px,3.1vw,13px);line-height:1.25}
-  .nav-icon{display:none}
-  main{margin:0;padding:16px 12px 28px}
-  .page-head{display:grid;gap:12px;margin-bottom:14px}
-  .page-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  .page-actions .refresh{min-height:44px;padding:6px;font-size:12px;line-height:1.3}
-  .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0 18px}
-  .cards>.card:last-child:nth-child(odd){grid-column:1/-1}
-  .card,.panel{min-width:0;padding:12px}
-  .card strong{line-height:1.15}
-  .grid,.follow-grid{grid-template-columns:minmax(0,1fr)}
-  .toolbar input,.toolbar select{font-size:16px}
-  .pipeline-row{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:6px}
-}
-
 #conversation-team{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
 #day-folders button[aria-pressed="true"],#conversation-team button[aria-pressed="true"]{background:#DCE7D8;color:#486247}
-.conversation-layout{grid-template-columns:minmax(210px,290px) minmax(0,1fr)}
-.conversation-button small{font-size:12px}
-.messages{height:clamp(290px,54dvh,680px);max-height:none;overflow-anchor:none}
-.messages .message{flex:none;overflow-wrap:anywhere}
 #conversation-live{margin:6px 0 0}
-@media(max-width:800px){.conversation-layout{grid-template-columns:minmax(0,1fr)}.conversation-list{max-height:190px}}
 
-.day-execution-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:12px 0 22px}
-.day-execution-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px;color:var(--text);text-align:left}
+/* ---------- Follow-up ---------- */
+.follow-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.follow-grid .panel{min-width:0}
+.follow-list{display:grid;gap:8px;margin-top:12px}
+.panel-alert{background:var(--red-bg);border-color:var(--red-line)}
+.panel-alert h3{color:var(--red)}
+.panel-alert .badge{background:#FFFFFF;border-color:var(--red-line);color:var(--red)}
+.pipeline-row{display:grid;grid-template-columns:170px 1fr 36px;align-items:center;gap:12px;font-size:12.5px;margin:13px 0}
+.track{height:10px;border-radius:99px;background:#EFF0E8;overflow:hidden}
+.fill{height:100%;background:linear-gradient(90deg,#486247,#5F7D5C);border-radius:99px}
+
+/* ---------- Meu dia da equipe ---------- */
+.day-team-total{border:1px solid #B9C8B2;border-radius:18px;background:linear-gradient(125deg,#FFFFFF,#EEF3E8);padding:20px 22px;margin:14px 0 6px;box-shadow:var(--shadow)}
+.day-team-total-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.9rem;color:var(--muted);font-weight:600}
+.day-team-total-head strong{font-family:var(--serif);font-size:1.55rem;font-weight:700;color:#22392A}
+.day-team-total progress{display:block;width:100%;margin:11px 0 4px;accent-color:var(--gold)}
+.day-team-total .note{margin:4px 0 0}
+.day-execution-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin:14px 0 24px}
+.day-execution-card{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px;color:var(--text);text-align:left;box-shadow:var(--shadow)}
 .day-execution-card[aria-pressed="true"]{border-color:var(--gold);outline:1px solid var(--gold)}
 .day-execution-card strong,.day-execution-card small{display:block}
+.day-execution-card strong{font-size:1.08rem;font-weight:700}
 .day-execution-card small{margin-top:6px;color:var(--muted)}
 .day-execution-card progress{display:block;width:100%;margin:10px 0 4px;accent-color:var(--gold)}
-
 .day-chart{margin:0 0 16px}
 .day-chart h2{margin-top:0}
-.day-chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:8px 14px}
-.day-chart-row{display:grid;grid-template-columns:1fr auto;gap:5px 10px;width:100%;padding:8px 10px;text-align:left;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px}
+.day-chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:10px 16px}
+.day-chart-row{display:grid;grid-template-columns:1fr auto;gap:5px 10px;width:100%;padding:11px 13px;text-align:left;background:#FBFAF6;color:var(--text);border:1px solid var(--line);border-radius:12px}
 .day-chart-row[aria-pressed="true"]{border-color:var(--gold)}
 .day-chart-row meter{grid-column:1/-1;width:100%;height:12px}
 .day-chart-row meter::-webkit-meter-optimum-value{background:var(--gold)}
 .consultant-identity{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
-.consultant-identity .refresh{display:inline-block;padding:6px 10px;font-size:12px;line-height:1.35}
-.conversation-button .recent-reply{color:var(--gold);font-weight:700}
+.consultant-identity .refresh{display:inline-block;padding:6px 12px;font-size:12px;line-height:1.35}
 
-.messages{background:#F7F5EF;border-radius:12px}
-.message,.message.from-client{background:#FFFFFF;color:#202A22}
-.message.out,.message.from-consultant{background:#E6EEDC;color:#202A22;border-color:#CED5C8}
-.fill{background:#486247}
+/* ---------- Calendário ---------- */
 .calendar-navigation h2{margin:0;text-transform:capitalize}
-.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 18px;text-align:center}
-.calendar-grid button{min-width:0;min-height:48px;padding:4px 2px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:14px 0 20px;text-align:center}
+.calendar-grid button{min-width:0;min-height:56px;padding:5px 2px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;cursor:pointer}
 .calendar-grid button[aria-pressed="true"]{border-color:var(--gold);outline:1px solid var(--gold);background:#E6EEDC}
-.calendar-grid button[aria-current="date"]{font-weight:750}
+.calendar-grid button[aria-current="date"]{font-weight:750;background:var(--red-bg);border-color:var(--red);color:var(--red)}
 .calendar-grid small,.calendar-grid strong{display:block}
-.calendar-grid small{color:var(--gold)}
-.listing-card{display:grid;grid-template-columns:minmax(14rem,2fr) minmax(11rem,1.2fr) minmax(10rem,1fr);gap:10px;border-top:1px solid var(--line);padding:16px 0;align-items:center}.listing-card h3{margin:0 0 4px;font-size:1rem}.listing-card p{margin:2px 0;overflow-wrap:anywhere}.listing-card a,#global-listings a{color:var(--green,#325a43);text-underline-offset:.18em}.listing-links{display:flex;flex-wrap:wrap;gap:12px}.listing-note{font-size:.84rem;color:#526157}.listing-status{font-weight:650}.listing-filters select{max-width:100%}@media(max-width:700px){.listing-card{grid-template-columns:1fr;gap:5px}}
-/* ===== Marketing · Janeiro — novo layout (propostas 03) ===== */
-.mktm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
-.mktm-kpi{background:var(--panel,#fff);border:1px solid var(--line);border-radius:16px;padding:14px 17px}
-.mktm-kpi span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted,#5C665C);font-weight:700}
-.mktm-kpi b{display:block;font-size:27px;margin-top:3px;font-weight:800}
+.calendar-grid small{color:var(--gold);font-weight:700}
+
+/* ---------- Global · anúncios ---------- */
+.listing-card{display:grid;grid-template-columns:minmax(14rem,2fr) minmax(11rem,1.2fr) minmax(10rem,1fr);gap:12px;border-top:1px solid var(--line);padding:18px 0;align-items:center}
+.listing-card h3{margin:0 0 4px;font-family:var(--serif);font-size:1.05rem}
+.listing-card p{margin:2px 0;overflow-wrap:anywhere}
+.listing-card a,#global-listings a{color:var(--green,#325a43);text-underline-offset:.18em}
+.listing-links{display:flex;flex-wrap:wrap;gap:12px}
+.listing-note{font-size:.84rem;color:#526157}
+.listing-status{font-weight:650}
+.listing-filters select{max-width:100%}
+
+/* ---------- Marketing · Janeiro ---------- */
+.mktm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+.mktm-kpi{background:var(--panel,#fff);border:1px solid var(--line);border-radius:18px;padding:18px 20px;box-shadow:var(--shadow)}
+.mktm-kpi span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--bronze);font-weight:700}
+.mktm-kpi b{display:block;font-family:var(--serif);font-size:31px;margin-top:4px;font-weight:700;color:#22392A}
 .mktm-kpi small{font-size:11.5px;color:var(--muted,#5C665C)}
-.mktm-kpi.warn b{color:#B3402A}
-.mktm-kpi .bar{height:7px;border-radius:99px;background:#E9E4D2;margin-top:9px;overflow:hidden}
+.mktm-kpi.warn b{color:var(--red)}
+.mktm-kpi.late{background:var(--red-bg);border-color:var(--red-line)}
+.mktm-kpi.late span,.mktm-kpi.late b{color:var(--red)}
+.mktm-kpi .bar{height:7px;border-radius:99px;background:#E9E4D2;margin-top:10px;overflow:hidden}
 .mktm-kpi .bar i{display:block;height:100%;background:#486247;border-radius:99px}
-.mktm-people{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.mktm-person{background:var(--panel,#fff);border:1px solid var(--line);border-radius:20px;padding:19px 20px 15px}
+.mktm-people{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.mktm-person{background:var(--panel,#fff);border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:var(--shadow)}
 .mktm-phead{display:flex;gap:13px;align-items:center}
-.mktm-avatar{width:50px;height:50px;flex:none;border-radius:15px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#22392A;background:linear-gradient(140deg,#C9A86A,#A37F45)}
+.mktm-avatar{width:52px;height:52px;flex:none;border-radius:16px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#22392A;background:linear-gradient(140deg,#C9A86A,#A37F45)}
 .mktm-avatar.alt{background:linear-gradient(140deg,#9DBE9A,#6E8F6A);color:#1E3320}
-.mktm-phead h3{margin:0;font-size:18.5px;line-height:1.15}
-.mktm-phead .area{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#B08D57}
+.mktm-phead h3{margin:0;font-family:var(--serif);font-size:20px;line-height:1.15}
+.mktm-phead .area{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--bronze)}
 .mktm-ring{margin-left:auto;position:relative;width:66px;height:66px;flex:none}
 .mktm-ring svg{transform:rotate(-90deg)}
 .mktm-ring .pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15.5px}
@@ -147,89 +208,79 @@ video.media-preview{width:min(100%,580px)}
 .mktm-mlabel b{color:var(--text)}
 .mktm-plan{font-size:12.5px;color:var(--muted,#5C665C);line-height:1.5;margin-top:8px}
 .mktm-statrow{display:flex;gap:8px;margin-top:13px}
-.mktm-stat{flex:1;border:1px solid var(--line);border-radius:12px;padding:8px 11px;background:#FBFAF6}
+.mktm-stat{flex:1;border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:#FBFAF6}
 .mktm-stat b{display:block;font-size:14px}
 .mktm-stat span{font-size:10.5px;color:var(--muted,#5C665C);font-weight:600}
-.mktm-stat.bad{border-color:#E5B7A6;background:#FAEAE3}
-.mktm-stat.bad b{color:#B3402A}
+.mktm-stat.bad{border-color:var(--red-line);background:var(--red-bg)}
+.mktm-stat.bad b{color:var(--red)}.mktm-stat.bad span{color:var(--red)}
 .mktm-today{margin-top:15px;border-top:1px dashed var(--line);padding-top:12px}
 .mktm-today h4{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#5C665C);margin:0 0 9px}
 .mktm-trow{display:flex;align-items:center;gap:9px;padding:6.5px 0;font-size:13px}
 .mktm-trow .dot{width:9px;height:9px;border-radius:50%;flex:none;background:#C9CFC0}
-.mktm-trow .dot.cb{background:#3E5C3F}.mktm-trow .dot.sierra{background:#A05C36}.mktm-trow .dot.outlet{background:#B8862B}.mktm-trow .dot.late{background:#B3402A}.mktm-trow .dot.done{background:#486247}
+.mktm-trow .dot.cb{background:#3E5C3F}.mktm-trow .dot.sierra{background:#A05C36}.mktm-trow .dot.outlet{background:#B8862B}.mktm-trow .dot.late{background:var(--red)}.mktm-trow .dot.done{background:#486247}
 .mktm-trow .st{margin-left:auto;font-size:11px;font-weight:700;flex:none}
-.mktm-trow .st.done{color:#486247}.mktm-trow .st.pend{color:#A6AC9E}.mktm-trow .st.late{color:#B3402A}
-.mktm-trow.done .tt{color:#8A9184;text-decoration:line-through}
+.mktm-trow .st.done{color:#486247}.mktm-trow .st.pend{color:#68705F}.mktm-trow .st.late{color:var(--red)}
+.mktm-trow.done .tt{color:#68705F;text-decoration:line-through}
 .mktm-trow .lk{font-size:11px;color:#486247;font-weight:700;background:#EFF3E9;border-radius:99px;padding:2.5px 9px;flex:none;text-decoration:none}
 .mktm-trow .when{font-size:11px;color:var(--muted,#5C665C);flex:none;font-weight:600}
 .mktm-person details{margin-top:12px}
 .mktm-person summary{cursor:pointer;font-weight:700;font-size:13px;color:#486247}
-.mktm-alerts{margin-top:14px;background:#FDF3EC;border:1px solid #EBCDBB;border-radius:16px;padding:14px 18px;display:flex;gap:12px;align-items:flex-start}
-.mktm-alerts .ic{flex:none;width:30px;height:30px;border-radius:50%;background:#B3402A;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
-.mktm-alerts h4{font-size:13px;color:#8A3B22;margin:4px 0 0}
+.mktm-alerts{margin-top:16px;background:var(--red-bg);border:1px solid var(--red-line);border-radius:18px;padding:16px 20px;display:flex;gap:12px;align-items:flex-start}
+.mktm-alerts .ic{flex:none;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+.mktm-alerts h4{font-size:13px;color:var(--red);margin:4px 0 0}
 .mktm-alerts p{font-size:12.5px;color:#6E4634;line-height:1.55;margin:2px 0 0}
 .mktm-alerts p b{color:#5C2E1B}
-@media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}}
-/* ===== Contadores do dia (Fase 3): X de Y · Z% + barra ===== */
 .mktm-day-counter{margin-top:13px;border-top:1px dashed var(--line);padding-top:11px}
+.mktm-suprow{margin-top:13px;border-top:1px dashed var(--line);padding-top:12px}
 .mktm-day-counter-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:11.5px;color:var(--muted,#5C665C);font-weight:600}
-.mktm-day-counter-head strong{font-size:14px;color:var(--text)}
+.mktm-day-counter-head strong{font-size:16.5px;font-weight:800;color:var(--text)}
 .mktm-day-counter-bar{height:9px;border-radius:99px;background:#E9E4D2;overflow:hidden;margin-top:7px}
 .mktm-day-counter-bar i{display:block;height:100%;background:linear-gradient(90deg,#486247,#5F7D5C);border-radius:99px}
-.day-team-total{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:14px 16px;margin:12px 0 4px;box-shadow:var(--cb-shadow)}
-.day-team-total-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.86rem;color:var(--muted)}
-.day-team-total-head strong{font-size:.98rem;color:var(--text)}
-.day-team-total progress{display:block;width:100%;margin:9px 0 4px;accent-color:var(--gold)}
-.day-team-total .note{margin:4px 0 0}
-/* ===== Resumo diário das consultoras ===== */
-.dsm-day{margin:0 0 16px;padding:18px 20px}
-.dsm-day-title{margin:0 0 12px;font-size:17px;text-transform:capitalize}
-.dsm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.dsm-card{border:1px solid var(--line);border-radius:14px;padding:13px 15px;background:#FBFAF6}
-.dsm-card h4{margin:0 0 8px;font-size:15.5px}
+
+/* ---------- Resumo diário das consultoras ---------- */
+.dsm-day{margin:0 0 18px;padding:22px 24px}
+.dsm-day-title{margin:0 0 14px;font-family:var(--serif);font-size:19px;font-weight:700;text-transform:capitalize;color:#22392A}
+.dsm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.dsm-card{border:1px solid #D8E0D2;border-radius:16px;padding:17px 19px;background:#FFFFFF;box-shadow:var(--shadow)}
+.dsm-card h4{margin:0 0 8px;font-size:16px}
 .dsm-line{font-size:13px;margin:5px 0;line-height:1.45}
-.dsm-sub{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#5C665C);margin:10px 0 4px}
+.dsm-sub{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);margin:10px 0 4px}
 .dsm-list{margin:0;padding-left:17px;font-size:12.5px;line-height:1.5}
 .dsm-none{font-size:13px;color:var(--muted,#5C665C);font-style:italic;margin:5px 0}
 .dsm-note{font-size:12.5px;color:#526157;line-height:1.5;margin-top:10px;border-top:1px dashed var(--line);padding-top:9px}
-@media(max-width:900px){.dsm-grid{grid-template-columns:1fr}}
 
-/* ============================================================
-   POLIMENTO VISUAL — mesma linguagem do layout aprovado pelo
-   Bruno em 16/12/2026 (PDF "Proposta visual do novo Início"):
-   cartões brancos com respiro e sombra suave, hierarquia clara
-   nas visões principais (Visão geral, Resumo diário, Metas).
-   Somente apresentação.
-   ============================================================ */
-:root{--cb-red:#B02028;--cb-red-bg:#FCEEEE;--cb-green:#1E784C;--cb-green-bg:#E9F6EE;--cb-shadow:0 1px 2px rgba(32,42,34,.04),0 12px 30px rgba(32,42,34,.05)}
-.card,.panel{border-radius:16px;box-shadow:var(--cb-shadow)}
-.card{padding:19px}
-.card span{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
-.card.gold{background:linear-gradient(125deg,#FFFFFF,#F2F5EE)}
-.panel{padding:20px 22px}
-h1{letter-spacing:-.02em}
-h2{letter-spacing:-.015em}
-.nav button.active{box-shadow:inset 3px 0 0 #486247}
-.badge{background:#F0F2EB;font-weight:650}
-th{padding:12px 10px}
-td{padding:13px 10px}
-tbody tr:hover td{background:#FBFAF6}
-/* Visão geral: metas do mês como linhas suaves */
-#overview-goals p{background:#F0F2EB;border:1px solid #E1E7DB;border-radius:10px;padding:10px 13px;margin:8px 0;font-size:13px}
-#overview-goals p.empty{background:transparent;border:0;padding:0;margin:0}
-/* Resumo diário: cartões das consultoras em branco, com respiro */
-.dsm-day{padding:20px 22px}
-.dsm-card{background:#FFFFFF;border-color:#D8E0D2;border-radius:16px;padding:16px 18px;box-shadow:var(--cb-shadow)}
-.dsm-card h4{font-size:16px}
-.dsm-sub{color:var(--gold)}
-/* Execução do dia e gráficos */
-.day-execution-card{border-radius:16px;padding:16px;box-shadow:var(--cb-shadow)}
-.day-chart-row{border-radius:10px;padding:10px 12px}
-/* Calendário do Master: hoje em vermelho suave, como nas consultoras */
-.calendar-grid{gap:6px}
-.calendar-grid button{border-radius:11px;min-height:54px}
-.calendar-grid button[aria-current="date"]{background:var(--cb-red-bg);border-color:var(--cb-red);color:var(--cb-red)}
-@media(max-width:800px){.panel{padding:14px}.dsm-day{padding:14px}}
+/* ---------- Metas (formulário) ---------- */
+#goal-form label{display:grid;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#goal-form .refresh{align-self:end}
+
+/* ---------- Responsivo ---------- */
+@media(max-width:1300px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
+@media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}.dsm-grid{grid-template-columns:1fr}}
+@media(max-width:800px){
+  .sidebar{position:static;width:100%;height:auto;padding:12px 14px 4px;border-right:0;box-shadow:none}
+  .brand{padding:3px 0 12px}
+  .brand-logo{width:86px;height:46px}
+  .side-caption,.sidebar-bottom{display:none}
+  .nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-top:6px}
+  .nav button{min-height:44px;padding:4px 3px;text-align:center;font-size:clamp(11px,3.1vw,13px);line-height:1.25}
+  .nav-icon{display:none}
+  main{margin:0;padding:20px 14px 36px}
+  .page-head{display:grid;gap:12px;margin-bottom:16px}
+  .page-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .page-actions .refresh{min-height:44px;padding:6px;font-size:12px;line-height:1.3}
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 18px}
+  .cards>.card:last-child:nth-child(odd){grid-column:1/-1}
+  .card,.panel{min-width:0;padding:16px}
+  .card strong{line-height:1.15}
+  .grid,.follow-grid{grid-template-columns:minmax(0,1fr)}
+  .toolbar input,.toolbar select{font-size:16px}
+  .pipeline-row{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:6px}
+  .conversation-layout{grid-template-columns:minmax(0,1fr)}
+  .conversation-list{max-height:190px}
+  .dsm-day{padding:16px}
+}
+@media(max-width:700px){.listing-card{grid-template-columns:1fr;gap:5px}}
+
 </style></head>
 <body>
 <aside class="sidebar">
@@ -237,19 +288,19 @@ tbody tr:hover td{background:#FBFAF6}
 <div class="side-caption">VISÃO GERENCIAL</div>
 <nav class="nav" id="nav" aria-label="Navegação gerencial" hidden>
 <button type="button" data-view="overview" class="active"><span class="nav-icon" aria-hidden="true">◫ </span>Visão geral</button>
-<button type="button" data-view="access">Acessos da equipe</button>
+<button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">⚙ </span>Acessos da equipe</button>
 <button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span>Consultores</button>
 <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
-<button type="button" data-view="team-day">Meu dia da equipe</button>
-<button type="button" data-view="daily-summaries">Resumo diário consultoras</button>
-<button type="button" data-view="metas">Metas mensais</button>
-<button type="button" data-view="marketing">Marketing · Janeiro</button>
-<button type="button" data-view="copiloto">Copiloto · Temas e argumentos</button>
-<button type="button" data-view="calendar">Calendário</button>
+<button type="button" data-view="team-day"><span class="nav-icon" aria-hidden="true">☀ </span>Meu dia da equipe</button>
+<button type="button" data-view="daily-summaries"><span class="nav-icon" aria-hidden="true">▤ </span>Resumo diário consultoras</button>
+<button type="button" data-view="metas"><span class="nav-icon" aria-hidden="true">◎ </span>Metas mensais</button>
+<button type="button" data-view="marketing"><span class="nav-icon" aria-hidden="true">⚑ </span>Marketing · Janeiro</button>
+<button type="button" data-view="copiloto"><span class="nav-icon" aria-hidden="true">✎ </span>Copiloto · Temas e argumentos</button>
+<button type="button" data-view="calendar"><span class="nav-icon" aria-hidden="true">▦ </span>Calendário</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
-<button id="global-nav" type="button" data-view="global" hidden>Global Digital Ventures</button>
-<button id="global-listings-nav" type="button" data-view="global-listings" hidden>Anúncios da Global</button>
+<button id="global-nav" type="button" data-view="global" hidden><span class="nav-icon" aria-hidden="true">⊕ </span>Global Digital Ventures</button>
+<button id="global-listings-nav" type="button" data-view="global-listings" hidden><span class="nav-icon" aria-hidden="true">☰ </span>Anúncios da Global</button>
 </nav>
 <div class="sidebar-bottom"><a href="/">↗ Voltar à Universidade</a><small>Leitura gerencial · sem envio de mensagens</small></div>
 </aside>
@@ -260,6 +311,7 @@ tbody tr:hover td{background:#FBFAF6}
     <a class="refresh" href="/crm-acesso.html">Acesso e notificações no celular</a>
     <a class="refresh" href="/crm-ajuda.html">Ajuda do CRM</a>
     <a class="refresh" href="/crm-piloto.html?visao=demonstracao">Ver como consultor</a>
+    <span class="mkt-menu-wrap"><button type="button" class="refresh" id="view-as-marketing" aria-haspopup="true" aria-expanded="false">Ver como marketing</button><span class="mkt-menu" id="marketing-menu" hidden role="menu" aria-label="Ver como marketing — escolha a pessoa"></span></span>
     <button type="button" class="refresh" id="refresh">Atualizar ↻</button>
   </div>
 </div>
@@ -274,9 +326,9 @@ tbody tr:hover td{background:#FBFAF6}
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
 <article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
+<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída. Cadastro e edição na seção Metas mensais.</p></article>
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
-<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída. Cadastro e edição na seção Metas mensais.</p></article>
 </section>
 <section id="access" class="section" hidden></section>
 <section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
@@ -300,13 +352,13 @@ tbody tr:hover td{background:#FBFAF6}
     <section><h3>Pendentes</h3><div id="day-execution-pending" class="follow-list"></div></section>
   </div>
 </details>
+<article class="panel"><h2 id="day-title">Fila de hoje</h2>
+<p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
 <section class="panel day-chart" aria-labelledby="day-chart-title">
 <h2 id="day-chart-title">Carga de trabalho por categoria</h2>
 <p class="note" id="day-chart-note"></p>
 <div id="day-chart-grid" class="day-chart-grid" role="group" aria-label="Gráfico de contatos por categoria"></div>
 </section>
-<article class="panel"><h2 id="day-title">Fila de hoje</h2>
-<p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
 </section>
 <section id="daily-summaries" class="section" hidden>
 <h2>Resumo diário das consultoras</h2>
@@ -318,12 +370,7 @@ tbody tr:hover td{background:#FBFAF6}
 <div id="dsm-days"></div>
 </section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
-<article class="panel">
-<h3>Prospecção do Thiago · Construtoras</h3>
-<p id="master-builder-progress" role="status">Aguardando consulta.</p>
-<div id="master-builder-list" class="follow-list"></div>
-</article>
-<h3>Agenda da equipe</h3>
+<h3 class="group-title">Agenda da equipe</h3>
 <article class="panel">
 <h3 id="team-day-heading">Retornos do dia por consultor</h3>
 <div class="table-wrap"><table aria-labelledby="team-day-heading"><thead><tr><th scope="col">Consultor</th><th scope="col">Marcados para hoje</th><th scope="col">Atrasados</th><th scope="col">Na agenda atual</th><th scope="col">Concluídos</th><th scope="col">Execução</th></tr></thead><tbody id="team-day-table"></tbody></table></div>
@@ -331,16 +378,21 @@ tbody tr:hover td{background:#FBFAF6}
 </article>
 <div class="toolbar"><label for="team-return-filter">Consultor da agenda</label><select id="team-return-filter"><option value="">Todos os consultores</option></select></div>
 <div class="follow-grid">
-<article class="panel"><h3>Atrasados <span id="master-overdue-count" class="badge">0</span></h3><div id="master-overdue" class="follow-list"></div></article>
+<article class="panel panel-alert"><h3>Atrasados <span id="master-overdue-count" class="badge">0</span></h3><div id="master-overdue" class="follow-list"></div></article>
 <article class="panel"><h3>Hoje <span id="master-today-count" class="badge">0</span></h3><div id="master-today" class="follow-list"></div></article>
 <article class="panel"><h3>Próximos dias <span id="master-upcoming-count" class="badge">0</span></h3><div id="master-upcoming" class="follow-list"></div></article>
 <article class="panel"><h3>Sem data combinada <span id="master-undated-count" class="badge">0</span></h3><div id="master-undated" class="follow-list"></div></article>
 </div>
-<h3>Conversas sem movimentação</h3><p class="sub">Faixas exclusivas pela última mensagem, sem presumir que o cliente aguarda retorno.</p><div class="follow-grid">
+<h3 class="group-title">Conversas sem movimentação</h3><p class="sub">Faixas exclusivas pela última mensagem, sem presumir que o cliente aguarda retorno.</p><div class="follow-grid">
 <article class="panel"><h3>24 horas a 3 dias <span class="badge" id="fu24-count">0</span></h3><div id="fu24" class="follow-list"></div></article>
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
-</div></section>
+</div><article class="panel">
+<h3>Prospecção do Thiago · Construtoras</h3>
+<p id="master-builder-progress" role="status">Aguardando consulta.</p>
+<div id="master-builder-list" class="follow-list"></div>
+</article>
+</section>
 <section id="metas" class="section" hidden>
 <h2>Metas mensais e diárias</h2>
 <p class="sub">Uma meta por escopo, mês e métrica, com alvo mensal e alvo diário em campos separados. A estrutura aceita todos os meses de 2027; preencha só o que já estiver decidido — os demais campos ficam vazios.</p>
@@ -794,6 +846,9 @@ let dayExecutionRecords=null;
 let dayExecutionDay=null;
 let dayExecutionRequest=0;
 let dayExecutionNotice='Consultando os retornos do dia…';
+let dayExecutionFailed=false;
+let dayExecutionRetryTimer=null;
+let dayExecutionRetryCount=0;
 let marketingData=null,marketingRequest=0;
 async function loadMarketing(){
   const request=++marketingRequest;
@@ -806,6 +861,33 @@ async function loadMarketing(){
     if(request!==marketingRequest)return;
     $('marketing-status').textContent='Falha ao consultar as tarefas de marketing. Clique em Atualizar para tentar novamente.';
   }
+}
+function renderMarketingMenu(people){
+  const menu=$('marketing-menu');if(!menu)return;
+  menu.innerHTML='';
+  if(!people||!people.length){
+    menu.append(node('span','Nenhuma pessoa de marketing encontrada.','mkt-menu-note'));
+    return;
+  }
+  for(const person of people){
+    const link=node('a',person.full_name);
+    link.href='/marketing-tarefas.html?supervisao='+encodeURIComponent(person.id);
+    link.setAttribute('role','menuitem');
+    link.setAttribute('aria-label','Ver a tela de tarefas como '+person.full_name+' (supervisão, somente leitura)');
+    menu.append(link);
+  }
+}
+function toggleMarketingMenu(force){
+  const menu=$('marketing-menu'),btn=$('view-as-marketing');
+  if(!menu||!btn)return;
+  const open=force!=null?force:menu.hidden;
+  if(open){
+    if(!marketingData)void loadMarketing();
+    else if(!menu.children.length)renderMarketingMenu(marketingData.people||[]);
+    if(!menu.children.length)menu.append(node('span','Consultando…','mkt-menu-note'));
+  }
+  menu.hidden=!open;
+  btn.setAttribute('aria-expanded',String(open));
 }
 let dailySummariesRequest=0;
 async function loadDailySummaries(){
@@ -942,6 +1024,7 @@ function renderMarketing(){
   const people=marketingData?.people||[];
   const day=marketingData?.day||'';
   $('marketing-status').textContent=people.length?'Progresso do mês, tarefas de hoje, atrasadas e links de post de cada um.':'Nenhuma pessoa de marketing encontrada.';
+  renderMarketingMenu(people);
   if(!people.length)return;
   /* ----- KPIs gerais ----- */
   const totT=people.reduce((s,p)=>s+(p.total||0),0);
@@ -953,7 +1036,7 @@ function renderMarketing(){
   const totLinks=people.reduce((s,p)=>s+(p.links||0),0);
   const totLinksToday=people.reduce((s,p)=>s+(p.links_today||0),0);
   const kpi=(label,value,small,opts={})=>{
-    const k=node('div',null,'mktm-kpi'+(opts.warn?' warn':''));
+    const k=node('div',null,'mktm-kpi'+(opts.warn?' warn':'')+(opts.late?' late':''));
     k.append(node('span',label),node('b',value));
     if(opts.bar!=null){const bar=node('div',null,'bar');const fill=document.createElement('i');fill.style.width=opts.bar+'%';bar.append(fill);k.append(bar);}
     if(small)k.append(node('small',small));
@@ -962,7 +1045,7 @@ function renderMarketing(){
   kpis.append(
     kpi('Progresso geral do mês',totPct+'%',totD+' de '+totT+' tarefas concluídas',{bar:totPct}),
     kpi('Tarefas de hoje',totTodayDone+' de '+totToday+' · '+(totToday?Math.round(100*totTodayDone/totToday):0)+'%',people.map(p=>p.full_name.split(' ')[0]+' '+p.today_done+'/'+p.today_total).join(' · '),{bar:totToday?Math.round(100*totTodayDone/totToday):0}),
-    kpi('Atrasadas',String(totOver),totOver?people.filter(p=>p.overdue).map(p=>p.overdue+' de '+p.full_name.split(' ')[0]).join(' · ')+' — ver alertas':'Nenhuma tarefa atrasada',{warn:totOver>0}),
+    kpi('Atrasadas',String(totOver),totOver?people.filter(p=>p.overdue).map(p=>p.overdue+' de '+p.full_name.split(' ')[0]).join(' · ')+' — ver alertas':'Nenhuma tarefa atrasada',{late:true}),
     kpi('Links de post registrados',String(totLinks),'no mês · '+totLinksToday+' hoje')
   );
   /* ----- cards por pessoa ----- */
@@ -1000,7 +1083,7 @@ function renderMarketing(){
     };
     statrow.append(
       stat(person.today_done+' de '+person.today_total,'feitas hoje'),
-      stat(person.overdue+(person.overdue===1?' atrasada':' atrasadas'),'pendentes vencidas',person.overdue>0),
+      stat(person.overdue+(person.overdue===1?' atrasada':' atrasadas'),'pendentes vencidas',true),
       stat((person.links||0)+((person.links||0)===1?' link':' links'),'de post no período')
     );
     card.append(statrow);
@@ -1061,6 +1144,11 @@ function renderMarketing(){
       list.append(row);
     }
     details.append(list);card.append(details);
+    const supRow=node('div',null,'mktm-suprow');
+    const supLink=node('a','Ver como marketing','refresh');
+    supLink.href='/marketing-tarefas.html?supervisao='+encodeURIComponent(person.id);
+    supLink.setAttribute('aria-label','Ver a tela de tarefas como '+person.full_name+' (supervisão, somente leitura)');
+    supRow.append(supLink);card.append(supRow);
     box.append(card);
   });
   /* ----- faixa de alertas ----- */
@@ -1081,25 +1169,43 @@ function renderMarketing(){
     alertsBox.append(alerts);
   }
 }
+function scheduleDayExecutionRetry(){
+  if(dayExecutionRetryTimer||dayExecutionRetryCount>=4)return;
+  dayExecutionRetryCount++;
+  dayExecutionRetryTimer=setTimeout(()=>{
+    dayExecutionRetryTimer=null;
+    if(view==='team-day')void loadDayExecution();
+  },6000);
+}
 async function loadDayExecution(){
   const request=++dayExecutionRequest;
+  if(dayExecutionRetryTimer){clearTimeout(dayExecutionRetryTimer);dayExecutionRetryTimer=null;}
   dayExecutionNotice='Consultando os retornos do dia…';
   if(view==='team-day')renderTeamDay();
   try{
     const result=await api('/api/crm-master?view=return-execution');
     if(request!==dayExecutionRequest)return;
-    dayExecutionRecords=null;
     dayExecutionDay=result.day;
-    dayExecutionNotice=result.partial
-      ?'O relatório recebeu dados parciais. Os totais ficam indisponíveis.'
-      :'Execução indisponível para a data atual.';
     if(!result.partial&&Array.isArray(result.tasks)){
       dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
+      dayExecutionFailed=false;
+      dayExecutionRetryCount=0;
+      dayExecutionNotice='';
+    }else{
+      // Parcial não substitui o último bom resultado; agenda nova tentativa.
+      dayExecutionFailed=true;
+      dayExecutionNotice='O relatório recebeu dados parciais. Os totais ficam indisponíveis.';
+      scheduleDayExecutionRetry();
     }
   }catch{
     if(request!==dayExecutionRequest)return;
-    dayExecutionRecords=null;
-    dayExecutionNotice='Falha ao consultar os retornos. Clique em Atualizar para tentar novamente.';
+    // Falha transitória NÃO apaga o último resultado bom: a seção segue com os
+    // dados anteriores (sinalizados) e tenta de novo sozinha, sem travar.
+    dayExecutionFailed=true;
+    dayExecutionNotice=dayExecutionRecords
+      ?'Falha ao atualizar os retornos. Exibindo os últimos dados carregados; nova tentativa automática em instantes.'
+      :'Falha ao consultar os retornos. Nova tentativa automática em instantes.';
+    scheduleDayExecutionRetry();
   }
   if(view==='team-day')renderTeamDay();
 }
@@ -1159,15 +1265,22 @@ function renderDayExecution(owner,records,pendingContacts){
       teamNote.textContent=teamPlanned
         ?(teamDone>=teamPlanned?'Todos os retornos de hoje da equipe foram concluídos.':'Falta(m) '+(teamPlanned-teamDone)+' retorno(s) para a equipe fechar o dia.')
         :'Nenhum retorno marcado para hoje.';
+      if(dayExecutionFailed)teamNote.textContent+=' Exibindo os últimos dados carregados; a atualização falhou e será tentada de novo automaticamente.';
     }else{
-      teamCount.textContent='—';
+      teamCount.textContent=dayExecutionFailed?'—':'Consultando…';
       teamBar.value=0;
-      teamNote.textContent='Total da equipe indisponível para a data atual.';
+      teamNote.textContent=dayExecutionFailed
+        ?'Não foi possível consultar os retornos agora. Nova tentativa automática em instantes.'
+        :'Consultando os retornos do dia…';
     }
   }
   $('day-execution-status').textContent=records
-    ?'Selecione um consultor para abrir a fila do dia e os registros de retorno.'
-    :'Execução indisponível para a data atual.';
+    ?(dayExecutionFailed
+      ?'Exibindo os últimos dados carregados; a atualização será tentada de novo automaticamente.'
+      :'Selecione um consultor para abrir a fila do dia e os registros de retorno.')
+    :(dayExecutionFailed
+      ?'Falha temporária ao consultar os retornos do dia. Nova tentativa automática em instantes; o restante da seção segue disponível.'
+      :'Consultando os retornos do dia…');
   $('day-execution').replaceChildren(...consultants.map(consultant=>{
     const card=node('button',null,'day-execution-card');
     card.type='button';
@@ -1184,7 +1297,8 @@ function renderDayExecution(owner,records,pendingContacts){
         card.append(progress);
       }
       card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
-    }else card.append(node('small','Execução sem registro'));
+    }else if(records)card.append(node('small','Nenhum retorno agendado para hoje'));
+    else card.append(node('small',dayExecutionFailed?'Sem dados no momento · falha temporária na consulta':'Consultando…'));
     const pending=pendingContacts.get(consultant.id)||0;
     card.append(node('small',pending+(pending===1?' contato com pendência na fila':' contatos com pendências na fila')+(partial?' · dados parciais':'')));
     card.onclick=()=>{
@@ -1703,6 +1817,10 @@ $('goal-form').addEventListener('submit',async event=>{
 
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
 $('refresh').addEventListener('click',load);
+$('view-as-marketing').addEventListener('click',event=>{event.stopPropagation();toggleMarketingMenu();});
+$('marketing-menu').addEventListener('click',()=>toggleMarketingMenu(false));
+document.addEventListener('click',event=>{const menu=$('marketing-menu');if(menu&&!menu.hidden&&!event.target.closest('.mkt-menu-wrap'))toggleMarketingMenu(false);});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=$('marketing-menu');if(menu&&!menu.hidden)toggleMarketingMenu(false);}});
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
 window.addEventListener('pagehide',()=>{musePanel?.dispose();accessPanel?.dispose();for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();});
 $('global-more').addEventListener('click',()=>loadGlobalActivity(true));

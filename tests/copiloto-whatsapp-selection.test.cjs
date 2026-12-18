@@ -111,6 +111,9 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let finishTabLookup;
   let onRuntimeMessage;
   let onTabActivated;
+  let onTabUpdated;
+  let onTabRemoved;
+  let followedTabStatus = 'complete';
   let panelWindowHasTab = true;
   const tabQueries = [];
   const followReads = [];
@@ -130,6 +133,8 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
     runtime: { id: 'fixture-extension', onMessage: { addListener: handler => { onRuntimeMessage = handler; } } },
     tabs: {
       onActivated: { addListener: handler => { onTabActivated = handler; } },
+      onUpdated: { addListener: handler => { onTabUpdated = handler; } },
+      onRemoved: { addListener: handler => { onTabRemoved = handler; } },
       query: async filters => {
         tabQueries.push(filters);
         if (holdTabLookup) {
@@ -137,7 +142,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           return new Promise(resolve => { finishTabLookup = resolve; });
         }
         if (filters.lastFocusedWindow) return [{ id: 44, windowId: 8 }];
-        return panelWindowHasTab ? [{ id: 1, windowId: 7 }] : [];
+        return panelWindowHasTab ? [{ id: 1, windowId: 7, status: followedTabStatus }] : [];
       },
       sendMessage: async (_tab, message) => {
         whatsappReads++;
@@ -371,6 +376,38 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('contact').value, 'bruno');
   assert.match(element('live-advice').textContent, /combinar retorno/);
   assert.equal(element('unlink-chat').hidden, false);
+
+  await element('generate').events.click();
+  assert.ok(element('draft').value);
+  assert.equal(element('live-advice').hidden,false);
+  onTabUpdated?.(44,{status:'loading'});
+  onTabUpdated?.(1,{title:'A mesma conversa'});
+  assert.equal(element('contact').value,'bruno','Atualizações de outra aba ou do título preservam a conversa.');
+
+  followedTabStatus='loading';
+  onTabUpdated?.(1,{status:'loading'});
+  assert.equal(element('contact').value,'','Recarregar a aba em uso limpa o contato imediatamente.');
+  assert.equal(element('draft').value,'');
+  assert.equal(element('live-advice').hidden,true);
+  const readsDuringReload=whatsappReads;
+  await timers[900]();
+  assert.equal(whatsappReads,readsDuringReload,'O painel aguarda a aba concluir a navegação.');
+  assert.equal(element('contact').value,'');
+  followedTabStatus='complete';
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value,'bruno','Identifica de novo a conversa após a navegação.');
+
+  await element('generate').events.click();
+  assert.ok(element('draft').value);
+  panelWindowHasTab=false;
+  onTabRemoved?.(1);
+  assert.equal(element('contact').value,'','Fechar a aba em uso limpa o contato imediatamente.');
+  assert.equal(element('draft').value,'');
+  assert.equal(element('live-advice').hidden,true);
+  panelWindowHasTab=true;
+  await timers[900]();
+  await flush();
 
   // A conversa muda antes de o próximo ciclo automático detectar a troca.
   await element('generate').events.click();

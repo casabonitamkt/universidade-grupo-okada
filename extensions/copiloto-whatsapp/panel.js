@@ -291,6 +291,13 @@ chrome.runtime?.onMessage?.addListener((message,sender)=>{
 chrome.tabs.onActivated?.addListener(({tabId,windowId})=>{
   if(windowId===panelWindowId&&tabId!==followTabId)hidePreviousConversation();
 });
+chrome.tabs.onUpdated?.addListener((tabId,{status,discarded})=>{
+  if(tabId===followTabId&&(status==='loading'||status==='unloaded'||discarded===true))
+    hidePreviousConversation();
+});
+chrome.tabs.onRemoved?.addListener(tabId=>{
+  if(tabId===followTabId)hidePreviousConversation();
+});
 let nameCandidate=null,confirmedConversation=null,activeConfirmation=null;
 const reconnectAttempts=new Map();
 
@@ -317,6 +324,8 @@ async function readWhatsApp(type='okada-active-chat',requestId){
   if(stale()||tab?.id==null)return null;
   if(panelWindowId===null&&Number.isInteger(tab.windowId))panelWindowId=tab.windowId;
   if(type==='okada-follow-chat')followTabId=tab.id;
+  if(tab.status==='loading'||tab.status==='unloaded'||tab.discarded)
+    return type==='okada-follow-chat'?{reason:'changing'}:null;
   const message={type};
   try{
     return await chrome.tabs.sendMessage(tab.id,message);

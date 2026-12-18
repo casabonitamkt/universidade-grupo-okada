@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.51 para homologação no Chrome
+Versão 0.3.52 para homologação no Chrome
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
@@ -7,13 +7,16 @@ Versão 0.3.51 para homologação no Chrome
    pasta copiloto-whatsapp-homologacao que contém manifest.json.
 3. Recarregue o WhatsApp Web e abra o Copiloto pelo ícone C. Se o painel pedir,
    use a conta do consultor com o contato atribuído no CRM.
-4. Deixe marcadas as opções de seguir a conversa aberta e de sugestões ao vivo.
+4. Marque a opção de seguir a conversa aberta. Para testar só a seleção,
+   deixe as sugestões ao vivo desmarcadas.
    Se o WhatsApp exibir só o nome e houver um único contato correspondente,
    confira o nome e clique em Confirmar contato e acompanhar.
 5. Se o nome estiver diferente, selecione manualmente o contato correto e use
    Vincular conversa aberta ao contato selecionado para confirmar o atendimento.
 6. Abra outra conversa. O Copiloto deve retirar a sugestão anterior e, conforme
    a identificação disponível, selecionar o novo contato ou pedir confirmação.
+7. Recarregue ou feche a aba acompanhada. O painel deve limpar a conversa
+   e o rascunho. Após a recarga, deve identificar a conversa novamente.
 
 Para contatos salvos pelo nome, o Copiloto usa o botão de informações do
 WhatsApp para consultar o telefone e acompanha o cadastro enquanto a mesma
@@ -72,4 +75,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.51, reative a versão anterior e recarregue a aba.
+Para voltar, desative a 0.3.52, reative a versão anterior e recarregue a aba.
