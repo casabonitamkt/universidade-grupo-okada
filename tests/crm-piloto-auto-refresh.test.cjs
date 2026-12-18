@@ -93,7 +93,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       };
       const q={filter:null,
         updated:null,
-        select(){return this},
+        select(fields){this.fields=fields?.split(',');return this},
         in(column,values){this.productLeadIds=values;return this},
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
@@ -123,7 +123,14 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
         limit(max,options){
           if(options?.referencedTable){this.embeddedLimit={max,...options};return this}
           requests.push({table,filter:this.filter,embeddedFilters:this.embeddedFilters,embeddedOrder:this.embeddedOrder,embeddedLimit:this.embeddedLimit});
-          if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+          if(table==='crm_pilot_leads'){
+            const data=leads.map(lead=>{
+              const row={...lead};
+              if(!this.fields?.includes('is_test'))delete row.is_test;
+              return row;
+            });
+            return Promise.resolve({data,error:null});
+          }
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
               const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
@@ -471,6 +478,33 @@ test('indicadores premium derivam de contatos reais, não números de exemplo',a
   assert.equal(h.elements.get('result-total').textContent,'2');
   assert.equal(h.elements.get('kpi-won').textContent,'1');
   assert.equal(h.elements.get('result-conversion').textContent,'50%');
+});
+test('testes marcados ficam visíveis e fora dos indicadores comerciais da consultora',async()=>{
+  const h=harness();
+  h.leads.push(
+    {id:'test-muse-no-prefix',source:'muse',display_name:'Contato marcado para teste',is_test:true,stage:'novo'},
+    {id:'test-simulator',source:'simulador',display_name:'Contato do simulador',is_test:true,stage:'novo'},
+    {id:'legacy-test',source:'muse',display_name:'[TESTE MUSE] Contato de teste antigo',stage:'novo'}
+  );
+  await settle();
+  assert.equal(h.elements.get('result-total').textContent,'1');
+  const conversations=h.elements.get('leads').textContent;
+  assert.match(conversations,/Contato marcado para teste.*TESTE FICTÍCIO/);
+  assert.match(conversations,/Contato do simulador.*TESTE FICTÍCIO/);
+  assert.match(conversations,/Contato de teste antigo.*TESTE FICTÍCIO/);
+});
+test('meta do mês da consultora ignora testes marcados e o prefixo legado',()=>{
+  const definitions=js.split('\n').filter(line=>
+    /^(const isMuseTest=|const isTestLead=|const businessLeads=)/.test(line)).join('\n');
+  const goal=js.slice(js.indexOf('function myGoalCount('),js.indexOf('async function loadMyGoals('));
+  const now=new Date().toISOString();
+  const leads=[
+    {source:'zapi',created_at:now},
+    {source:'muse',is_test:true,created_at:now},
+    {source:'muse',display_name:'[TESTE MUSE] Contato de teste antigo',created_at:now}
+  ];
+  const count=new Function('leads',definitions+';'+goal+";return myGoalCount('leads_atendidos',false);")(leads);
+  assert.equal(count,1);
 });
 test('seleção de contato prepara contexto para IA sem enviar nem copiar mensagem automaticamente',async()=>{
   const h=harness();await settle();

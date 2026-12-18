@@ -110,6 +110,24 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="result-proposals-value-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
+test('Master lê a marca de teste da carteira e a aplica aos indicadores',async()=>{
+  const h=harness(BRUNO);
+  try{
+    await handler(h.request,mockRes());
+    const portfolio=new URL(h.calls.find(call=>call.url.includes('/crm_pilot_leads?')).url);
+    assert.ok(portfolio.searchParams.get('select').split(',').includes('is_test'));
+  }finally{h.restore()}
+  const definitions=html.split('\n').filter(line=>
+    /^(const isMuseTest=|const isTestLead=|const businessLeads=)/.test(line)).join('\n');
+  const leads=[
+    {id:'regular',source:'zapi'},
+    {id:'flagged',source:'muse',is_test:true,display_name:'Contato sem prefixo'},
+    {id:'simulation',source:'simulador',is_test:true},
+    {id:'legacy-test',source:'muse',display_name:'[TESTE MUSE] Contato antigo'}
+  ];
+  const filtered=new Function('leads',definitions+';return businessLeads();')(leads);
+  assert.deepEqual(filtered.map(lead=>lead.id),['regular']);
+});
 test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
   await handler({method:'POST',headers:{},query:{}},res);
