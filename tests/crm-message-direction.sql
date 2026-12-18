@@ -42,7 +42,9 @@ INSERT INTO public.crm_pilot_leads VALUES
   (3, '22222222-2222-4222-8222-222222222222'),
   (4, '22222222-2222-4222-8222-222222222222'),
   (5, '11111111-1111-4111-8111-111111111111'),
-  (6, '22222222-2222-4222-8222-222222222222');
+  (6, '22222222-2222-4222-8222-222222222222'),
+  (7, '33333333-3333-4333-8333-333333333333'),
+  (8, '33333333-3333-4333-8333-333333333333');
 INSERT INTO public.crm_pilot_messages (lead_id, source, direction, kind, event_at) VALUES
   (1, 'zapi', 'entrada', 'text', '2026-12-16 12:00Z'),
   (1, 'zapi', 'saida', 'reaction', '2026-12-16 12:01Z'),
@@ -54,7 +56,12 @@ INSERT INTO public.crm_pilot_messages (lead_id, source, direction, kind, event_a
   (2, 'zapi', 'entrada', 'unknown', '2026-12-16 12:02Z'),
   (3, 'zapi', 'entrada', 'protocol', '2026-12-16 12:01Z'),
   -- Uma saída técnica isolada não indica atendimento.
-  (5, 'zapi', 'saida', 'protocol', '2026-12-17 12:45Z');
+  (5, 'zapi', 'saida', 'protocol', '2026-12-17 12:45Z'),
+  -- O total da nova carteira empata, mas a fila precisa trocar os contatos.
+  (7, 'zapi', 'entrada', 'button_response', '2026-12-18 16:00Z'),
+  (7, 'zapi', 'saida', 'protocol', '2026-12-18 16:01Z'),
+  (8, 'zapi', 'saida', 'text', '2026-12-18 16:00Z'),
+  (8, 'zapi', 'entrada', 'protocol', '2026-12-18 16:01Z');
 
 -- No mesmo segundo do provedor, o UUID mais alto pode ter sido gravado antes.
 -- Se a gravação também empatar, o UUID apenas estabiliza a escolha.
@@ -76,7 +83,7 @@ BEGIN
   SELECT array_agg(public.crm_last_message_direction(lead) ORDER BY lead.id)
   INTO actual FROM public.crm_pilot_leads AS lead;
 
-  IF actual IS DISTINCT FROM ARRAY['entrada', 'saida', NULL, 'entrada', NULL, 'saida']::text[] THEN
+  IF actual IS DISTINCT FROM ARRAY['entrada', 'saida', NULL, 'entrada', NULL, 'saida', 'entrada', 'saida']::text[] THEN
     RAISE EXCEPTION 'Unexpected CRM directions: %', actual;
   END IF;
 
@@ -97,7 +104,8 @@ BEGIN
   FOR scenario IN
     SELECT * FROM (VALUES
       ('11111111-1111-4111-8111-111111111111', ARRAY['1:entrada', '2:saida', '5:sem histórico']),
-      ('22222222-2222-4222-8222-222222222222', ARRAY['3:sem histórico', '4:entrada', '6:saida'])
+      ('22222222-2222-4222-8222-222222222222', ARRAY['3:sem histórico', '4:entrada', '6:saida']),
+      ('33333333-3333-4333-8333-333333333333', ARRAY['7:entrada', '8:saida'])
     ) AS cases(user_id, expected)
   LOOP
     PERFORM set_config('crm_fixture.user_id', scenario.user_id, true);
@@ -118,7 +126,7 @@ BEGIN
   EXECUTE (SELECT definition FROM crm_direction_before);
   SELECT array_agg(public.crm_last_message_direction(lead) ORDER BY lead.id)
   INTO actual FROM public.crm_pilot_leads AS lead;
-  IF actual IS DISTINCT FROM ARRAY['saida', 'entrada', 'entrada', 'saida', 'saida', 'saida']::text[] THEN
+  IF actual IS DISTINCT FROM ARRAY['saida', 'entrada', 'entrada', 'saida', 'saida', 'saida', 'saida', 'entrada']::text[] THEN
     RAISE EXCEPTION 'Rollback did not restore the previous directions: %', actual;
   END IF;
 END;

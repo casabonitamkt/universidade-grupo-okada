@@ -414,6 +414,13 @@ test('Universidade apresenta CRM em ambos os modos, preservando Master e consult
   assert.match(university,/ABRIR MEU CRM/);
 });
 
+test('Universidade oferece CRM · Marketing na home de quem é marketing, sem mexer nos demais papéis',()=>{
+  const university=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
+  assert.ok(university.includes("if(profile.role==='marketing')items.splice(2,0,{id:'crmmkt',icon:'▦',label:'CRM · Marketing'})"));
+  assert.ok(university.includes("if(id==='crmmkt'){window.location.assign('/marketing-tarefas.html');return}"));
+  assert.ok(university.includes("items.splice(1,0,{id:'crm',icon:'▣',label:'CRM · Atendimentos'})"));
+});
+
 test('CRM premium oferece menu, visão geral, follow-up e resultados sem dados fictícios',()=>{
   for(const view of ['inicio','conversas','leads','clientes','propostas','followup','resultados']){
     assert.match(html,new RegExp('data-crm-view="'+view+'"'));
