@@ -371,7 +371,8 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const callsBeforeConnection = fetch.mock.callCount();
   for (const [status, expected] of [
     ['connected', 'connected'], ['connecting', 'connecting'], ['disconnected', 'disconnected'],
-    ['logged_out', 'logged_out'], ['banned', 'banned'], [undefined, 'unknown'], ['estado privado fictício', 'unknown']
+    ['logged_out', 'logged_out'], ['banned', 'banned'], [undefined, 'unknown'],
+    ['estado privado fictício', 'unknown'], [{ reason: 'detalhe privado fictício' }, 'unknown']
   ]) {
     assert.equal((await deliver({ ...event, payload: { ...event.payload, status } })).code, 204);
     assert.deepEqual(logs.at(-1), {
@@ -409,7 +410,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   assert.equal(fetch.mock.callCount(), callsBeforeConnection);
 
   const serialized = JSON.stringify(logs);
-  for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'fake-group-id', 'fixture@g.us', 'valor arbitrário privado', 'motivo privado fictício', 'estado privado fictício']) {
+  for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'fake-group-id', 'fixture@g.us', 'valor arbitrário privado', 'motivo privado fictício', 'estado privado fictício', 'detalhe privado fictício']) {
     assert.equal(serialized.includes(value), false);
   }
 });
