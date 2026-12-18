@@ -1204,3 +1204,14 @@ test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela 
   assert.equal(qualification.hidden,true);
   assert.equal(h.elements.get('send-panel').hidden,false,'Envio legado conserva o comportamento');
 });
+
+test('supervisão exibe selo AO VIVO com o horário da última atualização a cada ciclo de 15s',async()=>{
+  const h=harness({supervision:{id:'carteira-a'}});
+  await settle();
+  assert.equal(h.intervals.length,1);
+  assert.equal(h.intervals[0].ms,15000);
+  assert.match(h.elements.get('status').textContent,/Supervisão de Consultora fictícia · somente leitura/);
+  assert.match(h.elements.get('sync').textContent,/● AO VIVO · Supervisão · última atualização às \d{2}:\d{2}:\d{2}/);
+  await h.intervals[0].cb();await settle();
+  assert.match(h.elements.get('sync').textContent,/● AO VIVO · Supervisão · última atualização às \d{2}:\d{2}:\d{2}/,'selo se renova a cada ciclo, sem recarregar a página');
+});
