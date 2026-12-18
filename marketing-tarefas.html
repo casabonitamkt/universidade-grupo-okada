@@ -22,6 +22,8 @@
 .mkt-brand b{color:#F3EFE3}
 .mkt-sync{font-size:10.5px;color:#B9C6B4;display:flex;align-items:center;gap:5px}
 .mkt-sync i{width:7px;height:7px;border-radius:50%;background:#8FC97F;display:inline-block}
+.mkt-sync.live i{animation:mkt-live-pulse 1.6s ease-in-out infinite}
+@keyframes mkt-live-pulse{0%,100%{opacity:1}50%{opacity:.3}}
 .mkt-who{display:flex;gap:12px;align-items:center;margin-top:16px}
 .mkt-avatar{width:52px;height:52px;flex:none;border-radius:16px;background:linear-gradient(140deg,#C9A86A,#A37F45);color:#22392A;display:flex;align-items:center;justify-content:center;font-family:Fraunces,Georgia,serif;font-weight:700;font-size:20px;box-shadow:inset 0 0 0 2px #ffffff33}
 .mkt-whotxt h1{font-size:21px;line-height:1.1;font-weight:700;margin:0;color:#F3EFE3;letter-spacing:0}
@@ -463,6 +465,8 @@ let filter='hoje',viewMode='lista',selDay=null,monthCursor=null,flashId=null;
 let showPlan=false,planningMonth=null,planningLoadedFor=null,planningDirty=false,spendLoadedFor=null,leadsCache=null;
 const SUP_PARAM=new URLSearchParams(location.search).get('supervisao');
 const READONLY=Boolean(SUP_PARAM);
+const SUP_LIVE_MS=20000;
+let supLiveBooted=false,supPollBusy=false;
 
 function status(text,error){const e=$('mkt-status');e.textContent=text||'';e.classList.toggle('error',Boolean(error));}
 /* ---------- datas (aritmética por componentes, sem fuso) ---------- */
@@ -511,18 +515,24 @@ function supFail(msg){
   d.querySelector('p').textContent=msg;
   d.querySelector('.access-actions').innerHTML='<a class="access-button" href="/crm-master.html">← Voltar ao CRM Master</a>';
 }
-async function loadSupervision(){
+function markSupLive(ok){
+  const sync=document.querySelector('.mkt-sync');if(!sync)return;
+  const time=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  sync.classList.add('live');
+  sync.innerHTML=ok?'<i></i>AO VIVO · atualizado às '+time:'<i></i>AO VIVO · falha ao atualizar às '+time+' — tentando de novo';
+}
+async function loadSupervision(fromPoll){
   const {data:sessionData}=await client.auth.getSession();
   const session=sessionData?.session;
-  if(!session){supFail('Entre com a sua conta do CRM Master e volte a esta página para ver a tela do marketing.');return;}
+  if(!session){if(fromPoll){markSupLive(false);return;}supFail('Entre com a sua conta do CRM Master e volte a esta página para ver a tela do marketing.');return;}
   let data=null;
   try{
     const r=await fetch('/api/crm-master?view=marketing',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});
     if(!r.ok)throw new Error('http '+r.status);
     data=await r.json();
-  }catch(e){supFail('Não foi possível carregar os dados do marketing agora. Volte ao CRM Master e tente de novo.');return;}
+  }catch(e){if(fromPoll){markSupLive(false);return;}supFail('Não foi possível carregar os dados do marketing agora. Volte ao CRM Master e tente de novo.');return;}
   const person=(data&&Array.isArray(data.people)?data.people:[]).find(p=>p.id===SUP_PARAM);
-  if(!person){supFail('Pessoa de marketing não encontrada para esta supervisão.');return;}
+  if(!person){if(fromPoll){markSupLive(false);return;}supFail('Pessoa de marketing não encontrada para esta supervisão.');return;}
   me={id:person.id,full_name:person.full_name,role:'marketing'};
   plan=person.plan||null;
   tasks=Array.isArray(person.tasks)?person.tasks.slice():[];
@@ -532,14 +542,29 @@ async function loadSupervision(){
   if(plan){$('mkt-plan').hidden=false;$('mkt-plan-title').textContent=plan.title;$('mkt-plan-desc').textContent=plan.description||'';}
   $('mkt-sup-name').textContent=me.full_name;
   $('mkt-supbar').hidden=false;
-  const sync=document.querySelector('.mkt-sync');if(sync)sync.innerHTML='<i></i>Supervisão';
   $('mkt-signout').hidden=true;
   const foot=document.querySelector('.mkt-foot');
   if(foot)foot.innerHTML='Supervisão do CRM Master · somente leitura<br>Você está vendo a tela de tarefas de '+me.full_name+' exatamente como ela aparece para a equipe de marketing.';
   const today=todaySP();
-  monthCursor=tasks.some(t=>t.scheduled_on.slice(0,7)===today.slice(0,7))?today.slice(0,7):(tasks.length?tasks[0].scheduled_on.slice(0,7):today.slice(0,7));
+  if(!supLiveBooted){
+    monthCursor=tasks.some(t=>t.scheduled_on.slice(0,7)===today.slice(0,7))?today.slice(0,7):(tasks.length?tasks[0].scheduled_on.slice(0,7):today.slice(0,7));
+    supLiveBooted=true;
+  }
   $('mkt-pre').hidden=true;$('mkt-loading').hidden=true;$('mkt-app').hidden=false;
   render();
+  markSupLive(true);
+}
+/* Supervisão ao vivo: recarrega só os dados da visão aberta a cada 20s, sem
+   recarregar a página — preserva a aba/filtro em uso, o mês navegado e a rolagem.
+   Uma falha pontual de rede só marca o selo; nunca derruba a tela aberta. */
+async function supPoll(){
+  if(supPollBusy||document.hidden)return;
+  supPollBusy=true;
+  const y=window.scrollY||0;
+  leadsCache=null;
+  try{await loadSupervision(true);}catch(e){markSupLive(false);}
+  supPollBusy=false;
+  window.scrollTo(0,y);
 }
 async function load(){
   if(SUP_PARAM){await loadSupervision();return;}
@@ -1111,6 +1136,11 @@ $('mkt-month-prev').onclick=()=>{const[y,m]=monthCursor.split('-').map(Number);c
 $('mkt-month-next').onclick=()=>{const[y,m]=monthCursor.split('-').map(Number);const d=new Date(y,m,1);monthCursor=toISO(d.getFullYear(),d.getMonth()+1,1).slice(0,7);render();};
 $('mkt-reload').onclick=()=>{status('Atualizando…');void load();};
 $('mkt-signout').onclick=async()=>{try{await client.auth.signOut({scope:'local'});}catch{}window.location.assign('/crm-acesso.html');};
+if(SUP_PARAM){
+  setInterval(()=>{void supPoll();},SUP_LIVE_MS);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void supPoll();});
+  window.addEventListener('focus',()=>{void supPoll();});
+}
 void load();
 })();
 </script>
