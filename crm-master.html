@@ -253,6 +253,36 @@ video.media-preview{width:min(100%,580px)}
 #goal-form label{display:grid;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 #goal-form .refresh{align-self:end}
 
+/* ---------- Cor por setor (camada visual — 18/12/2026) ----------
+   Pedido do Bruno: o Master do redesign (#309) ficou "muito básico"
+   (claro/neutro demais). Esta camada aplica COR COM HIERARQUIA sobre
+   a estrutura existente — nenhum layout, ordem de bloco, ID ou
+   comportamento muda; são só variáveis, filetes, bordas e barras.
+   Paleta: bronze/dourado da Casa Bonita como destaque; fundo em tom
+   quente sutil; acento por setor — verde da casa (#486247) para
+   consultoras e follow-up, dourado (#A07C2C) para o marketing,
+   bronze (#7D6234) para as metas; os semânticos seguem os da casa:
+   verde #1E784C (hoje/ok) e vermelho #B02028 (atrasado). */
+:root{--bg:#F8F2E7;--panel2:#F3ECDB;--line:#E4DCC6;--gold-strong:#A07C2C;--bronze-soft:#D9C491}
+.brand{box-shadow:inset 0 3px 0 var(--bronze)}
+.section>h2,.panel>h2{border-left:4px solid var(--bronze);padding-left:11px}
+#team-day>h2,#daily-summaries>h2,#followup>h2{border-left-color:#486247}
+#marketing>h2{border-left-color:var(--gold-strong)}
+#metas>h2{border-left-color:var(--bronze)}
+.cards .card{border-top:3px solid #486247}
+.cards .card.gold{background:linear-gradient(125deg,#FFFFFF,#F6ECD4);border-color:#D9C491;border-top-color:var(--bronze)}
+thead th{border-bottom:2px solid var(--bronze-soft)}
+#team-day .panel,#daily-summaries .panel,#followup .panel{border-top:3px solid #486247}
+#metas .panel{border-top:3px solid var(--bronze)}
+#marketing .mktm-kpi,#marketing .mktm-person{border-top:3px solid var(--gold-strong)}
+.mktm-kpi .bar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+.mktm-mbar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+.mktm-day-counter-bar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+#overview-goals p{background:#FAF3E0;border-color:#E3D3AC}
+progress{accent-color:#486247}
+.day-execution-card .day-meter-count{font-family:var(--serif);font-size:1.3rem;font-weight:700;color:#22392A;margin:2px 0 4px}
+.day-execution-card progress{display:block;width:100%;margin:6px 0}
+
 /* ---------- Responsivo ---------- */
 @media(max-width:1300px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
 @media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}.dsm-grid{grid-template-columns:1fr}}
@@ -1288,15 +1318,19 @@ function renderDayExecution(owner,records,pendingContacts){
     card.append(node('strong',consultant.full_name));
     const metrics=summarizeDayExecution(records?.[consultant.id]);
     if(metrics){
-      card.append(node('small',metrics.planned+' retornos previstos · '+metrics.done+' feitos · '+metrics.pending+' pendentes'));
+      // Medidor do dia no formato da casa: "feitos de total · Z%" + barra
+      // SEMPRE renderizada — sem retorno agendado, o medidor mostra
+      // "0 de 0 · 0%" com a barra em 0 (nunca some, nunca estima).
+      const pct=metrics.percent??0;
+      card.append(node('strong',metrics.done+' de '+metrics.planned+' · '+pct+'%','day-meter-count'));
       const progress=node('progress');
-      if(metrics.percent!==null){
-        progress.max=100;
-        progress.value=metrics.percent;
-        progress.setAttribute('aria-label','Percentual de execução de '+consultant.full_name);
-        card.append(progress);
-      }
-      card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
+      progress.max=100;
+      progress.value=pct;
+      progress.setAttribute('aria-label','Execução do dia de '+consultant.full_name+': '+metrics.done+' de '+metrics.planned+' retornos · '+pct+'%');
+      card.append(progress);
+      card.append(node('small',metrics.planned
+        ?metrics.planned+' retornos previstos · '+metrics.done+' feitos · '+metrics.pending+' pendentes'
+        :'Nenhum retorno agendado para hoje'));
     }else if(records)card.append(node('small','Nenhum retorno agendado para hoje'));
     else card.append(node('small',dayExecutionFailed?'Sem dados no momento · falha temporária na consulta':'Consultando…'));
     const pending=pendingContacts.get(consultant.id)||0;
