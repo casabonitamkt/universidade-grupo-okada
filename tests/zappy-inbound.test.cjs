@@ -526,6 +526,29 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     }
   });
 
+  await t.test('mantém o tamanho confirmado do vídeo quando o eco seguinte informa zero', async () => {
+    const id = 'fixture-video-tamanho-zero';
+    const size = 13 * 1024 * 1024;
+    const full = incompleteEcho(id);
+    Object.assign(full.payload.message, {
+      type: 'video', direct_path: '/video-ficticio', media_key: 'fixture-only',
+      mimetype: 'video/mp4', file_length: size
+    });
+    assert.equal((await deliver(full)).body.status, 'stored');
+    const record = saved.get(id);
+    assert.equal(media.get(record.id).file_length, size);
+
+    const partial = structuredClone(full);
+    partial.payload.message.file_length = 0;
+    partial.payload.file_length = '0';
+    assert.equal((await deliver(partial)).body.status, 'duplicate');
+    assert.equal(media.get(record.id).file_length, size);
+    assert.equal(writes.filter(value => value === id).length, 1);
+
+    partial.payload.file_length = String(size);
+    assert.equal(normalizeEvent(partial, instance).mediaLength, size);
+  });
+
   await t.test('mantém a verificação gravada em paralelo e aproveita o formato do eco', async () => {
     const externalId = 'fixture-media-metadata-concurrent';
     const partial = incompleteEcho(externalId);

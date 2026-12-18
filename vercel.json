@@ -18,6 +18,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/bridge-sweep",
+      "schedule": "*/30 * * * *"
+    },
+    {
       "path": "/api/consultant-history-dispatch",
       "schedule": "* * * * *"
     },

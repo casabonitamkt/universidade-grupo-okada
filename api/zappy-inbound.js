@@ -124,10 +124,11 @@ function normalizeEvent(event, expectedInstance) {
   const timestamp = Number.isFinite(numericTimestamp) && numericTimestamp > 1000000000
     ? new Date(numericTimestamp < 100000000000 ? numericTimestamp * 1000 : numericTimestamp).getTime()
     : Date.parse(rawTimestamp || '');
-  const nestedLength = typeof m.file_length === 'string' ? m.file_length.trim() : m.file_length;
-  const rawLength = nestedLength === '' ? p.file_length : (nestedLength ?? p.file_length);
-  const mediaLength = typeof rawLength === 'number' || (typeof rawLength === 'string' && rawLength.trim())
-    ? Number(rawLength) : null;
+  // Um eco parcial pode trazer zero no lugar do tamanho. Só grave um tamanho confirmado.
+  const mediaLength = [m.file_length, p.file_length]
+    .filter(value => typeof value === 'number' || typeof value === 'string')
+    .map(Number)
+    .find(length => Number.isSafeInteger(length) && length > 0 && length <= 52428800) ?? null;
   // For outbound events the push name belongs to the sender, not the lead.
   const customerName = !outbound && typeof m.push_name === 'string' ? m.push_name.trim().slice(0, 100) : '';
   return {
@@ -135,8 +136,7 @@ function normalizeEvent(event, expectedInstance) {
     name: customerName || 'Cliente',
     messageId: rawMessageId, instanceId: p.instance_id, kind, body, mediaName, mediaDownload,
     mimeType:typeof (m.mimetype || p.mime_type) === 'string' ? (m.mimetype || p.mime_type).slice(0,128) : null,
-    mediaLength:Number.isSafeInteger(mediaLength) && mediaLength >= 0 && mediaLength <= 52428800
-      ? mediaLength : null,
+    mediaLength,
     eventAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : new Date().toISOString()
   };
 }
