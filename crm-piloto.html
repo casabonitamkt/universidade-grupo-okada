@@ -1505,15 +1505,30 @@ function renderDayStart(today){
    prospecção, em blocos sequenciais por nome — todo mês a consultora fala com
    todos os arquitetos com telefone. Vale para qualquer mês, sem lista fixa. */
 const ARCHITECT_HOLIDAYS=new Set(['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25']);
+/* Início tardio do ciclo de um mês (chave 'AAAA-MM' → primeiro dia do ciclo).
+   Decisão do Bruno (18/12/2026): a prospecção de arquitetos de janeiro/2027
+   começa em 07/01/2027 para as três consultoras (Aline, Juliana e Grasiele),
+   porque a loja fecha de férias de 21/12/2026 a 03/01/2027 e os contatos de
+   04–06/01/2027 não são cobrados. Naquele mês o ciclo vai de 07/01 a 29/01 e
+   a carteira de cada consultora se distribui só por esses dias úteis; antes
+   de 07/01 o painel mostra o estado honesto de que a prospecção ainda não
+   começou, sem gerar nem cobrar arquiteto do dia. */
+const ARCHITECT_CYCLE_START={'2027-01':'2027-01-07'};
+function architectCycleStart(year,month){
+  return ARCHITECT_CYCLE_START[year+'-'+String(month).padStart(2,'0')]||null;
+}
 let architectsTodayRows=null,architectsTodayLoadedAt=0,architectsTodayLoading=false,architectsTodaySignature='';
 function architectCycleDays(year,month){
   const days=[];
+  const cycleStart=architectCycleStart(year,month);
   const cursor=new Date(Date.UTC(year,month-1,1,12));
   while(cursor.getUTCMonth()===month-1){
     const dow=cursor.getUTCDay();
     const md=String(cursor.getUTCMonth()+1).padStart(2,'0')+'-'+String(cursor.getUTCDate()).padStart(2,'0');
-    if(dow>=1&&dow<=5&&!ARCHITECT_HOLIDAYS.has(md))
-      days.push(architectCalendar.format(cursor));
+    if(dow>=1&&dow<=5&&!ARCHITECT_HOLIDAYS.has(md)){
+      const iso=architectCalendar.format(cursor);
+      if(!cycleStart||iso>=cycleStart)days.push(iso);
+    }
     cursor.setUTCDate(cursor.getUTCDate()+1);
   }
   return days;
@@ -1660,6 +1675,22 @@ function renderArchitectsToday(today){
   const status=el('architects-today-status');
   const footer=el('architects-today-footer');
   const list=el('architects-today-list');
+  const cycleStart=architectCycleStart(year,month);
+  if(cycleStart&&today<cycleStart){
+    /* Antes do início decidido para o ciclo (ex.: 04–06/01/2027): nada é
+       gerado nem cobrado — o painel fica visível com o estado honesto. */
+    const startLabel=cycleStart.split('-').reverse().join('/');
+    status.textContent='A prospecção de arquitetos começa em '+startLabel+'.';
+    el('architects-today-count').textContent='0 de 0 · 0%';
+    const preBar=el('architects-today-bar');
+    preBar.style.width='0%';
+    if(preBar.parentElement)preBar.parentElement.setAttribute('aria-valuenow','0');
+    const startEmpty=node('p','Nenhum arquiteto programado para hoje. A rotação deste mês começa em '+startLabel+'.');
+    startEmpty.className='day-empty';
+    list.replaceChildren(startEmpty);
+    footer.textContent='Cobertura do ciclo: '+covered+' de '+withPhone.length+' arquitetos com telefone já falados neste mês.';
+    return;
+  }
   if(!cycle.length||dayIndex<0){
     status.textContent='O ciclo deste mês terminou. A rotação recomeça no próximo mês.';
     el('architects-today-count').textContent='0 de 0';
