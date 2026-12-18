@@ -302,6 +302,37 @@ async function main() {
     console.log('ok 12 - regressão do adaptador oficial');
   }
 
+  // 13) Lançamento do Embedded Signup: só Master (profile role='admin')
+  // passa — é a trava da página de lançamento e da rota de config.
+  {
+    const { createSignupAdmin } = require('../lib/embedded-signup-admin.cjs');
+    const ADMIN_ID = '4215da90-7c48-4c6b-bd96-af504c9557b5';
+    const fakeIntegration = (userId, profile) => ({
+      ApiError: class extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } },
+      cfg: () => ({ url: 'https://fake.supabase.co', service: 'fake' }),
+      authenticateHuman: async () => {
+        if (!userId) throw new Error('sem token');
+        return userId;
+      },
+      query: (table, filters) => table + '?' + new URLSearchParams(filters),
+      rest: async () => (profile ? [profile] : []),
+    });
+    const req = { headers: { authorization: 'Bearer jwt-falso' } };
+    const okAdmin = createSignupAdmin(fakeIntegration(ADMIN_ID, { id: ADMIN_ID, role: 'admin' }));
+    assert.equal(await okAdmin.requireMasterAdmin(req), ADMIN_ID, 'admin do Master passa');
+    const consultant = createSignupAdmin(fakeIntegration(GRASIELE_ID, { id: GRASIELE_ID, role: 'consultant' }));
+    await assert.rejects(() => consultant.requireMasterAdmin(req), /forbidden/, 'consultora não lança cadastro');
+    const semToken = createSignupAdmin(fakeIntegration(null, null));
+    await assert.rejects(() => semToken.requireMasterAdmin({ headers: {} }), 'sem token não passa');
+    // E a página de lançamento existe no pacote, com SDK + config via API.
+    const page = fs.readFileSync(path.join(__dirname, '..', 'conectar-whatsapp-consultora.html'), 'utf8');
+    assert.ok(page.includes('connect.facebook.net/en_US/sdk.js'), 'página carrega o SDK do Facebook');
+    assert.ok(page.includes('/api/embedded-signup-config'), 'página busca a config na rota protegida');
+    assert.ok(page.includes('/api/embedded-signup-session'), 'página registra os eventos da sessão');
+    assert.ok(!page.includes('WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID'), 'página não embute config_id nem nome de env');
+    console.log('ok 13 - lançamento do signup restrito ao Master');
+  }
+
   console.log('\nTODOS OS TESTES PASSARAM');
 }
 
