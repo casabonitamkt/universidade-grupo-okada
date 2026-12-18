@@ -1,10 +1,21 @@
 'use strict';
 
-// Receives only a controlled Direct test. No customer content is stored.
+// Receives Direct events for the configured store accounts: controlled
+// pilot pairs by default, or any sender on those accounts when
+// BRIDGE_INSTAGRAM_LIVE=true. No customer content is stored or logged.
 const { createHmac, createHash, timingSafeEqual } = require('node:crypto');
 const { configuredPilotPairs } = require('../lib/instagram-pilot.cjs');
 const MAX_BODY = 256 * 1024;
 const ACCOUNT_ID = /^\d{1,30}$/;
+
+// Item de DM com anexo de ÁUDIO de voz (attachments type 'audio'/'voice'):
+// é item VÁLIDO desde 17/12/2026, mesmo quando vem sem mid — antes caía em
+// signed_unsupported_message e a conversa morria em silêncio. Mesma regra
+// do adaptador (lib/instagram-bridge.cjs).
+function hasAudioAttachment(message) {
+  const attachments = Array.isArray(message?.attachments) ? message.attachments : [];
+  return attachments.some(a => a && (a.type === 'audio' || a.type === 'voice'));
+}
 
 function sameToken(actual, expected) {
   if (typeof actual !== 'string' || actual.length > 512) return false;
@@ -27,8 +38,8 @@ async function readBody(req) {
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const logDelivery = reason => {
-    if (req.method === 'POST') console.info('instagram_webhook_delivery', reason);
+  const logDelivery = (reason, detail) => {
+    if (req.method === 'POST') console.info('instagram_webhook_delivery', reason, detail || '');
   };
   const env = process.env;
   if (env.INSTAGRAM_WEBHOOK_ENABLED !== 'true') {
@@ -87,19 +98,26 @@ module.exports = async function handler(req, res) {
     return res.status(400).end();
   }
   const entries = event?.object === 'instagram' && Array.isArray(event.entry) ? event.entry : [];
+  // Modo ao vivo (BRIDGE_INSTAGRAM_LIVE=true): qualquer remetente que fale
+  // com uma das contas configuradas casa com o par da conta. Sem a flag,
+  // só casa o remetente de teste pareado (comportamento original).
+  const live = env.BRIDGE_INSTAGRAM_LIVE === 'true';
   let matched=false;
   for(const {account,tester,label} of pairs){
     const received=entries.some(entry=>entry?.id===account&&Array.isArray(entry.messaging)&&
-      entry.messaging.some(item=>item?.sender?.id===tester&&item?.recipient?.id===account&&
-        typeof item.message?.mid==='string'&&!item.message.is_echo));
+      entry.messaging.some(item=>item?.recipient?.id===account&&
+        (typeof item.message?.mid==='string'||hasAudioAttachment(item.message))&&!item.message.is_echo&&
+        (live?ACCOUNT_ID.test(item?.sender?.id||''):item?.sender?.id===tester)));
     if(received){
       matched=true;
-      console.info('instagram_internal_direct_received',label);
+      console.info(live?'instagram_live_direct_received':'instagram_internal_direct_received',label);
     }
   }
   if(matched){
     // Ponte do pré-atendimento (Direct): nasce desligada e restrita aos
-    // remetentes de teste; nunca quebra o receptor.
+    // remetentes de teste; com BRIDGE_INSTAGRAM_LIVE=true o adaptador
+    // atende clientes reais nas contas configuradas. Nunca quebra o
+    // receptor.
     try {
       const { maybeInstagramBridgeReply } = require('../lib/instagram-bridge.cjs');
       const bridgeStatus = await maybeInstagramBridgeReply(event);
@@ -137,9 +155,9 @@ module.exports = async function handler(req, res) {
           entry.messaging.map(item=>({item,pair:pairs.find(pair=>pair.account===entry.id)})):[]);
         const valid = items.filter(({item,pair})=>item?.recipient?.id===pair.account &&
           typeof item?.sender?.id==='string' && ACCOUNT_ID.test(item.sender.id) &&
-          typeof item?.message?.mid==='string' && !item.message.is_echo);
-        if(valid.length)logDelivery('signed_unauthorized_sender');
-        else logDelivery('signed_unsupported_message');
+          (typeof item?.message?.mid==='string' || hasAudioAttachment(item.message)) && !item.message.is_echo);
+        if(valid.length)logDelivery('signed_unauthorized_sender', valid.map(({item,pair})=>pair.label+':'+item.sender.id).join(','));
+        else logDelivery('signed_unsupported_message', known.map(entry=>entry.id).join(','));
       }
     }
   }

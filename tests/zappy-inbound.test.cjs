@@ -316,6 +316,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const completions = [];
   let concurrentEcho;
   let failMediaWriteFor;
+  let parallelMediaUpdate;
   t.mock.method(console, 'info', (name, details) => logs.push({ name, ...details }));
   t.mock.method(console, 'warn', (name, details) => logs.push({ name, ...details }));
   t.mock.method(globalThis, 'fetch', async (input, options) => {
@@ -326,16 +327,40 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       return Response.json([{ id: lead, owner_consultant_id: owner }]);
     }
     if (url.pathname === '/rest/v1/crm_pilot_media') {
-      assert.equal(options.method, 'POST');
-      assert.equal(url.searchParams.get('on_conflict'), 'message_id');
-      assert.equal(options.headers.Prefer, 'resolution=merge-duplicates,return=minimal');
       const row = JSON.parse(options.body);
-      if (failMediaWriteFor === row.message_id) {
-        failMediaWriteFor = undefined;
-        return new Response(null, { status: 503 });
+      if (options.method === 'POST') {
+        assert.equal(url.searchParams.get('on_conflict'), 'message_id');
+        if (failMediaWriteFor === row.message_id) {
+          failMediaWriteFor = undefined;
+          return new Response(null, { status: 503 });
+        }
+        if (options.headers.Prefer === 'resolution=ignore-duplicates,return=representation') {
+          if (media.has(row.message_id)) return Response.json([]);
+          media.set(row.message_id, row);
+          return Response.json([{ message_id: row.message_id }], { status: 201 });
+        }
+        assert.equal(options.headers.Prefer, 'resolution=merge-duplicates,return=minimal');
+        media.set(row.message_id, { ...media.get(row.message_id), ...row });
+        return new Response(null, { status: 201 });
       }
-      media.set(row.message_id, { ...media.get(row.message_id), ...row });
-      return new Response(null, { status: 201 });
+      assert.equal(options.method, 'PATCH');
+      const id = url.searchParams.get('message_id').slice(3);
+      if (parallelMediaUpdate?.id === id) {
+        media.get(id).download_metadata = parallelMediaUpdate.download;
+        parallelMediaUpdate = undefined;
+      }
+      const current = media.get(id);
+      for (const [filter, value] of url.searchParams) {
+        if (!filter.startsWith('download_metadata->>')) continue;
+        assert.equal(value, 'is.null');
+        if (current.download_metadata[filter.slice('download_metadata->>'.length)] != null) {
+          return Response.json([]);
+        }
+      }
+      media.set(id, { ...current, ...row });
+      return options.headers.Prefer === 'return=minimal'
+        ? new Response(null, { status: 204 })
+        : Response.json([{ message_id: id }]);
     }
     assert.equal(url.pathname, '/rest/v1/crm_pilot_messages');
     if (options.method === 'GET') {
@@ -473,8 +498,11 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(completions.filter(value => value === id).length, 1);
   });
 
-  await t.test('preserva formato, nome e tamanho do vídeo quando o eco chega incompleto', async () => {
-    const metadata = { mimetype: 'video/mp4', filename: 'video-ficticio.mp4', file_length: 5 * 1024 * 1024 };
+  await t.test('preserva os dados de download quando o eco do vídeo chega incompleto', async () => {
+    const metadata = {
+      mimetype: 'video/mp4', filename: 'video-ficticio.mp4', file_length: 5 * 1024 * 1024,
+      file_sha256: 'fixture-sha', file_enc_sha256: 'fixture-enc-sha', url: 'https://fixture.invalid/video'
+    };
     for (const completeFirst of [true, false]) {
       const id = completeFirst ? 'fixture-media-full-first' : 'fixture-media-partial-first';
       const video = { id, chat: phone, is_from_me: true, type: 'video', direct_path: '/fixture-video', media_key: 'fixture-only' };
@@ -489,8 +517,33 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       assert.equal(attachment.mime_type, metadata.mimetype);
       assert.equal(attachment.filename, metadata.filename);
       assert.equal(attachment.file_length, metadata.file_length);
+      assert.equal(attachment.download_metadata.file_sha256, metadata.file_sha256);
+      assert.equal(attachment.download_metadata.file_enc_sha256, metadata.file_enc_sha256);
+      assert.equal(attachment.download_metadata.url, metadata.url);
       assert.equal(writes.filter(value => value === id).length, 1);
     }
+  });
+
+  await t.test('mantém a verificação gravada em paralelo e aproveita o formato do eco', async () => {
+    const externalId = 'fixture-media-metadata-concurrent';
+    const partial = incompleteEcho(externalId);
+    Object.assign(partial.payload.message, {
+      type: 'video', direct_path: '/fixture-video', media_key: 'fixture-only'
+    });
+    assert.equal((await deliver(partial)).body.status, 'stored');
+    const id = saved.get(externalId).id;
+    const download = {
+      ...media.get(id).download_metadata,
+      file_sha256: 'fixture-sha',
+      file_enc_sha256: 'fixture-enc-sha',
+      url: 'https://fixture.invalid/video'
+    };
+    parallelMediaUpdate = { id, download };
+    partial.payload.message.mimetype = 'video/mp4';
+    assert.equal((await deliver(partial)).body.status, 'duplicate');
+    assert.deepEqual(media.get(id).download_metadata, download);
+    assert.equal(media.get(id).mime_type, 'video/mp4');
+    assert.equal(writes.filter(value => value === externalId).length, 1);
   });
 
   await t.test('ignora dados de download inutilizáveis no eco posterior de um vídeo', async () => {

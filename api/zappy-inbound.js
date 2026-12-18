@@ -146,19 +146,42 @@ async function persistMediaMetadata(message, config, leadId) {
   const [record] = await findMessage(message, config);
   if (!record?.id) throw new Error('crm_media_message_missing');
   if (record.lead_id !== leadId || record.direction !== message.direction || record.kind !== message.kind) return;
-  // Nunca expor download_metadata no frontend. RLS bloqueia anon/authenticated.
-  // O upsert atualiza apenas as colunas enviadas. O eco pode vir sem formato, nome ou tamanho.
-  await supabase('crm_pilot_media?on_conflict=message_id', {
-    method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+  const fields = {
+    ...(message.mimeType ? { mime_type: message.mimeType } : {}),
+    ...(message.mediaName ? { filename: message.mediaName } : {}),
+    ...(message.mediaLength !== null ? { file_length: message.mediaLength } : {})
+  };
+  const download = { ...message.mediaDownload };
+  const missing = ['file_sha256', 'file_enc_sha256', 'url'].filter(field => !download[field]?.trim());
+  for (const field of missing) download[field] = null;
+
+  // Um evento completo pode atualizar o anexo. Um eco parcial só ocupa
+  // a vaga inicial ou atualiza um registro que não tenha os campos ausentes.
+  const inserted = await supabase('crm_pilot_media?on_conflict=message_id&select=message_id', {
+    method: 'POST',
+    headers: { Prefer: missing.length
+      ? 'resolution=ignore-duplicates,return=representation'
+      : 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({
-      message_id: record.id,
-      media_type: message.kind,
-      ...(message.mimeType ? { mime_type: message.mimeType } : {}),
-      ...(message.mediaName ? { filename: message.mediaName } : {}),
-      ...(message.mediaLength !== null ? { file_length: message.mediaLength } : {}),
-      download_metadata: message.mediaDownload
+      message_id: record.id, media_type: message.kind, ...fields, download_metadata: download
     })
   }, config);
+  if (!missing.length || inserted.length) return;
+
+  const messageFilter = new URLSearchParams({ message_id: 'eq.' + record.id });
+  const guardedFilter = new URLSearchParams(messageFilter);
+  for (const field of missing) guardedFilter.set('download_metadata->>' + field, 'is.null');
+  // O filtro é aplicado junto da gravação, inclusive quando eventos chegam em paralelo.
+  const updated = await supabase('crm_pilot_media?' + guardedFilter + '&select=message_id', {
+    method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ ...fields, download_metadata: download })
+  }, config);
+  if (!updated.length && Object.keys(fields).length) {
+    await supabase('crm_pilot_media?' + messageFilter, {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify(fields)
+    }, config);
+  }
 }
 async function persist(message, config) {
   const leads = await findLead(message, config);
