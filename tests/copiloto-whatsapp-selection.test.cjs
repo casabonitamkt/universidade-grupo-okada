@@ -114,6 +114,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let onTabUpdated;
   let onTabRemoved;
   let followedTabStatus = 'complete';
+  let followedTabUrl = 'https://web.whatsapp.com/';
   let panelWindowHasTab = true;
   const tabQueries = [];
   const followReads = [];
@@ -142,7 +143,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           return new Promise(resolve => { finishTabLookup = resolve; });
         }
         if (filters.lastFocusedWindow) return [{ id: 44, windowId: 8 }];
-        return panelWindowHasTab ? [{ id: 1, windowId: 7, status: followedTabStatus }] : [];
+        return panelWindowHasTab ? [{ id: 1, windowId: 7, status: followedTabStatus, url: followedTabUrl }] : [];
       },
       sendMessage: async (_tab, message) => {
         whatsappReads++;
@@ -171,7 +172,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
     document: { getElementById: element },
     confirm: () => true,
     Option: function () {},
-    URLSearchParams,
+    URL, URLSearchParams,
     AbortSignal,
     AbortController,
     supabaseUrl: 'https://example.test',
@@ -383,6 +384,36 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   onTabUpdated?.(44,{status:'loading'});
   onTabUpdated?.(1,{title:'A mesma conversa'});
   assert.equal(element('contact').value,'bruno','Atualizações de outra aba ou do título preservam a conversa.');
+
+  followedTabUrl='https://universidade-grupo-okada.vercel.app/crm-piloto.html';
+  activeChat={source:'crm',leadId:'bruno'};
+  await timers[900]();
+  assert.equal(element('contact').value,'bruno');
+  holdFollowRead=true;
+  const readsBeforeNavigation=followReads.length;
+  const previousRoute=timers[900]();
+  await flush();
+  assert.equal(followReads.length,readsBeforeNavigation+1);
+  followedTabUrl='https://universidade-grupo-okada.vercel.app/index.html';
+  onTabUpdated(1,{url:followedTabUrl});
+  assert.equal(element('contact').value,'','Navegar para outra página do CRM limpa a conversa mesmo sem status loading.');
+  assert.equal(element('draft').value,'');
+  assert.equal(element('live-advice').hidden,true);
+  holdFollowRead=false;
+  followReads.at(-1)(activeChat);
+  await previousRoute;
+  assert.equal(element('contact').value,'','Descarta a seleção atrasada da página anterior.');
+  const readsOutsideCrm=whatsappReads;
+  await timers[900]();
+  assert.equal(whatsappReads,readsOutsideCrm,'O script anterior pode continuar presente, mas o painel só consulta páginas compatíveis.');
+  assert.equal(element('contact').value,'');
+
+  followedTabUrl='https://web.whatsapp.com/';
+  activeChat={privateId:'123456789@lid',label:'Bruno'};
+  onTabUpdated(1,{url:followedTabUrl});
+  await timers[900]();
+  assert.equal(element('contact').value,'bruno');
+  await element('generate').events.click();
 
   followedTabStatus='loading';
   onTabUpdated?.(1,{status:'loading'});

@@ -87,7 +87,7 @@ async function run() {
   }
   runScript('panel.js', {
     chrome: {
-      tabs: { query: async () => [{ id: 1 }], sendMessage: (_tab, message) => activeTab(message.type) },
+      tabs: { query: async () => [{ id: 1, url: 'https://web.whatsapp.com/' }], sendMessage: (_tab, message) => activeTab(message.type) },
       storage: {
         session: { get: async key => ({ [key]: { accessToken: 'fixture', userId: account, expiresAt: Date.now() + 60000 } }) },
         local: { get: async () => ({}), set: async values => writtenLinks.push(values) },
@@ -100,7 +100,7 @@ async function run() {
       return accept;
     },
     Option: function () {},
-    URLSearchParams,
+    URL, URLSearchParams,
     AbortSignal,
     AbortController,
     supabaseUrl: 'https://example.test',

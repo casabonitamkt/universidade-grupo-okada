@@ -291,8 +291,8 @@ chrome.runtime?.onMessage?.addListener((message,sender)=>{
 chrome.tabs.onActivated?.addListener(({tabId,windowId})=>{
   if(windowId===panelWindowId&&tabId!==followTabId)hidePreviousConversation();
 });
-chrome.tabs.onUpdated?.addListener((tabId,{status,discarded})=>{
-  if(tabId===followTabId&&(status==='loading'||status==='unloaded'||discarded===true))
+chrome.tabs.onUpdated?.addListener((tabId,{status,discarded,url})=>{
+  if(tabId===followTabId&&(status==='loading'||status==='unloaded'||discarded===true||typeof url==='string'))
     hidePreviousConversation();
 });
 chrome.tabs.onRemoved?.addListener(tabId=>{
@@ -326,14 +326,14 @@ async function readWhatsApp(type='okada-active-chat',requestId){
   if(type==='okada-follow-chat')followTabId=tab.id;
   if(tab.status==='loading'||tab.status==='unloaded'||tab.discarded)
     return type==='okada-follow-chat'?{reason:'changing'}:null;
+  const file=connectionScript(tab.url);
+  if(!file)return null;
   const message={type};
   try{
     return await chrome.tabs.sendMessage(tab.id,message);
   }catch(error){
     if(stale()||!/receiving end does not exist|could not establish connection/i.test(error.message))return null;
   }
-  const file=connectionScript(tab.url);
-  if(!file)return null;
   let reconnect=reconnectAttempts.get(tab.id);
   if(!reconnect){
     reconnect=chrome.scripting.executeScript({target:{tabId:tab.id},files:[file]});
