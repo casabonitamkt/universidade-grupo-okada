@@ -60,7 +60,10 @@ function makeRest(db) {
         });
       }
       const limit = Number(params.get('limit') || out.length);
-      return out.slice(0, limit);
+      const selected = out.slice(0, limit);
+      if (table !== 'crm_consultant_channels' || !params.get('select')) return selected;
+      const columns = params.get('select').split(',');
+      return selected.map(row => Object.fromEntries(columns.map(column => [column, row[column]])));
     }
     if (method === 'POST') {
       const body = JSON.parse(options.body || '{}');
@@ -349,6 +352,30 @@ async function main() {
     assert.ok(!page.includes('WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID'), 'página não embute config_id nem nome de env');
     assert.ok(page.includes('casabonitamoveis.mkt@gmail.com'), 'página reconhece a conta nomeada do Kauã');
     console.log('ok 13 - lançamento do signup restrito ao Master ou à conta nomeada do Kauã');
+  }
+
+  // 14) Canais ativos sem eco usam o horário da conexão.
+  {
+    const db = newDb();
+    const deps = depsFor(db);
+    coex.clearChannelCache();
+    const now = new Date('2026-12-18T15:00:00.000Z'); // sexta-feira, 12h em Umuarama
+    const [connected] = db.crm_consultant_channels;
+    connected.connected_at = '2026-12-16T14:59:00.000Z';
+    db.crm_consultant_channels.push(
+      { ...connected, id: 'pendente', phone_number_id: '10000001', consultant_slug: 'pendente', status: 'pending' },
+      { ...connected, id: 'com-eco', phone_number_id: '10000002', consultant_slug: 'com-eco', last_echo_at: '2026-12-18T14:00:00.000Z' }
+    );
+
+    const result = await coex.checkSilence(deps, now);
+    assert.deepEqual(result, { checked: 3, stale: [connected.consultant_slug], alerts: 1 });
+    const [alert] = db.crm_consultant_alerts;
+    assert.equal(alert.kind, 'silence_48h');
+    assert.equal(alert.phone_number_id, connected.phone_number_id);
+    assert.equal(alert.detail.last_echo_at, null);
+    alert.created_at = now.toISOString();
+    assert.equal((await coex.checkSilence(deps, now)).alerts, 0);
+    console.log('ok 14 - monitor detecta canal sem primeiro eco após 48h da conexão');
   }
 
   console.log('\nTODOS OS TESTES PASSARAM');

@@ -1,0 +1,24 @@
+name: CRM consultant coexistence tests
+on:
+  pull_request:
+    paths:
+      - 'api/consultant-coex-monitor.js'
+      - 'lib/consultant-coexistence.cjs'
+      - 'tests/consultant-coexistence.test.cjs'
+      - '.github/workflows/consultant-coexistence-tests.yml'
+  push:
+    branches:
+      - 'codex/coex-primeiro-eco'
+permissions:
+  contents: read
+jobs:
+  coexistence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check lib/consultant-coexistence.cjs
+      - run: node tests/consultant-coexistence.test.cjs
