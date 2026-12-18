@@ -579,6 +579,7 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
     if(!r.ok){
       const data=await r.json().catch(()=>({}));
       if(data.error==='media_not_configured')throw Object.assign(new Error('Prévia de mídia indisponível neste ambiente. Peça ao consultor que abra o arquivo no WhatsApp.'),{previewUnavailable:true});
+      if(data.error==='media_not_found')throw new Error('Não foi possível abrir esta mídia no CRM. Peça ao consultor que confira o arquivo na conversa do WhatsApp.');
       if(data.error==='media_not_available')throw Error('Este arquivo não tem dados de download disponíveis.');
       if(data.error==='provider_download_unavailable')throw Error('A Zappy não disponibilizou este arquivo.');
       if(data.error==='provider_response_unrecognized')throw Error('A Zappy retornou um formato inesperado.');

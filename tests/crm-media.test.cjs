@@ -29,7 +29,7 @@ function setup(options={}){
    const role=options.profileRole||([master].includes(id)?'admin':'consultant');
    return json(200,[{id,role}]);
   }
-  if(u.includes('crm_pilot_messages?'))return json(200,[{id:mid,lead_id:lead,kind:options.kind||'image',instance_id:inst}]);
+  if(u.includes('crm_pilot_messages?'))return json(200,[{id:mid,lead_id:lead,kind:options.kind||'image',instance_id:options.messageInstance||inst}]);
   if(u.includes('crm_pilot_leads?'))return json(200,[{id:lead,owner_consultant_id:options.leadOwner||owner}]);
   if(u.includes('crm_pilot_media?'))return json(200,[{
    media_type:options.kind||'image',mime_type:options.mime||'image/png',file_length:options.fileLength||9,
@@ -130,18 +130,23 @@ test('falha no download registra categoria fixa sem expor detalhes da exceção'
 
 
 const mediaViewers=[
- {file:'crm-piloto.html',name:'viewMedia',end:'function createMediaElement',user:owner,scope:[1,lead],help:/Abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Abra o arquivo no WhatsApp/},
- {file:'crm-master.html',name:'openMasterMedia',end:'function setView',user:master,scope:[lead,1],help:/consultor.*abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Peça ao consultor que abra o arquivo no WhatsApp/}
+ {file:'crm-piloto.html',name:'viewMedia',end:'function createMediaElement',user:owner,scope:[1,lead],help:/Abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Abra o arquivo no WhatsApp/,
+  missingMedia:/Não foi possível abrir esta mídia no CRM. Confira o arquivo na conversa do WhatsApp/},
+ {file:'crm-master.html',name:'openMasterMedia',end:'function setView',user:master,scope:[lead,1],help:/consultor.*abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Peça ao consultor que abra o arquivo no WhatsApp/,
+  missingMedia:/Não foi possível abrir esta mídia no CRM. Peça ao consultor que confira o arquivo na conversa do WhatsApp/}
 ];
 const mediaScenarios=[
  {name:'orienta ao abrir ZIP incompatível',mime:'application/zip',status:415,error:'media_format_not_supported',downloads:0,hideRetry:true},
  {name:'distingue mídia sem configuração',status:503,error:'media_not_configured',downloads:0,hideRetry:true},
+ {name:'orienta o acesso a vídeo fora da instância de download',kind:'video',mime:'video/mp4',
+  messageInstance:'instancia-ficticia-separada',status:404,error:'media_not_found',downloads:0,hideRetry:false},
  {name:'permite nova tentativa após falha temporária',status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false}
 ];
 for(const viewer of mediaViewers){
  for(const scenario of mediaScenarios){
   test(`${viewer.file} ${scenario.name}`,async()=>{
-   const h=setup({user:viewer.user,kind:'document',mime:scenario.mime||'application/pdf',
+   const kind=scenario.kind||'document';
+   const h=setup({user:viewer.user,kind,mime:scenario.mime||'application/pdf',messageInstance:scenario.messageInstance,
     downloadError:scenario.downloads?new Error('falha simulada'):undefined});
    const token='unit-user-token-very-long';
    const button={isConnected:true,hidden:false};
@@ -166,11 +171,15 @@ for(const viewer of mediaViewers){
     const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
     const source=html.slice(html.indexOf('async function '+viewer.name),html.indexOf(viewer.end));
     const open=vm.runInNewContext(source+';'+viewer.name,context);
-    await open(mid,'document',button,container,...viewer.scope);
+    await open(mid,kind,button,container,...viewer.scope);
     assert.equal(h.downloads,scenario.downloads);
     assert.equal(notices.length,1);
-    const expected=scenario.error==='media_not_configured'?viewer.missingConfig:
-     scenario.hideRetry?viewer.help:/código 503/;
+    const expected={
+     media_not_configured:viewer.missingConfig,
+     media_not_found:viewer.missingMedia,
+     media_format_not_supported:viewer.help,
+     media_temporarily_unavailable:/código 503/
+    }[scenario.error];
     assert.match(notices[0].message,expected,viewer.file);
     assert.equal(button.hidden,scenario.hideRetry,viewer.file);
     assert.equal(button.disabled,false);
