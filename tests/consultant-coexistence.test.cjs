@@ -303,8 +303,9 @@ async function main() {
     console.log('ok 12 - regressão do adaptador oficial');
   }
 
-  // 13) Lançamento do Embedded Signup: só Master (profile role='admin')
-  // passa — é a trava da página de lançamento e da rota de config.
+  // 13) Lançamento do Embedded Signup: Master (profile role='admin') ou a
+  // conta NOMEADA do Kauã (allowlist de um e-mail) — é a trava da página
+  // de lançamento e da rota de config.
   {
     const { createSignupAdmin } = require('../lib/embedded-signup-admin.cjs');
     const ADMIN_ID = '4215da90-7c48-4c6b-bd96-af504c9557b5';
@@ -325,13 +326,29 @@ async function main() {
     await assert.rejects(() => consultant.requireMasterAdmin(req), /forbidden/, 'consultora não lança cadastro');
     const semToken = createSignupAdmin(fakeIntegration(null, null));
     await assert.rejects(() => semToken.requireMasterAdmin({ headers: {} }), 'sem token não passa');
+    // Conta nomeada do Kauã (Marketing, e-mail exato da allowlist) passa —
+    // mesmo sem role admin; o e-mail é conferido sem caixa (case-insensitive).
+    const KAUA_ID = '11111111-2222-4333-8444-555555555555';
+    const kaua = createSignupAdmin(
+      fakeIntegration(KAUA_ID, { id: KAUA_ID, role: 'marketing' }),
+      { fetchUserEmail: async () => 'CasaBonitaMoveis.MKT@gmail.com' },
+    );
+    assert.equal(await kaua.requireMasterAdmin(req), KAUA_ID, 'conta nomeada do Kauã passa');
+    // Outro e-mail qualquer (mesmo cargo Marketing) NÃO passa: a
+    // allowlist é de um usuário nomeado, não do cargo.
+    const outroMarketing = createSignupAdmin(
+      fakeIntegration(KAUA_ID, { id: KAUA_ID, role: 'marketing' }),
+      { fetchUserEmail: async () => 'outra.pessoa@casabonitamoveis.com.br' },
+    );
+    await assert.rejects(() => outroMarketing.requireMasterAdmin(req), /forbidden/, 'outro marketing não passa');
     // E a página de lançamento existe no pacote, com SDK + config via API.
     const page = fs.readFileSync(path.join(__dirname, '..', 'conectar-whatsapp-consultora.html'), 'utf8');
     assert.ok(page.includes('connect.facebook.net/en_US/sdk.js'), 'página carrega o SDK do Facebook');
     assert.ok(page.includes('/api/embedded-signup-config'), 'página busca a config na rota protegida');
     assert.ok(page.includes('/api/embedded-signup-session'), 'página registra os eventos da sessão');
     assert.ok(!page.includes('WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID'), 'página não embute config_id nem nome de env');
-    console.log('ok 13 - lançamento do signup restrito ao Master');
+    assert.ok(page.includes('casabonitamoveis.mkt@gmail.com'), 'página reconhece a conta nomeada do Kauã');
+    console.log('ok 13 - lançamento do signup restrito ao Master ou à conta nomeada do Kauã');
   }
 
   console.log('\nTODOS OS TESTES PASSARAM');

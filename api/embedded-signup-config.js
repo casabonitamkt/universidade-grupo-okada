@@ -4,7 +4,9 @@
 // ativação). O front (página conectar-whatsapp-consultora.html, restrita
 // ao Master) chama esta rota com o JWT da sessão do CRM para receber os
 // parâmetros do FB.login — appId e config_id NÃO ficam escritos no HTML
-// público; só quem é admin autenticado recebe.
+// público; só recebe quem passa em requireMasterAdmin (Master admin ou a
+// conta nomeada do Kauã, allowlist de um e-mail em
+// lib/embedded-signup-admin.cjs).
 //
 // Sem WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID na Vercel (a configuração é
 // criada no painel do app Casa Bonita CRM, em sessão conjunta), responde
