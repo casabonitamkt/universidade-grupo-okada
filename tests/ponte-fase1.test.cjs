@@ -224,3 +224,74 @@ test('v2 cenário (ii): cidade perguntada uma única vez em 3 turnos de desvio',
     restore();
   }
 });
+
+// ---------------------------------------------------------------------------
+// Item 2 — nunca enviar frase cortada (unidades)
+// ---------------------------------------------------------------------------
+test('frase cortada: endsComplete só aceita pontuação final ou emoji', () => {
+  assert.equal(bridge.endsComplete('Perfeito!'), true);
+  assert.equal(bridge.endsComplete('De qual cidade você é?'), true);
+  assert.equal(bridge.endsComplete('Combinado.'), true);
+  assert.equal(bridge.endsComplete('Só um momento 😊'), true);
+  assert.equal(bridge.endsComplete('Perfeito, só falta u'), false);
+  assert.equal(bridge.endsComplete('a consultora precisa'), false);
+  assert.equal(bridge.endsComplete(''), false);
+  assert.equal(bridge.endsComplete(null), false);
+});
+
+test('frase cortada: salvage descarta reply extraída sem terminação completa', () => {
+  const broken = '{"reply": "Perfeito, só falta u", "collected": {"name": "Carlos"';
+  assert.equal(bridge.salvageClaudeOutput(broken), null);
+  const complete = '{"reply": "Perfeito, já anotei tudo aqui!", "collected": {"name": "Carlos"';
+  const salvaged = bridge.salvageClaudeOutput(complete);
+  assert.ok(salvaged && salvaged.reply.endsWith('!'));
+  assert.equal(bridge.salvageClaudeOutput('a consultora precisa'), null);
+});
+
+// ---------------------------------------------------------------------------
+// Item 2 — cenário (iii): saída truncada do modelo (stop_reason=max_tokens,
+// JSON quebrado no meio da reply) NUNCA entra na fila como frase cortada:
+// o cliente recebe o fechamento determinístico completo.
+// ---------------------------------------------------------------------------
+test('frase cortada cenário (iii): truncamento persistente cai no fechamento determinístico', async () => {
+  const db = createFakeDb();
+  const { anthropicCalls, restore } = installFetch({
+    db,
+    anthropic: async () => ({
+      text: '{"reply": "Que ótimo, já anotei o seu nome e o produto, só falta u',
+      stop_reason: 'max_tokens',
+    }),
+  });
+  try {
+    const cfg = { url: process.env.SUPABASE_URL, service: 'test-service-key' };
+    const r = await bridge.processEvent(cfg, waEvent({ text: 'Oi, quero um sofá' }));
+    assert.equal(r.reply, bridge.TRUNCATION_FALLBACK_REPLY);
+    assert.equal(bridge.endsComplete(r.reply), true);
+    const queued = db.tables.crm_bridge_messages.filter(m => m.role === 'assistant').map(m => m.text);
+    assert.ok(queued.length >= 1);
+    for (const text of queued) assert.equal(bridge.endsComplete(text), true, 'nada cortado pode ser gravado: ' + text);
+    // O retry do truncamento roda com orçamento maior (1000 tokens).
+    assert.ok(anthropicCalls.some(c => c.max_tokens === 1000), 'retry deve usar max_tokens=1000');
+  } finally {
+    restore();
+  }
+});
+
+test('frase cortada: truncada na 1ª, válida e curta na 2ª (1000 tokens) é usada', async () => {
+  const db = createFakeDb();
+  const { restore } = installFetch({
+    db,
+    anthropic: async (body, n) => {
+      if (n === 1) return { text: '{"reply": "Oi, só falta u', stop_reason: 'max_tokens' };
+      assert.equal(body.max_tokens, 1000);
+      return { text: replyJson('Oi! De qual cidade você é?', { product_interest: 'sofá' }) };
+    },
+  });
+  try {
+    const cfg = { url: process.env.SUPABASE_URL, service: 'test-service-key' };
+    const r = await bridge.processEvent(cfg, waEvent({ text: 'Oi, quero um sofá' }));
+    assert.match(r.reply, /qual cidade/i);
+  } finally {
+    restore();
+  }
+});
