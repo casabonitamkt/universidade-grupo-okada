@@ -1416,7 +1416,7 @@ async function loadDayReturns(today){
     renderDayReturns();
     return;
   }
-  if(dayReturnsState.key===key&&dayReturnsState.status==='ok'&&Date.now()-dayReturnsLoadedAt<60000){renderDayReturns();return;}
+  if(dayReturnsState.key===key&&dayReturnsState.status==='ok'&&Date.now()-dayReturnsLoadedAt<(isSupervision?REFRESH_MS:60000)){renderDayReturns();return;}
   dayReturnsLoading=true;
   if(dayReturnsState.key!==key)dayReturnsState={key,status:'loading',done:0,total:0};
   renderDayReturns();
@@ -1640,7 +1640,7 @@ function renderArchitectsToday(today){
   const section=el('architects-today');
   if(dayOwnerId===THIAGO_PROSPECTING_ID){section.hidden=true;return;}
   section.hidden=false;
-  if(dayOwnerId&&(!architectsTodayRows||Date.now()-architectsTodayLoadedAt>60000))void loadArchitectsToday(dayOwnerId);
+  if(dayOwnerId&&(!architectsTodayRows||Date.now()-architectsTodayLoadedAt>(isSupervision?REFRESH_MS:60000)))void loadArchitectsToday(dayOwnerId);
   const rows=architectsTodayRows||[];
   const [year,month]=today.split('-').map(Number);
   const cycle=architectCycleDays(year,month);
@@ -3736,7 +3736,7 @@ async function loadSupervision(){
   const current=leads.find(lead=>lead.id===selected);
   if(current)await refreshMessages(current);
   else if(selected){musePanel?.reset();selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];renderThreadIdentity(null);el('messages').textContent='Selecione um contato.';}
-  setSync('Supervisão · atualização a cada 15 segundos');
+  setSync('● AO VIVO · Supervisão · última atualização às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
 }
 const architectCalendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
 let architectPortfolioVersion=0;

@@ -278,7 +278,8 @@ async function main() {
     assert.equal(signup.buildLaunchConfig({}), null, 'sem config_id não lança');
     const cfg = signup.buildLaunchConfig({ WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID: '123456', META_APP_ID: '3527283784145401' });
     assert.equal(cfg.extras.featureType, 'whatsapp_business_app_onboarding');
-    assert.equal(cfg.extras.sessionInfoVersion, 3);
+    assert.equal(cfg.extras.sessionInfoVersion, '3');
+    assert.equal(cfg.extras.version, 'v4', 'fluxo v4 do configurador da Meta (18/12/2026)');
     const parsed = signup.parseSessionInfo({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { phone_number_id: GRASIELE_PNID, waba_id: '1850697478969543' } });
     assert.equal(parsed.finished, true);
     assert.equal(parsed.phoneNumberId, GRASIELE_PNID);
@@ -300,6 +301,54 @@ async function main() {
     assert.equal(items[0].phone, CUSTOMER);
     assert.equal(cloud.bridgeEnabled({}), false);
     console.log('ok 12 - regressão do adaptador oficial');
+  }
+
+  // 13) Lançamento do Embedded Signup: Master (profile role='admin') ou a
+  // conta NOMEADA do Kauã (allowlist de um e-mail) — é a trava da página
+  // de lançamento e da rota de config.
+  {
+    const { createSignupAdmin } = require('../lib/embedded-signup-admin.cjs');
+    const ADMIN_ID = '4215da90-7c48-4c6b-bd96-af504c9557b5';
+    const fakeIntegration = (userId, profile) => ({
+      ApiError: class extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } },
+      cfg: () => ({ url: 'https://fake.supabase.co', service: 'fake' }),
+      authenticateHuman: async () => {
+        if (!userId) throw new Error('sem token');
+        return userId;
+      },
+      query: (table, filters) => table + '?' + new URLSearchParams(filters),
+      rest: async () => (profile ? [profile] : []),
+    });
+    const req = { headers: { authorization: 'Bearer jwt-falso' } };
+    const okAdmin = createSignupAdmin(fakeIntegration(ADMIN_ID, { id: ADMIN_ID, role: 'admin' }));
+    assert.equal(await okAdmin.requireMasterAdmin(req), ADMIN_ID, 'admin do Master passa');
+    const consultant = createSignupAdmin(fakeIntegration(GRASIELE_ID, { id: GRASIELE_ID, role: 'consultant' }));
+    await assert.rejects(() => consultant.requireMasterAdmin(req), /forbidden/, 'consultora não lança cadastro');
+    const semToken = createSignupAdmin(fakeIntegration(null, null));
+    await assert.rejects(() => semToken.requireMasterAdmin({ headers: {} }), 'sem token não passa');
+    // Conta nomeada do Kauã (Marketing, e-mail exato da allowlist) passa —
+    // mesmo sem role admin; o e-mail é conferido sem caixa (case-insensitive).
+    const KAUA_ID = '11111111-2222-4333-8444-555555555555';
+    const kaua = createSignupAdmin(
+      fakeIntegration(KAUA_ID, { id: KAUA_ID, role: 'marketing' }),
+      { fetchUserEmail: async () => 'CasaBonitaMoveis.MKT@gmail.com' },
+    );
+    assert.equal(await kaua.requireMasterAdmin(req), KAUA_ID, 'conta nomeada do Kauã passa');
+    // Outro e-mail qualquer (mesmo cargo Marketing) NÃO passa: a
+    // allowlist é de um usuário nomeado, não do cargo.
+    const outroMarketing = createSignupAdmin(
+      fakeIntegration(KAUA_ID, { id: KAUA_ID, role: 'marketing' }),
+      { fetchUserEmail: async () => 'outra.pessoa@casabonitamoveis.com.br' },
+    );
+    await assert.rejects(() => outroMarketing.requireMasterAdmin(req), /forbidden/, 'outro marketing não passa');
+    // E a página de lançamento existe no pacote, com SDK + config via API.
+    const page = fs.readFileSync(path.join(__dirname, '..', 'conectar-whatsapp-consultora.html'), 'utf8');
+    assert.ok(page.includes('connect.facebook.net/en_US/sdk.js'), 'página carrega o SDK do Facebook');
+    assert.ok(page.includes('/api/embedded-signup-config'), 'página busca a config na rota protegida');
+    assert.ok(page.includes('/api/embedded-signup-session'), 'página registra os eventos da sessão');
+    assert.ok(!page.includes('WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID'), 'página não embute config_id nem nome de env');
+    assert.ok(page.includes('casabonitamoveis.mkt@gmail.com'), 'página reconhece a conta nomeada do Kauã');
+    console.log('ok 13 - lançamento do signup restrito ao Master ou à conta nomeada do Kauã');
   }
 
   console.log('\nTODOS OS TESTES PASSARAM');

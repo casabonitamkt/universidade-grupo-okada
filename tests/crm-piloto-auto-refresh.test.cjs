@@ -453,6 +453,13 @@ test('Universidade apresenta CRM em ambos os modos, preservando Master e consult
   assert.match(university,/ABRIR MEU CRM/);
 });
 
+test('Universidade oferece CRM · Marketing na home de quem é marketing, sem mexer nos demais papéis',()=>{
+  const university=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
+  assert.ok(university.includes("if(profile.role==='marketing')items.splice(2,0,{id:'crmmkt',icon:'▦',label:'CRM · Marketing'})"));
+  assert.ok(university.includes("if(id==='crmmkt'){window.location.assign('/marketing-tarefas.html');return}"));
+  assert.ok(university.includes("items.splice(1,0,{id:'crm',icon:'▣',label:'CRM · Atendimentos'})"));
+});
+
 test('CRM premium oferece menu, visão geral, follow-up e resultados sem dados fictícios',()=>{
   for(const view of ['inicio','conversas','leads','clientes','propostas','followup','resultados']){
     assert.match(html,new RegExp('data-crm-view="'+view+'"'));
@@ -972,7 +979,7 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
     {id:'replied',display_name:'Cliente que respondeu',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{event_at:today+'T11:00:00-03:00'}]},
     {id:'closed',display_name:'Cliente venda concluída',stage:'ganho',crm_last_message_direction:'saida',last_message_at:today+'T10:00:00-03:00',latest_outgoing:[{event_at:today+'T10:00:00-03:00'}]},
     {id:'yesterday',display_name:'Cliente enviado ontem',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[{event_at:beforeMidnight}]},
-    {id:'only-incoming',display_name:'Cliente só enviou',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[]},
+    {id:'late-confirmation',display_name:'Cliente com confirmação tardia',stage:'negociacao',crm_last_message_direction:'entrada',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[]},
     {id:'test-muse',display_name:'[TESTE MUSE] Atendimento fictício',source:'muse',stage:'negociacao',latest_outgoing:[{event_at:today+'T11:30:00-03:00'}]},
   );
   await settle();
@@ -983,7 +990,7 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
   assert.equal(queue.children.length,2);
   assert.match(queue.textContent,/Cliente que respondeu/);
   assert.match(queue.textContent,/Cliente venda concluída/);
-  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente só enviou|Atendimento fictício/);
+  assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente com confirmação tardia|Atendimento fictício/);
   assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 2 de/);
   h.leads.push({
     id:'outgoing-without-confirmation',display_name:'Cliente com evento sem envio confirmado',
@@ -993,6 +1000,12 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
   await settle();
   assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 2 de/);
   assert.doesNotMatch(queue.textContent,/Cliente com evento sem envio confirmado/);
+  const delayed=h.leads.find(lead=>lead.id==='late-confirmation');
+  delayed.latest_outgoing=[{event_at:today+'T11:45:00-03:00'}];
+  await h.intervals[0].cb();
+  await settle();
+  assert.match(queue.textContent,/Cliente com confirmação tardia/);
+  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 3 de/);
   const query=h.requests.find(request=>request.table==='crm_pilot_leads');
   assert.deepEqual(query.filter,{column:'owner_consultant_id',value:'thiago-test'});
   assert.deepEqual(query.embeddedFilters,{'latest_outgoing.source':'zapi','latest_outgoing.direction':'saida','latest_outgoing.kind':'not.in.(protocol,reaction,unknown)'});
@@ -1301,4 +1314,15 @@ test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela 
   await h.elements.get('leads').children[1].onclick();await settle();
   assert.equal(qualification.hidden,true);
   assert.equal(h.elements.get('send-panel').hidden,false,'Envio legado conserva o comportamento');
+});
+
+test('supervisão exibe selo AO VIVO com o horário da última atualização a cada ciclo de 15s',async()=>{
+  const h=harness({supervision:{id:'carteira-a'}});
+  await settle();
+  assert.equal(h.intervals.length,1);
+  assert.equal(h.intervals[0].ms,15000);
+  assert.match(h.elements.get('status').textContent,/Supervisão de Consultora fictícia · somente leitura/);
+  assert.match(h.elements.get('sync').textContent,/● AO VIVO · Supervisão · última atualização às \d{2}:\d{2}:\d{2}/);
+  await h.intervals[0].cb();await settle();
+  assert.match(h.elements.get('sync').textContent,/● AO VIVO · Supervisão · última atualização às \d{2}:\d{2}:\d{2}/,'selo se renova a cada ciclo, sem recarregar a página');
 });
