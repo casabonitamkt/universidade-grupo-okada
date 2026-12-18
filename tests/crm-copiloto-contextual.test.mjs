@@ -12,12 +12,14 @@ test('JavaScript inline do CRM compila',()=>{
 test('Copiloto só chama IA após clique e não envia WhatsApp automaticamente',()=>{
   assert.match(html,/id="ai-generate"/);
   assert.match(js,/el\('ai-generate'\)\.addEventListener\('click'/);
-  assert.match(js,/sb\.functions\.invoke\('crm-copiloto-homologacao'/);
+  assert.match(js,/sb\.functions\.invoke\('crm-copiloto'/);
   assert.match(html,/A IA não envia mensagens/);
   assert.doesNotMatch(source,/fetch\(|sendWhatsApp\(/);
 });
 test('Contexto contém etapa e histórico sem telefone, CPF, e-mail ou links',()=>{
-  const {buildCopilotBriefing}=new Function('STAGE_LABELS','renderedMessages',source+';return {buildCopilotBriefing}')(
+  const pageSizeDeclaration=js.match(/const MESSAGE_PAGE_SIZE=\d+;/)?.[0];
+  assert.ok(pageSizeDeclaration);
+  const {buildCopilotBriefing}=new Function('STAGE_LABELS','renderedMessages',pageSizeDeclaration+source+';return {buildCopilotBriefing}')(
     {proposta:'Proposta enviada'},
     [{direction:'entrada',content:'Quero sofá Sierra; meu contato é 41999998888, ana@example.com, CPF 123.456.789-09. Veja https://example.com/teste'},
      {direction:'saida',content:'Pode mandar uma foto?'},
