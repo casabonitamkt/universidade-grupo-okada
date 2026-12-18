@@ -342,8 +342,14 @@
     .media-pdf-preview{width:100%;height:clamp(200px,40dvh,380px)}
     audio.media-preview{width:min(100%,460px)}
     #conversation-tools-panel{position:static;width:auto;min-width:0;min-height:0;overflow:auto}
+    /* Lista de conversas mais larga (18/12/2026, pedido do Bruno): a lista
+       ficava limitada a 240px com o painel aberto e os nomes dos clientes
+       cortavam. O espaço sai do painel central. */
     @media(min-width:1101px){
-      .layout:has(>#conversation-tools-panel:not([hidden])){grid-template-columns:clamp(170px,20%,240px) minmax(0,1fr) clamp(245px,28%,340px);grid-template-rows:minmax(0,1fr)}
+      .layout:has(>#conversation-tools-panel:not([hidden])){grid-template-columns:clamp(305px,26%,350px) minmax(0,1fr) clamp(245px,28%,340px);grid-template-rows:minmax(0,1fr)}
+    }
+    @media(min-width:1101px) and (max-width:1249px){
+      .layout:has(>#conversation-tools-panel:not([hidden])){grid-template-columns:clamp(265px,27%,320px) minmax(0,1fr) clamp(230px,26%,300px)}
     }
     @media(max-width:1100px){
       .layout:has(>#conversation-tools-panel:not([hidden])){height:auto}
@@ -396,7 +402,7 @@
 .calendar-marker.is-late{color:var(--cb-red);font-weight:600}
 .calendar-marker.is-today{color:#9A6206;font-weight:600}
     /* Central de conversas Casa Bonita */
-    .layout:not([hidden]){gap:0;border:1px solid #d7dccf;border-radius:18px;overflow:hidden;background:white;grid-template-columns:clamp(248px,29%,340px) minmax(0,1fr)}
+    .layout:not([hidden]){gap:0;border:1px solid #d7dccf;border-radius:18px;overflow:hidden;background:white;grid-template-columns:clamp(290px,30%,350px) minmax(0,1fr)}
     .layout>.box{border:0;border-radius:0;padding:0;background:#fff}
     .layout>.contacts-box{border-right:1px solid #e2e6dd;overflow:hidden}
     .inbox-head{padding:20px 18px 13px;border-bottom:1px solid #e9ebe4}
@@ -419,7 +425,8 @@
     .lead:nth-child(3n+2) .inbox-avatar{background:#f1e6d3;color:#624a30}
     .lead:nth-child(3n+3) .inbox-avatar{background:#e5e8ee;color:#414f65}
     .inbox-row{display:grid;gap:3px;min-width:0}
-    .layout .lead-name{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .layout .lead-top{min-width:0}
+    .layout .lead-name{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto}
     .layout .lead-time{flex-shrink:0;font-size:12.5px;color:#526152}
     .layout .lead-preview{font-size:13.5px;color:#505c50;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .layout .lead-stage{margin:0;font-size:12.5px}
@@ -536,7 +543,8 @@
     .calendar-grid button{border-radius:11px;min-height:56px;padding:6px 4px}
     .calendar-grid button[aria-current="date"]{background:var(--cb-red-bg);border-color:var(--cb-red);color:var(--cb-red)}
     /* Lista de conversas: etapa como selo */
-    .layout .lead-stage{display:inline-block;background:#EDF1EA;color:#486247;border-radius:99px;padding:1px 8px;font-weight:650}
+    .layout .lead-stage{display:inline-flex;flex-wrap:wrap;align-items:center;gap:1px 6px;max-width:100%;background:#EDF1EA;color:#486247;border-radius:99px;padding:1px 8px;font-weight:650}
+    .layout .lead-stage .crm-muse-test{white-space:nowrap}
     @media(max-width:740px){
       .today-queue-panel{padding:16px}
       #daily-phrase{padding:12px 14px}
