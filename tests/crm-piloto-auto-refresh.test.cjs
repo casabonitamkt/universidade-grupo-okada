@@ -9,12 +9,13 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
   const mediaCalls=[];
   const aiCalls=[];
+  const museCalls=[];
   const intervals=[];
   const documentListeners={};
   const windowListeners={};
@@ -36,7 +37,11 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   elements.get('media-image-dialog').append(new Element('img'));
   const prospectingNav=new Element('button');
   prospectingNav.dataset.crmView='prospeccao';
+  prospectingNav.hidden=true;
   elements.set('prospecting-nav',prospectingNav);
+  const architectPortfolio=new Element('section');
+  architectPortfolio.hidden=true;
+  elements.set('architect-portfolio',architectPortfolio);
   const document={
     hidden:false,
     getElementById:id=>{if(!elements.has(id))elements.set(id,new Element('div'));return elements.get(id)},
@@ -45,12 +50,16 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     createElement:tag=>new Element(tag),
     addEventListener:(type,handler)=>{documentListeners[type]=handler}
   };
-  const window={addEventListener:(type,handler)=>{windowListeners[type]=handler}};
+  const window={location:{search:supervision?'?supervisao='+supervision.id:''},
+    addEventListener:(type,handler)=>{windowListeners[type]=handler}};
   const navigator={onLine:true,clipboard};
   const localStorage={getItem:()=>null,removeItem:()=>{}};
   const sessionStorage={getItem:()=>null,removeItem:()=>{}};
+  let onAuthChange;
   const supabase={createClient:()=>({
-    auth:{getUser:async()=>({data:{user:navigator.signedOut?null:{id:userId}},error:null}),getSession:async()=>({data:{session:{access_token:'unit-token'}},error:null})},
+    auth:{getUser:async()=>({data:{user:navigator.signedOut?null:{id:userId}},error:null}),
+      getSession:async()=>({data:{session:navigator.signedOut?null:{access_token:'unit-token'}},error:null}),
+      onAuthStateChange(callback){onAuthChange=callback;}},
     functions:{invoke:async(name,options)=>{
       aiCalls.push({name,options});
       if(generate)return generate();
@@ -61,6 +70,27 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       return {data:builders,error:null};
     },
     from:table=>{
+      if(table==='architect_portfolio')return {
+        select(fields){this.fields=fields.split(',');return this;},
+        eq(column,owner){assert.equal(column,'consultant_id');this.owner=owner;return this;},
+        order(column){
+          assert.equal(column,'architect_name');
+          const {owner,fields}=this;
+          let maximum=Infinity;
+          async function read(){
+            requests.push({table,owner});
+            await beforeArchitectRead?.();
+            const data=(architects[owner]||[]).slice(0,maximum).map(row=>
+              Object.fromEntries(fields.map(field=>[field,row[field]])));
+            return {data,error:null};
+          }
+          return {
+            limit(value){maximum=value;return this;},
+            then(resolve,reject){return read().then(resolve,reject);},
+          };
+        },
+        update(){assert.fail('A supervisão só pode consultar arquitetos');},
+      };
       const q={filter:null,
         updated:null,
         select(){return this},
@@ -97,20 +127,34 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       return q;
     }
   })};
-  const context={supabase,document,window,navigator,localStorage,sessionStorage,
+  const context={supabase,document,window,navigator,localStorage,sessionStorage,AbortController,
     URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
     fetch:async(path,options)=>{if(String(path).startsWith('/api/crm-media?')){
       mediaCalls.push(String(path));return {ok:true,blob:async()=>({size:64})};
     }
+      if(String(path).startsWith('/api/muse-leads?')){
+        museCalls.push({path,options});return {ok:true,json:async()=>muse?muse(new URL(path,'https://crm.test').searchParams.get('lead_id')):{}};
+      }
+      if(String(path).startsWith('/api/crm-master?')){
+        assert.ok(supervision);
+        assert.equal(options.headers.Authorization,'Bearer unit-token');
+        const params=new URL(path,'https://crm.test').searchParams;
+        assert.equal(params.get('consultant_id'),supervision.id);
+        if(supervision.denied)return {ok:false,status:403};
+        if(params.get('view')==='summary')return {ok:true,json:async()=>({consultants:[{id:supervision.id,full_name:'Consultora fictícia'}],leads:[]})};
+        return {ok:true,json:async()=>({tasks:[]})};
+      }
       if(path==='/api/crm-send-text'&&options?.method==='POST')return send(JSON.parse(options.body));
       return {json:async()=>({enabled:Boolean(send)})};
     },
     setInterval:(cb,ms)=>{intervals.push({cb,ms});return 1},
     console,Date,setTimeout:(cb)=>{cb();return 1}};
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
-  vm.runInNewContext(checklist+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,navigator};
+  const museScript=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-muse.js'),'utf8');
+  vm.runInNewContext(checklist+'\n'+museScript+'\n'+js,context,{filename:'crm-piloto.html'});
+  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,museCalls,navigator,
+    authChange:(event,session)=>{navigator.signedOut=!session;onAuthChange?.(event,session);}};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -121,6 +165,62 @@ test('abre caixa de entrada e registra atualização periódica de 15 segundos',
   assert.match(h.elements.get('status').textContent,/1 contato/);
   assert.equal(h.elements.get('leads').children.length,1);
   assert.match(h.elements.get('sync').textContent,/Última checagem/);
+});
+
+test('Master consulta todos os arquitetos da carteira supervisionada sem oferecer edição',async()=>{
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const supervision={id:'carteira-a'};
+  const h=harness({supervision,architects:{
+    'carteira-a':[
+      {id:'a',architect_name:'Arquiteta pendente',city:'Cidade da carteira A',phone:'00000000000',is_prospect:true},
+      {id:'b',architect_name:'Arquiteta contatada',last_contact_at:today},
+    ],
+    'carteira-b':[
+      {id:'c',architect_name:'Arquiteta da outra carteira',city:'Cidade da carteira B',phone:'11111111111'},
+    ],
+  }});
+  await settle();
+  const nav=h.elements.get('prospecting-nav');
+  const portfolioReads=()=>h.requests.filter(request=>request.table==='architect_portfolio');
+  assert.equal(nav.hidden,false);
+  assert.match(nav.innerHTML,/Meus arquitetos/);
+  assert.ok(portfolioReads().length);
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
+  nav.listeners.click();
+  await settle();
+  const list=h.elements.get('architect-list');
+  assert.equal(list.children.length,2);
+  assert.match(list.textContent,/Arquiteta pendente/);
+  assert.match(list.textContent,/Arquiteta contatada/);
+  assert.match(list.textContent,/Cidade da carteira A.*00000000000/);
+  assert.match(list.textContent,/NOVO · PROSPECTAR/);
+  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Cidade da carteira B|11111111111|Registrar contato/);
+  const readsBeforeDenial=portfolioReads().length;
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
+
+  supervision.denied=true;
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(nav.hidden,true);
+  assert.equal(list.textContent,'');
+  assert.equal(portfolioReads().length,readsBeforeDenial);
+});
+
+test('consulta de arquitetos em andamento é descartada ao encerrar a sessão Master',async()=>{
+  let release;
+  const wait=new Promise(resolve=>{release=resolve;});
+  const h=harness({supervision:{id:'carteira-a'},
+    beforeArchitectRead:()=>wait,architects:{'carteira-a':[{id:'a',architect_name:'Resposta da sessão anterior'}]}});
+  h.authChange('INITIAL_SESSION',{user:{id:'master-fixture'}});
+  await settle();
+  h.elements.get('prospecting-nav').listeners.click();
+  await settle();
+  assert.ok(h.requests.some(request=>request.table==='architect_portfolio'));
+  h.authChange('SIGNED_OUT',null);
+  release();
+  await settle();
+  assert.equal(h.elements.get('prospecting-nav').hidden,true);
+  assert.equal(h.elements.get('architect-list').textContent,'');
 });
 
 test('adiciona novas mensagens automaticamente mantendo o contato selecionado e as mensagens anteriores',async()=>{
@@ -344,7 +444,7 @@ test('CRM premium oferece menu, visão geral, follow-up e resultados sem dados f
   assert.match(html,/CRM de Vendas/);
   assert.match(html,/CASA BONITA \| SIERRA/);
   assert.match(html,/Conversão por valor/);
-  assert.match(html,/Aguardando integração de propostas e vendas/);
+  assert.match(html,/id="result-value-conversion-note">Sem valores registrados ainda/);
   assert.match(html,/\.crm-sidebar\{position:fixed/);
 });
 test('indicadores premium derivam de contatos reais, não números de exemplo',async()=>{
@@ -378,7 +478,7 @@ test('clique explícito chama IA uma vez e separa mensagem do diagnóstico para 
   h.elements.get('ai-purpose').value='followup';
   await h.elements.get('ai-generate').listeners.click();await settle();
   assert.equal(h.aiCalls.length,1);
-  assert.equal(h.aiCalls[0].name,'crm-copiloto-homologacao');
+  assert.equal(h.aiCalls[0].name,'crm-copiloto');
   assert.match(h.aiCalls[0].options.body.briefing,/Mensagem original/);
   assert.match(h.aiCalls[0].options.body.briefing,/Retome com um detalhe real da conversa/);
   assert.doesNotMatch(h.aiCalls[0].options.body.briefing,/teste@example\.com/);
@@ -652,7 +752,7 @@ test('conversa informa o retorno atrasado, de hoje e fechado',async()=>{
 test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
   const h=harness({userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}]});
   await settle();
-  assert.equal(h.elements.get('prospecting-nav').textContent,'Construtoras');
+  assert.match(h.elements.get('prospecting-nav').innerHTML,/Construtoras/);
   h.elements.get('prospecting-nav').listeners.click();
   await settle();
   assert.equal(h.elements.get('prospecting-panel').hidden,false);
@@ -925,7 +1025,7 @@ test('lista de conversas mostra a data e hora de Umuarama perto da meia-noite UT
   h.leads[0].last_message_at='2026-12-04T01:30:00Z';
   await settle();
   const row=h.elements.get('leads').children[0];
-  const clock=row.children[0].children[1];
+  const clock=row.children[1].children[0].children[1];
   assert.equal(clock.textContent,'03/12, 22:30');
 });
 
@@ -1079,4 +1179,40 @@ test('abrir proposta com resposta pendente prepara o Copiloto para responder',as
   assert.equal(h.aiCalls.length,0);
   await h.elements.get('ai-generate').listeners.click();
   assert.match(h.aiCalls[0].options.body.briefing,/Responda primeiro à última pergunta ou solicitação pendente/);
+});
+
+test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela entrada e bloqueia envios',async()=>{
+  let sent=0;
+  const h=harness({send:async()=>{sent++;return {ok:true,json:async()=>({})};},muse:lead_id=>({
+    lead_id,channel:'instagram',city:'Cidade de teste',state:'PR',product_interest:'Sofá de teste',room:'Sala fictícia',
+    qualification_summary:'Lead fictício para homologação da Muse.',is_test:true,attachments:[]
+  })});
+  Object.assign(h.leads[0],{source:'zapi',last_message_at:'2026-12-10T12:00:00Z'});
+  h.leads.push({id:'muse-ficticio',display_name:'[TESTE MUSE] Exemplo',phone:null,source:'muse',stage:'novo',created_at:'2026-12-12T12:00:00Z'});
+  h.messages['muse-ficticio']=[];
+  await settle();
+  const buttons=h.elements.get('leads').children;
+  assert.equal(buttons[0].dataset.leadId,'muse-ficticio');
+  assert.match(buttons[0].textContent,/TESTE FICTÍCIO/);
+  assert.equal(h.elements.get('result-total').textContent,'1','Teste permanece na carteira, fora dos resultados comerciais');
+  await buttons[0].onclick();await settle();
+  const qualification=h.elements.get('muse-qualification');
+  assert.equal(qualification.hidden,false);
+  assert.match(qualification.textContent,/Cidade de teste.*Sofá de teste.*Sala fictícia/);
+  assert.match(h.elements.get('messages').textContent,/histórico do canal ainda não está conectado/);
+  assert.doesNotMatch(h.elements.get('contact-summary').textContent,/null|WhatsApp:/);
+  assert.equal(h.elements.get('contact-summary').querySelectorAll('a').length,0);
+  assert.equal(h.elements.get('send-panel').hidden,true);
+  assert.equal(h.elements.get('ai-assist-panel').hidden,true);
+  h.elements.get('send-content').value='Texto fictício que não deve ser enviado';
+  await h.elements.get('send-button').listeners.click();
+  await h.elements.get('ai-generate').listeners.click();
+  assert.equal(sent,0);assert.equal(h.aiCalls.length,0);
+  const previousReads=h.museCalls.length;
+  h.intervals[0].cb();await settle();
+  assert.equal(h.museCalls.length,previousReads+1,'Qualificação acompanha o refresh existente mesmo sem crm_messages');
+  assert.equal(h.museCalls.at(-1).options.headers.Authorization,'Bearer unit-token');
+  await h.elements.get('leads').children[1].onclick();await settle();
+  assert.equal(qualification.hidden,true);
+  assert.equal(h.elements.get('send-panel').hidden,false,'Envio legado conserva o comportamento');
 });
