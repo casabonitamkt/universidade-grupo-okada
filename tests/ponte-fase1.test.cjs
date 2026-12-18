@@ -400,3 +400,105 @@ test('despachante cenário (iv-b): o handoff do processEvent cancela a fila da c
     restore();
   }
 });
+
+// ---------------------------------------------------------------------------
+// Item 4 — varredor de conversas paradas
+// ---------------------------------------------------------------------------
+const sweep = require('../lib/bridge-sweep.cjs');
+
+function seedSweepConversation(db, over = {}) {
+  const now = new Date('2026-12-18T22:00:00.000Z');
+  const old = new Date(now.getTime() - 3 * 60 * 60 * 1000).toISOString();
+  const conv = {
+    id: 'conv-sweep', channel: 'whatsapp', channel_account_id: 'acc',
+    external_contact_id: '5544999990002', external_conversation_id: '5544999990002',
+    collected: { name: 'Persona Sim', product_interest: 'sofá' },
+    status: 'collecting', lead_id: null, is_test: true,
+    created_at: old, updated_at: old, ...over,
+  };
+  db.tables.crm_bridge_conversations.push(conv);
+  db.tables.crm_bridge_messages.push(
+    { id: 'sm1', conversation_id: conv.id, role: 'user', text: 'Oi, quero um sofá', created_at: old },
+    { id: 'sm2', conversation_id: conv.id, role: 'assistant', text: 'De qual cidade você é?', created_at: old },
+    { id: 'sm3', conversation_id: conv.id, role: 'user', text: 'Sou a Persona, quero o sofá retrátil', created_at: old },
+  );
+  return { conv, now };
+}
+
+test('varredor cenário (i): silêncio >2h com básico coletado gera card com a nota e chama o re-notify 1x', async () => {
+  const db = createFakeDb();
+  const { conv, now } = seedSweepConversation(db);
+  const renotifyCalls = [];
+  const summary = await sweep.runSweep({
+    config: { url: process.env.SUPABASE_URL, service: 'test-service-key' },
+    rest: restFromDb(db),
+    query: queryOf,
+    now,
+    renotify: async (config, leadId) => { renotifyCalls.push(leadId); return { outcome: 'sent', message_id: 'wamid.test' }; },
+  });
+  assert.equal(summary.cards, 1);
+  assert.equal(db.ingestCalls.length, 1);
+  const payload = db.ingestCalls[0].p_payload;
+  assert.match(payload.qualification.summary, /recuperação automática da varredura/);
+  assert.equal(payload.external_event_id, 'test-bridge-whatsapp-5544999990002');
+  assert.equal(conv.status, 'handed_off');
+  assert.ok(conv.lead_id);
+  assert.deepEqual(renotifyCalls, [conv.lead_id]);
+  const result = summary.results.find(r => r.conversation_id === conv.id);
+  assert.equal(result.notify, 'sent');
+  // Idempotência: segunda passagem não vê mais a conversa (handed_off).
+  const again = await sweep.runSweep({
+    config: { url: process.env.SUPABASE_URL, service: 'test-service-key' },
+    rest: restFromDb(db), query: queryOf, now,
+    renotify: async () => { throw new Error('nao_deveria_chamar'); },
+  });
+  assert.equal(again.cards, 0);
+  assert.equal(db.ingestCalls.length, 1);
+});
+
+test('varredor: sem nome ou sem produto/prova vira ALERTA interno, nunca card vazio', async () => {
+  const db = createFakeDb();
+  const { conv, now } = seedSweepConversation(db, { collected: { city: 'Umuarama' } });
+  const deps = {
+    config: { url: process.env.SUPABASE_URL, service: 'test-service-key' },
+    rest: restFromDb(db), query: queryOf, now,
+    renotify: async () => { throw new Error('nao_deveria_chamar'); },
+  };
+  const summary = await sweep.runSweep(deps);
+  assert.equal(summary.cards, 0);
+  assert.equal(summary.alerts, 1);
+  assert.equal(db.ingestCalls.length, 0);
+  assert.deepEqual(conv.collected.sweep_alert.missing, ['name', 'product_or_proof']);
+  // Re-alerta só depois de 24h: nova passagem na mesma hora não repete.
+  const again = await sweep.runSweep(deps);
+  assert.equal(again.alerts, 0);
+});
+
+test('varredor: última mensagem do cliente recente (<2h) não é tocada', async () => {
+  const db = createFakeDb();
+  const { conv, now } = seedSweepConversation(db);
+  const recent = new Date(now.getTime() - 30 * 60 * 1000).toISOString();
+  db.tables.crm_bridge_messages.push({ id: 'sm4', conversation_id: conv.id, role: 'user', text: 'ainda estou aqui', created_at: recent });
+  const summary = await sweep.runSweep({
+    config: { url: process.env.SUPABASE_URL, service: 'test-service-key' },
+    rest: restFromDb(db), query: queryOf, now,
+    renotify: async () => ({ outcome: 'sent' }),
+  });
+  assert.equal(summary.cards, 0);
+  assert.equal(db.ingestCalls.length, 0);
+  assert.equal(conv.status, 'collecting');
+});
+
+test('varredor: falha do re-notify não derruba o card nem a varredura', async () => {
+  const db = createFakeDb();
+  const { conv, now } = seedSweepConversation(db);
+  const summary = await sweep.runSweep({
+    config: { url: process.env.SUPABASE_URL, service: 'test-service-key' },
+    rest: restFromDb(db), query: queryOf, now,
+    renotify: async () => { throw Object.assign(new Error('test_lead_refused'), { code: 'test_lead_refused' }); },
+  });
+  assert.equal(summary.cards, 1);
+  assert.equal(conv.status, 'handed_off');
+  const result = summary.results.find(r => r.conversation_id === conv.id);
+  assert.equal(result.notify_error, 'test_lead_refused');
+});
