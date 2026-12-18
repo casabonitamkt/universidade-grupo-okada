@@ -107,7 +107,7 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="conversation-list"/);
   assert.match(html,/id="followup"/);
   assert.match(html,/id="result-conversion"/);
-  assert.match(html,/Aguardando integração de PDFs/);
+  assert.match(html,/id="result-proposals-value-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
 test('Master exige sessão e não aceita POST',async()=>{
@@ -264,4 +264,33 @@ test('anúncios da Global protegem o catálogo e paginam pela chave estável',as
     assert.equal(url.searchParams.get('order'),'listing_key.asc');
     h.request.query.after='inválido';await handler(h.request,res);assert.equal(res.statusCode,400);
   }finally{h.restore()}
+});
+
+
+test('o Master conserva os totais de retorno somente na data do relatório completo',async()=>{
+  const script=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].at(-1)[1];
+  const state=script.slice(script.indexOf('let dayExecutionRecords='),script.indexOf('let marketingData='));
+  const loader=script.slice(script.indexOf('async function loadDayExecution'),script.indexOf('function renderDayExecutionDetails'));
+  const days=['2026-12-17','2026-12-18'];
+  const task={id:'fixture-return',owner_consultant_id:'fixture-owner',scheduled_on:days[0],completed_at:'2026-12-17T22:00:00Z'};
+  const responses=[
+    {day:days[0],partial:false,tasks:[task]},
+    {day:days[0],partial:true,tasks:[]},
+    {day:days[1],partial:true,tasks:[]},
+    {day:days[1],partial:false,tasks:[]}
+  ];
+  const consultants=[{id:'fixture-owner'}];
+  let retries=0;
+  const run=new Function('api','consultants','scheduleDayExecutionRetry',state+loader+
+    ';let view="overview";return {loadDayExecution,snapshot:()=>({day:dayExecutionDay,records:dayExecutionRecords,failed:dayExecutionFailed})};');
+  const report=run(async()=>responses.shift(),consultants,()=>retries++);
+  await report.loadDayExecution();
+  assert.deepEqual(report.snapshot(),{day:days[0],records:{'fixture-owner':[task]},failed:false});
+  await report.loadDayExecution();
+  assert.deepEqual(report.snapshot(),{day:days[0],records:{'fixture-owner':[task]},failed:true});
+  await report.loadDayExecution();
+  assert.deepEqual(report.snapshot(),{day:days[0],records:{'fixture-owner':[task]},failed:true});
+  assert.equal(retries,2);
+  await report.loadDayExecution();
+  assert.deepEqual(report.snapshot(),{day:days[1],records:{'fixture-owner':[]},failed:false});
 });
