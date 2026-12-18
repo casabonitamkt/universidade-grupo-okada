@@ -12,7 +12,7 @@ test('JavaScript inline do CRM compila',()=>{
 test('Copiloto só chama IA após clique e não envia WhatsApp automaticamente',()=>{
   assert.match(html,/id="ai-generate"/);
   assert.match(js,/el\('ai-generate'\)\.addEventListener\('click'/);
-  assert.match(js,/sb\.functions\.invoke\('crm-copiloto-homologacao'/);
+  assert.match(js,/sb\.functions\.invoke\('crm-copiloto'/);
   assert.match(html,/A IA não envia mensagens/);
   assert.doesNotMatch(source,/fetch\(|sendWhatsApp\(/);
 });
