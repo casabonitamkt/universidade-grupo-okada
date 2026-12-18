@@ -43,14 +43,15 @@ function setup(options={}){
    assert.equal(args.headers.Authorization,'Bearer unit-api-key');
    const request=JSON.parse(args.body);
    assert.equal(request.media_key,'private-unit-key');
-   assert.equal(request.type,options.kind||'image');
+   assert.equal(options.failFirst && downloads===2 ? request.media_type : request.type,options.kind||'image');
    assert.equal(request.file_length,options.fileLength||9);
    assert.equal(request.file_sha256,'hash');
    if(options.failFirst&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
    if(options.failFirst){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
    else {assert.equal(request.mimetype,options.mime||'image/png');assert.equal(Object.hasOwn(request,'mime_type'),false)}
    const bytes=options.bytes||Buffer.from('image-binary');
-   return json(200,{data:bytes.toString('base64')});
+   const data=bytes.toString('base64');
+   return json(200,options.dataUrl?{media:{base64:'data:'+options.mime+';base64,'+data}}:{data});
   }
   throw Error('unexpected endpoint '+u);
  };
@@ -89,10 +90,21 @@ test('devolve imagem sem expor chave de mídia ao navegador',async()=>{
  assert.equal(JSON.stringify(x.headers).includes('private-unit-key'),false);
  }finally{h.restore()}
 });
-test('aceita base64 exatamente no limite de 12 MiB',()=>{
- const bytes=Buffer.alloc(12*1024*1024);
- assert.deepEqual(handler.decodeMediaAnswer({data:bytes.toString('base64')}),bytes);
+test('resposta JSON com base64 inválido mantém o erro de formato do provedor',()=>{
  assert.equal(handler.decodeMediaAnswer({data:'inválido!'}),null);
+});
+test('vídeo no limite de 12 MiB é transmitido em partes a partir de um data URL',async()=>{
+ const bytes=Buffer.alloc(12*1024*1024,0x5a);
+ const h=setup({kind:'video',mime:'video/mp4',fileLength:bytes.length,bytes,dataUrl:true});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,200);
+  assert.equal(x.headers['Content-Type'],'video/mp4');
+  assert.equal(x.headers['Content-Length'],undefined);
+  assert.ok(x.chunks.length>1);
+  assert.deepEqual(x.body,bytes);
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
 });
 test('aceita somente formatos seguros para pré-visualização',()=>{
  assert.equal(handler.safeType('image','image/svg+xml'),null);
@@ -132,8 +144,26 @@ test('falha no download registra categoria fixa sem expor detalhes da exceção'
  }finally{console.error=original;h.restore()}
 });
 
+test('tamanho registrado acima de 12 MiB é verificado depois da autorização e antes do download',async()=>{
+ const options={kind:'video',mime:'video/mp4',fileLength:12*1024*1024+1};
+ const authorized=setup(options);
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,413);
+  assert.deepEqual(x.body,{error:'media_too_large'});
+  assert.equal(authorized.downloads,0);
+ }finally{authorized.restore()}
+ const otherConsultant=setup({...options,user:other});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,404);
+  assert.deepEqual(x.body,{error:'media_not_found'});
+  assert.equal(otherConsultant.downloads,0);
+ }finally{otherConsultant.restore()}
+});
+
 test('vídeo JSON acima do limite com tamanho subestimado recebe erro de tamanho',async()=>{
- const h=setup({kind:'video',mime:'video/mp4',bytes:Buffer.alloc(12*1024*1024+1)});
+ const h=setup({kind:'video',mime:'video/mp4',bytes:Buffer.alloc(12*1024*1024+1),dataUrl:true});
  try{
   const x=res();await handler(req(),x);
   assert.equal(x.code,413);
@@ -187,4 +217,3 @@ test('vídeo maior que a prévia exibe orientação no CRM do consultor e no Mas
   });
  }
 });
-
