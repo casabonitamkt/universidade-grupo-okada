@@ -161,6 +161,42 @@ test('consulta repetida preserva a falha ou a incerteza registrada na fila, sem 
     assert.deepEqual(s.counts.patched,[]);
   }finally{s.restore()}
 });
+test('reconsulta depois da recusa informa a falha gravada pela primeira tentativa',async()=>{
+  const s=setup();
+  try{
+    const normal=globalThis.fetch;
+    let providerCalls=0;
+    s.setFetch(async(url,options)=>{
+      const path=String(url);
+      if(path.startsWith('https://zappy.api.br/')){
+        providerCalls++;
+        return response(400,{});
+      }
+      if(path.endsWith('crm_pilot_outbox')&&options.method==='POST'&&s.counts.outboxPosts)
+        return response(409,{});
+      if(path.includes('crm_pilot_outbox?')&&!options.method){
+        const fields=new URL(url).searchParams.get('select').split(',');
+        const row={lead_id:leadId,...s.counts.patched.at(-1)};
+        return response(200,[Object.fromEntries(fields.map(field=>[field,row[field]]))]);
+      }
+      return normal(url,options);
+    });
+    const first=res();
+    await handler(s.makeReq(),first);
+    assert.equal(first.code,502);
+    assert.deepEqual(first.body,{status:'failed',error:'provider_rejected'});
+    const {status,error_code}=s.counts.patched[0];
+    assert.deepEqual({status,error_code},{status:'failed',error_code:'zappy_400'});
+
+    const repeated=res();
+    await handler(s.makeReq(),repeated);
+    assert.equal(repeated.code,first.code);
+    assert.deepEqual(repeated.body,first.body);
+    assert.equal(providerCalls,1);
+    assert.equal(s.counts.patched.length,1);
+    assert.equal(s.counts.msgPosts,0);
+  }finally{s.restore()}
+});
 test('timeout de envio marca estado incerto, sem tentar enviar de novo',async()=>{
   const s=setup();try{
     const normal=globalThis.fetch;

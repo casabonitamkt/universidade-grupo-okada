@@ -433,6 +433,13 @@ test('Universidade apresenta CRM em ambos os modos, preservando Master e consult
   assert.match(university,/ABRIR MEU CRM/);
 });
 
+test('Universidade oferece CRM · Marketing na home de quem é marketing, sem mexer nos demais papéis',()=>{
+  const university=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
+  assert.ok(university.includes("if(profile.role==='marketing')items.splice(2,0,{id:'crmmkt',icon:'▦',label:'CRM · Marketing'})"));
+  assert.ok(university.includes("if(id==='crmmkt'){window.location.assign('/marketing-tarefas.html');return}"));
+  assert.ok(university.includes("items.splice(1,0,{id:'crm',icon:'▣',label:'CRM · Atendimentos'})"));
+});
+
 test('CRM premium oferece menu, visão geral, follow-up e resultados sem dados fictícios',()=>{
   for(const view of ['inicio','conversas','leads','clientes','propostas','followup','resultados']){
     assert.match(html,new RegExp('data-crm-view="'+view+'"'));
@@ -459,32 +466,51 @@ test('indicadores premium derivam de contatos reais, não números de exemplo',a
   assert.equal(h.elements.get('kpi-won').textContent,'1');
   assert.equal(h.elements.get('result-conversion').textContent,'50%');
 });
-test('seleção de contato prepara contexto para IA sem enviar nem copiar mensagem automaticamente',async()=>{
+test('seleção de contato varre a conversa e gera a sugestão uma vez, sem enviar nem copiar automaticamente',async()=>{
   const h=harness();await settle();
   h.elements.get('leads').children[0].onclick();await settle();
   assert.match(h.elements.get('ai-briefing').value,/Novo lead/);
   assert.match(h.elements.get('ai-briefing').value,/Mensagem original/);
-  assert.match(h.elements.get('suggestion-text').textContent,/Gerar com IA/);
+  // Varredura automática (decisão do Bruno, 18/12/2026): a abertura gera a
+  // sugestão uma única vez e monta contexto + onde a conversa parou.
+  assert.equal(h.aiCalls.length,1);
+  assert.equal(h.aiCalls[0].name,'crm-copiloto');
+  assert.equal(h.elements.get('suggestion-text').textContent,'Você consegue enviar a referência do sofá?');
+  assert.match(h.elements.get('ai-status').textContent,/gerada automaticamente/);
+  assert.equal(h.elements.get('copilot-scan').hidden,false);
+  assert.match(h.elements.get('copilot-scan-context').textContent,/WhatsApp: 5544999991111/);
+  assert.match(h.elements.get('copilot-scan-state').textContent,/Última mensagem: do cliente/);
+  assert.match(h.elements.get('copilot-scan-state').textContent,/Ainda falta/);
+  // Nada é enviado nem copiado: a sugestão não vai ao campo de envio e o
+  // botão de copiar só destrava para o clique manual da consultora.
+  assert.equal(h.elements.get('send-content').value,'');
   assert.equal(h.elements.get('ai-generate').disabled,false);
-  assert.equal(h.elements.get('suggestion-copy').disabled,true);
+  assert.equal(h.elements.get('suggestion-copy').disabled,false);
+  // Reabrir a mesma conversa reaproveita a sugestão em cache, sem novo custo.
+  h.elements.get('leads').children[0].onclick();await settle();
+  assert.equal(h.aiCalls.length,1);
+  assert.equal(h.elements.get('suggestion-text').textContent,'Você consegue enviar a referência do sofá?');
 });
-test('clique explícito chama IA uma vez e separa mensagem do diagnóstico para revisão',async()=>{
+test('clique explícito gera nova sugestão e separa mensagem do diagnóstico para revisão',async()=>{
   const h=harness();await settle();
   h.elements.get('leads').children[0].onclick();await settle();
-  assert.equal(h.aiCalls.length,0);
+  // A abertura já fez a varredura automática: uma chamada, sem clique.
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.elements.get('ai-status').textContent,/gerada automaticamente/);
   const briefing=h.elements.get('ai-briefing');
   briefing.value+=' Meu e-mail é teste@example.com.';
   briefing.listeners.input();
   h.elements.get('ai-purpose').value='followup';
   await h.elements.get('ai-generate').listeners.click();await settle();
-  assert.equal(h.aiCalls.length,1);
-  assert.equal(h.aiCalls[0].name,'crm-copiloto');
-  assert.match(h.aiCalls[0].options.body.briefing,/Mensagem original/);
-  assert.match(h.aiCalls[0].options.body.briefing,/Retome com um detalhe real da conversa/);
-  assert.doesNotMatch(h.aiCalls[0].options.body.briefing,/teste@example\.com/);
+  assert.equal(h.aiCalls.length,2);
+  assert.equal(h.aiCalls[1].name,'crm-copiloto');
+  assert.match(h.aiCalls[1].options.body.briefing,/Mensagem original/);
+  assert.match(h.aiCalls[1].options.body.briefing,/Retome com um detalhe real da conversa/);
+  assert.doesNotMatch(h.aiCalls[1].options.body.briefing,/teste@example\.com/);
   assert.equal(h.elements.get('suggestion-text').textContent,'Você consegue enviar a referência do sofá?');
   assert.equal(h.elements.get('suggestion-copy').disabled,false);
   assert.match(h.elements.get('ai-analysis').textContent,/Objetivo comercial/);
+  assert.equal(h.elements.get('ai-generate').textContent,'✧ Gerar nova sugestão');
 });
 
 test('follow-ups aparecem em destaque na primeira tela com cores e navegação',()=>{
@@ -571,14 +597,15 @@ test('descarta resposta da IA quando chega mensagem durante a geração',async()
   let finish;
   const h=harness({generate:()=>new Promise(resolve=>{finish=resolve})});
   await settle();
+  // A geração em voo é a da varredura automática da abertura da conversa.
   await h.elements.get('leads').children[0].onclick();
-  const generation=h.elements.get('ai-generate').listeners.click();
   await settle();
+  assert.equal(h.elements.get('ai-generate').disabled,true);
   h.messages['lead-1'].push({id:'msg-2',direction:'entrada',kind:'text',body:'Agora prefiro outra medida',event_at:'2026-10-30T12:02:00Z'});
   h.intervals[0].cb();
   await settle();
   finish({data:{analysis:'Mensagem para WhatsApp: Segue a medida anterior.'}});
-  await generation;
+  await settle();
   assert.match(h.elements.get('ai-status').textContent,/contexto mudou/);
   assert.equal(h.elements.get('suggestion-copy').disabled,true);
   assert.equal(h.elements.get('suggestion-use').disabled,true);
@@ -595,7 +622,9 @@ test('fila de follow-up sugere ação por etapa e abre o objetivo correspondente
   item.listeners.click();
   await settle();
   assert.equal(h.elements.get('ai-purpose').value,'followup');
-  assert.equal(h.aiCalls.length,0);
+  // A varredura automática da abertura já usa o objetivo da fila.
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/Retome com um detalhe real da conversa/);
 });
 
 test('busca nome sem acento e telefone formatado sem misturar texto com dígitos',async()=>{
@@ -633,7 +662,7 @@ test('pergunta avulsa usa o contexto sem preencher o campo de envio',async()=>{
   await h.elements.get('leads').children[0].onclick();
   h.elements.get('ai-question').value='Como respondo a objeção? Meu e-mail é teste@exemplo.com';
   await h.elements.get('ai-question-form').listeners.submit({preventDefault(){}});
-  const briefing=h.aiCalls[0].options.body.briefing;
+  const briefing=h.aiCalls.at(-1).options.body.briefing;
   assert.match(briefing,/Como respondo a objeção/);
   assert.match(briefing,/Mensagem original/);
   assert.doesNotMatch(briefing,/teste@exemplo.com/);
@@ -641,7 +670,7 @@ test('pergunta avulsa usa o contexto sem preencher o campo de envio',async()=>{
   assert.equal(h.elements.get('send-content').value,'');
 });
 
-test('dica ao vivo muda quando chega objeção no histórico sem consultar a IA',async()=>{
+test('dica ao vivo muda quando chega objeção no histórico sem nova consulta à IA',async()=>{
   const h=harness();
   await settle();
   await h.elements.get('leads').children[0].onclick();
@@ -650,7 +679,8 @@ test('dica ao vivo muda quando chega objeção no histórico sem consultar a IA'
   await settle();
   assert.match(h.elements.get('ai-live-tip').textContent,/objeção de preço/);
   assert.match(h.elements.get('ai-live-tip').textContent,/Última mensagem sincronizada do cliente: “Encontrei mais barato\.”/);
-  assert.equal(h.aiCalls.length,0);
+  // Só a varredura automática da abertura consultou a IA; a dica é local.
+  assert.equal(h.aiCalls.length,1);
 });
 
 test('roteiro rápido copia o modelo escolhido e preserva o rascunho do consultor',async()=>{
@@ -691,13 +721,15 @@ test('Copiloto lembra de combinar retorno e sinaliza possível data sem declarar
   await settle();
   assert.match(reminder.textContent,/Pedido de retorno do cliente.*terça à tarde/);
   assert.equal(h.elements.get('ai-review-return').hidden,false);
-  assert.equal(h.aiCalls.length,0);
+  // Os refreshes não regeram a sugestão: só a abertura consultou a IA.
+  assert.equal(h.aiCalls.length,1);
 });
 
 test('objetivos comerciais orientam a IA usando o histórico da conversa',async()=>{
   const h=harness();
   await settle();
   await h.elements.get('leads').children[0].onclick();
+  await settle();
   const purpose=h.elements.get('ai-purpose');
   for(const [value,expected] of [
     ['rascunho_proposta',/Separe os dados a confirmar.*Nunca invente preço, estoque, desconto, frete ou prazo/],
@@ -858,7 +890,8 @@ test('dica ao vivo e roteiro rápido apoiam objeção de confiança por distânc
   picker.value='confianca_distancia';
   picker.listeners.change();
   assert.match(h.elements.get('quick-script-text').value,/70 anos.*2.000 m².*vídeo/);
-  assert.equal(h.aiCalls.length,0);
+  // Só a varredura automática da abertura consultou a IA; dica e roteiro são locais.
+  assert.equal(h.aiCalls.length,1);
 });
 
 test('uma resposta pendente de outra conversa não bloqueia nem sobrescreve o Copiloto atual',async()=>{
@@ -867,22 +900,22 @@ test('uma resposta pendente de outra conversa não bloqueia nem sobrescreve o Co
   h.leads.push({id:'lead-2',display_name:'Cliente Dois',phone:'5544999992222',stage:'novo'});
   h.messages['lead-2']=[{id:'msg-2',direction:'entrada',kind:'text',body:'Quero uma mesa.',event_at:'2026-10-30T12:01:00Z'}];
   await settle();
+  // As gerações em voo são as varreduras automáticas de cada abertura.
   await h.elements.get('leads').children[0].onclick();
   const button=h.elements.get('ai-generate');
-  const first=button.listeners.click();
   await settle();
   assert.equal(button.disabled,true);
   await h.elements.get('leads').children[1].onclick();
-  assert.equal(button.disabled,false);
-  const second=button.listeners.click();
   await settle();
   assert.equal(pending.length,2);
+  // A varredura da nova conversa está em andamento: botão ocupado com ela.
+  assert.equal(button.disabled,true);
   pending[0]({data:{analysis:'Mensagem para WhatsApp: Resposta antiga.'}});
-  await first;
+  await settle();
   assert.equal(button.disabled,true);
   assert.doesNotMatch(h.elements.get('suggestion-text').textContent,/Resposta antiga/);
   pending[1]({data:{analysis:'Mensagem para WhatsApp: Vamos conversar sobre a mesa.'}});
-  await second;
+  await settle();
   assert.equal(button.disabled,false);
   assert.match(h.elements.get('suggestion-text').textContent,/conversar sobre a mesa/);
 });
@@ -906,7 +939,8 @@ test('retira orientação já exibida quando a conversa muda e preserva a pergun
   assert.equal(answer.textContent,'');
   assert.equal(field.value,'Como responder sobre o sofá?');
   assert.match(h.elements.get('ai-question-status').textContent,/Reenvie a pergunta/);
-  assert.equal(h.aiCalls.length,1);
+  // Uma chamada da varredura automática da abertura + uma da pergunta.
+  assert.equal(h.aiCalls.length,2);
 });
 
 test('dica de qualificação considera a peça e as medidas informadas pelo cliente',async()=>{
@@ -919,7 +953,8 @@ test('dica de qualificação considera a peça e as medidas informadas pelo clie
   h.intervals[0].cb();
   await settle();
   assert.doesNotMatch(h.elements.get('ai-live-tip').textContent,/quanto espaço/);
-  assert.equal(h.aiCalls.length,0);
+  // Só a varredura automática da abertura consultou a IA; a dica é local.
+  assert.equal(h.aiCalls.length,1);
 });
 
 
@@ -972,7 +1007,8 @@ test('registra a decisão da dica sem gravar conteúdo de mensagens',async()=>{
   const event=h.requests.find(request=>request.table==='crm_copilot_tip_feedback');
   assert.equal(JSON.stringify(event.data),JSON.stringify({lead_id:'lead-1',message_id:'msg-1',tip_kind:'medidas',decision:'seguida'}));
   assert.match(h.elements.get('live-tip-feedback-status').textContent,/registrado/);
-  assert.equal(h.aiCalls.length,0);
+  // Só a varredura automática da abertura consultou a IA.
+  assert.equal(h.aiCalls.length,1);
 });
 
 test('alerta prioriza a última mensagem do cliente após 15 minutos e sai após resposta',async()=>{
@@ -1028,7 +1064,9 @@ test('dados e Copiloto abrem sob demanda e fecham com Escape',async()=>{
   const h=harness();
   await settle();
   const panel=h.elements.get('conversation-tools-panel');
-  const trigger=h.elements.get('open-conversation-tools');
+  // Controle único do painel: o botão "✧ Copiloto" do topo (o antigo botão
+  // fantasma no cabeçalho da conversa foi removido).
+  const trigger=h.elements.get('copilot-top');
   const close=h.elements.get('close-conversation-tools');
   trigger.focus=()=>{};
   close.focus=()=>{};
@@ -1198,12 +1236,12 @@ test('abrir proposta com resposta pendente prepara o Copiloto para responder',as
   h.elements.get('today-queue').children[0].listeners.click();
   await settle();
   assert.equal(h.elements.get('ai-purpose').value,'resposta');
-  assert.equal(h.aiCalls.length,0);
-  await h.elements.get('ai-generate').listeners.click();
+  // A varredura automática da abertura já gerou com o objetivo de responder.
+  assert.equal(h.aiCalls.length,1);
   assert.match(h.aiCalls[0].options.body.briefing,/Responda primeiro à última pergunta ou solicitação pendente/);
 });
 
-test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela entrada e bloqueia envios',async()=>{
+test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela entrada, bloqueia envios e o Copiloto sugere para copiar',async()=>{
   let sent=0;
   const h=harness({send:async()=>{sent++;return {ok:true,json:async()=>({})};},muse:lead_id=>({
     lead_id,channel:'instagram',city:'Cidade de teste',state:'PR',product_interest:'Sofá de teste',room:'Sala fictícia',
@@ -1225,11 +1263,24 @@ test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela 
   assert.doesNotMatch(h.elements.get('contact-summary').textContent,/null|WhatsApp:/);
   assert.equal(h.elements.get('contact-summary').querySelectorAll('a').length,0);
   assert.equal(h.elements.get('send-panel').hidden,true);
-  assert.equal(h.elements.get('ai-assist-panel').hidden,true);
+  // O painel do Copiloto NÃO some mais nos leads da ponte (decisão do
+  // Bruno, 18/12/2026): a varredura mostra a qualificação coletada e a
+  // sugestão já vem gerada na abertura, pronta para copiar e enviar pelo
+  // WhatsApp da consultora. O envio pelo CRM segue bloqueado.
+  assert.equal(h.elements.get('copilot-scan').hidden,false);
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/Pré-atendimento recebido da Muse.*Sofá de teste/);
+  assert.match(h.elements.get('copilot-scan-context').textContent,/Cidade de teste.*Sofá de teste.*Sala fictícia/);
+  assert.match(h.elements.get('copilot-scan-state').textContent,/histórico deste canal ainda não está conectado/);
+  assert.equal(h.elements.get('suggestion-text').textContent,'Você consegue enviar a referência do sofá?');
+  assert.match(h.elements.get('ai-status').textContent,/copie a mensagem/);
+  assert.equal(h.elements.get('suggestion-copy').disabled,false);
+  assert.equal(h.elements.get('suggestion-use').disabled,true);
   h.elements.get('send-content').value='Texto fictício que não deve ser enviado';
   await h.elements.get('send-button').listeners.click();
   await h.elements.get('ai-generate').listeners.click();
-  assert.equal(sent,0);assert.equal(h.aiCalls.length,0);
+  assert.equal(sent,0);
+  assert.equal(h.aiCalls.length,2,'o botão de nova sugestão também funciona no lead da ponte');
   const previousReads=h.museCalls.length;
   h.intervals[0].cb();await settle();
   assert.equal(h.museCalls.length,previousReads+1,'Qualificação acompanha o refresh existente mesmo sem crm_messages');
@@ -1237,4 +1288,15 @@ test('lead Muse sem telefone e sem mensagens mostra qualificação, ordena pela 
   await h.elements.get('leads').children[1].onclick();await settle();
   assert.equal(qualification.hidden,true);
   assert.equal(h.elements.get('send-panel').hidden,false,'Envio legado conserva o comportamento');
+});
+
+test('supervisão exibe selo AO VIVO com o horário da última atualização a cada ciclo de 15s',async()=>{
+  const h=harness({supervision:{id:'carteira-a'}});
+  await settle();
+  assert.equal(h.intervals.length,1);
+  assert.equal(h.intervals[0].ms,15000);
+  assert.match(h.elements.get('status').textContent,/Supervisão de Consultora fictícia · somente leitura/);
+  assert.match(h.elements.get('sync').textContent,/● AO VIVO · Supervisão · última atualização às \d{2}:\d{2}:\d{2}/);
+  await h.intervals[0].cb();await settle();
+  assert.match(h.elements.get('sync').textContent,/● AO VIVO · Supervisão · última atualização às \d{2}:\d{2}:\d{2}/,'selo se renova a cada ciclo, sem recarregar a página');
 });
