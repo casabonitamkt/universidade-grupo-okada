@@ -128,6 +128,39 @@ test('pedido repetido não pode gerar segunda mensagem na Zappy',async()=>{
     assert.equal(x.code,200);assert.equal(x.body.status,'already_sent');
   }finally{s.restore()}
 });
+test('consulta repetida preserva a falha ou a incerteza registrada na fila, sem reenviar',async()=>{
+  const s=setup();
+  try{
+    const normal=globalThis.fetch;
+    let recorded;
+    s.setFetch(async(url,options)=>{
+      const path=String(url);
+      if(path.endsWith('crm_pilot_outbox')&&options.method==='POST')return response(409,{});
+      if(path.includes('crm_pilot_outbox?')){
+        const filter=new URL(url).searchParams;
+        assert.equal(filter.get('owner_consultant_id'),'eq.'+owner);
+        assert.equal(filter.get('client_request_id'),'eq.'+reqId);
+        assert.equal(options.method,undefined);
+        return response(200,[{lead_id:leadId,...recorded}]);
+      }
+      return normal(url,options);
+    });
+    for(const [status,errorCode,expectedStatus,expectedBody] of [
+      ['failed','zappy_400',502,{status:'failed',error:'provider_rejected'}],
+      ['failed','zappy_429',429,{status:'failed',error:'provider_rate_limited'}],
+      ['unknown','network_uncertain',202,{status:'unknown',message:'Confira no WhatsApp antes de tentar novamente.'}],
+      ['sending',null,200,{status:'already_processing'}]
+    ]){
+      recorded={status,error_code:errorCode};
+      const result=res();
+      await handler(s.makeReq(),result);
+      assert.equal(result.code,expectedStatus);
+      assert.deepEqual(result.body,expectedBody);
+    }
+    assert.equal(s.counts.apiPosts,0);
+    assert.deepEqual(s.counts.patched,[]);
+  }finally{s.restore()}
+});
 test('timeout de envio marca estado incerto, sem tentar enviar de novo',async()=>{
   const s=setup();try{
     const normal=globalThis.fetch;
@@ -152,7 +185,7 @@ test('não envia texto vazio ou sem identificador de requisição',async()=>{
 
 
 test('autorizado envia mesmo com variável antiga de teste presente',async()=>{
-  const t=setup({CRM_SEND_TEST_ONLY_PHONE:'554497713832'});
+  const t=setup({CRM_SEND_TEST_ONLY_PHONE:'5500000000000'});
   try{const r=res();await handler(t.makeReq(),r);assert.equal(r.code,200);assert.equal(t.counts.apiPosts,1)}
   finally{t.restore()}
 });
