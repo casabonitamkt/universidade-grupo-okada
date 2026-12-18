@@ -509,7 +509,9 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       const complete = { event: 'message.sent', payload: {
         instance_id: instance, source: 'device', message_id: id, to: phone, type: 'video', message: { ...video, ...metadata }
       } };
-      const partial = { event: 'message.received', payload: { instance_id: instance, message: video } };
+      const partial = { event: 'message.received', payload: {
+        instance_id: instance, file_length: completeFirst ? null : ' ', message: video
+      } };
       const [first, second] = completeFirst ? [complete, partial] : [partial, complete];
       assert.equal((await deliver(first)).body.status, 'stored');
       assert.equal((await deliver(second)).body.status, 'duplicate');
@@ -597,4 +599,193 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(writes.filter(value => value === id).length, 1);
     assert.equal(completions.filter(value => value === id).length, 1);
   });
+});
+
+// ---------------------------------------------------------------------------
+// Multi-instância (18/12/2026): rota da consultora Juliana via
+// ZAPPY_INSTANCE_ROUTES. A instância legada (Thiago) segue intacta; rotas de
+// consultora são ingestão pura (sem ponte, sem resposta automática).
+// ---------------------------------------------------------------------------
+const { parseInstanceRoutes, resolveInstanceRoute } = require('../api/zappy-inbound.js');
+
+const THIAGO_INSTANCE = instance; // '643de1d0-...' dos templates acima
+const THIAGO_OWNER = 'ff819b24-a03e-4e24-a37b-8369db465fd9';
+const THIAGO_SECRET = 'fictitious-thiago-secret';
+const JULIANA_INSTANCE = '7a04e947-82aa-48cc-a16c-5f5cfa8548ac';
+const JULIANA_OWNER = '26a3b44c-39ad-44c7-a053-4a22043f9ece';
+const JULIANA_SECRET = 'fictitious-juliana-secret';
+const CLIENT = '5544999999999';
+
+const routesJson = (entry) => JSON.stringify({ [JULIANA_INSTANCE]: entry });
+const multiEnv = (extra = {}) => ({
+  VERCEL_ENV: 'production', ZAPPY_INBOUND_ENABLED: 'true',
+  SUPABASE_URL: 'https://unit-test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fake-unit-key',
+  CRM_THIAGO_USER_ID: THIAGO_OWNER, ZAPPY_INSTANCE_ID: THIAGO_INSTANCE,
+  ZAPPY_WEBHOOK_SECRET: THIAGO_SECRET,
+  ZAPPY_INSTANCE_ROUTES: routesJson({ owner: JULIANA_OWNER, store: 'Casa Bonita', secret: JULIANA_SECRET }),
+  ...extra
+});
+
+test('parseInstanceRoutes: legada + consultora, com segredo próprio e fallback', () => {
+  const routes = parseInstanceRoutes(multiEnv());
+  const legacy = routes.get(THIAGO_INSTANCE);
+  assert.deepEqual(
+    { kind: legacy.kind, owner: legacy.owner, store: legacy.store, secret: legacy.secret, bridgeReply: legacy.bridgeReply },
+    { kind: 'legacy', owner: THIAGO_OWNER, store: 'Casa Bonita - piloto', secret: THIAGO_SECRET, bridgeReply: true }
+  );
+  const juliana = routes.get(JULIANA_INSTANCE);
+  assert.deepEqual(
+    { kind: juliana.kind, owner: juliana.owner, store: juliana.store, secret: juliana.secret, bridgeReply: juliana.bridgeReply },
+    { kind: 'consultant', owner: JULIANA_OWNER, store: 'Casa Bonita', secret: JULIANA_SECRET, bridgeReply: false }
+  );
+  // Sem secret na entrada, cai para o ZAPPY_WEBHOOK_SECRET; sem store, 'Casa Bonita'.
+  const fallback = parseInstanceRoutes(multiEnv({
+    ZAPPY_INSTANCE_ROUTES: routesJson({ owner: JULIANA_OWNER })
+  })).get(JULIANA_INSTANCE);
+  assert.equal(fallback.secret, THIAGO_SECRET);
+  assert.equal(fallback.store, 'Casa Bonita');
+  assert.equal(resolveInstanceRoute(multiEnv(), JULIANA_INSTANCE).owner, JULIANA_OWNER);
+  assert.equal(resolveInstanceRoute(multiEnv(), 'instancia-desconhecida'), null);
+  assert.equal(resolveInstanceRoute(multiEnv(), ''), null);
+});
+
+test('parseInstanceRoutes: entradas inválidas são ignoradas sem derrubar a legada', () => {
+  const env = multiEnv({
+    ZAPPY_INSTANCE_ROUTES: JSON.stringify({
+      [JULIANA_INSTANCE]: { owner: 'nao-e-uuid', store: 'Casa Bonita', secret: 'x' },
+      'outra-invalida': 'texto-solto'
+    })
+  });
+  const routes = parseInstanceRoutes(env);
+  assert.equal(routes.has(JULIANA_INSTANCE), false);
+  assert.equal(routes.get(THIAGO_INSTANCE).kind, 'legacy');
+  const malformed = parseInstanceRoutes(multiEnv({ ZAPPY_INSTANCE_ROUTES: '{json-quebrado' }));
+  assert.equal(malformed.size, 1);
+  assert.equal(malformed.get(THIAGO_INSTANCE).kind, 'legacy');
+  // instance_id repetido nas duas configs: a legada prevalece.
+  const clash = parseInstanceRoutes(multiEnv({
+    ZAPPY_INSTANCE_ROUTES: JSON.stringify({ [THIAGO_INSTANCE]: { owner: JULIANA_OWNER, store: 'Casa Bonita', secret: 'x' } })
+  }));
+  assert.equal(clash.get(THIAGO_INSTANCE).kind, 'legacy');
+  assert.equal(clash.get(THIAGO_INSTANCE).owner, THIAGO_OWNER);
+});
+
+// Executa o handler com env/fetch controlados e devolve o que foi observado.
+async function runHandler(t, { env, event, secret }) {
+  const handler = require('../api/zappy-inbound.js');
+  const previous = {};
+  for (const key of [...Object.keys(env), 'BRIDGE_WHATSAPP_ENABLED', 'BRIDGE_TEST_PHONES', 'ZAPPY_API_KEY']) {
+    previous[key] = process.env[key];
+    if (env[key] === undefined) delete process.env[key]; else process.env[key] = env[key];
+  }
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+  const calls = [];
+  const leadInserts = [];
+  const messageInserts = [];
+  const infoLogs = [];
+  t.mock.method(console, 'info', (name, details) => infoLogs.push({ name, ...details }));
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
+    const url = new URL(String(input));
+    calls.push(url.origin + url.pathname);
+    if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'GET') return Response.json([]);
+    if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'POST') {
+      const row = JSON.parse(options.body);
+      leadInserts.push(row);
+      return Response.json([{ id: 'b10fba56-2c7e-4748-bd5d-87f6e3643756', owner_consultant_id: row.owner_consultant_id }], { status: 201 });
+    }
+    if (url.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'GET') return Response.json([]);
+    if (url.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'POST') {
+      messageInserts.push(JSON.parse(options.body));
+      return new Response(null, { status: 201 });
+    }
+    throw new Error('Endpoint inesperado em teste: ' + url.pathname);
+  });
+  const raw = Buffer.from(JSON.stringify(event));
+  const signature = 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex');
+  const req = {
+    method: 'POST', url: '/api/zappy-inbound?origem=juliana',
+    headers: { 'x-webhook-signature': signature, 'content-length': String(raw.length) },
+    async *[Symbol.asyncIterator]() { yield raw; }
+  };
+  const res = {
+    setHeader() {},
+    status(code) { this.code = code; return this; },
+    json(body) { this.body = body; return this; },
+    end() { return this; }
+  };
+  await handler(req, res);
+  return { res, calls, leadInserts, messageInserts, infoLogs };
+}
+
+const julianaEvent = () => {
+  const event = clone();
+  event.payload.instance_id = JULIANA_INSTANCE;
+  return event;
+};
+
+test('evento da Juliana é gravado para ELA, na loja real, com o segredo dela', async t => {
+  const { res, leadInserts, messageInserts } = await runHandler(t, {
+    env: multiEnv(), event: julianaEvent(), secret: JULIANA_SECRET
+  });
+  assert.equal(res.code, 200);
+  assert.deepEqual(res.body, { received: true, status: 'stored' });
+  assert.equal(leadInserts.length, 1);
+  assert.equal(leadInserts[0].owner_consultant_id, JULIANA_OWNER);
+  assert.equal(leadInserts[0].store, 'Casa Bonita');
+  assert.equal(leadInserts[0].phone, CLIENT);
+  assert.equal(messageInserts.length, 1);
+  assert.equal(messageInserts[0].instance_id, JULIANA_INSTANCE);
+});
+
+test('evento da Juliana assinado com o segredo do Thiago é rejeitado (401)', async t => {
+  const { res, leadInserts } = await runHandler(t, {
+    env: multiEnv(), event: julianaEvent(), secret: THIAGO_SECRET
+  });
+  assert.equal(res.code, 401);
+  assert.deepEqual(res.body, { error: 'invalid_signature' });
+  assert.equal(leadInserts.length, 0);
+});
+
+test('instância desconhecida com assinatura legada válida recebe 403', async t => {
+  const event = clone();
+  event.payload.instance_id = '00000000-0000-4000-8000-000000000000';
+  const { res, leadInserts } = await runHandler(t, {
+    env: multiEnv(), event, secret: THIAGO_SECRET
+  });
+  assert.equal(res.code, 403);
+  assert.deepEqual(res.body, { error: 'wrong_instance' });
+  assert.equal(leadInserts.length, 0);
+});
+
+test('instância do Thiago inalterada com ZAPPY_INSTANCE_ROUTES presente', async t => {
+  const { res, leadInserts, messageInserts } = await runHandler(t, {
+    env: multiEnv(), event: clone(), secret: THIAGO_SECRET
+  });
+  assert.equal(res.code, 200);
+  assert.deepEqual(res.body, { received: true, status: 'stored' });
+  assert.equal(leadInserts.length, 1);
+  assert.equal(leadInserts[0].owner_consultant_id, THIAGO_OWNER);
+  assert.equal(leadInserts[0].store, 'Casa Bonita - piloto');
+  assert.equal(messageInserts[0].instance_id, THIAGO_INSTANCE);
+});
+
+test('instância de consultora NUNCA dispara reply da ponte (ingestão pura)', async t => {
+  // Ponte totalmente armada: flag ligada, telefone da cliente na allowlist
+  // e chave de envio presente. Mesmo assim, nada pode sair pela Zappy.
+  const env = multiEnv({
+    BRIDGE_WHATSAPP_ENABLED: 'true', BRIDGE_TEST_PHONES: CLIENT, ZAPPY_API_KEY: 'fictitious-api-key'
+  });
+  const { res, calls, infoLogs } = await runHandler(t, {
+    env, event: julianaEvent(), secret: JULIANA_SECRET
+  });
+  assert.equal(res.code, 200);
+  assert.equal(res.body.status, 'stored');
+  assert.equal(calls.some(u => u.includes('zappy.api.br')), false);
+  assert.equal(infoLogs.some(l => l.name === 'zappy_bridge_result'), false);
 });
