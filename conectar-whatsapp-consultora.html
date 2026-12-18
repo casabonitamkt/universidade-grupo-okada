@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#486247"><meta name="referrer" content="no-referrer">
+<title>Conectar WhatsApp da consultora | CRM Grupo Okada</title>
+<link rel="icon" href="/assets/crm-icon-192.png"><link rel="apple-touch-icon" href="/assets/crm-icon-192.png">
+<link rel="stylesheet" href="/assets/crm-access.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  .coex-wrap{max-width:560px;margin:0 auto;padding:24px 16px 48px}
+  .coex-card{background:#fff;border:1px solid #dde3da;border-radius:14px;padding:20px;margin-top:16px}
+  .coex-card h1{font-size:20px;margin:0 0 8px}
+  .coex-card p{margin:6px 0;line-height:1.45}
+  .coex-warn{background:#fdf6e3;border:1px solid #e8d48b;border-radius:10px;padding:12px 14px;margin:14px 0;font-size:14px}
+  .coex-status{white-space:pre-wrap;font-size:14px;margin-top:12px}
+  .coex-status.error{color:#b3261e}
+  select.access-input{width:100%}
+  .coex-steps{font-size:14px;margin:10px 0 0;padding-left:18px;line-height:1.5}
+</style>
+</head><body>
+<main class="coex-wrap">
+  <header class="access-brand"><img src="/assets/crm-icon-192.png" alt="Casa Bonita"><div><strong>CRM Grupo Okada</strong><span>Coexistência WhatsApp das consultoras</span></div></header>
+
+  <section class="coex-card" id="coex-loading"><h1>Verificando acesso…</h1><p>Conferindo sua sessão do CRM.</p></section>
+
+  <section class="coex-card" id="coex-denied" hidden>
+    <h1>Acesso restrito</h1>
+    <p>Esta página é restrita: só o Master (administração) ou a conta autorizada do Kauã (Marketing). Entre com uma dessas contas do CRM para continuar.</p>
+    <p><a class="access-button" href="/crm-acesso.html">Entrar no CRM</a></p>
+  </section>
+
+  <section class="coex-card" id="coex-main" hidden>
+    <h1>Conectar WhatsApp da consultora</h1>
+    <p>Abre o cadastro oficial da Meta (Embedded Signup) para o número entrar na Cloud API em <strong>coexistência</strong>: a consultora continua atendendo pelo app do celular e o CRM passa a registrar as conversas.</p>
+    <div class="coex-warn">
+      <strong>Antes de começar, confira com ela:</strong>
+      <ul class="coex-steps">
+        <li>Celular com o número na mão, WhatsApp Business <strong>atualizado (2.24.17+)</strong> e aberto;</li>
+        <li>As <strong>listas de transmissão viram somente leitura</strong> e os aparelhos conectados (incl. WhatsApp Web) caem — reconectamos na mesma sessão;</li>
+        <li>No app, ela vai tocar em <strong>Conectar</strong> e <strong>confirmar o compartilhamento do histórico (180 dias)</strong> — a sincronização começa na hora e tem janela única de 24h.</li>
+      </ul>
+    </div>
+    <label class="access-label" for="coex-consultant">Consultora</label>
+    <select class="access-input" id="coex-consultant">
+      <option value="grasiele" selected>Grasiele — 44 99773-0208 (piloto)</option>
+      <option value="aline">Aline — 44 99773-0215</option>
+      <option value="juliana">Juliana — 44 99773-0183</option>
+    </select>
+    <p style="margin-top:16px"><button class="access-button wide" id="coex-launch" type="button">Conectar WhatsApp da consultora</button></p>
+    <p class="coex-status" id="coex-status" role="status" aria-live="polite"></p>
+    <p class="access-muted" style="font-size:13px">Esta página só abre o cadastro e registra os eventos da sessão. Ela <strong>não ativa</strong> o acompanhamento: a ingestão só é ligada depois, na sessão conjunta, após a assinatura dos campos do webhook e os testes de aceite.</p>
+  </section>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  var SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co';
+  var PUBLISHABLE_KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
+  var DIRECTORS=new Set(['4215da90-7c48-4c6b-bd96-af504c9557b5','2846416e-03af-432d-b2d2-26431d5d069f']);
+  var client=window.supabase.createClient(SBURL,PUBLISHABLE_KEY,{auth:{persistSession:true,flowType:'implicit',detectSessionInUrl:true}});
+  var $=function(id){return document.getElementById(id)};
+  var sessionId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'sess-'+Date.now();
+  var launchConfig=null;
+
+  function show(id){['coex-loading','coex-denied','coex-main'].forEach(function(x){$(x).hidden=x!==id;});}
+  function status(text,error){var e=$('coex-status');e.textContent=text;e.classList.toggle('error',!!error);}
+
+  async function token(){var r=await client.auth.getSession();return r.data&&r.data.session?r.data.session.access_token:null;}
+
+  async function postSessionEvent(payload){
+    var t=await token(); if(!t) return;
+    try{
+      await fetch('/api/embedded-signup-session',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+t},
+        body:JSON.stringify(Object.assign({session_id:sessionId,consultant_slug:$('coex-consultant').value},payload))
+      });
+    }catch(e){/* o registro é best-effort; o fluxo da Meta não depende dele */}
+  }
+
+  // Session logging: a Meta posta os eventos do Embedded Signup
+  // (WA_EMBEDDED_SIGNUP) por postMessage a partir do iframe do cadastro.
+  window.addEventListener('message',function(ev){
+    if(!/facebook\.com$/.test(new URL(ev.origin).hostname)) return;
+    var data=ev.data;
+    if(typeof data==='string'){try{data=JSON.parse(data);}catch(e){return;}}
+    if(!data||data.type!=='WA_EMBEDDED_SIGNUP') return;
+    postSessionEvent({session_info:data});
+    if(data.event==='FINISH'||data.event==='FINISH_ONLY_WABA'||data.event==='FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'){
+      var pnid=data.data&&data.data.phone_number_id?data.data.phone_number_id:'';
+      status('Cadastro concluído na Meta'+(pnid?' — número conectado (phone_number_id '+pnid+')':'')+'.\nAvise a Muse/Kauã na sessão: agora é disparar a sincronização do histórico (janela de 24h), assinar os campos do webhook e rodar os testes de aceite. Nada foi ativado ainda.');
+    }else if(data.event==='CANCEL'){
+      status('Cadastro cancelado na Meta. Nada foi conectado — pode tentar de novo quando a consultora estiver pronta.',true);
+    }
+  });
+
+  function loadSdk(appId){
+    return new Promise(function(resolve){
+      if(window.FB) return resolve();
+      window.fbAsyncInit=function(){FB.init({appId:appId,autoLogAppEvents:false,xfbml:false,version:'v21.0'});resolve();};
+      var s=document.createElement('script');s.async=true;s.defer=true;s.crossOrigin='anonymous';
+      s.src='https://connect.facebook.net/en_US/sdk.js';document.head.appendChild(s);
+    });
+  }
+
+  $('coex-launch').addEventListener('click',async function(){
+    var btn=$('coex-launch'); btn.disabled=true;
+    try{
+      status('Buscando a configuração de cadastro…');
+      if(!launchConfig){
+        var t=await token(); if(!t){show('coex-denied');return;}
+        var r=await fetch('/api/embedded-signup-config',{headers:{'Authorization':'Bearer '+t}});
+        if(r.status===422){status('Cadastro ainda não liberado: falta criar a configuração de Embedded Signup no painel do app Casa Bonita CRM (config_id). Avise a Muse/Kauã — é o passo de painel da sessão conjunta.',true);return;}
+        if(!r.ok){status('Não foi possível obter a configuração (HTTP '+r.status+'). Confira se você está logado como Master e tente de novo.',true);return;}
+        launchConfig=await r.json();
+      }
+      await loadSdk(launchConfig.appId);
+      status('Abrindo o cadastro da Meta… Conduza com a consultora ao lado, com o celular na mão.');
+      FB.login(function(response){
+        if(response&&response.authResponse&&response.authResponse.code){
+          // O `code` NUNCA é enviado nem guardado: quem opera o número é o
+          // usuário de sistema Ponte Muse. Registramos só a conclusão.
+          postSessionEvent({event:'FB_LOGIN_COMPLETED',detail:{has_code:true}});
+        }
+      },{
+        config_id:launchConfig.configId,
+        response_type:launchConfig.responseType,
+        override_default_response_type:launchConfig.overrideDefaultResponseType,
+        extras:launchConfig.extras
+      });
+    }catch(e){
+      status('Algo falhou ao abrir o cadastro. Recarregue a página e tente de novo; se persistir, avise a Muse.',true);
+    }finally{btn.disabled=false;}
+  });
+
+  (async function init(){
+    var r=await client.auth.getSession();
+    var session=r.data&&r.data.session;
+    if(!session){show('coex-denied');return;}
+    var p=await client.from('profiles').select('id,role').eq('id',session.user.id).single();
+    // Master (admin + DIRECTORS) OU a conta nomeada do Kauã (allowlist de
+    // um e-mail, liberada em 18/12/2026) — o servidor confere de verdade
+    // nas rotas /api/embedded-signup-*; aqui é só a porta da página.
+    var email=(session.user.email||'').trim().toLowerCase();
+    var isMaster=!p.error&&p.data&&p.data.role==='admin'&&DIRECTORS.has(session.user.id);
+    var isNamed=email==='casabonitamoveis.mkt@gmail.com';
+    if(p.error||!p.data||(!isMaster&&!isNamed)){show('coex-denied');return;}
+    show('coex-main');
+  })();
+})();
+</script>
+</body></html>

@@ -14,6 +14,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
   const mediaCalls=[];
+  const revokedMediaUrls=[];
   const aiCalls=[];
   const museCalls=[];
   const intervals=[];
@@ -23,6 +24,8 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     constructor(tag){this.isConnected=true;this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.attrs={};this.className='';this.onclick=null;this._text='';this.listeners={};this.hidden=false;this.value='';this.style={};this.classList={toggle(){},add(){},remove(){}}}
     set textContent(value){this._text=String(value);this.children=[]}
     get textContent(){return this._text+this.children.map(c=>c.textContent).join('')}
+    get src(){return this.getAttribute('src')||''}
+    set src(value){this.setAttribute('src',value)}
     removeAttribute(name){delete this.attrs[name]}
     setAttribute(name,value){this.attrs[name]=value}
     getAttribute(name){return this.attrs[name]??null}
@@ -79,14 +82,21 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       if(table==='architect_portfolio')return {
         select(fields){this.fields=fields.split(',');return this;},
         eq(column,owner){assert.equal(column,'consultant_id');this.owner=owner;return this;},
-        async order(column){
+        order(column){
           assert.equal(column,'architect_name');
-          const owner=this.owner;
-          requests.push({table,owner});
-          await beforeArchitectRead?.();
-          const data=(architects[owner]||[]).map(row=>
-            Object.fromEntries(this.fields.map(field=>[field,row[field]])));
-          return {data,error:null};
+          const {owner,fields}=this;
+          let maximum=Infinity;
+          async function read(){
+            requests.push({table,owner});
+            await beforeArchitectRead?.();
+            const data=(architects[owner]||[]).slice(0,maximum).map(row=>
+              Object.fromEntries(fields.map(field=>[field,row[field]])));
+            return {data,error:null};
+          }
+          return {
+            limit(value){maximum=value;return this;},
+            then(resolve,reject){return read().then(resolve,reject);},
+          };
         },
         update(){assert.fail('A supervisão só pode consultar arquitetos');},
       };
@@ -127,7 +137,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     }
   })};
   const context={supabase,document,window,navigator,localStorage,sessionStorage,AbortController,
-    URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
+    URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:url=>revokedMediaUrls.push(url)},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
     fetch:async(path,options)=>{if(String(path).startsWith('/api/crm-media?')){
       mediaCalls.push(String(path));return {ok:true,blob:async()=>({size:64,type:mediaType})};
@@ -152,7 +162,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
   const museScript=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-muse.js'),'utf8');
   vm.runInNewContext(checklist+'\n'+museScript+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,museCalls,navigator,
+  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,revokedMediaUrls,aiCalls,museCalls,navigator,
     authChange:(event,session)=>{navigator.signedOut=!session;onAuthChange?.(event,session);}};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -180,9 +190,11 @@ test('Master consulta todos os arquitetos da carteira supervisionada sem oferece
   }});
   await settle();
   const nav=h.elements.get('prospecting-nav');
+  const portfolioReads=()=>h.requests.filter(request=>request.table==='architect_portfolio');
   assert.equal(nav.hidden,false);
-  assert.equal(nav.textContent,'Arquitetos');
-  assert.equal(h.requests.some(request=>request.table==='architect_portfolio'),false);
+  assert.match(nav.innerHTML,/Meus arquitetos/);
+  assert.ok(portfolioReads().length);
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
   nav.listeners.click();
   await settle();
   const list=h.elements.get('architect-list');
@@ -192,14 +204,15 @@ test('Master consulta todos os arquitetos da carteira supervisionada sem oferece
   assert.match(list.textContent,/Cidade da carteira A.*00000000000/);
   assert.match(list.textContent,/NOVO · PROSPECTAR/);
   assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Cidade da carteira B|11111111111|Registrar contato/);
-  assert.deepEqual(h.requests.filter(request=>request.table==='architect_portfolio'),[{table:'architect_portfolio',owner:'carteira-a'}]);
+  const readsBeforeDenial=portfolioReads().length;
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
 
   supervision.denied=true;
   await h.intervals[0].cb();
   await settle();
   assert.equal(nav.hidden,true);
   assert.equal(list.textContent,'');
-  assert.equal(h.requests.filter(request=>request.table==='architect_portfolio').length,1);
+  assert.equal(portfolioReads().length,readsBeforeDenial);
 });
 
 test('consulta de arquitetos em andamento é descartada ao encerrar a sessão Master',async()=>{
@@ -378,7 +391,7 @@ test('legendas de mídia são apresentadas sem chaves de mídia no navegador',as
   assert.match(item,/sofa.jpg/);
 });
 
-test('consultor amplia uma foto PNG após abrir o documento',async()=>{
+test('consultor amplia foto PNG e fecha a prévia ao encerrar a sessão',async()=>{
   const h=harness({mediaType:'image/png'});
   h.messages['lead-1']=[{id:'foto-documento',direction:'entrada',kind:'document',media_name:'foto.png',event_at:'2026-10-30T12:00:00Z'}];
   await settle();
@@ -395,11 +408,20 @@ test('consultor amplia uma foto PNG após abrir o documento',async()=>{
   assert.ok(preview);
   assert.equal(preview.querySelector('img').src,'blob:media-test');
   const dialog=h.elements.get('media-image-dialog');
-  let shown=false;
-  dialog.showModal=()=>{shown=true;};
+  dialog.showModal=()=>{dialog.open=true;};
+  dialog.close=()=>{dialog.open=false;dialog.listeners.close();};
   preview.listeners.click();
-  assert.equal(shown,true);
-  assert.equal(dialog.querySelector('img').src,'blob:media-test');
+  assert.equal(dialog.open,true);
+  const enlarged=dialog.querySelector('img');
+  assert.equal(enlarged.src,'blob:media-test');
+
+  h.authChange('SIGNED_OUT',null);
+  h.intervals[0].cb();
+  await settle();
+  assert.match(thread.textContent,/Selecione um contato/);
+  assert.equal(dialog.open,false,'A foto da sessão encerrada deve ser fechada.');
+  assert.equal(enlarged.getAttribute('src'),null);
+  assert.deepEqual(h.revokedMediaUrls,['blob:media-test']);
 });
 
 test('pausa o áudio e o vídeo antes de substituir a conversa do consultor',async()=>{
@@ -832,7 +854,7 @@ test('conversa informa o retorno atrasado, de hoje e fechado',async()=>{
 test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
   const h=harness({userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}]});
   await settle();
-  assert.equal(h.elements.get('prospecting-nav').textContent,'Construtoras');
+  assert.match(h.elements.get('prospecting-nav').innerHTML,/Construtoras/);
   h.elements.get('prospecting-nav').listeners.click();
   await settle();
   assert.equal(h.elements.get('prospecting-panel').hidden,false);
