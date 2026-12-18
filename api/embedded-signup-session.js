@@ -14,10 +14,10 @@
 // 1. mesma credencial dos despachantes (header
 //    x-bridge-dispatch-secret = BRIDGE_DISPATCH_SECRET ou Bearer
 //    CRON_SECRET) — chamadas servidor-a-servidor;
-// 2. JWT da sessão do CRM de um Master (profile role='admin'), validado
-//    no servidor por lib/embedded-signup-admin.cjs — é o caminho da
-//    página de lançamento, que roda no navegador e NÃO conhece nenhum
-//    segredo de servidor.
+// 2. JWT da sessão do CRM autorizado por lib/embedded-signup-admin.cjs
+//    (Master com profile role='admin' OU a conta nomeada do Kauã,
+//    allowlist de um e-mail) — é o caminho da página de lançamento, que
+//    roda no navegador e NÃO conhece nenhum segredo de servidor.
 // Sem um dos dois, 403.
 // NUNCA grava `code`/token: sanitizeSessionEvent remove essas chaves.
 

@@ -24,7 +24,7 @@
 
   <section class="coex-card" id="coex-denied" hidden>
     <h1>Acesso restrito</h1>
-    <p>Esta página é só do Master (administração). Entre com a conta de administração do CRM para continuar.</p>
+    <p>Esta página é restrita: só o Master (administração) ou a conta autorizada do Kauã (Marketing). Entre com uma dessas contas do CRM para continuar.</p>
     <p><a class="access-button" href="/crm-acesso.html">Entrar no CRM</a></p>
   </section>
 
@@ -138,7 +138,13 @@
     var session=r.data&&r.data.session;
     if(!session){show('coex-denied');return;}
     var p=await client.from('profiles').select('id,role').eq('id',session.user.id).single();
-    if(p.error||!p.data||p.data.role!=='admin'||!DIRECTORS.has(session.user.id)){show('coex-denied');return;}
+    // Master (admin + DIRECTORS) OU a conta nomeada do Kauã (allowlist de
+    // um e-mail, liberada em 18/12/2026) — o servidor confere de verdade
+    // nas rotas /api/embedded-signup-*; aqui é só a porta da página.
+    var email=(session.user.email||'').trim().toLowerCase();
+    var isMaster=!p.error&&p.data&&p.data.role==='admin'&&DIRECTORS.has(session.user.id);
+    var isNamed=email==='casabonitamoveis.mkt@gmail.com';
+    if(p.error||!p.data||(!isMaster&&!isNamed)){show('coex-denied');return;}
     show('coex-main');
   })();
 })();
