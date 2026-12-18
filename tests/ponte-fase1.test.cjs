@@ -295,3 +295,108 @@ test('frase cortada: truncada na 1ª, válida e curta na 2ª (1000 tokens) é us
     restore();
   }
 });
+
+// ---------------------------------------------------------------------------
+// Item 3 — despachante com juízo
+// ---------------------------------------------------------------------------
+const dispatch = require('../api/bridge-dispatch.js');
+const replyDelay = require('../lib/reply-delay.cjs');
+
+const restFromDb = db => async (config, path, options = {}) => db.handle(path, options);
+const queryOf = (table, filters) => table + '?' + new URLSearchParams(filters);
+
+test('despachante: textsNearDuplicate reconhece variações da mesma frase', () => {
+  assert.equal(replyDelay.textsNearDuplicate('De qual cidade você é?', 'de qual cidade voce e'), true);
+  assert.equal(replyDelay.textsNearDuplicate('Perfeito! Já anotei tudo por aqui.', 'Perfeito, já anotei tudo por aqui!'), true);
+  assert.equal(replyDelay.textsNearDuplicate('De qual cidade você é?', 'Você já tem um estilo em mente?'), false);
+  assert.equal(replyDelay.textsNearDuplicate('', 'qualquer'), false);
+});
+
+test('despachante cenário (iv): handoff na fila — só o encerramento sai, o resto cancela', async () => {
+  const db = createFakeDb();
+  const now = new Date();
+  const past = new Date(now.getTime() - 60 * 1000).toISOString();
+  db.tables.crm_bridge_conversations.push({
+    id: 'conv-iv', channel: 'whatsapp', channel_account_id: 'acc',
+    external_contact_id: '5544999990000', external_conversation_id: '5544999990000',
+    collected: {}, status: 'handed_off', lead_id: 'lead-1', is_test: true,
+    created_at: past, updated_at: past,
+  });
+  db.tables.crm_bridge_messages.push(
+    { id: 'm1', conversation_id: 'conv-iv', role: 'user', text: 'Quero falar com a consultora', created_at: past },
+    { id: 'm2', conversation_id: 'conv-iv', role: 'assistant', text: 'Perfeito! Vou te passar para a consultora agora 😊', created_at: past },
+  );
+  db.tables.crm_bridge_pending_sends.push(
+    { id: 'p-stale', channel: 'whatsapp_cloud', recipient: '5544999990000', text: 'E de qual cidade você é?', send_after: past, status: 'pending', attempts: 0, created_at: past },
+    { id: 'p-closing', channel: 'whatsapp_cloud', recipient: '5544999990000', text: 'Perfeito! Vou te passar para a consultora agora 😊', send_after: past, status: 'pending', attempts: 0, created_at: past },
+  );
+  const sentTexts = [];
+  const summary = await dispatch.dispatchDue(process.env, {
+    config: { url: process.env.SUPABASE_URL, service: 'test-service-key' },
+    rest: restFromDb(db),
+    query: queryOf,
+    send: async row => { sentTexts.push(row.text); },
+    now,
+  });
+  assert.deepEqual(sentTexts, ['Perfeito! Vou te passar para a consultora agora 😊']);
+  assert.equal(summary.sent, 1);
+  assert.equal(summary.cancelled, 1);
+  const stale = db.tables.crm_bridge_pending_sends.find(r => r.id === 'p-stale');
+  assert.equal(stale.status, 'cancelled');
+  assert.equal(stale.last_error, 'conversation_handed_off');
+});
+
+test('despachante: quase-duplicata enviada há <5 min é suprimida', async () => {
+  const db = createFakeDb();
+  const now = new Date();
+  const past = new Date(now.getTime() - 2 * 60 * 1000).toISOString();
+  db.tables.crm_bridge_conversations.push({
+    id: 'conv-dup', channel: 'whatsapp', channel_account_id: 'acc',
+    external_contact_id: '5544999990001', external_conversation_id: '5544999990001',
+    collected: {}, status: 'collecting', lead_id: null, is_test: true,
+    created_at: past, updated_at: past,
+  });
+  db.tables.crm_bridge_pending_sends.push(
+    { id: 'p-sent', channel: 'whatsapp_cloud', recipient: '5544999990001', text: 'De qual cidade você é?', send_after: past, status: 'sent', attempts: 0, sent_at: past, created_at: past },
+    { id: 'p-dup', channel: 'whatsapp_cloud', recipient: '5544999990001', text: 'de qual cidade voce e', send_after: past, status: 'pending', attempts: 0, created_at: past },
+  );
+  const sentTexts = [];
+  const summary = await dispatch.dispatchDue(process.env, {
+    config: { url: process.env.SUPABASE_URL, service: 'test-service-key' },
+    rest: restFromDb(db),
+    query: queryOf,
+    send: async row => { sentTexts.push(row.text); },
+    now,
+  });
+  assert.deepEqual(sentTexts, []);
+  assert.equal(summary.suppressed, 1);
+  assert.equal(db.tables.crm_bridge_pending_sends.find(r => r.id === 'p-dup').status, 'cancelled');
+});
+
+test('despachante cenário (iv-b): o handoff do processEvent cancela a fila da conversa', async () => {
+  const db = createFakeDb();
+  const { restore } = installFetch({
+    db,
+    anthropic: async (body, n) => {
+      if (n === 1) return { text: replyJson('Que bom! De qual cidade você é?', { name: 'Persona Sim', product_interest: 'sofá' }) };
+      return { text: replyJson('Perfeito! Vou te passar para a consultora agora 😊', { name: 'Persona Sim', city: 'Umuarama', product_interest: 'sofá' }) };
+    },
+  });
+  try {
+    const cfg = { url: process.env.SUPABASE_URL, service: 'test-service-key' };
+    await bridge.processEvent(cfg, waEvent({ text: 'Oi, sou a Persona, quero um sofá' }));
+    // Uma resposta atrasada ficou na fila (ex.: gerada em turno paralelo).
+    db.tables.crm_bridge_pending_sends.push({
+      id: 'p-late', channel: 'whatsapp_cloud', recipient: '5544999990000',
+      text: 'E qual estilo você prefere?', send_after: new Date().toISOString(),
+      status: 'pending', attempts: 0, created_at: new Date().toISOString(),
+    });
+    const r2 = await bridge.processEvent(cfg, waEvent({ text: 'Sou de Umuarama', project_described: true }));
+    assert.equal(r2.ready, true);
+    const late = db.tables.crm_bridge_pending_sends.find(r => r.id === 'p-late');
+    assert.equal(late.status, 'cancelled');
+    assert.equal(late.last_error, 'conversation_handed_off');
+  } finally {
+    restore();
+  }
+});
