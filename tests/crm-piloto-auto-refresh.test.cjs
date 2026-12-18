@@ -9,12 +9,13 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
   const mediaCalls=[];
   const aiCalls=[];
+  const copilotOutcomes=[];
   const museCalls=[];
   const intervals=[];
   const documentListeners={};
@@ -82,6 +83,24 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
         },
         update(){assert.fail('A supervisão só pode consultar arquitetos');},
       };
+      if(table==='crm_copilot_generations')return {
+        insert(data){
+          return {
+            select(){return this},
+            async single(){
+              await beforeCopilotLog?.(data);
+              return {data:{id:data.lead_id+':'+data.purpose},error:null};
+            }
+          };
+        },
+        update({outcome}){
+          return {async eq(column,id){
+            assert.equal(column,'id');
+            copilotOutcomes.push({id,outcome});
+            return {error:null};
+          }};
+        }
+      };
       const q={filter:null,
         updated:null,
         select(){return this},
@@ -144,10 +163,111 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
   const museScript=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-muse.js'),'utf8');
   vm.runInNewContext(checklist+'\n'+museScript+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,museCalls,navigator,
+  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,museCalls,navigator,copilotOutcomes,
     authChange:(event,session)=>{navigator.signedOut=!session;onAuthChange?.(event,session);}};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('um registro atrasado do Copiloto não toma o lugar da sugestão de outra conversa',async()=>{
+  let releaseFirst;
+  const pendingFirst=new Promise(resolve=>{releaseFirst=resolve});
+  const h=harness({clipboard:{writeText:async()=>{}},beforeCopilotLog:data=>data.lead_id==='lead-1'?pendingFirst:undefined});
+  h.leads.push({id:'lead-2',display_name:'Segundo contato fictício',stage:'novo'});
+  h.messages['lead-2']=[{...h.messages['lead-1'][0],id:'other-message'}];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('ai-generate').listeners.click();
+  await h.elements.get('leads').children[1].onclick();
+  await h.elements.get('ai-generate').listeners.click();
+  releaseFirst();
+  await settle();
+  await h.elements.get('suggestion-copy').listeners.click();
+  await settle();
+  assert.deepEqual(h.copilotOutcomes,[{id:'lead-2:resposta',outcome:'usada'}]);
+});
+
+test('a pergunta ao Copiloto não recebe a confirmação de uso da sugestão',async()=>{
+  const h=harness({clipboard:{writeText:async()=>{}}});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('ai-generate').listeners.click();
+  h.elements.get('ai-question').value='Como lidar com a objeção?';
+  await h.elements.get('ai-question-form').listeners.submit({preventDefault(){}});
+  await settle();
+  await h.elements.get('suggestion-copy').listeners.click();
+  await settle();
+  assert.deepEqual(h.copilotOutcomes,[{id:'lead-1:resposta',outcome:'usada'}]);
+});
+
+test('copiar antes de gravar a geração confirma o uso uma vez, após gravar',async()=>{
+  let release;
+  const pendingLog=new Promise(resolve=>{release=resolve});
+  const h=harness({clipboard:{writeText:async()=>{}},beforeCopilotLog:()=>pendingLog});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('ai-generate').listeners.click();
+  const copy=h.elements.get('suggestion-copy').listeners.click;
+  await copy();
+  await copy();
+  assert.equal(h.copilotOutcomes.length,0);
+  release();
+  await settle();
+  assert.deepEqual(h.copilotOutcomes,[{id:'lead-1:resposta',outcome:'usada'}]);
+});
+
+test('uma falha ao copiar mantém o registro da sugestão sem confirmação de uso',async()=>{
+  const h=harness({clipboard:{writeText:async()=>{throw Error('Clipboard indisponível')}}});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('ai-generate').listeners.click();
+  await settle();
+  await h.elements.get('suggestion-copy').listeners.click();
+  await settle();
+  assert.deepEqual(h.copilotOutcomes,[]);
+});
+
+test('uma cópia iniciada antes da troca mantém o uso associado à sugestão original',async()=>{
+  let release;
+  const pendingCopy=new Promise(resolve=>{release=resolve});
+  const h=harness({clipboard:{writeText:()=>pendingCopy}});
+  h.leads.push({id:'lead-2',display_name:'Segundo contato fictício',stage:'novo'});
+  h.messages['lead-2']=[{...h.messages['lead-1'][0],id:'other-message'}];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('ai-generate').listeners.click();
+  const copy=h.elements.get('suggestion-copy').listeners.click();
+  await h.elements.get('leads').children[1].onclick();
+  await h.elements.get('ai-generate').listeners.click();
+  release();
+  await copy;
+  await settle();
+  assert.deepEqual(h.copilotOutcomes,[{id:'lead-1:resposta',outcome:'usada'}]);
+});
+
+test('o Copiloto aguarda a cópia antes de registrar o resultado de uma sugestão que ficou desatualizada',async()=>{
+  for(const copied of [true,false]){
+    let finishCopy,rejectCopy;
+    const pendingCopy=new Promise((resolve,reject)=>{finishCopy=resolve;rejectCopy=reject});
+    const h=harness({clipboard:{writeText:()=>pendingCopy}});
+    await settle();
+    await h.elements.get('leads').children[0].onclick();
+    await h.elements.get('ai-generate').listeners.click();
+
+    const copy=h.elements.get('suggestion-copy').listeners.click();
+    h.messages['lead-1'].push({id:'fixture-new-message',direction:'entrada',kind:'text',
+      body:'A necessidade mudou.',event_at:'2026-10-30T12:05:00Z'});
+    await h.intervals[0].cb();
+    await settle();
+    const beforeCopy=h.copilotOutcomes.slice();
+    assert.equal(h.elements.get('suggestion-copy').disabled,true);
+
+    if(copied)finishCopy();else rejectCopy(new Error('Clipboard indisponível'));
+    await copy;
+    await settle();
+    assert.deepEqual(beforeCopy,[]);
+    assert.deepEqual(h.copilotOutcomes,[{id:'lead-1:resposta',outcome:copied?'usada':'descartada'}]);
+  }
+});
 
 test('abre caixa de entrada e registra atualização periódica de 15 segundos',async()=>{
   const h=harness();await settle();
