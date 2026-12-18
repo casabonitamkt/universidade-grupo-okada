@@ -43,6 +43,38 @@ test('Master pausa os players antes de liberar a mídia ao trocar de contato',as
   assert.equal(context.mediaUrls.size,0);
 });
 
+test('Master pausa a conversa antes de abrir outra seção e mantém o histórico',()=>{
+  const start=html.indexOf('function setView(next)');
+  const source=html.slice(start,html.indexOf('let globalRequest=',start));
+  const conversation={id:'conversations',hidden:false};
+  const overview={id:'overview',hidden:true};
+  const history={lead:{id:LEAD}};
+  const mediaUrls=new Map([['video','blob:video-ficticio']]);
+  const calls=[];
+  const setView=new Function('conversation','overview','history','mediaUrls','calls',`
+    const $=()=>({});
+    const document={querySelectorAll:selector=>selector==='.section'?[conversation,overview]:[]};
+    let view='conversations',listingRequest=0,globalRequest=0;
+    const musePanel=null,accessPanel=null,copilotAdminPanel=null;
+    const selectedLead=history.lead.id,activeConversation=history;
+    const pauseMasterMedia=()=>{
+      if(conversation.hidden)throw Error('A conversa já foi ocultada');
+      calls.push(activeConversation);
+    };
+    const renderConversations=()=>{};
+    ${source}
+    return setView;
+  `)(conversation,overview,history,mediaUrls,calls);
+
+  setView('overview');
+  assert.equal(conversation.hidden,true);
+  assert.deepEqual(calls,[history]);
+  assert.equal(mediaUrls.get('video'),'blob:video-ficticio');
+  setView('conversations');
+  assert.equal(conversation.hidden,false);
+  assert.deepEqual(calls,[history]);
+});
+
 test('Master pausa somente o player retirado durante a atualização do histórico',async()=>{
   const historyStart=html.indexOf('let activeConversation=null;');
   const historyEnd=html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",historyStart);

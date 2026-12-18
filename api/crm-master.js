@@ -13,9 +13,23 @@ function reply(res,status,payload){
   return res.status(status).json(payload);
 }
 async function fetchJson(url,headers){
-  const response=await fetch(url,{headers,signal:AbortSignal.timeout(9000)});
-  if(!response.ok)throw new Error('upstream_'+response.status);
-  return response.json();
+  // Falhas transitórias do Supabase (abort por latência, erro de rede ou 5xx)
+  // derrubavam a view inteira sem nova tentativa; 4xx é definitivo e não repete.
+  let lastError=null;
+  for(let attempt=0;attempt<3;attempt++){
+    if(attempt)await new Promise(resolve=>setTimeout(resolve,attempt===1?400:1200));
+    let response;
+    try{
+      response=await fetch(url,{headers,signal:AbortSignal.timeout(9000)});
+    }catch(error){
+      lastError=error;
+      continue;
+    }
+    if(response.ok)return response.json();
+    if(response.status<500)throw new Error('upstream_'+response.status);
+    lastError=new Error('upstream_'+response.status);
+  }
+  throw lastError||new Error('upstream_unavailable');
 }
 function rest(cfg,table,params){
   return fetchJson(cfg.url+'/rest/v1/'+table+'?'+new URLSearchParams(params),{
@@ -36,12 +50,31 @@ async function fetchPortfolio(cfg,ids){
     if(rows.length<pageSize)return {leads:[...leads.values()],partial:false};
   }
 }
+async function fetchAuthUser(cfg,token){
+  // O /auth/v1/user é o elo mais sensível da cadeia: um pico de latência do
+  // Supabase Auth estourava o abort de 7s e a view caía em 503 sem log.
+  // Token inválido (4xx) é definitivo; abort/rede/5xx ganha uma nova tentativa.
+  let lastError=null;
+  for(let attempt=0;attempt<2;attempt++){
+    if(attempt)await new Promise(resolve=>setTimeout(resolve,500));
+    let response;
+    try{
+      response=await fetch(cfg.url+'/auth/v1/user',{
+        headers:{apikey:cfg.service,Authorization:'Bearer '+token},signal:AbortSignal.timeout(7000)
+      });
+    }catch(error){
+      lastError=error;
+      continue;
+    }
+    if(response.ok)return response.json();
+    if(response.status<500)return null;
+    lastError=new Error('auth_upstream_'+response.status);
+  }
+  throw lastError||new Error('auth_unavailable');
+}
 async function verifyMaster(cfg,token){
-  const response=await fetch(cfg.url+'/auth/v1/user',{
-    headers:{apikey:cfg.service,Authorization:'Bearer '+token},signal:AbortSignal.timeout(7000)
-  });
-  if(!response.ok)return false;
-  const user=await response.json();
+  const user=await fetchAuthUser(cfg,token);
+  if(!user)return false;
   if(!UUID.test(user?.id||'')||!MASTER_IDS.has(user.id))return false;
   const profile=await rest(cfg,'profiles',{select:'id,role',id:'eq.'+user.id,limit:'1'});
   return profile[0]?.id===user.id && profile[0]?.role==='admin' ? user.id : false;
@@ -55,7 +88,10 @@ module.exports=async function handler(req,res){
   if(!token)return reply(res,401,{error:'authentication_required'});
   const cfg={url:env.SUPABASE_URL.replace(/\/$/,''),service:env.SUPABASE_SERVICE_ROLE_KEY};
   let authorized=false;
-  try{authorized=await verifyMaster(cfg,token)}catch{return reply(res,503,{error:'authentication_unavailable'})}
+  try{authorized=await verifyMaster(cfg,token)}catch(error){
+    console.error('crm_master_auth_unavailable',String(error?.message||'unknown').slice(0,80));
+    return reply(res,503,{error:'authentication_unavailable'})
+  }
   if(!authorized)return reply(res,403,{error:'forbidden'});
   const view=typeof req.query?.view==='string'?req.query.view:'summary';
   if(!['summary','messages','builders','return-execution','marketing','daily-summaries','copilot-scores','global','global-listings'].includes(view))return reply(res,400,{error:'invalid_view'});
