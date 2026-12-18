@@ -11,12 +11,13 @@ CREATE TABLE public.crm_pilot_leads (
   owner_consultant_id uuid NOT NULL
 );
 CREATE TABLE public.crm_pilot_messages (
-  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   lead_id integer NOT NULL REFERENCES public.crm_pilot_leads,
   source text NOT NULL,
   direction text NOT NULL,
   kind text NOT NULL,
-  event_at timestamptz NOT NULL
+  event_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.crm_pilot_leads ENABLE ROW LEVEL SECURITY;
@@ -40,7 +41,8 @@ INSERT INTO public.crm_pilot_leads VALUES
   (2, '11111111-1111-4111-8111-111111111111'),
   (3, '22222222-2222-4222-8222-222222222222'),
   (4, '22222222-2222-4222-8222-222222222222'),
-  (5, '11111111-1111-4111-8111-111111111111');
+  (5, '11111111-1111-4111-8111-111111111111'),
+  (6, '22222222-2222-4222-8222-222222222222');
 INSERT INTO public.crm_pilot_messages (lead_id, source, direction, kind, event_at) VALUES
   (1, 'zapi', 'entrada', 'text', '2026-12-16 12:00Z'),
   (1, 'zapi', 'saida', 'reaction', '2026-12-16 12:01Z'),
@@ -51,10 +53,21 @@ INSERT INTO public.crm_pilot_messages (lead_id, source, direction, kind, event_a
   (2, 'zapi', 'entrada', 'reaction', '2026-12-16 12:01Z'),
   (2, 'zapi', 'entrada', 'unknown', '2026-12-16 12:02Z'),
   (3, 'zapi', 'entrada', 'protocol', '2026-12-16 12:01Z'),
-  (4, 'zapi', 'saida', 'text', '2026-12-16 12:00Z'),
-  (4, 'zapi', 'entrada', 'video', '2026-12-16 12:00Z'),
   -- Uma saída técnica isolada não indica atendimento.
   (5, 'zapi', 'saida', 'protocol', '2026-12-17 12:45Z');
+
+-- No mesmo segundo do provedor, o UUID mais alto pode ter sido gravado antes.
+-- Se a gravação também empatar, o UUID apenas estabiliza a escolha.
+INSERT INTO public.crm_pilot_messages (id, lead_id, source, direction, kind, event_at, created_at) VALUES
+  ('ffffffff-ffff-4fff-8fff-fffffffffff1', 4, 'zapi', 'saida', 'text',
+    '2026-12-16 12:00Z', '2026-12-16 12:00:01Z'),
+  ('00000000-0000-4000-8000-000000000001', 4, 'zapi', 'entrada', 'video',
+    '2026-12-16 12:00Z', '2026-12-16 12:00:02Z'),
+  ('ffffffff-ffff-4fff-8fff-fffffffffff2', 6, 'zapi', 'saida', 'text',
+    '2026-12-16 12:00Z', '2026-12-16 12:00:01Z'),
+  ('00000000-0000-4000-8000-000000000002', 6, 'zapi', 'entrada', 'text',
+    '2026-12-16 12:00Z', '2026-12-16 12:00:01Z');
+
 
 DO $$
 DECLARE
@@ -63,7 +76,7 @@ BEGIN
   SELECT array_agg(public.crm_last_message_direction(lead) ORDER BY lead.id)
   INTO actual FROM public.crm_pilot_leads AS lead;
 
-  IF actual IS DISTINCT FROM ARRAY['entrada', 'saida', NULL, 'entrada', NULL]::text[] THEN
+  IF actual IS DISTINCT FROM ARRAY['entrada', 'saida', NULL, 'entrada', NULL, 'saida']::text[] THEN
     RAISE EXCEPTION 'Unexpected CRM directions: %', actual;
   END IF;
 
@@ -84,7 +97,7 @@ BEGIN
   FOR scenario IN
     SELECT * FROM (VALUES
       ('11111111-1111-4111-8111-111111111111', ARRAY['1:entrada', '2:saida', '5:sem histórico']),
-      ('22222222-2222-4222-8222-222222222222', ARRAY['3:sem histórico', '4:entrada'])
+      ('22222222-2222-4222-8222-222222222222', ARRAY['3:sem histórico', '4:entrada', '6:saida'])
     ) AS cases(user_id, expected)
   LOOP
     PERFORM set_config('crm_fixture.user_id', scenario.user_id, true);
@@ -105,7 +118,7 @@ BEGIN
   EXECUTE (SELECT definition FROM crm_direction_before);
   SELECT array_agg(public.crm_last_message_direction(lead) ORDER BY lead.id)
   INTO actual FROM public.crm_pilot_leads AS lead;
-  IF actual IS DISTINCT FROM ARRAY['saida', 'entrada', 'entrada', 'entrada', 'saida']::text[] THEN
+  IF actual IS DISTINCT FROM ARRAY['saida', 'entrada', 'entrada', 'saida', 'saida', 'saida']::text[] THEN
     RAISE EXCEPTION 'Rollback did not restore the previous directions: %', actual;
   END IF;
 END;

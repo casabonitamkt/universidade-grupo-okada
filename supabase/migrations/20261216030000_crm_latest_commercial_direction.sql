@@ -16,7 +16,8 @@ AS $$
   FROM public.crm_pilot_messages m
   WHERE m.lead_id = lead.id AND m.source = 'zapi'
     AND m.kind NOT IN ('protocol', 'reaction', 'unknown')
-  ORDER BY m.event_at DESC, m.id DESC
+  -- Zappy can use the same event timestamp for messages received separately.
+  ORDER BY m.event_at DESC, m.created_at DESC, m.id DESC
   LIMIT 1;
 $$;
 
