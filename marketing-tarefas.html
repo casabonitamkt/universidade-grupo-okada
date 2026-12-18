@@ -180,6 +180,37 @@
 .mkt-chip.more{border-left-color:#C9CFC0;background:#F1EFE6;color:var(--mkt-muted);font-weight:600}
 .mkt-calfoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:11.5px;color:var(--mkt-muted);font-weight:600}
 .mkt-calfoot b{color:var(--mkt-ink)}
+/* ---------- tarefa geral na área principal ---------- */
+.mkt-plan{cursor:pointer}
+.mkt-planback{background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:99px;padding:7px 14px;font-weight:700;font-size:12px;color:var(--mkt-deep);min-height:36px;cursor:pointer;margin-top:14px}
+.mkt-plancard{margin-top:12px;background:var(--mkt-paper);border:1px solid var(--mkt-line);border-left:5px solid var(--mkt-gold);border-radius:18px;padding:18px;box-shadow:0 6px 20px #202a220a}
+.mkt-plancard .txt{font-size:14px;line-height:1.65;color:var(--mkt-ink);white-space:pre-wrap}
+/* ---------- planejamento mensal pessoal ---------- */
+.mkt-planningcard{margin-top:14px;background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:18px;padding:16px;box-shadow:0 6px 20px #202a220a}
+.mkt-planningbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mkt-planningbar label{font-size:12px;font-weight:700;color:var(--mkt-muted)}
+.mkt-planningbar input[type="month"]{border:1px solid var(--mkt-line);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;color:var(--mkt-ink);background:#fff}
+.mkt-planningsave{margin-left:auto;background:var(--mkt-deep);color:#F3EFE3;border:0;border-radius:99px;padding:9px 18px;font-weight:700;font-size:12.5px;min-height:38px;cursor:pointer}
+.mkt-planningsave:disabled{opacity:.55;cursor:default}
+.mkt-planningstatus{font-size:12px;font-weight:600;color:var(--mkt-green)}
+.mkt-planningstatus.err{color:var(--mkt-amber)}
+.mkt-planningtext{width:100%;box-sizing:border-box;margin-top:12px;border:1px solid var(--mkt-line);border-radius:14px;padding:13px 14px;font:inherit;font-size:13.5px;line-height:1.6;color:var(--mkt-ink);background:#FDFCF8;min-height:300px;resize:vertical}
+.mkt-planningnote{font-size:11.5px;color:var(--mkt-muted);font-weight:600;margin-top:10px}
+/* ---------- gerenciamento de gastos ---------- */
+.mkt-spendgrid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:14px}
+@media(min-width:760px){.mkt-spendgrid{grid-template-columns:1fr 1fr}}
+.mkt-spendcard{background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:18px;padding:16px;box-shadow:0 6px 20px #202a220a}
+.mkt-spendcard h3{font-family:Fraunces,Georgia,serif;font-size:17px;margin:0 0 8px;color:var(--mkt-ink)}
+.mkt-spendcard .big{font-family:Fraunces,Georgia,serif;font-size:24px;font-weight:700;color:var(--mkt-ink)}
+.mkt-spendcard .lbl{font-size:11px;color:var(--mkt-muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.mkt-spendcard .row{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--mkt-muted);font-weight:600;margin-top:6px}
+.mkt-spendcard .row b{color:var(--mkt-ink)}
+.mkt-spendtable{width:100%;border-collapse:collapse;margin-top:12px;background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:14px;overflow:hidden}
+.mkt-spendtable th,.mkt-spendtable td{font-size:12px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--mkt-line);color:var(--mkt-ink)}
+.mkt-spendtable th{background:#F1EFE6;color:var(--mkt-muted);font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-size:10.5px}
+.mkt-spendtable tr:last-child td{border-bottom:0}
+.mkt-budgetref{margin-top:12px;background:var(--mkt-goldsoft);border:1px solid #E4D3AC;border-radius:14px;padding:11px 14px;font-size:12.5px;color:#6B4E14;font-weight:600}
+.mkt-budgetref b{color:#54400F}
 .mkt-foot{font-size:11px;color:#68705F;margin-top:22px;line-height:1.6;text-align:center}
 /* ---------- desktop ---------- */
 @media(min-width:1024px){
@@ -213,6 +244,66 @@
 .mkt-supbar[hidden]{display:none}
 .mkt-supbar a{margin-left:auto;background:#fff;color:#B02028;font-weight:700;text-decoration:none;padding:7px 14px;border-radius:99px;font-size:13px;white-space:nowrap}
 .mkt-checkbtn:disabled{cursor:default}
+/* ---------- leitura (Bruno, 18/12): fonte ~+12,5% e negrito onde a leitura importa ---------- */
+.mkt-brand{font-size:11px}
+.mkt-sync{font-size:12px}
+.mkt-whotxt h1{font-size:23.5px}
+.mkt-area{font-size:11.5px}
+.mkt-ministats .ms b{font-size:16px}
+.mkt-ministats .ms span{font-size:11px}
+.mkt-ring .pct b{font-size:21px}
+.mkt-nav button{font-size:14px;font-weight:700}
+.mkt-plan .t b{font-size:17.5px}
+.mkt-plan p{font-size:13px}
+.mkt-plan button{font-size:13px}
+.mkt-sideactions button{font-size:14px}
+.mkt-supbar{font-size:15px}
+.mkt-mainhead h2{font-size:25px}
+.mkt-mainhead .sub{font-size:13.5px}
+.mkt-toggle button{font-size:14px}
+.mkt-wd .dow{font-size:10px}
+.mkt-wd .dnum{font-size:17.5px}
+.mkt-wd .dstat{font-size:10px}
+.mkt-day-progress-head{font-size:.97rem}
+.mkt-day-progress-head strong{font-size:1.26rem}
+.mkt-day-progress-note{font-size:13px}
+.mkt-sechead h3{font-size:19.5px}
+.mkt-sechead span{font-size:13px;font-weight:700}
+.mkt-task h4{font-size:16.5px;font-weight:800}
+.mkt-task .meta{font-size:12.5px}
+.mkt-task .det{font-size:13.5px}
+.mkt-det-toggle{font-size:13px}
+.mkt-empty{font-size:14.5px}
+.mkt-more{font-size:13px}
+.mkt-legend .li{font-size:13px}
+.mkt-monthnav button{font-size:13.5px}
+.mkt-monthnav .cur{font-size:18px}
+.mkt-day .dnum{font-size:16.5px}
+.mkt-chip{font-size:10.5px}
+.mkt-miletag{font-size:10px}
+.mkt-calfoot{font-size:13px}
+.mkt-plancard .txt{font-size:15.5px}
+.mkt-planback{font-size:13.5px}
+.mkt-planningbar label{font-size:13.5px}
+.mkt-planningbar input[type="month"]{font-size:14.5px}
+.mkt-planningsave{font-size:14px}
+.mkt-planningstatus{font-size:13.5px}
+.mkt-planningtext{font-size:15px}
+.mkt-planningnote{font-size:13px}
+.mkt-spendcard h3{font-size:19px}
+.mkt-spendcard .big{font-size:27px}
+.mkt-spendcard .row{font-size:14px}
+.mkt-spendtable th,.mkt-spendtable td{font-size:13.5px}
+.mkt-budgetref{font-size:14px}
+.mkt-foot{font-size:12px}
+@media(min-width:1024px){
+  .mkt-nav button{font-size:15px}
+  .mkt-ring .pct b{font-size:32px}
+  .mkt-mainhead h2{font-size:29px}
+}
+@media(max-width:560px){
+  .mkt-chip{font-size:9.5px}
+}
 </style>
 </head><body>
 <main class="access-wrap" id="mkt-pre">
@@ -244,9 +335,12 @@
     <nav class="mkt-nav" id="mkt-nav" aria-label="Filtrar tarefas">
       <button type="button" data-filter="hoje" class="on">Hoje</button>
       <button type="button" data-filter="semana">Semana</button>
+      <button type="button" id="mkt-nav-mes">Mês</button>
       <button type="button" data-filter="atrasadas">Atrasadas <span class="bdg" id="bdg-atrasadas" hidden>0</span></button>
       <button type="button" data-filter="concluidas">Concluídas <span class="bdg gy" id="bdg-concluidas">0</span></button>
       <button type="button" data-filter="todas">Todas</button>
+      <button type="button" id="mkt-nav-planejamento">Planejamento Mensal</button>
+      <button type="button" id="mkt-nav-gastos">Gerenciamento de Gastos</button>
     </nav>
     <div class="mkt-plan" id="mkt-plan" hidden>
       <div class="t"><b id="mkt-plan-title"></b></div>
@@ -298,6 +392,31 @@
       <div class="mkt-calfoot" id="mkt-calfoot"></div>
     </div>
 
+    <div id="mkt-planwrap" hidden>
+      <button type="button" class="mkt-planback" id="mkt-plan-back">← Voltar</button>
+      <div class="mkt-plancard"><div class="txt" id="mkt-plan-full-desc"></div></div>
+    </div>
+
+    <div id="mkt-planningwrap" hidden>
+      <div id="mkt-planning-private" hidden>
+        <p class="mkt-empty">O Planejamento Mensal é pessoal: só a própria pessoa vê e edita o dela. Na visão de supervisão ele não é exibido.</p>
+      </div>
+      <div class="mkt-planningcard" id="mkt-planning-card">
+        <div class="mkt-planningbar">
+          <label for="mkt-planning-month">Mês</label>
+          <input type="month" id="mkt-planning-month">
+          <span class="mkt-planningstatus" id="mkt-planning-status" role="status" aria-live="polite"></span>
+          <button type="button" class="mkt-planningsave" id="mkt-planning-save">Salvar planejamento</button>
+        </div>
+        <textarea class="mkt-planningtext" id="mkt-planning-text" placeholder="Escreva aqui o seu planejamento deste mês: frentes, campanhas, datas e prioridades. Ele fica salvo só para você."></textarea>
+        <p class="mkt-planningnote">Planejamento pessoal — fica ao lado do plano oficial (Tarefa geral e tarefas), sem alterar nada dele.</p>
+      </div>
+    </div>
+
+    <div id="mkt-spendwrap" hidden>
+      <div id="mkt-spend-body"></div>
+    </div>
+
     <p class="mkt-foot">Casa Bonita Móveis · Sierra · Outlet · Grupo Okada<br>Marque a tarefa como concluída conforme concluir. A diretoria acompanha o progresso no CRM Master.</p>
   </div>
 </div>
@@ -321,6 +440,7 @@ const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agos
 const DOWS=['seg','ter','qua','qui','sex','sáb','dom'];
 let me=null,tasks=[],plan=null;
 let filter='hoje',viewMode='lista',selDay=null,monthCursor=null,flashId=null;
+let showPlan=false,planningMonth=null,planningLoadedFor=null,planningDirty=false,spendLoadedFor=null;
 const SUP_PARAM=new URLSearchParams(location.search).get('supervisao');
 const READONLY=Boolean(SUP_PARAM);
 
@@ -452,11 +572,21 @@ function render(){
   $('ms-atrasadas').textContent=overdue.length+(overdue.length===1?' atrasada':' atrasadas');
   const bA=$('bdg-atrasadas');bA.hidden=!overdue.length;bA.textContent=overdue.length;
   $('bdg-concluidas').textContent=done;
-  for(const b of $('mkt-nav').querySelectorAll('button'))b.classList.toggle('on',b.dataset.filter===filter);
+  for(const b of $('mkt-nav').querySelectorAll('button[data-filter]'))b.classList.toggle('on',viewMode==='lista'&&b.dataset.filter===filter);
   for(const b of document.querySelectorAll('.mkt-toggle button'))b.classList.toggle('on',b.dataset.vm===viewMode);
-  $('mkt-listwrap').hidden=viewMode!=='lista';
-  $('mkt-monthwrap').hidden=viewMode!=='mes';
+  const navMes=$('mkt-nav-mes');if(navMes)navMes.classList.toggle('on',viewMode==='mes');
+  const navPlan=$('mkt-nav-planejamento');if(navPlan)navPlan.classList.toggle('on',viewMode==='planejamento');
+  const navSpend=$('mkt-nav-gastos');if(navSpend)navSpend.classList.toggle('on',viewMode==='gastos');
+  const planOpen=showPlan&&Boolean(plan);
+  $('mkt-planwrap').hidden=!planOpen;
+  $('mkt-listwrap').hidden=viewMode!=='lista'||planOpen;
+  $('mkt-monthwrap').hidden=viewMode!=='mes'||planOpen;
+  $('mkt-planningwrap').hidden=viewMode!=='planejamento'||planOpen;
+  $('mkt-spendwrap').hidden=viewMode!=='gastos'||planOpen;
+  if(planOpen){renderPlanFull();return;}
   if(viewMode==='mes'){renderMonth();return;}
+  if(viewMode==='planejamento'){renderPlanning();return;}
+  if(viewMode==='gastos'){renderSpend();return;}
   renderWeekStrip();
   renderList();
 }
@@ -479,7 +609,7 @@ function renderWeekStrip(){
       else{st.textContent=d+'/'+list.length+' feitas';}
     }else st.textContent='—';
     cell.append(st);
-    cell.onclick=()=>{filter='dia';selDay=iso;render();};
+    cell.onclick=()=>{filter='dia';selDay=iso;showPlan=false;render();};
     box.append(cell);
   }
 }
@@ -709,7 +839,7 @@ function renderMonth(){
           if(list.length>4)chips.append(el('span','mkt-chip more','+'+(list.length-4)+' tarefas'));
           day.append(chips);
         }
-        day.onclick=()=>{filter='dia';selDay=iso;viewMode='lista';render();window.scrollTo({top:0,behavior:'smooth'});};
+        day.onclick=()=>{filter='dia';selDay=iso;viewMode='lista';showPlan=false;render();window.scrollTo({top:0,behavior:'smooth'});};
       }
       week.append(day);
     }
@@ -723,6 +853,132 @@ function renderMonth(){
   foot.append(left);
 }
 
+/* ---------- tarefa geral na área principal ---------- */
+function renderPlanFull(){
+  if(!plan)return;
+  $('mkt-view-title').textContent=plan.title;
+  $('mkt-view-sub').textContent=me?me.full_name+' · '+(plan.area||'Marketing'):'';
+  $('mkt-plan-full-desc').textContent=plan.description||'';
+}
+function togglePlan(open){
+  showPlan=open!==undefined?open:!showPlan;
+  $('mkt-plan-toggle').textContent=showPlan?'Ocultar plano':'Ver plano completo';
+  render();
+  if(showPlan)window.scrollTo({top:0,behavior:'smooth'});
+}
+
+/* ---------- planejamento mensal pessoal ---------- */
+function planningStatus(text,isErr){
+  const s=$('mkt-planning-status');s.textContent=text||'';s.classList.toggle('err',Boolean(isErr));
+}
+function renderPlanning(){
+  const today=todaySP();
+  if(!planningMonth)planningMonth=today.slice(0,7);
+  const [yy,mm]=planningMonth.split('-').map(Number);
+  $('mkt-view-title').textContent='Planejamento Mensal';
+  $('mkt-view-sub').textContent=(me?me.full_name+' · ':'')+MESES[mm-1]+' de '+yy+' · só você vê e edita';
+  const input=$('mkt-planning-month');if(input.value!==planningMonth)input.value=planningMonth;
+  if(READONLY){
+    $('mkt-planning-private').hidden=false;$('mkt-planning-card').hidden=true;return;
+  }
+  $('mkt-planning-private').hidden=true;$('mkt-planning-card').hidden=false;
+  if(planningLoadedFor!==planningMonth&&!planningDirty)void loadPlanning();
+}
+async function loadPlanning(){
+  const target=planningMonth;planningLoadedFor=target;
+  planningStatus('Carregando…');
+  const {data,error}=await client.from('mkt_personal_plans').select('content,updated_at').eq('assignee_id',me.id).eq('month',target+'-01').maybeSingle();
+  if(planningMonth!==target)return;
+  if(error){planningStatus('Não foi possível carregar. Saia e volte à aba para tentar de novo.',true);planningLoadedFor=null;return;}
+  $('mkt-planning-text').value=data?String(data.content||''):'';
+  planningDirty=false;
+  planningStatus(data?'Salvo ✓':'Nada salvo neste mês ainda.');
+}
+async function savePlanning(){
+  if(READONLY)return;
+  const btn=$('mkt-planning-save');btn.disabled=true;planningStatus('Salvando…');
+  const {data,error}=await client.rpc('mkt_save_personal_plan',{p_month:planningMonth+'-01',p_content:$('mkt-planning-text').value});
+  btn.disabled=false;
+  if(error||data!==true){planningStatus('Não foi possível salvar. Tente de novo.',true);return;}
+  planningDirty=false;planningLoadedFor=planningMonth;
+  planningStatus('Salvo ✓');
+}
+
+/* ---------- gerenciamento de gastos ---------- */
+const SPEND_STORES=[{key:'casa_bonita',label:'Casa Bonita'},{key:'sierra',label:'Sierra'}];
+const fmtBRL=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+function renderSpend(){
+  const today=todaySP();const ym=today.slice(0,7);const [yy,mm]=ym.split('-').map(Number);
+  $('mkt-view-title').textContent='Gerenciamento de Gastos';
+  $('mkt-view-sub').textContent=(me?me.full_name+' · ':'')+MESES[mm-1]+' de '+yy+' · tráfego pago (Meta Ads)';
+  if(spendLoadedFor!==ym){spendLoadedFor=ym;void loadSpend(ym,today);}
+}
+async function loadSpend(ym,today){
+  const body=$('mkt-spend-body');body.innerHTML='';body.append(el('p','mkt-empty','Carregando gastos…'));
+  const [{data:rows,error},{data:budgets}]=await Promise.all([
+    client.from('mkt_ad_spend').select('spend_date,store,campaign_name,amount,impressions,clicks,conversations').gte('spend_date',ym+'-01').lte('spend_date',today).order('spend_date',{ascending:false}),
+    client.from('mkt_ad_budgets').select('store,period_start,period_end,amount,label').lte('period_start',today).gte('period_end',ym+'-01').order('period_start',{ascending:true})
+  ]);
+  if(viewMode!=='gastos')return;
+  body.innerHTML='';
+  if(error||!rows){
+    body.append(el('p','mkt-empty','Sem leitura de gastos agora — não foi possível carregar a tabela de gastos. Nenhum valor é exibido sem leitura.'));
+    return;
+  }
+  const grid=el('div','mkt-spendgrid');
+  for(const s of SPEND_STORES){
+    const mine=rows.filter(r=>r.store===s.key);
+    const card=el('div','mkt-spendcard');
+    card.append(el('h3',null,s.label));
+    if(!mine.length){
+      card.append(el('div','lbl','Total do mês'));
+      card.append(el('p','mkt-empty','Sem leitura neste mês.'));
+    }else{
+      const total=mine.reduce((a,r)=>a+Number(r.amount||0),0);
+      const lastDay=mine[0].spend_date;
+      const todayRows=mine.filter(r=>r.spend_date===today);
+      card.append(el('div','lbl','Total do mês (com leitura até '+fmtDay(lastDay)+')'));
+      card.append(el('div','big',fmtBRL(total)));
+      const row=el('div','row');
+      row.append(el('span',null,'Gasto de hoje ('+fmtDay(today)+')'));
+      row.append(el('b',null,todayRows.length?fmtBRL(todayRows.reduce((a,r)=>a+Number(r.amount||0),0)):'sem leitura'));
+      card.append(row);
+      const row2=el('div','row');
+      row2.append(el('span',null,'Impressões '+mine.reduce((a,r)=>a+(r.impressions||0),0).toLocaleString('pt-BR')+' · Cliques '+mine.reduce((a,r)=>a+(r.clicks||0),0).toLocaleString('pt-BR')+' · Conversas '+mine.reduce((a,r)=>a+(r.conversations||0),0).toLocaleString('pt-BR')));
+      card.append(row2);
+    }
+    grid.append(card);
+  }
+  body.append(grid);
+  if(budgets&&budgets.length){
+    const ref=el('div','mkt-budgetref');
+    ref.append(el('b',null,'Referência de verba (meta/teto — não é gasto): '));
+    ref.append(document.createTextNode(budgets.map(b=>(b.store==='geral'?'Geral':(b.store==='sierra'?'Sierra':'Casa Bonita'))+': '+fmtBRL(b.amount)+' · '+b.label+' ('+fmtDay(b.period_start)+' a '+fmtDay(b.period_end)+')').join('  ·  ')));
+    body.append(ref);
+  }
+  if(rows.length){
+    const table=el('table','mkt-spendtable');
+    const thead=el('thead');const trh=el('tr');
+    for(const h of ['Data','Loja','Campanha','Gasto','Impressões','Cliques','Conversas'])trh.append(el('th',null,h));
+    thead.append(trh);table.append(thead);
+    const tbody=el('tbody');
+    for(const r of rows){
+      const tr=el('tr');
+      tr.append(el('td',null,fmtDay(r.spend_date)));
+      tr.append(el('td',null,r.store==='sierra'?'Sierra':'Casa Bonita'));
+      tr.append(el('td',null,r.campaign_name||'—'));
+      tr.append(el('td',null,fmtBRL(r.amount)));
+      tr.append(el('td',null,r.impressions==null?'—':Number(r.impressions).toLocaleString('pt-BR')));
+      tr.append(el('td',null,r.clicks==null?'—':Number(r.clicks).toLocaleString('pt-BR')));
+      tr.append(el('td',null,r.conversations==null?'—':Number(r.conversations).toLocaleString('pt-BR')));
+      tbody.append(tr);
+    }
+    table.append(tbody);body.append(table);
+  }else{
+    body.append(el('p','mkt-empty','Sem leitura de gastos neste mês — a rotina diária carrega os valores do Gerenciador de Anúncios. Nada é exibido sem leitura.'));
+  }
+}
+
 async function act(rpc,task,btn){
   if(READONLY){status('Visão de supervisão: somente leitura.');return;}
   btn.disabled=true;status('');
@@ -734,16 +990,21 @@ async function act(rpc,task,btn){
   render();
 }
 
-for(const b of $('mkt-nav').querySelectorAll('button')){
-  b.onclick=()=>{filter=b.dataset.filter;selDay=null;viewMode='lista';render();};
+for(const b of $('mkt-nav').querySelectorAll('button[data-filter]')){
+  b.onclick=()=>{filter=b.dataset.filter;selDay=null;viewMode='lista';showPlan=false;render();};
 }
 for(const b of document.querySelectorAll('.mkt-toggle button')){
-  b.onclick=()=>{viewMode=b.dataset.vm;render();};
+  b.onclick=()=>{viewMode=b.dataset.vm;showPlan=false;render();};
 }
-$('mkt-plan-toggle').onclick=()=>{
-  const plan=$('mkt-plan');const open=plan.classList.toggle('open');
-  $('mkt-plan-toggle').textContent=open?'Ocultar plano':'Ver plano completo';
-};
+$('mkt-nav-mes').onclick=()=>{viewMode='mes';showPlan=false;render();};
+$('mkt-nav-planejamento').onclick=()=>{viewMode='planejamento';showPlan=false;render();};
+$('mkt-nav-gastos').onclick=()=>{viewMode='gastos';showPlan=false;spendLoadedFor=null;render();};
+$('mkt-plan-toggle').onclick=e=>{e.stopPropagation();togglePlan();};
+$('mkt-plan').onclick=()=>{togglePlan();};
+$('mkt-plan-back').onclick=()=>{togglePlan(false);};
+$('mkt-planning-save').onclick=()=>{void savePlanning();};
+$('mkt-planning-month').onchange=e=>{planningMonth=e.target.value||todaySP().slice(0,7);planningDirty=false;planningLoadedFor=null;render();};
+$('mkt-planning-text').oninput=()=>{if(!planningDirty){planningDirty=true;planningStatus('Alterações não salvas');}};
 $('mkt-month-prev').onclick=()=>{const[y,m]=monthCursor.split('-').map(Number);const d=new Date(y,m-2,1);monthCursor=toISO(d.getFullYear(),d.getMonth()+1,1).slice(0,7);render();};
 $('mkt-month-next').onclick=()=>{const[y,m]=monthCursor.split('-').map(Number);const d=new Date(y,m,1);monthCursor=toISO(d.getFullYear(),d.getMonth()+1,1).slice(0,7);render();};
 $('mkt-reload').onclick=()=>{status('Atualizando…');void load();};
