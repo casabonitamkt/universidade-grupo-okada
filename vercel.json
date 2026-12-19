@@ -16,6 +16,18 @@
     {
       "path": "/api/bridge-dispatch",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/bridge-sweep",
+      "schedule": "*/30 * * * *"
+    },
+    {
+      "path": "/api/consultant-history-dispatch",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/consultant-coex-monitor",
+      "schedule": "0 12 * * 1-5"
     }
   ]
 }

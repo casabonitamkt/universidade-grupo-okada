@@ -171,7 +171,7 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="conversation-list"/);
   assert.match(html,/id="followup"/);
   assert.match(html,/id="result-conversion"/);
-  assert.match(html,/id="result-value-conversion-note">Sem valores registrados ainda/);
+  assert.match(html,/id="result-proposals-value-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
 test('Master exige sessão e não aceita POST',async()=>{
@@ -515,4 +515,56 @@ test('Master esvazia os painéis e descarta resumos, notas e metas da sessão an
     assert.equal($('csm-list').textContent,'');
     assert.equal($('status').textContent,'Acesso recusado');
   }
+});
+
+test('Master preserva a edição de meta da nova sessão quando a anterior termina tarde',async()=>{
+  const start=html.indexOf('async function deleteGoal(');
+  const source=html.slice(start,html.indexOf("document.querySelectorAll('[data-view]')",start));
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{
+      value:'',textContent:'',listeners:{},
+      addEventListener(event,listener){this.listeners[event]=listener;},
+    });
+    return elements.get(id);
+  };
+  const writes=[];
+  const defer=()=>new Promise(resolve=>writes.push(resolve));
+  const sb={from:()=>({insert:defer,delete:()=>({eq:defer})})};
+  const lifecycle={resets:0,loads:0};
+  const controller=new Function('$','sb','lifecycle',`
+    let masterSessionVersion=0;
+    const confirm=()=>true,goalScopeLabel=()=> 'Equipe',goalMonthLabel=value=>value;
+    const goalMetrics={valor_vendas:'Vendas'};
+    const resetGoalForm=()=>{lifecycle.resets++;$('goal-note').value='';};
+    const loadMonthlyGoals=async()=>{lifecycle.loads++;};
+    ${source}
+    return {deleteGoal,switchAccount(){masterSessionVersion++;}};
+  `)($,sb,lifecycle);
+  const form=$('goal-form');
+  const note=$('goal-note');
+  const status=$('goal-form-status');
+  $('goal-scope').value='equipe';
+  $('goal-month').value='2026-12';
+  $('goal-metric').value='valor_vendas';
+  $('goal-monthly').value='20000';
+  note.value='Meta fictícia da primeira sessão';
+  const saving=form.listeners.submit({preventDefault(){}});
+  const deleting=controller.deleteGoal({id:'meta-antiga',metric:'valor_vendas',reference_month:'2026-12-01'});
+  assert.equal(writes.length,2);
+
+  controller.switchAccount();
+  note.value='Rascunho da nova sessão';
+  status.textContent='Editando a meta da nova sessão';
+  for(const resolve of writes)resolve({error:null});
+  await Promise.all([saving,deleting]);
+  assert.equal(note.value,'Rascunho da nova sessão');
+  assert.equal(status.textContent,'Editando a meta da nova sessão');
+  assert.deepEqual(lifecycle,{resets:0,loads:0});
+
+  const current=form.listeners.submit({preventDefault(){}});
+  writes.at(-1)({error:null});
+  await current;
+  assert.equal(status.textContent,'Meta salva.');
+  assert.deepEqual(lifecycle,{resets:1,loads:1});
 });
