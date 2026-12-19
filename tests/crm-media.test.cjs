@@ -1,5 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const handler=require('../api/crm-media.js');
 const owner='ff819b24-a03e-4e24-a37b-8369db465fd9';
 const other='8f819b24-a03e-4e24-a37b-8369db465fd9';
@@ -28,7 +29,7 @@ function setup(options={}){
    const role=options.profileRole||([master].includes(id)?'admin':'consultant');
    return json(200,[{id,role}]);
   }
-  if(u.includes('crm_pilot_messages?'))return json(200,[{id:mid,lead_id:lead,kind:options.kind||'image',instance_id:inst}]);
+  if(u.includes('crm_pilot_messages?'))return json(200,[{id:mid,lead_id:lead,kind:options.kind||'image',instance_id:options.messageInstance||inst}]);
   if(u.includes('crm_pilot_leads?'))return json(200,[{id:lead,owner_consultant_id:options.leadOwner||owner}]);
   if(u.includes('crm_pilot_media?'))return json(200,[{
    media_type:options.kind||'image',mime_type:options.mime||'image/png',file_length:options.fileLength||9,
@@ -36,7 +37,7 @@ function setup(options={}){
   }]);
   if(u.includes('/media/download')){
    downloads++;
-   if(options.downloadError)throw options.downloadError;
+   if(options.downloadError && (!options.recoverDownload || downloads===1))throw options.downloadError;
    assert.equal(args.headers.Authorization,'Bearer unit-api-key');
    const request=JSON.parse(args.body);
    assert.equal(request.media_key,'private-unit-key');
@@ -126,3 +127,88 @@ test('falha no download registra categoria fixa sem expor detalhes da exceção'
   assert.deepEqual(logs,[['crm_media_proxy_failure',{reason:'timeout'}]]);
  }finally{console.error=original;h.restore()}
 });
+
+
+const mediaViewers=[
+ {file:'crm-piloto.html',name:'viewMedia',end:'function createMediaElement',user:owner,scope:[1,lead],help:/Abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Abra o arquivo no WhatsApp/,
+  missingMedia:/Não foi possível abrir esta mídia no CRM. Confira o arquivo na conversa do WhatsApp/},
+ {file:'crm-master.html',name:'openMasterMedia',end:'function setView',user:master,scope:[lead,1],help:/consultor.*abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Peça ao consultor que abra o arquivo no WhatsApp/,
+  missingMedia:/Não foi possível abrir esta mídia no CRM. Peça ao consultor que confira o arquivo na conversa do WhatsApp/}
+];
+const mediaScenarios=[
+ {name:'orienta ao abrir ZIP incompatível',mime:'application/zip',status:415,error:'media_format_not_supported',downloads:0,hideRetry:true},
+ {name:'distingue mídia sem configuração',status:503,error:'media_not_configured',downloads:0,hideRetry:true},
+ {name:'orienta o acesso a vídeo fora da instância de download',kind:'video',mime:'video/mp4',
+  messageInstance:'instancia-ficticia-separada',status:404,error:'media_not_found',downloads:0,hideRetry:false},
+ {name:'remove o aviso ao reabrir a mídia após falha temporária',status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false,retry:true}
+];
+for(const viewer of mediaViewers){
+ for(const scenario of mediaScenarios){
+  test(`${viewer.file} ${scenario.name}`,async()=>{
+   const kind=scenario.kind||'document';
+   const h=setup({user:viewer.user,kind,mime:scenario.mime||'application/pdf',messageInstance:scenario.messageInstance,
+    downloadError:scenario.retry?new Error('falha simulada'):undefined,recoverDownload:scenario.retry});
+   const token='unit-user-token-very-long';
+   const button={isConnected:true,hidden:false};
+   const notices=[];
+   const container={
+    append(content){notices.push(content);},
+    querySelector(selector){
+     assert.equal(selector,'.media-error');
+     return notices.find(content=>content.className==='media-error');
+    }
+   };
+   let requests=0;
+   const preview={type:'preview'};
+   const context={
+    selected:lead,mediaGeneration:1,isSupervision:false,mediaUrls:new Map(),
+    selectedLead:lead,requestCounter:1,sessionToken:async()=>token,
+    sb:{auth:{getSession:async()=>({data:{session:{access_token:token}}})}},
+    node:(_tag,message,className)=>({
+     message,className,
+     remove(){notices.splice(notices.indexOf(this),1);}
+    }),
+    URL:{createObjectURL:()=> 'blob:media-test'},
+    createMediaElement:()=>preview,masterMediaElement:()=>preview,
+    fetch:async(url,options)=>{
+     assert.equal(url,'/api/crm-media?message_id='+mid);
+     assert.equal(options.headers.Authorization,'Bearer '+token);
+     const result=res();await handler(req(),result);
+     requests++;
+     if(scenario.retry&&requests===2){
+      assert.equal(result.code,200);
+      return {ok:true,blob:async()=>new Blob([result.body],{type:result.headers['Content-Type']})};
+     }
+     assert.equal(result.code,scenario.status);
+     assert.deepEqual(result.body,{error:scenario.error});
+     return {ok:false,status:result.code,json:async()=>result.body};
+    }
+   };
+   try{
+    if(scenario.error==='media_not_configured')delete process.env.ZAPPY_API_KEY;
+    const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
+    const source=html.slice(html.indexOf('async function '+viewer.name),html.indexOf(viewer.end));
+    const open=vm.runInNewContext(source+';'+viewer.name,context);
+    await open(mid,kind,button,container,...viewer.scope);
+    assert.equal(h.downloads,scenario.downloads);
+    assert.equal(notices.length,1);
+    const expected={
+     media_not_configured:viewer.missingConfig,
+     media_not_found:viewer.missingMedia,
+     media_format_not_supported:viewer.help,
+     media_temporarily_unavailable:/código 503/
+    }[scenario.error];
+    assert.match(notices[0].message,expected,viewer.file);
+    assert.equal(button.hidden,scenario.hideRetry,viewer.file);
+    assert.equal(button.disabled,false);
+    if(scenario.retry){
+     await open(mid,kind,button,container,...viewer.scope);
+     assert.equal(h.downloads,2);
+     assert.deepEqual(notices,[preview]);
+     assert.equal(button.hidden,true);
+     assert.equal(button.disabled,false);
+    }
+   }finally{h.restore()}
+  });
+ }
+}
