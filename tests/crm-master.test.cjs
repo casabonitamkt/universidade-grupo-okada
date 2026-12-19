@@ -110,6 +110,72 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="result-proposals-value-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
+test('Master preserva a página anterior e a posição de leitura quando chega nova mensagem',async()=>{
+  const start=html.indexOf('let activeConversation=null;');
+  const script=html.slice(start,html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",start));
+  class Element{
+    constructor(text=''){this.text=text;this.children=[];this.scrollTop=0;this.clientHeight=20;}
+    get textContent(){return this.text+this.children.map(child=>child.textContent).join(' ');}
+    set textContent(text){this.text=text;}
+    get scrollHeight(){return this.children.length*20;}
+    append(...children){children.forEach(child=>this.insertBefore(child,null));}
+    replaceChildren(...children){[...this.children].forEach(child=>child.remove());this.append(...children);}
+    remove(){if(this.parent){this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;}}
+    addEventListener(_event,listener){this.click=listener;}
+    insertBefore(child,before){
+      child.remove();
+      child.parent=this;
+      this.children.splice(before?this.children.indexOf(before):this.children.length,0,child);
+    }
+  }
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,new Element());
+    return elements.get(id);
+  };
+  const message=n=>({id:String(n),direction:'entrada',kind:'text',body:'Mensagem '+n,
+    event_at:'2026-12-18T12:00:00Z',created_at:'2026-12-18T12:01:00.00000'+n+'Z'});
+  const next={id:'3',eventAt:message(3).event_at,createdAt:message(3).created_at};
+  let recent=[message(3),message(4),message(5)];
+  const requests=[];
+  const api=async url=>{
+    const query=new URL(url,'https://fixture.invalid').searchParams;
+    requests.push(query.get('lead_id'));
+    if(query.has('before_id')){
+      assert.equal(query.get('before_id'),next.id);
+      assert.equal(query.get('before_created_at'),next.createdAt);
+      return {messages:[message(1),message(2)],olderCursor:null};
+    }
+    return {messages:recent,olderCursor:next};
+  };
+  const master=new Function('$','api','node',`
+    const musePanel=null,mediaUrls=new Map(),view='conversations',labels={novo:'Novo'};
+    const masterCopilotConfig=null,hasClientName=()=>true,conversationClock={format:()=>''};
+    const clientName=lead=>lead.display_name, consultantName=()=> 'Consultor de teste';
+    const setView=()=>{},renderConversations=()=>{},renderCrmReturnStatus=()=>{},renderCrmChecklist=()=>{};
+    let selectedLead=null,requestCounter=0;
+    ${script}
+    return {selectLead,refresh:()=>refreshConversation(activeConversation)};
+  `)($,api,(_tag,text)=>new Element(text||''));
+  const messages=$('messages'),button=$('master-load-older');
+  await master.selectLead({id:LEAD,display_name:'Contato fictício',stage:'novo'});
+  assert.equal(button.hidden,false);
+  assert.equal(messages.children.length,3);
+  messages.scrollTop=0;
+  const first=messages.children[0];
+  await button.click();
+  assert.equal(messages.scrollTop,40);
+  assert.equal(messages.children[2],first);
+  assert.equal(button.hidden,true);
+
+  recent=[message(4),message(5),message(6)];
+  await master.refresh();
+  assert.equal(messages.scrollTop,40);
+  assert.equal(messages.children[2],first);
+  assert.deepEqual(messages.children.map(child=>child.children[1].textContent),
+    [1,2,3,4,5,6].map(n=>'Mensagem '+n));
+  assert.deepEqual(requests,[LEAD,LEAD,LEAD]);
+});
 test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
   await handler({method:'POST',headers:{},query:{}},res);

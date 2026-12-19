@@ -10,14 +10,21 @@
 // campos do webhook ser confirmada na sessão conjunta — nada é ativado
 // por este endpoint).
 //
-// PROTEÇÃO: mesma credencial dos despachantes (header
-// x-bridge-dispatch-secret = BRIDGE_DISPATCH_SECRET ou Bearer
-// CRON_SECRET). Sem credencial válida, 403.
+// PROTEÇÃO (um dos dois caminhos):
+// 1. mesma credencial dos despachantes (header
+//    x-bridge-dispatch-secret = BRIDGE_DISPATCH_SECRET ou Bearer
+//    CRON_SECRET) — chamadas servidor-a-servidor;
+// 2. JWT da sessão do CRM autorizado por lib/embedded-signup-admin.cjs
+//    (Master com profile role='admin' OU a conta nomeada do Kauã,
+//    allowlist de um e-mail) — é o caminho da página de lançamento, que
+//    roda no navegador e NÃO conhece nenhum segredo de servidor.
+// Sem um dos dois, 403.
 // NUNCA grava `code`/token: sanitizeSessionEvent remove essas chaves.
 
 const { createHash, timingSafeEqual } = require('node:crypto');
 const integration = require('../lib/muse-integration.cjs');
 const signup = require('../lib/embedded-signup-coexistence.cjs');
+const { requireMasterAdmin } = require('../lib/embedded-signup-admin.cjs');
 
 function sameSecret(actual, expected) {
   if (typeof actual !== 'string' || !actual || typeof expected !== 'string' || !expected) return false;
@@ -57,7 +64,13 @@ module.exports = async function handler(req, res) {
     res.setHeader('Allow', 'POST');
     return json(res, 405, { error: 'method_not_allowed' });
   }
-  if (!authorized(req, env)) return json(res, 403, { error: 'forbidden' });
+  if (!authorized(req, env)) {
+    try {
+      await requireMasterAdmin(req);
+    } catch {
+      return json(res, 403, { error: 'forbidden' });
+    }
+  }
 
   let body;
   try {
