@@ -121,6 +121,26 @@ test('normaliza o formato oficial top-level de message.sent da Zappy', () => {
   assert.equal(value?.body, 'Resposta enviada pelo CRM');
 });
 
+test('recupera o texto confirmado quando o espelho de message.sent vem incompleto', () => {
+  const event = {
+    event: 'message.sent',
+    payload: { instance_id: instance, message_id: 'device-confirmed', to: '5500000000000',
+      type: 'text', content: 'Texto fictício confirmado' }
+  };
+  for (const message of [{ type: 'unknown' }, { type: 'text', text: ' ' }, { text: '' }]) {
+    event.payload.message = message;
+    const value = normalizeEvent(event, instance);
+    assert.equal(value.kind, 'text');
+    assert.equal(value.body, event.payload.content);
+  }
+  event.payload.message = { type: 'video', caption: 'Legenda original' };
+  assert.equal(normalizeEvent(event, instance).kind, 'video');
+  assert.equal(normalizeEvent(event, instance).body, 'Legenda original');
+  event.payload.message = { type: 'unknown' };
+  event.payload.content = ' ';
+  assert.equal(normalizeEvent(event, instance).kind, 'unknown');
+});
+
 test('classifica como saída o eco recebido com is_from_me e destinatário confiável', () => {
   const event = clone();
   event.payload.message.is_from_me = true;
@@ -277,7 +297,8 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const updates = {
     VERCEL_ENV: 'preview', ZAPPY_INBOUND_ENABLED: 'true',
     SUPABASE_URL: 'https://unit-test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fake-unit-key',
-    CRM_THIAGO_USER_ID: owner, ZAPPY_INSTANCE_ID: instance, ZAPPY_WEBHOOK_SECRET: secret
+    CRM_THIAGO_USER_ID: owner, ZAPPY_INSTANCE_ID: instance, ZAPPY_WEBHOOK_SECRET: secret,
+    BRIDGE_WHATSAPP_ENABLED: 'false'
   };
   const previous = Object.fromEntries(Object.keys(updates).map(key => [key, process.env[key]]));
   Object.assign(process.env, updates);
@@ -289,8 +310,13 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   });
 
   const saved = new Map();
+  const media = new Map();
   const logs = [];
   const writes = [];
+  const completions = [];
+  let concurrentEcho;
+  let failMediaWriteFor;
+  let parallelMediaUpdate;
   t.mock.method(console, 'info', (name, details) => logs.push({ name, ...details }));
   t.mock.method(console, 'warn', (name, details) => logs.push({ name, ...details }));
   t.mock.method(globalThis, 'fetch', async (input, options) => {
@@ -300,11 +326,59 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       assert.equal(url.searchParams.get('phone'), 'eq.' + phone);
       return Response.json([{ id: lead, owner_consultant_id: owner }]);
     }
+    if (url.pathname === '/rest/v1/crm_pilot_media') {
+      const row = JSON.parse(options.body);
+      if (options.method === 'POST') {
+        assert.equal(url.searchParams.get('on_conflict'), 'message_id');
+        if (failMediaWriteFor === row.message_id) {
+          failMediaWriteFor = undefined;
+          return new Response(null, { status: 503 });
+        }
+        if (options.headers.Prefer === 'resolution=ignore-duplicates,return=representation') {
+          if (media.has(row.message_id)) return Response.json([]);
+          media.set(row.message_id, row);
+          return Response.json([{ message_id: row.message_id }], { status: 201 });
+        }
+        assert.equal(options.headers.Prefer, 'resolution=merge-duplicates,return=minimal');
+        media.set(row.message_id, { ...media.get(row.message_id), ...row });
+        return new Response(null, { status: 201 });
+      }
+      assert.equal(options.method, 'PATCH');
+      const id = url.searchParams.get('message_id').slice(3);
+      if (parallelMediaUpdate?.id === id) {
+        media.get(id).download_metadata = parallelMediaUpdate.download;
+        parallelMediaUpdate = undefined;
+      }
+      const current = media.get(id);
+      for (const [filter, value] of url.searchParams) {
+        if (!filter.startsWith('download_metadata->>')) continue;
+        assert.equal(value, 'is.null');
+        if (current.download_metadata[filter.slice('download_metadata->>'.length)] != null) {
+          return Response.json([]);
+        }
+      }
+      media.set(id, { ...current, ...row });
+      return options.headers.Prefer === 'return=minimal'
+        ? new Response(null, { status: 204 })
+        : Response.json([{ message_id: id }]);
+    }
     assert.equal(url.pathname, '/rest/v1/crm_pilot_messages');
     if (options.method === 'GET') {
       assert.equal(url.searchParams.get('instance_id'), 'eq.' + instance);
       const id = url.searchParams.get('external_message_id').slice(3);
       return Response.json(saved.has(id) ? [saved.get(id)] : []);
+    }
+    if (options.method === 'PATCH') {
+      const record = [...saved.values()].find(row => 'eq.' + row.id === url.searchParams.get('id'));
+      assert.equal(url.searchParams.get('lead_id'), 'eq.' + record.lead_id);
+      assert.equal(url.searchParams.get('direction'), 'eq.saida');
+      assert.equal(url.searchParams.get('kind'), 'eq.unknown');
+      assert.equal(record.direction, 'saida');
+      assert.equal(record.kind, 'unknown');
+      const changes = JSON.parse(options.body);
+      completions.push(record.external_message_id);
+      Object.assign(record, changes);
+      return Response.json([{ id: record.id }]);
     }
     assert.equal(options.method, 'POST');
     const row = JSON.parse(options.body);
@@ -312,7 +386,12 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(row.lead_id, lead);
     assert.equal(row.direction, 'saida');
     writes.push(row.external_message_id);
-    saved.set(row.external_message_id, row);
+    const record = { ...row, id: 'fixture-row-' + row.external_message_id };
+    if (concurrentEcho === row.external_message_id) {
+      saved.set(row.external_message_id, { ...record, kind: 'unknown', body: '' });
+      return new Response(null, { status: 409 });
+    }
+    saved.set(row.external_message_id, record);
     return new Response(null, { status: 201 });
   });
 
@@ -371,6 +450,178 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   for (const value of [phone, text, secret, 'fake-device-id', 'fake-api-id', 'valor arbitrário privado']) {
     assert.equal(serialized.includes(value), false);
   }
+
+  function incompleteEcho(id) {
+    return { event: 'message.received', payload: { instance_id: instance, message: {
+      id, chat: phone, is_from_me: true, type: 'unknown', timestamp: '2026-12-12T18:15:00Z'
+    } } };
+  }
+
+  function confirmEcho(id, content = text) {
+    return { event: 'message.sent', payload: {
+      instance_id: instance, source: 'device', message_id: id, to: phone, type: 'text', content,
+      timestamp: '2026-12-12T18:16:00Z', message: { id, type: 'unknown' }
+    } };
+  }
+
+  await t.test('preenche o texto confirmado na mesma saída e preserva horário e duplicatas', async () => {
+    const id = 'fake-device-echo-later';
+    assert.equal((await deliver(incompleteEcho(id))).body.status, 'stored');
+    const stored = { ...saved.get(id) };
+    assert.equal((await deliver(confirmEcho(id, ' '))).body.status, 'duplicate');
+    assert.deepEqual(saved.get(id), stored);
+    assert.equal((await deliver(confirmEcho(id))).body.status, 'enriched');
+    assert.equal((await deliver(confirmEcho(id, 'Texto diferente'))).body.status, 'duplicate');
+    assert.equal((await deliver(incompleteEcho(id))).body.status, 'duplicate');
+    assert.deepEqual(saved.get(id), { ...stored, kind: 'text', body: text });
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 1);
+  });
+
+  await t.test('preserva registros de outro lead ou direção com o mesmo identificador', async () => {
+    const id = 'fake-device-echo-other';
+    const record = { id: 'other-row', kind: 'unknown', body: '', direction: 'saida', lead_id: 'other-lead' };
+    for (const unrelated of [record, { ...record, direction: 'entrada', lead_id: lead }]) {
+      saved.set(id, { ...unrelated });
+      assert.equal((await deliver(confirmEcho(id))).body.status, 'duplicate');
+      assert.deepEqual(saved.get(id), unrelated);
+    }
+  });
+
+  await t.test('completa o registro se o eco incompleto for gravado em paralelo', async () => {
+    const id = 'fake-device-echo-concurrent';
+    concurrentEcho = id;
+    assert.equal((await deliver(confirmEcho(id, 'Texto da gravação simultânea'))).body.status, 'enriched');
+    assert.equal(saved.get(id).kind, 'text');
+    assert.equal(saved.get(id).body, 'Texto da gravação simultânea');
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 1);
+  });
+
+  await t.test('preserva os dados de download quando o eco do vídeo chega incompleto', async () => {
+    const metadata = {
+      mimetype: 'video/mp4', filename: 'video-ficticio.mp4', file_length: 5 * 1024 * 1024,
+      file_sha256: 'fixture-sha', file_enc_sha256: 'fixture-enc-sha', url: 'https://fixture.invalid/video'
+    };
+    for (const completeFirst of [true, false]) {
+      const id = completeFirst ? 'fixture-media-full-first' : 'fixture-media-partial-first';
+      const video = { id, chat: phone, is_from_me: true, type: 'video', direct_path: '/fixture-video', media_key: 'fixture-only' };
+      const complete = { event: 'message.sent', payload: {
+        instance_id: instance, source: 'device', message_id: id, to: phone, type: 'video', message: { ...video, ...metadata }
+      } };
+      const partial = { event: 'message.received', payload: {
+        instance_id: instance, file_length: completeFirst ? null : ' ', message: video
+      } };
+      const [first, second] = completeFirst ? [complete, partial] : [partial, complete];
+      assert.equal((await deliver(first)).body.status, 'stored');
+      assert.equal((await deliver(second)).body.status, 'duplicate');
+      const attachment = media.get(saved.get(id).id);
+      assert.equal(attachment.mime_type, metadata.mimetype);
+      assert.equal(attachment.filename, metadata.filename);
+      assert.equal(attachment.file_length, metadata.file_length);
+      assert.equal(attachment.download_metadata.file_sha256, metadata.file_sha256);
+      assert.equal(attachment.download_metadata.file_enc_sha256, metadata.file_enc_sha256);
+      assert.equal(attachment.download_metadata.url, metadata.url);
+      assert.equal(writes.filter(value => value === id).length, 1);
+    }
+  });
+
+  await t.test('mantém o tamanho confirmado do vídeo quando o eco seguinte informa zero', async () => {
+    const id = 'fixture-video-tamanho-zero';
+    const size = 13 * 1024 * 1024;
+    const full = incompleteEcho(id);
+    Object.assign(full.payload.message, {
+      type: 'video', direct_path: '/video-ficticio', media_key: 'fixture-only',
+      mimetype: 'video/mp4', file_length: size
+    });
+    assert.equal((await deliver(full)).body.status, 'stored');
+    const record = saved.get(id);
+    assert.equal(media.get(record.id).file_length, size);
+
+    const partial = structuredClone(full);
+    partial.payload.message.file_length = 0;
+    partial.payload.file_length = '0';
+    assert.equal((await deliver(partial)).body.status, 'duplicate');
+    assert.equal(media.get(record.id).file_length, size);
+    assert.equal(writes.filter(value => value === id).length, 1);
+
+    partial.payload.file_length = String(size);
+    assert.equal(normalizeEvent(partial, instance).mediaLength, size);
+  });
+
+  await t.test('mantém a verificação gravada em paralelo e aproveita o formato do eco', async () => {
+    const externalId = 'fixture-media-metadata-concurrent';
+    const partial = incompleteEcho(externalId);
+    Object.assign(partial.payload.message, {
+      type: 'video', direct_path: '/fixture-video', media_key: 'fixture-only'
+    });
+    assert.equal((await deliver(partial)).body.status, 'stored');
+    const id = saved.get(externalId).id;
+    const download = {
+      ...media.get(id).download_metadata,
+      file_sha256: 'fixture-sha',
+      file_enc_sha256: 'fixture-enc-sha',
+      url: 'https://fixture.invalid/video'
+    };
+    parallelMediaUpdate = { id, download };
+    partial.payload.message.mimetype = 'video/mp4';
+    assert.equal((await deliver(partial)).body.status, 'duplicate');
+    assert.deepEqual(media.get(id).download_metadata, download);
+    assert.equal(media.get(id).mime_type, 'video/mp4');
+    assert.equal(writes.filter(value => value === externalId).length, 1);
+  });
+
+  await t.test('ignora dados de download inutilizáveis no eco posterior de um vídeo', async () => {
+    const id = 'fixture-video-download-preservado';
+    const event = incompleteEcho(id);
+    Object.assign(event.payload.message, {
+      type: 'video', caption: 'Legenda fictícia',
+      filename: 'demonstracao.mp4', mimetype: 'video/mp4', file_length: 1024,
+      direct_path: '/video-ficticio', media_key: 'fixture-media-key'
+    });
+    assert.equal((await deliver(event)).body.status, 'stored');
+    const stored = { ...saved.get(id) };
+    const attachment = structuredClone(media.get(stored.id));
+
+    for (const partial of [{ direct_path: '' }, { direct_path: 'video-sem-barra' }, { media_key: ' ' }]) {
+      const retry = structuredClone(event);
+      Object.assign(retry.payload.message, partial);
+      assert.equal((await deliver(retry)).body.status, 'duplicate');
+      assert.deepEqual(media.get(stored.id), attachment);
+    }
+    assert.deepEqual(saved.get(id), stored);
+    assert.equal(writes.filter(value => value === id).length, 1);
+  });
+
+  await t.test('confirma o vídeo no mesmo eco e recupera metadados em um reenvio após falha', async () => {
+    const id = 'fixture-video-confirmado';
+    const incomplete = incompleteEcho(id);
+    const confirmation = structuredClone(incomplete);
+    Object.assign(confirmation.payload.message, {
+      type: 'video', timestamp: '2026-12-12T18:16:00Z', caption: 'Legenda fictícia',
+      filename: 'demonstracao.mp4', mimetype: 'video/mp4', file_length: 1024,
+      direct_path: '/video-ficticio', media_key: 'fixture-media-key'
+    });
+    assert.equal((await deliver(incomplete)).body.status, 'stored');
+    const initial = { ...saved.get(id) };
+    failMediaWriteFor = initial.id;
+    assert.equal((await deliver(confirmation)).code, 503);
+    assert.deepEqual(saved.get(id), {
+      ...initial, kind: 'video', media_name: 'demonstracao.mp4', body: 'Legenda fictícia'
+    });
+    assert.equal(media.has(initial.id), false);
+
+    assert.equal((await deliver(confirmation)).body.status, 'duplicate');
+    assert.equal(media.get(initial.id).mime_type, 'video/mp4');
+    assert.equal(media.get(initial.id).file_length, 1024);
+    assert.equal((await deliver(incomplete)).body.status, 'duplicate');
+    const differentKind = structuredClone(confirmation);
+    differentKind.payload.message.type = 'image';
+    assert.equal((await deliver(differentKind)).body.status, 'duplicate');
+    assert.equal(media.get(initial.id).media_type, 'video');
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 1);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -443,7 +694,7 @@ test('parseInstanceRoutes: entradas inválidas são ignoradas sem derrubar a leg
 });
 
 // Executa o handler com env/fetch controlados e devolve o que foi observado.
-async function runHandler(t, { env, event, secret }) {
+async function runHandler(t, { env, event, secret, existingLeads=[], existingMessages=[] }) {
   const handler = require('../api/zappy-inbound.js');
   const previous = {};
   for (const key of [...Object.keys(env), 'BRIDGE_WHATSAPP_ENABLED', 'BRIDGE_TEST_PHONES', 'ZAPPY_API_KEY']) {
@@ -465,13 +716,31 @@ async function runHandler(t, { env, event, secret }) {
   t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(String(input));
     calls.push(url.origin + url.pathname);
-    if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'GET') return Response.json([]);
+    if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'GET') {
+      return Response.json(existingLeads.filter(lead => url.searchParams.get('phone') === 'eq.' + lead.phone));
+    }
     if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'POST') {
       const row = JSON.parse(options.body);
       leadInserts.push(row);
       return Response.json([{ id: 'b10fba56-2c7e-4748-bd5d-87f6e3643756', owner_consultant_id: row.owner_consultant_id }], { status: 201 });
     }
-    if (url.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'GET') return Response.json([]);
+    if (url.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'GET') {
+      return Response.json(existingMessages.filter(row =>
+        url.searchParams.get('instance_id') === 'eq.' + row.instance_id &&
+        url.searchParams.get('external_message_id') === 'eq.' + row.external_message_id
+      ));
+    }
+    if (url.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'PATCH') {
+      const row = existingMessages.find(message =>
+        url.searchParams.get('id') === 'eq.' + message.id &&
+        url.searchParams.get('lead_id') === 'eq.' + message.lead_id &&
+        url.searchParams.get('direction') === 'eq.' + message.direction &&
+        url.searchParams.get('kind') === 'eq.' + message.kind
+      );
+      if (!row) return Response.json([]);
+      Object.assign(row, JSON.parse(options.body));
+      return Response.json([{id:row.id}]);
+    }
     if (url.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'POST') {
       messageInserts.push(JSON.parse(options.body));
       return new Response(null, { status: 201 });
@@ -513,6 +782,30 @@ test('evento da Juliana é gravado para ELA, na loja real, com o segredo dela', 
   assert.equal(leadInserts[0].phone, CLIENT);
   assert.equal(messageInserts.length, 1);
   assert.equal(messageInserts[0].instance_id, JULIANA_INSTANCE);
+});
+
+test('confirma o eco na carteira da consultora mesmo com o mesmo identificador na instância legada', async t => {
+  const externalId = 'eco-ficticio-compartilhado';
+  const lead = { id:'lead-juliana', owner_consultant_id:JULIANA_OWNER, phone:CLIENT };
+  const incomplete = {direction:'saida',kind:'unknown',body:'',event_at:'2026-12-18T13:00:00.000Z',external_message_id:externalId};
+  const legacy = {...incomplete,id:'mensagem-thiago',lead_id:'lead-thiago',instance_id:THIAGO_INSTANCE};
+  const juliana = {...incomplete,id:'mensagem-juliana',lead_id:lead.id,instance_id:JULIANA_INSTANCE};
+  const content = 'Confirmação fictícia do aplicativo da consultora';
+  const event = {
+    event:'message.sent',timestamp:Date.parse('2026-12-18T13:00:01Z')/1000,
+    payload:{instance_id:JULIANA_INSTANCE,source:'device',message_id:externalId,to:CLIENT,type:'text',content}
+  };
+  const {res,calls,leadInserts,messageInserts} = await runHandler(t,{
+    env:multiEnv(),event,secret:JULIANA_SECRET,
+    existingLeads:[lead],existingMessages:[legacy,juliana]
+  });
+  assert.equal(res.code,200);
+  assert.deepEqual(res.body,{received:true,status:'enriched'});
+  assert.deepEqual(juliana,{...incomplete,id:juliana.id,lead_id:lead.id,instance_id:JULIANA_INSTANCE,kind:'text',body:content});
+  assert.deepEqual(legacy,{...incomplete,id:'mensagem-thiago',lead_id:'lead-thiago',instance_id:THIAGO_INSTANCE});
+  assert.deepEqual(leadInserts,[]);
+  assert.deepEqual(messageInserts,[]);
+  assert.ok(calls.every(url=>url.startsWith('https://unit-test.invalid/')));
 });
 
 test('evento da Juliana assinado com o segredo do Thiago é rejeitado (401)', async t => {
