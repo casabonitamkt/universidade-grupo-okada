@@ -694,7 +694,7 @@ test('parseInstanceRoutes: entradas inválidas são ignoradas sem derrubar a leg
 });
 
 // Executa o handler com env/fetch controlados e devolve o que foi observado.
-async function runHandler(t, { env, event, secret }) {
+async function runHandler(t, { env, event, secret, existingLeads=[], existingMessages=[] }) {
   const handler = require('../api/zappy-inbound.js');
   const previous = {};
   for (const key of [...Object.keys(env), 'BRIDGE_WHATSAPP_ENABLED', 'BRIDGE_TEST_PHONES', 'ZAPPY_API_KEY']) {
@@ -716,13 +716,31 @@ async function runHandler(t, { env, event, secret }) {
   t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(String(input));
     calls.push(url.origin + url.pathname);
-    if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'GET') return Response.json([]);
+    if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'GET') {
+      return Response.json(existingLeads.filter(lead => url.searchParams.get('phone') === 'eq.' + lead.phone));
+    }
     if (url.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'POST') {
       const row = JSON.parse(options.body);
       leadInserts.push(row);
       return Response.json([{ id: 'b10fba56-2c7e-4748-bd5d-87f6e3643756', owner_consultant_id: row.owner_consultant_id }], { status: 201 });
     }
-    if (url.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'GET') return Response.json([]);
+    if (url.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'GET') {
+      return Response.json(existingMessages.filter(row =>
+        url.searchParams.get('instance_id') === 'eq.' + row.instance_id &&
+        url.searchParams.get('external_message_id') === 'eq.' + row.external_message_id
+      ));
+    }
+    if (url.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'PATCH') {
+      const row = existingMessages.find(message =>
+        url.searchParams.get('id') === 'eq.' + message.id &&
+        url.searchParams.get('lead_id') === 'eq.' + message.lead_id &&
+        url.searchParams.get('direction') === 'eq.' + message.direction &&
+        url.searchParams.get('kind') === 'eq.' + message.kind
+      );
+      if (!row) return Response.json([]);
+      Object.assign(row, JSON.parse(options.body));
+      return Response.json([{id:row.id}]);
+    }
     if (url.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'POST') {
       messageInserts.push(JSON.parse(options.body));
       return new Response(null, { status: 201 });
@@ -764,6 +782,30 @@ test('evento da Juliana é gravado para ELA, na loja real, com o segredo dela', 
   assert.equal(leadInserts[0].phone, CLIENT);
   assert.equal(messageInserts.length, 1);
   assert.equal(messageInserts[0].instance_id, JULIANA_INSTANCE);
+});
+
+test('confirma o eco na carteira da consultora mesmo com o mesmo identificador na instância legada', async t => {
+  const externalId = 'eco-ficticio-compartilhado';
+  const lead = { id:'lead-juliana', owner_consultant_id:JULIANA_OWNER, phone:CLIENT };
+  const incomplete = {direction:'saida',kind:'unknown',body:'',event_at:'2026-12-18T13:00:00.000Z',external_message_id:externalId};
+  const legacy = {...incomplete,id:'mensagem-thiago',lead_id:'lead-thiago',instance_id:THIAGO_INSTANCE};
+  const juliana = {...incomplete,id:'mensagem-juliana',lead_id:lead.id,instance_id:JULIANA_INSTANCE};
+  const content = 'Confirmação fictícia do aplicativo da consultora';
+  const event = {
+    event:'message.sent',timestamp:Date.parse('2026-12-18T13:00:01Z')/1000,
+    payload:{instance_id:JULIANA_INSTANCE,source:'device',message_id:externalId,to:CLIENT,type:'text',content}
+  };
+  const {res,calls,leadInserts,messageInserts} = await runHandler(t,{
+    env:multiEnv(),event,secret:JULIANA_SECRET,
+    existingLeads:[lead],existingMessages:[legacy,juliana]
+  });
+  assert.equal(res.code,200);
+  assert.deepEqual(res.body,{received:true,status:'enriched'});
+  assert.deepEqual(juliana,{...incomplete,id:juliana.id,lead_id:lead.id,instance_id:JULIANA_INSTANCE,kind:'text',body:content});
+  assert.deepEqual(legacy,{...incomplete,id:'mensagem-thiago',lead_id:'lead-thiago',instance_id:THIAGO_INSTANCE});
+  assert.deepEqual(leadInserts,[]);
+  assert.deepEqual(messageInserts,[]);
+  assert.ok(calls.every(url=>url.startsWith('https://unit-test.invalid/')));
 });
 
 test('evento da Juliana assinado com o segredo do Thiago é rejeitado (401)', async t => {
