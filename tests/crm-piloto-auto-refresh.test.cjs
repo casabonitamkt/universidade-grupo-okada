@@ -357,6 +357,20 @@ test('adiciona novas mensagens automaticamente mantendo o contato selecionado e 
   assert.equal(h.elements.get('leads').children[0].attrs['aria-pressed'],'true');
 });
 
+test('evento sem formato identificado orienta a conferir a conversa, sem anunciar um arquivo',async()=>{
+  const h=harness();
+  const event={id:'msg-unknown',direction:'saida',kind:'unknown',body:'',event_at:'2026-10-30T12:01:00Z'};
+  h.messages['lead-1'].push(event);
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const messages=h.elements.get('messages');
+  assert.match(messages.children[0].textContent,/Mensagem original/);
+  assert.match(messages.children[1].textContent,/Mensagem com formato não identificado/);
+  assert.doesNotMatch(messages.children[1].textContent,/Arquivo disponível|Abrir mídia/);
+  assert.match(messages.children[1].textContent,/Confira a conversa no WhatsApp/);
+  assert.deepEqual(h.mediaCalls,[]);
+});
+
 test('consulta novos contatos periodicamente sem redefinir conversa existente',async()=>{
   const h=harness();await settle();
   h.elements.get('leads').children[0].onclick();await settle();

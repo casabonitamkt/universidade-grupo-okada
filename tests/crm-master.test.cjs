@@ -225,6 +225,30 @@ test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   assert.ok(tomorrow[0].reasons.includes('Retorno amanhã · 06/12/2026'));
 });
 
+test('Master mostra evento sem formato identificado sem anunciar um anexo',async()=>{
+  const start=html.indexOf('async function refreshConversation');
+  const source=html.slice(start,html.indexOf('setInterval(',start));
+  const node=(tag,text,className)=>({
+    tag,text,className,children:[],
+    append(...children){this.children.push(...children)},
+    insertBefore(child,before){this.children.splice(before?this.children.indexOf(before):this.children.length,0,child)}
+  });
+  const elements=new Map();
+  const find=id=>{if(!elements.has(id))elements.set(id,node('div'));return elements.get(id)};
+  const event={id:'msg-unknown',direction:'entrada',kind:'unknown',body:'',event_at:'2026-12-18T15:30:00Z'};
+  const refresh=require('node:vm').runInNewContext(source+';refreshConversation',{
+    $:find,node,selectedLead:LEAD,requestCounter:1,view:'conversations',musePanel:null,
+    api:async()=>({messages:[event]}),hasClientName:()=>true,renderCrmChecklist(){},
+    masterCopilotConfig:null,conversationClock:{format:()=> '12:30'}
+  });
+  await refresh({lead:{id:LEAD},req:1,nodes:new Map(),historyKey:null});
+  const message=find('messages').children[0];
+  assert.match(message.children[0].text,/Cliente · 12:30/);
+  assert.match(message.children[1].text,/Mensagem com formato não identificado/);
+  assert.match(message.children[2].text,/Peça ao consultor que confira a conversa no WhatsApp/);
+  assert.ok(message.children.every(child=>child.tag!=='button'));
+});
+
 test('detalhe de execução mostra ação vigente apenas no retorno pendente da mesma data',()=>{
   const source=html.slice(html.indexOf('function renderDayExecutionDetails'),html.indexOf('function countPendingContacts'));
   const today='2026-12-05';

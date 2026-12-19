@@ -3901,10 +3901,11 @@ async function refreshMessages(lead,manual=false){
   renderConversationReturn(lead);
     el('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
     const rows=history.map(m=>{
+      const emptyBody=m.kind==='unknown'?'Confira a conversa no WhatsApp.':'Arquivo disponível no WhatsApp';
       const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
         (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
         (m.media_name?' • '+m.media_name:'')+
-        (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
+        '\n'+(m.body||emptyBody);
       const timestamp=Date.parse(m.event_at);
       const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
       return {id:m.id,direction:m.direction,eventAt:m.event_at,
