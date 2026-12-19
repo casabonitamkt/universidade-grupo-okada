@@ -3875,6 +3875,7 @@ function renderLeads(next){
   el('leads').replaceChildren(...buttons);
   applyContactFilter();
 }
+const pendingReadActions=new Set();
 function readCandidate(){
   if(isSupervision||demoMode)return null;
   const lead=leads.find(item=>item.id===selected);
@@ -3882,19 +3883,22 @@ function readCandidate(){
   return lead&&isUnread(lead)&&latest?.direction==='entrada'&&latest.eventAt===lead.last_message_at?lead:null;
 }
 function renderReadAction(){
-  el('mark-conversation-read').hidden=!readCandidate();
+  const button=el('mark-conversation-read');
+  const lead=readCandidate();
+  button.hidden=!lead;
+  button.disabled=Boolean(lead&&pendingReadActions.has(lead.id));
 }
 function resetReadAction(){
   el('mark-conversation-read').hidden=true;
   el('conversation-read-status').textContent='';
 }
 async function markConversationRead(){
-  const button=el('mark-conversation-read');
   const lead=readCandidate();
-  if(button.disabled||!lead)return;
+  if(!lead||pendingReadActions.has(lead.id))return;
   const {id,last_message_at:eventAt,last_read_at:previousRead}=lead;
   const status=el('conversation-read-status');
-  button.disabled=true;
+  pendingReadActions.add(id);
+  renderReadAction();
   status.textContent='Registrando leitura…';
   try{
     const update=sb.from('crm_pilot_leads').update({last_read_at:eventAt})
@@ -3916,7 +3920,8 @@ async function markConversationRead(){
   }catch{
     if(selected===id)status.textContent='Não foi possível registrar a leitura. Tente novamente.';
   }finally{
-    button.disabled=false;
+    pendingReadActions.delete(id);
+    renderReadAction();
   }
 }
 el('mark-conversation-read').addEventListener('click',markConversationRead);

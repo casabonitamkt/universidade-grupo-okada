@@ -125,7 +125,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
         async maybeSingle(){
           assert.equal(table,'crm_pilot_leads');
           requests.push({table,updated:this.updated,filters:Object.fromEntries(this.matches)});
-          await beforeMarkRead?.();
+          await beforeMarkRead?.(this.matches.get('id'));
           const lead=leads.find(row=>[...this.matches].every(([key,value])=>(row[key]??null)===value));
           if(!lead)return {data:null,error:null};
           Object.assign(lead,this.updated);
@@ -1119,6 +1119,42 @@ test('uma nova mensagem durante a confirmação não é marcada como lida',async
   assert.equal(h.leads[0].last_read_at,undefined);
   assert.equal(h.elements.get('kpi-unread').textContent,'1');
   assert.match(h.elements.get('messages').textContent,/Ainda há dúvida/);
+});
+
+test('leituras pendentes de conversas diferentes mantêm o botão e o status independentes',async()=>{
+  const release=new Map();
+  const h=harness({beforeMarkRead:id=>new Promise(resolve=>release.set(id,resolve))});
+  const opening=h.messages['lead-1'][0];
+  Object.assign(h.leads[0],{last_message_at:opening.event_at,crm_last_message_direction:'entrada'});
+  const next={...opening,id:'msg-2',event_at:'2026-10-30T12:02:00Z',body:'Mensagem do segundo contato'};
+  h.leads.push({id:'lead-2',display_name:'Segundo contato',stage:'novo',last_message_at:next.event_at,crm_last_message_direction:'entrada'});
+  h.messages['lead-2']=[next];
+  await settle();
+  const open=id=>h.elements.get('leads').children.find(button=>button.dataset.leadId===id).onclick();
+  const button=h.elements.get('mark-conversation-read');
+  await open('lead-1');
+  const status=h.elements.get('conversation-read-status');
+  const first=button.listeners.click();
+  try{
+    assert.equal(button.disabled,true);
+    await open('lead-2');
+    assert.equal(button.hidden,false);
+    assert.equal(button.disabled,false);
+    const second=button.listeners.click();
+    await button.listeners.click();
+    assert.equal(h.requests.filter(row=>row.updated).length,2);
+    release.get('lead-1')();
+    await first;
+    assert.equal(status.textContent,'Registrando leitura…');
+    assert.equal(button.disabled,true);
+    assert.equal(h.leads[0].last_read_at,opening.event_at);
+    assert.equal(h.leads[1].last_read_at,undefined);
+    release.get('lead-2')();
+    await second;
+    assert.equal(h.leads[1].last_read_at,next.event_at);
+    assert.equal(button.hidden,true);
+    assert.equal(status.textContent,'Leitura registrada no CRM.');
+  }finally{for(const finish of release.values())finish();}
 });
 
 test('leitura simultânea em outra aba mantém o marcador mais recente',async()=>{
