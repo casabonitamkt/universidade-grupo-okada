@@ -324,6 +324,15 @@ module.exports = async function handler(req, res) {
     console.warn('zappy_inbound_wrong_instance');
     return res.status(403).json({ error: 'wrong_instance' });
   }
+  if (event.event === 'connection.update') {
+    const { status } = event.payload;
+    const recognized = ['connected', 'connecting', 'disconnected', 'logged_out', 'banned'].includes(status);
+    console.info('zappy_inbound_ignored_event', {
+      webhook_origin, event_type: event.event, instance_route: route.kind,
+      connection_status: recognized ? status : 'unknown'
+    });
+    return res.status(204).end();
+  }
   const config = { ...base, owner: route.owner, store: route.store, instance: route.instance };
   // Outros eventos autenticados são ignorados; não há resposta automática nem download de mídia.
   if (!['message.received','message.sent'].includes(event.event)) {
@@ -338,7 +347,14 @@ module.exports = async function handler(req, res) {
   }
   const message = normalizeEvent(event, route.instance);
   if (!message) {
-    console.warn('zappy_inbound_ignored_message', { ...logContext, group: Boolean(event.payload?.message?.is_group), outbound: event.payload?.message?.is_from_me === true || event.event === 'message.sent', has_sender_pn: Boolean(event.payload?.message?.sender_pn), has_recipient_pn: Boolean(event.payload?.message?.recipient_pn), from_format: phoneFormat(event.payload?.message?.from), to_format: phoneFormat(event.payload?.message?.to), chat_format: phoneFormat(event.payload?.message?.chat) });
+    const rawMessage = event.payload.message;
+    const group = Boolean(rawMessage?.is_group);
+    console[group ? 'info' : 'warn']('zappy_inbound_ignored_message', {
+      ...logContext, group,
+      outbound: rawMessage?.is_from_me === true || event.event === 'message.sent',
+      has_sender_pn: Boolean(rawMessage?.sender_pn), has_recipient_pn: Boolean(rawMessage?.recipient_pn),
+      from_format: phoneFormat(rawMessage?.from), to_format: phoneFormat(rawMessage?.to), chat_format: phoneFormat(rawMessage?.chat)
+    });
     return res.status(204).end();
   }
   try {
