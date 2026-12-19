@@ -86,8 +86,8 @@ test('devolve imagem sem expor chave de mídia ao navegador',async()=>{
  assert.equal(JSON.stringify(x.headers).includes('private-unit-key'),false);
  }finally{h.restore()}
 });
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8DA8B+MgBgAHfAD/dPQfSYAAAAASUVORK5CYII=','base64');
 test('PNG recebido como documento mantém a origem e retorna imagem para a prévia',async()=>{
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8DA8B+MgBgAHfAD/dPQfSYAAAAASUVORK5CYII=','base64');
  for(const user of [owner,master]){
   const h=setup({kind:'document',mime:'image/png',bytes:png,fileLength:png.length,user});
   try{
@@ -100,6 +100,16 @@ test('PNG recebido como documento mantém a origem e retorna imagem para a prév
    assert.equal(h.downloads,1);
   }finally{h.restore()}
  }
+});
+test('mantém PNG como documento na segunda tentativa com MIME normalizado',async()=>{
+ const h=setup({kind:'document',mime:'image/png; name=foto.png',bytes:png,fileLength:png.length,failFirst:true});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,200);
+  assert.equal(x.headers['Content-Type'],'image/png');
+  assert.deepEqual(x.body,png);
+  assert.equal(h.downloads,2);
+ }finally{h.restore()}
 });
 test('PNG recebido como documento continua restrito à carteira autorizada',async()=>{
  const h=setup({kind:'document',mime:'image/png',leadOwner:other});
