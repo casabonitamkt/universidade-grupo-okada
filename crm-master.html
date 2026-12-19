@@ -558,6 +558,7 @@ const labels={
 };
 let consultants=[],leads=[],view='overview',selectedLead=null,partial=false,requestCounter=0;
 const mediaUrls=new Map();
+let mediaDownloadController=new AbortController();
 const musePanel=window.CrmMuse?.createPanel({container:$('muse-qualification'),getToken:sessionToken});
 window.CrmMobile?.init({getToken:sessionToken});
 const accessPanel=window.CrmAccess?.create({container:$('access'),getToken:sessionToken});
@@ -638,12 +639,14 @@ function masterMediaElement(kind,url,type){
   return wrapper;
 }
 async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
-  if(!messageId||!['image','audio','video','document','sticker'].includes(kind))return;
+  if(!messageId||!['image','audio','video','document','sticker'].includes(kind)||selectedLead!==leadId||requestCounter!==requestId)return;
+  const {signal}=mediaDownloadController;
   button.disabled=true;button.textContent='Carregando mídia…';
   try{
     const token=await sessionToken();
+    if(signal.aborted)return;
     const r=await fetch('/api/crm-media?message_id='+encodeURIComponent(messageId),{
-      headers:{Authorization:'Bearer '+token},cache:'no-store'
+      headers:{Authorization:'Bearer '+token},cache:'no-store',signal
     });
     if(!r.ok){
       const data=await r.json().catch(()=>({}));
@@ -656,12 +659,12 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
       throw Error('Não foi possível abrir esta mídia (código '+r.status+').');
     }
     const blob=await r.blob();if(!blob.size)throw Error('Arquivo vazio.');
-    if(selectedLead!==leadId||requestCounter!==requestId)return;
+    if(signal.aborted||selectedLead!==leadId||requestCounter!==requestId)return;
     const previous=mediaUrls.get(messageId);if(previous)URL.revokeObjectURL(previous);
     const url=URL.createObjectURL(blob);mediaUrls.set(messageId,url);
     card.append(masterMediaElement(kind,url,blob.type));button.hidden=true;
   }catch(error){
-    if(button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
+    if(!signal.aborted&&button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
       card.append(node('p',error.message,'media-error'));button.textContent='Tentar abrir novamente';
       button.hidden=Boolean(error.mediaTooLarge);
     }
@@ -672,7 +675,10 @@ function setView(next){
   if(globalView && $('global-nav').hidden)return;
   if(next!=='global-listings')listingRequest++;
   if(next!=='global')globalRequest++;
-  if(next!=='conversations')musePanel?.reset();
+  if(next!=='conversations'){
+    if(view==='conversations')pauseMasterMedia();
+    musePanel?.reset();
+  }
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
   const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
@@ -1790,9 +1796,19 @@ function renderConversations(){
   $('conversation-list').replaceChildren(...(nodes.length?nodes:[node('p','Nenhum contato encontrado.','empty')]));
 }
 let activeConversation=null;
+function pauseMasterMedia(container=$('messages')){
+  container.querySelectorAll('audio,video').forEach(player=>player.pause());
+}
+function disposeMasterMedia(){
+  pauseMasterMedia();
+  mediaDownloadController.abort();
+  mediaDownloadController=new AbortController();
+  for(const url of mediaUrls.values())URL.revokeObjectURL(url);
+  mediaUrls.clear();
+}
 async function selectLead(lead){
   musePanel?.reset();
-  for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
+  disposeMasterMedia();
   selectedLead=lead.id;setView('conversations');renderConversations();
   $('conversation-title').textContent=clientName(lead);
   $('conversation-meta').textContent=consultantName(lead.owner_consultant_id)+' · '+(lead.phone||'Sem telefone')+' · '+(labels[lead.stage]||'Novo contato')+(lead.source==='muse'?' · Qualificado pela Muse':'')+(lead.is_builder?' · Construtora':'');
@@ -1851,7 +1867,11 @@ async function refreshConversation(conversation){
     });
     const wanted=nodes.length?nodes:[node('p',lead.source==='muse'?'Qualificação recebida da Muse. O histórico do canal ainda não está conectado.':'Nenhuma mensagem registrada.','empty')];
     const retained=new Set(wanted);
-    for(const child of [...messages.children])if(!retained.has(child))child.remove();
+    for(const child of [...messages.children]){
+      if(retained.has(child))continue;
+      pauseMasterMedia(child);
+      child.remove();
+    }
     wanted.forEach((child,index)=>{
       if(messages.children[index]!==child)messages.insertBefore(child,messages.children[index]||null);
     });
@@ -1888,7 +1908,7 @@ async function load(){
     consultants=data.consultants;leads=data.leads.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));partial=Boolean(data.partial);
     if(selectedLead&&!leads.some(lead=>lead.id===selectedLead)){
       musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-      for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
+      disposeMasterMedia();
       $('conversation-title').textContent='Histórico do cliente';$('conversation-meta').textContent='Selecione uma conversa para acompanhar o atendimento.';
       $('messages').replaceChildren();$('crm-checklist-panel').hidden=true;$('conversation-next-contact').hidden=true;$('conversation-live').hidden=true;
     }
@@ -1907,7 +1927,7 @@ async function load(){
     if(e.status===401||e.status===403){
       accessPanel?.reset();
       musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-      for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
+      disposeMasterMedia();
       $('master-data').hidden=true;$('nav').hidden=true;
       globalRequest++;$('global-nav').hidden=$('global-listings-nav').hidden=true;clearGlobalActivity();resetListings();
       if(view==='global'||view==='global-listings')setView('overview');
@@ -2066,7 +2086,7 @@ $('marketing-menu').addEventListener('click',()=>toggleMarketingMenu(false));
 document.addEventListener('click',event=>{const menu=$('marketing-menu');if(menu&&!menu.hidden&&!event.target.closest('.mkt-menu-wrap'))toggleMarketingMenu(false);});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=$('marketing-menu');if(menu&&!menu.hidden)toggleMarketingMenu(false);}});
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
-window.addEventListener('pagehide',()=>{musePanel?.dispose();accessPanel?.dispose();for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();});
+window.addEventListener('pagehide',()=>{musePanel?.dispose();accessPanel?.dispose();disposeMasterMedia();});
 $('global-more').addEventListener('click',()=>loadGlobalActivity(true));
 $('global-group').addEventListener('change',()=>loadGlobalActivity());
 $('global-clear').addEventListener('click',()=>{globalContact=null;globalLabel='';void loadGlobalActivity()});
@@ -2080,7 +2100,7 @@ sb.auth.onAuthStateChange((event,session)=>{
   if(event==='SIGNED_OUT'||!user||(lastGlobalUser && lastGlobalUser!==user)){
     accessPanel?.reset();
     musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-    for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
+    disposeMasterMedia();
     globalRequest++;globalContact=null;globalLabel='';
     $('global-group').value='todos';
     $('global-nav').hidden=$('global-listings-nav').hidden=true;clearGlobalActivity();resetListings();

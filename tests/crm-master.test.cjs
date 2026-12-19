@@ -8,6 +8,152 @@ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
+test('Master pausa os players e cancela o download ao trocar de contato',async()=>{
+  const source=html.slice(html.indexOf('let activeConversation=null;'),html.indexOf('async function refreshConversation(conversation)'));
+  const mediaSource=html.slice(html.indexOf('async function openMasterMedia('),html.indexOf('function setView(next)'));
+  const calls=[];
+  const elements=new Map();
+  const players=[{pause(){calls.push('pausa áudio')}},{pause(){calls.push('pausa vídeo')}}];
+  const thread={
+    querySelectorAll(selector){assert.equal(selector,'audio,video');return players},
+    replaceChildren(){calls.push('substituição do histórico')}
+  };
+  const context={
+    $:id=>{
+      if(id==='messages')return thread;
+      if(!elements.has(id))elements.set(id,{});
+      return elements.get(id);
+    },
+    mediaUrls:new Map([['video','blob:video-ficticio']]),
+    URL:{revokeObjectURL(url){assert.equal(url,'blob:video-ficticio');calls.push('liberação da mídia')}},
+    refreshConversation(conversation){assert.equal(conversation.lead.id,LEAD);calls.push('histórico do próximo contato')}
+  };
+  let downloadSignal,finishDownload;
+  context.fetch=(_url,{signal})=>{
+    downloadSignal=signal;
+    return new Promise((resolve,reject)=>{
+      finishDownload=resolve;
+      signal?.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    });
+  };
+  const {selectLead,openMasterMedia}=new Function('context',`
+    const {$,mediaUrls,URL,refreshConversation,fetch}=context;
+    const musePanel=null,labels={novo:'Novo'};
+    let mediaDownloadController=new AbortController();
+    let selectedLead='outro-contato',requestCounter=0;
+    const sessionToken=async()=> 'sessao-ficticia';
+    const clientName=lead=>lead.display_name;
+    const consultantName=()=> 'Consultora fictícia';
+    const setView=()=>{},renderConversations=()=>{},renderCrmReturnStatus=()=>{},node=()=>({});
+    ${mediaSource}
+    ${source}
+    return {selectLead,openMasterMedia};
+  `)(context);
+
+  const oldButton={isConnected:true};
+  const pendingMedia=openMasterMedia('video-anterior','video',oldButton,{append(){assert.fail('A mídia antiga não deve ser exibida')}},'outro-contato',0);
+  await Promise.resolve();
+  try{
+    await selectLead({id:LEAD,display_name:'Próximo contato',stage:'novo'});
+    assert.equal(downloadSignal?.aborted,true);
+    await pendingMedia;
+  }finally{finishDownload?.({ok:true,blob:async()=>({size:12})});}
+  assert.deepEqual(calls,['pausa áudio','pausa vídeo','liberação da mídia','substituição do histórico','histórico do próximo contato']);
+  assert.equal(context.mediaUrls.size,0);
+});
+
+test('Master pausa a conversa antes de abrir outra seção e mantém o histórico',()=>{
+  const start=html.indexOf('function setView(next)');
+  const source=html.slice(start,html.indexOf('let globalRequest=',start));
+  const conversation={id:'conversations',hidden:false};
+  const overview={id:'overview',hidden:true};
+  const history={lead:{id:LEAD}};
+  const mediaUrls=new Map([['video','blob:video-ficticio']]);
+  const calls=[];
+  const setView=new Function('conversation','overview','history','mediaUrls','calls',`
+    const $=()=>({});
+    const document={querySelectorAll:selector=>selector==='.section'?[conversation,overview]:[]};
+    let view='conversations',listingRequest=0,globalRequest=0;
+    const musePanel=null,accessPanel=null,copilotAdminPanel=null;
+    const selectedLead=history.lead.id,activeConversation=history;
+    const pauseMasterMedia=()=>{
+      if(conversation.hidden)throw Error('A conversa já foi ocultada');
+      calls.push(activeConversation);
+    };
+    const renderConversations=()=>{};
+    ${source}
+    return setView;
+  `)(conversation,overview,history,mediaUrls,calls);
+
+  setView('overview');
+  assert.equal(conversation.hidden,true);
+  assert.deepEqual(calls,[history]);
+  assert.equal(mediaUrls.get('video'),'blob:video-ficticio');
+  setView('conversations');
+  assert.equal(conversation.hidden,false);
+  assert.deepEqual(calls,[history]);
+});
+
+test('Master pausa a mídia antes de liberar o arquivo ao encerrar a sessão',()=>{
+  const source=html.slice(html.indexOf('let lastGlobalUser='),html.indexOf("$('calendar-owner').addEventListener"));
+  const start=html.indexOf('function disposeMasterMedia()');
+  const cleanup=start<0?'':html.slice(start,html.indexOf('async function selectLead(',start));
+  const events=[];
+  let authChange;
+  const sb={auth:{onAuthStateChange(handler){authChange=handler;}}};
+  const mediaUrls=new Map([['video','blob:video-ficticio']]);
+  new Function('sb','mediaUrls','events',`
+    const $=()=>({});
+    const accessPanel=null,musePanel=null,view='conversations';
+    const pauseMasterMedia=()=>events.push('pausa');
+    let mediaDownloadController=new AbortController();
+    const URL={revokeObjectURL:()=>events.push('libera')};
+    const clearGlobalActivity=()=>{},resetListings=()=>{};
+    let requestCounter=0,globalRequest=0,globalContact=null,globalLabel='';
+    let selectedLead='contato-ficticio',activeConversation={};
+    ${cleanup}
+    ${source}
+  `)(sb,mediaUrls,events);
+  const session={user:{id:'diretoria-ficticia'}};
+  authChange('INITIAL_SESSION',session);
+  authChange('TOKEN_REFRESHED',session);
+  assert.deepEqual(events,[]);
+  assert.equal(mediaUrls.size,1);
+
+  authChange('SIGNED_OUT',null);
+  assert.deepEqual(events,['pausa','libera']);
+  assert.equal(mediaUrls.size,0);
+});
+
+test('Master pausa somente o player retirado durante a atualização do histórico',async()=>{
+  const historyStart=html.indexOf('let activeConversation=null;');
+  const historyEnd=html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",historyStart);
+  const source=html.slice(historyStart,historyEnd);
+  const removed={id:'video-removido',direction:'entrada',kind:'video'};
+  const kept={id:'video-mantido',direction:'entrada',kind:'video'};
+  const events=[];
+  const thread={children:[],scrollHeight:10,scrollTop:0,clientHeight:10};
+  const makeCard=id=>({
+    querySelectorAll(){return [{pause(){events.push('pausa '+id)}}];},
+    remove(){events.push('remove '+id);thread.children.splice(thread.children.indexOf(this),1);}
+  });
+  const removedCard=makeCard(removed.id),keptCard=makeCard(kept.id);
+  thread.children=[removedCard,keptCard];
+  const messages=new Map([[JSON.stringify(removed),removedCard],[JSON.stringify(kept),keptCard]]);
+  const refresh=new Function('thread','history','leadId',`
+    const $=id=>id==='messages'?thread:{};
+    const api=async()=>({messages:history});
+    const musePanel=null,view='conversations',selectedLead=leadId,requestCounter=1,masterCopilotConfig=null;
+    const hasClientName=()=>true,renderCrmChecklist=()=>{};
+    ${source}
+    return refreshConversation;
+  `)(thread,[kept],LEAD);
+
+  await refresh({lead:{id:LEAD},req:1,pending:false,historyKey:JSON.stringify([removed,kept]),nodes:messages});
+  assert.deepEqual(events,['pausa video-removido','remove video-removido']);
+  assert.deepEqual(thread.children,[keptCard]);
+});
+
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
   const h=harness(BRUNO,'global',undefined,rows);
