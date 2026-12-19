@@ -142,7 +142,7 @@ module.exports=async function handler(req,res){
         assignee_id:'in.('+peopleIds.join(',')+')',limit:'50'
       }):[];
       const tasks=peopleIds.length?await rest(cfg,'mkt_tasks',{
-        select:'id,assignee_id,scheduled_on,title,details,area,sort_order,post_url,completed_at',
+        select:'id,assignee_id,scheduled_on,scheduled_time,title,details,area,sort_order,post_url,completed_at',
         assignee_id:'in.('+peopleIds.join(',')+')',order:'scheduled_on.asc,sort_order.asc',limit:'2000'
       }):[];
       const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
