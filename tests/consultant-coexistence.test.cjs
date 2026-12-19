@@ -60,7 +60,11 @@ function makeRest(db) {
         });
       }
       const limit = Number(params.get('limit') || out.length);
-      return out.slice(0, limit);
+      const selected = params.get('select');
+      const result = out.slice(0, limit);
+      return selected && selected !== '*'
+        ? result.map(row => Object.fromEntries(selected.split(',').map(column => [column, row[column]])))
+        : result;
     }
     if (method === 'POST') {
       const body = JSON.parse(options.body || '{}');
@@ -261,6 +265,25 @@ async function main() {
     const saturday = await coex.checkSilence(deps4, new Date('2026-12-19T15:00:00.000Z'));
     assert.equal(saturday.stale.length, 0, 'fim de semana não alerta');
     console.log('ok 9 - monitor de silêncio 48h/dia útil');
+  }
+
+  // Um canal que ainda não enviou echo usa o horário da conexão.
+  {
+    const dbWithoutEcho = newDb();
+    const firstChannel = dbWithoutEcho.crm_consultant_channels[0];
+    firstChannel.connected_at = '2026-12-13T12:00:00.000Z';
+    dbWithoutEcho.crm_consultant_channels.push(
+      { ...firstChannel, id: 'chan-recent', consultant_slug: 'aline', phone_number_id: '111222333444556',
+        connected_at: '2026-12-16T12:00:00.000Z' },
+      { ...firstChannel, id: 'chan-with-echo', consultant_slug: 'juliana', phone_number_id: '111222333444557',
+        last_echo_at: '2026-12-16T12:00:00.000Z' },
+    );
+    coex.clearChannelCache();
+    const wednesday = new Date('2026-12-16T15:00:00.000Z');
+    const result = await coex.checkSilence(depsFor(dbWithoutEcho), wednesday);
+    assert.deepEqual(result, { checked: 3, stale: ['grasiele'], alerts: 1 });
+    assert.equal(dbWithoutEcho.crm_consultant_alerts[0].phone_number_id, GRASIELE_PNID);
+    console.log('ok 9b - monitor sinaliza canal antigo sem primeiro echo');
   }
 
   // 10) Trava central: o módulo não tem nenhum caminho de envio.
