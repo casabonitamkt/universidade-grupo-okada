@@ -35,12 +35,13 @@ a{color:#273328;text-decoration:none}a:hover{text-decoration:underline}
 .brand small{font-size:9px;color:var(--bronze);letter-spacing:.14em;font-weight:700}
 .side-caption{font-size:10px;letter-spacing:.18em;color:var(--bronze);font-weight:700;margin:26px 12px 12px}
 .nav{display:grid;gap:4px}.nav[hidden]{display:none}
-.nav button{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000 !important;padding:12px 14px;border-radius:12px;font-weight:600}
-.nav button:hover{background:#F4F2EA}
+.nav button,.nav a.nav-link{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000 !important;padding:12px 14px;border-radius:12px;font-weight:600}
+.nav a.nav-link{display:flex;align-items:center}
+.nav button:hover,.nav a.nav-link:hover{background:#F4F2EA}
 .nav button.active{background:#EDF2E6;border-color:#D8E0D2;color:#273328 !important;box-shadow:inset 3px 0 0 #486247}
 .nav-icon{opacity:.72}
-.sidebar .nav button{color:#000000 !important}
-.sidebar .nav button.active,.sidebar .nav button:hover{color:#273328 !important}
+.sidebar .nav button,.sidebar .nav a.nav-link{color:#000000 !important}
+.sidebar .nav button.active,.sidebar .nav button:hover,.sidebar .nav a.nav-link:hover{color:#273328 !important}
 .sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding:18px 12px 0;display:grid;gap:8px;font-size:12px}
 .sidebar-bottom small{color:#4C594D}
 
@@ -309,7 +310,8 @@ progress{accent-color:#486247}
   .brand-logo{width:86px;height:46px}
   .side-caption,.sidebar-bottom{display:none}
   .nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-top:6px}
-  .nav button{min-height:44px;padding:4px 3px;text-align:center;font-size:clamp(11px,3.1vw,13px);line-height:1.25}
+  .nav button,.nav a.nav-link{min-height:44px;padding:4px 3px;text-align:center;font-size:clamp(11px,3.1vw,13px);line-height:1.25}
+  .nav a.nav-link{justify-content:center}
   .nav-icon{display:none}
   main{margin:0;padding:20px 14px 36px}
   .page-head{display:grid;gap:12px;margin-bottom:16px}
@@ -347,6 +349,7 @@ progress{accent-color:#486247}
 <button type="button" data-view="agendas"><span class="nav-icon" aria-hidden="true">◱ </span>Agendas da equipe</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
+<a class="nav-link" href="https://casa-bonita-cadastro-demo.vercel.app/financeiro.html" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true">R$ </span>Financeiro</a>
 <button id="global-nav" type="button" data-view="global" hidden><span class="nav-icon" aria-hidden="true">⊕ </span>Global Digital Ventures</button>
 <button id="global-listings-nav" type="button" data-view="global-listings" hidden><span class="nav-icon" aria-hidden="true">☰ </span>Anúncios da Global</button>
 </nav>
