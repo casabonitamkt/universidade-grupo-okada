@@ -6,6 +6,16 @@ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
 $$;
 GRANT USAGE ON SCHEMA auth TO authenticated;
 
+CREATE TYPE public.app_role AS ENUM ('consultant', 'arquiteto');
+CREATE TABLE public.profiles (
+  id uuid PRIMARY KEY,
+  role public.app_role NOT NULL
+);
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+GRANT SELECT ON public.profiles TO authenticated;
+CREATE POLICY profiles_self_read ON public.profiles FOR SELECT TO authenticated
+  USING (id = (SELECT auth.uid()));
+
 CREATE TABLE public.crm_pilot_leads (
   id integer PRIMARY KEY,
   owner_consultant_id uuid NOT NULL
@@ -24,11 +34,17 @@ ALTER TABLE public.crm_pilot_leads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.crm_pilot_messages ENABLE ROW LEVEL SECURITY;
 GRANT SELECT ON public.crm_pilot_leads, public.crm_pilot_messages TO authenticated;
 CREATE POLICY crm_pilot_leads_owner_read ON public.crm_pilot_leads FOR SELECT TO authenticated
-  USING (owner_consultant_id = (SELECT auth.uid()));
+  USING (owner_consultant_id = (SELECT auth.uid()) AND EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = (SELECT auth.uid()) AND p.role = 'consultant'
+  ));
 CREATE POLICY crm_pilot_messages_owner_read ON public.crm_pilot_messages FOR SELECT TO authenticated
   USING (EXISTS (
     SELECT 1 FROM public.crm_pilot_leads l
     WHERE l.id = crm_pilot_messages.lead_id AND l.owner_consultant_id = (SELECT auth.uid())
+  ) AND EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = (SELECT auth.uid()) AND p.role = 'consultant'
   ));
 
 \ir ../migrations/2026-11-27-crm-ultima-direcao.sql
@@ -36,6 +52,10 @@ CREATE TEMP TABLE crm_direction_before AS
   SELECT pg_get_functiondef('public.crm_last_message_direction(public.crm_pilot_leads)'::regprocedure) AS definition;
 \ir ../supabase/migrations/20261216030000_crm_latest_commercial_direction.sql
 
+INSERT INTO public.profiles VALUES
+  ('11111111-1111-4111-8111-111111111111', 'consultant'),
+  ('22222222-2222-4222-8222-222222222222', 'consultant'),
+  ('33333333-3333-4333-8333-333333333333', 'consultant');
 INSERT INTO public.crm_pilot_leads VALUES
   (1, '11111111-1111-4111-8111-111111111111'),
   (2, '11111111-1111-4111-8111-111111111111'),
@@ -115,6 +135,24 @@ BEGIN
       RAISE EXCEPTION 'Unexpected directions for the authenticated portfolio: %', actual;
     END IF;
   END LOOP;
+END;
+$$;
+RESET ROLE;
+
+-- A função preserva o novo perfil mesmo quando a carteira histórica ainda
+-- contém leads e mensagens desse usuário.
+UPDATE public.profiles
+SET role = 'arquiteto'
+WHERE id = '33333333-3333-4333-8333-333333333333';
+
+SET ROLE authenticated;
+DO $$
+BEGIN
+  PERFORM set_config('crm_fixture.user_id', '33333333-3333-4333-8333-333333333333', true);
+  IF EXISTS (SELECT 1 FROM public.crm_pilot_leads)
+     OR EXISTS (SELECT 1 FROM public.crm_pilot_messages) THEN
+    RAISE EXCEPTION 'The architect profile can still read its former CRM portfolio';
+  END IF;
 END;
 $$;
 RESET ROLE;

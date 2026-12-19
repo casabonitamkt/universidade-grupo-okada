@@ -22,6 +22,8 @@
 .mkt-brand b{color:#F3EFE3}
 .mkt-sync{font-size:10.5px;color:#B9C6B4;display:flex;align-items:center;gap:5px}
 .mkt-sync i{width:7px;height:7px;border-radius:50%;background:#8FC97F;display:inline-block}
+.mkt-sync.live i{animation:mkt-live-pulse 1.6s ease-in-out infinite}
+@keyframes mkt-live-pulse{0%,100%{opacity:1}50%{opacity:.3}}
 .mkt-who{display:flex;gap:12px;align-items:center;margin-top:16px}
 .mkt-avatar{width:52px;height:52px;flex:none;border-radius:16px;background:linear-gradient(140deg,#C9A86A,#A37F45);color:#22392A;display:flex;align-items:center;justify-content:center;font-family:Fraunces,Georgia,serif;font-weight:700;font-size:20px;box-shadow:inset 0 0 0 2px #ffffff33}
 .mkt-whotxt h1{font-size:21px;line-height:1.1;font-weight:700;margin:0;color:#F3EFE3;letter-spacing:0}
@@ -211,6 +213,17 @@
 .mkt-spendtable tr:last-child td{border-bottom:0}
 .mkt-budgetref{margin-top:12px;background:var(--mkt-goldsoft);border:1px solid #E4D3AC;border-radius:14px;padding:11px 14px;font-size:12.5px;color:#6B4E14;font-weight:600}
 .mkt-budgetref b{color:#54400F}
+/* ---------- acompanhar leads ---------- */
+.mkt-leadgroups{display:grid;grid-template-columns:1fr;gap:12px;margin-top:14px;align-items:start}
+@media(min-width:1100px){.mkt-leadgroups{grid-template-columns:1fr 1fr 1fr}}
+.mkt-leadgroup{background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:18px;padding:16px;box-shadow:0 6px 20px #202a220a}
+.mkt-leadgroup h3{font-family:Fraunces,Georgia,serif;font-size:17px;margin:0;color:var(--mkt-ink)}
+.mkt-leadgroup .cnt{font-size:11px;color:var(--mkt-muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-top:3px}
+.mkt-leadcard{border-top:1px solid var(--mkt-line);padding:11px 0 4px;margin-top:11px}
+.mkt-leadcard .nm{font-weight:700;font-size:14.5px;color:var(--mkt-ink)}
+.mkt-leadcard .meta{font-size:12px;color:var(--mkt-muted);font-weight:600;margin-top:3px;line-height:1.55}
+.mkt-leadcard .meta b{color:var(--mkt-ink)}
+.mkt-leadstage{display:inline-block;background:var(--mkt-goldsoft);color:#6B4E14;border-radius:99px;padding:2px 9px;font-size:10.5px;font-weight:800;letter-spacing:.03em;margin-left:7px;vertical-align:2px;white-space:nowrap}
 .mkt-foot{font-size:11px;color:#68705F;margin-top:22px;line-height:1.6;text-align:center}
 /* ---------- desktop ---------- */
 @media(min-width:1024px){
@@ -296,6 +309,9 @@
 .mkt-spendcard .row{font-size:14px}
 .mkt-spendtable th,.mkt-spendtable td{font-size:13.5px}
 .mkt-budgetref{font-size:14px}
+.mkt-leadgroup h3{font-size:19px}
+.mkt-leadcard .nm{font-size:16px}
+.mkt-leadcard .meta{font-size:13.5px}
 .mkt-foot{font-size:12px}
 @media(min-width:1024px){
   .mkt-nav button{font-size:15px}
@@ -342,6 +358,7 @@
       <button type="button" data-filter="todas">Todas</button>
       <button type="button" id="mkt-nav-planejamento">Planejamento Mensal</button>
       <button type="button" id="mkt-nav-gastos">Gerenciamento de Gastos</button>
+      <button type="button" id="mkt-nav-leads">Acompanhar Leads</button>
     </nav>
     <div class="mkt-plan" id="mkt-plan" hidden>
       <div class="t"><b id="mkt-plan-title"></b></div>
@@ -418,6 +435,10 @@
       <div id="mkt-spend-body"></div>
     </div>
 
+    <div id="mkt-leadswrap" hidden>
+      <div id="mkt-leads-body"></div>
+    </div>
+
     <p class="mkt-foot">Casa Bonita Móveis · Sierra · Outlet · Grupo Okada<br>Marque a tarefa como concluída conforme concluir. A diretoria acompanha o progresso no CRM Master.</p>
   </div>
 </div>
@@ -441,9 +462,11 @@ const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agos
 const DOWS=['seg','ter','qua','qui','sex','sáb','dom'];
 let me=null,tasks=[],plan=null;
 let filter='hoje',viewMode='lista',selDay=null,monthCursor=null,flashId=null;
-let showPlan=false,planningMonth=null,planningLoadedFor=null,planningDirty=false,spendLoadedFor=null;
+let showPlan=false,planningMonth=null,planningLoadedFor=null,planningDirty=false,spendLoadedFor=null,leadsCache=null;
 const SUP_PARAM=new URLSearchParams(location.search).get('supervisao');
 const READONLY=Boolean(SUP_PARAM);
+const SUP_LIVE_MS=20000;
+let supLiveBooted=false,supPollBusy=false;
 
 function status(text,error){const e=$('mkt-status');e.textContent=text||'';e.classList.toggle('error',Boolean(error));}
 /* ---------- datas (aritmética por componentes, sem fuso) ---------- */
@@ -492,18 +515,24 @@ function supFail(msg){
   d.querySelector('p').textContent=msg;
   d.querySelector('.access-actions').innerHTML='<a class="access-button" href="/crm-master.html">← Voltar ao CRM Master</a>';
 }
-async function loadSupervision(){
+function markSupLive(ok){
+  const sync=document.querySelector('.mkt-sync');if(!sync)return;
+  const time=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  sync.classList.add('live');
+  sync.innerHTML=ok?'<i></i>AO VIVO · atualizado às '+time:'<i></i>AO VIVO · falha ao atualizar às '+time+' — tentando de novo';
+}
+async function loadSupervision(fromPoll){
   const {data:sessionData}=await client.auth.getSession();
   const session=sessionData?.session;
-  if(!session){supFail('Entre com a sua conta do CRM Master e volte a esta página para ver a tela do marketing.');return;}
+  if(!session){if(fromPoll){markSupLive(false);return;}supFail('Entre com a sua conta do CRM Master e volte a esta página para ver a tela do marketing.');return;}
   let data=null;
   try{
     const r=await fetch('/api/crm-master?view=marketing',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});
     if(!r.ok)throw new Error('http '+r.status);
     data=await r.json();
-  }catch(e){supFail('Não foi possível carregar os dados do marketing agora. Volte ao CRM Master e tente de novo.');return;}
+  }catch(e){if(fromPoll){markSupLive(false);return;}supFail('Não foi possível carregar os dados do marketing agora. Volte ao CRM Master e tente de novo.');return;}
   const person=(data&&Array.isArray(data.people)?data.people:[]).find(p=>p.id===SUP_PARAM);
-  if(!person){supFail('Pessoa de marketing não encontrada para esta supervisão.');return;}
+  if(!person){if(fromPoll){markSupLive(false);return;}supFail('Pessoa de marketing não encontrada para esta supervisão.');return;}
   me={id:person.id,full_name:person.full_name,role:'marketing'};
   plan=person.plan||null;
   tasks=Array.isArray(person.tasks)?person.tasks.slice():[];
@@ -513,14 +542,29 @@ async function loadSupervision(){
   if(plan){$('mkt-plan').hidden=false;$('mkt-plan-title').textContent=plan.title;$('mkt-plan-desc').textContent=plan.description||'';}
   $('mkt-sup-name').textContent=me.full_name;
   $('mkt-supbar').hidden=false;
-  const sync=document.querySelector('.mkt-sync');if(sync)sync.innerHTML='<i></i>Supervisão';
   $('mkt-signout').hidden=true;
   const foot=document.querySelector('.mkt-foot');
   if(foot)foot.innerHTML='Supervisão do CRM Master · somente leitura<br>Você está vendo a tela de tarefas de '+me.full_name+' exatamente como ela aparece para a equipe de marketing.';
   const today=todaySP();
-  monthCursor=tasks.some(t=>t.scheduled_on.slice(0,7)===today.slice(0,7))?today.slice(0,7):(tasks.length?tasks[0].scheduled_on.slice(0,7):today.slice(0,7));
+  if(!supLiveBooted){
+    monthCursor=tasks.some(t=>t.scheduled_on.slice(0,7)===today.slice(0,7))?today.slice(0,7):(tasks.length?tasks[0].scheduled_on.slice(0,7):today.slice(0,7));
+    supLiveBooted=true;
+  }
   $('mkt-pre').hidden=true;$('mkt-loading').hidden=true;$('mkt-app').hidden=false;
   render();
+  markSupLive(true);
+}
+/* Supervisão ao vivo: recarrega só os dados da visão aberta a cada 20s, sem
+   recarregar a página — preserva a aba/filtro em uso, o mês navegado e a rolagem.
+   Uma falha pontual de rede só marca o selo; nunca derruba a tela aberta. */
+async function supPoll(){
+  if(supPollBusy||document.hidden)return;
+  supPollBusy=true;
+  const y=window.scrollY||0;
+  leadsCache=null;
+  try{await loadSupervision(true);}catch(e){markSupLive(false);}
+  supPollBusy=false;
+  window.scrollTo(0,y);
 }
 async function load(){
   if(SUP_PARAM){await loadSupervision();return;}
@@ -534,7 +578,7 @@ async function load(){
   me=profile;
   const [{data:planRow}, {data:rows,error}] = await Promise.all([
     client.from('mkt_task_plans').select('area,title,description').eq('assignee_id',me.id).maybeSingle(),
-    client.from('mkt_tasks').select('id,scheduled_on,title,details,area,sort_order,post_url,completed_at').eq('assignee_id',me.id).order('scheduled_on',{ascending:true}).order('sort_order',{ascending:true})
+    client.from('mkt_tasks').select('id,scheduled_on,scheduled_time,title,details,area,sort_order,post_url,completed_at').eq('assignee_id',me.id).order('scheduled_on',{ascending:true}).order('sort_order',{ascending:true})
   ]);
   if(error){$('mkt-pre').hidden=true;$('mkt-loading').hidden=true;$('mkt-app').hidden=false;status('Não foi possível carregar suas tarefas. Toque em Atualizar.',true);return;}
   plan=planRow||null;
@@ -578,16 +622,19 @@ function render(){
   const navMes=$('mkt-nav-mes');if(navMes)navMes.classList.toggle('on',viewMode==='mes');
   const navPlan=$('mkt-nav-planejamento');if(navPlan)navPlan.classList.toggle('on',viewMode==='planejamento');
   const navSpend=$('mkt-nav-gastos');if(navSpend)navSpend.classList.toggle('on',viewMode==='gastos');
+  const navLeads=$('mkt-nav-leads');if(navLeads)navLeads.classList.toggle('on',viewMode==='leads');
   const planOpen=showPlan&&Boolean(plan);
   $('mkt-planwrap').hidden=!planOpen;
   $('mkt-listwrap').hidden=viewMode!=='lista'||planOpen;
   $('mkt-monthwrap').hidden=viewMode!=='mes'||planOpen;
   $('mkt-planningwrap').hidden=viewMode!=='planejamento'||planOpen;
   $('mkt-spendwrap').hidden=viewMode!=='gastos'||planOpen;
+  $('mkt-leadswrap').hidden=viewMode!=='leads'||planOpen;
   if(planOpen){renderPlanFull();return;}
   if(viewMode==='mes'){renderMonth();return;}
   if(viewMode==='planejamento'){renderPlanning();return;}
   if(viewMode==='gastos'){renderSpend();return;}
+  if(viewMode==='leads'){renderLeads();return;}
   renderWeekStrip();
   renderList();
 }
@@ -704,6 +751,7 @@ function taskCard(task){
   main.append(el('h4',null,task.title));
   const meta=el('div','meta');
   const dateSpan=el('span');dateSpan.append(document.createTextNode('📅 '));const db=el('b',null,fmtDay(task.scheduled_on));dateSpan.append(db);meta.append(dateSpan);
+  if(task.scheduled_time){const timeSpan=el('span');timeSpan.append(document.createTextNode('🕐 '));timeSpan.append(el('b',null,String(task.scheduled_time).slice(0,5)));meta.append(timeSpan);}
   if(win){const w=el('span');w.append(document.createTextNode('🕐 Janela '));w.append(el('b',null,win));meta.append(w);}
   main.append(meta);
   if(task.details){
@@ -980,6 +1028,84 @@ async function loadSpend(ym,today){
   }
 }
 
+/* ---------- acompanhar leads (ponte → consultoras, somente leitura) ---------- */
+const LEAD_STAGES={novo:'Novo lead',em_atendimento:'Em atendimento',levantamento:'Levantamento de necessidades',orcamento_a_elaborar:'Orçamento a elaborar',proposta:'Orçamento enviado',followup:'Follow-up',negociacao:'Em negociação',ganho:'Venda concluída',perdido:'Venda perdida'};
+const LEAD_ROTATION=[{first:'Aline',full:'Aline Aguiar'},{first:'Juliana',full:'Juliana Miguel'},{first:'Grasiele',full:'Grasiele Cristina'}];
+const LEADS_DAYS=30;
+function renderLeads(){
+  $('mkt-view-title').textContent='Acompanhar Leads';
+  $('mkt-view-sub').textContent=(me?me.full_name+' · ':'')+'leads do pré-atendimento encaminhados às consultoras · últimos '+LEADS_DAYS+' dias · somente leitura';
+  if(!leadsCache){void loadLeads();return;}
+  paintLeads();
+}
+async function loadLeads(){
+  const body=$('mkt-leads-body');body.innerHTML='';body.append(el('p','mkt-empty','Carregando leads…'));
+  const {data,error}=await client.rpc('mkt_forwarded_leads',{p_days:LEADS_DAYS});
+  if(viewMode!=='leads')return;
+  body.innerHTML='';
+  if(error||!Array.isArray(data)){
+    leadsCache=null;
+    body.append(el('p','mkt-empty','Sem leitura de leads agora — não foi possível carregar. Nenhum lead é exibido sem leitura.'));
+    return;
+  }
+  leadsCache=data;
+  paintLeads();
+}
+function leadName(row){
+  const n=String(row.display_name||'Cliente');
+  return row.is_test&&!/^\[TESTE/i.test(n)?'[TESTE] '+n:n;
+}
+function fmtLeadWhen(ts){
+  return new Date(ts).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+}
+function leadCard(row){
+  const card=el('article','mkt-leadcard');
+  const nm=el('div','nm',leadName(row));
+  nm.append(el('span','mkt-leadstage',LEAD_STAGES[row.stage]||'Novo lead'));
+  card.append(nm);
+  const meta=el('div','meta');
+  const parts=['Encaminhado em '+fmtLeadWhen(row.lead_created_at)];
+  if(row.channel)parts.push(row.channel==='instagram'?'Direct · Instagram':'WhatsApp');
+  if(row.store)parts.push(row.store);
+  meta.textContent=parts.join(' · ');
+  card.append(meta);
+  const interest=[row.product_interest,row.room].filter(Boolean).join(' · ');
+  if(interest||row.city){
+    const det=el('div','meta');
+    if(interest)det.append(el('b',null,interest));
+    if(interest&&row.city)det.append(document.createTextNode(' · '));
+    if(row.city)det.append(document.createTextNode(row.city));
+    card.append(det);
+  }
+  return card;
+}
+function paintLeads(){
+  const body=$('mkt-leads-body');body.innerHTML='';
+  const byOwner=new Map();
+  for(const row of leadsCache){
+    const key=row.owner_consultant_id||'sem-consultora';
+    if(!byOwner.has(key))byOwner.set(key,{name:row.owner_name||'Consultora',rows:[]});
+    byOwner.get(key).rows.push(row);
+  }
+  const groups=[];
+  for(const r of LEAD_ROTATION){
+    const hit=[...byOwner.entries()].find(([,g])=>g.name.startsWith(r.first));
+    if(hit){groups.push(hit[1]);byOwner.delete(hit[0]);}
+    else groups.push({name:r.full,rows:[]});
+  }
+  for(const g of byOwner.values())groups.push(g);
+  const grid=el('div','mkt-leadgroups');
+  for(const g of groups){
+    const box=el('section','mkt-leadgroup');
+    box.append(el('h3',null,g.name));
+    box.append(el('div','cnt',g.rows.length+(g.rows.length===1?' lead':' leads')+' nos últimos '+LEADS_DAYS+' dias'));
+    if(!g.rows.length)box.append(el('p','mkt-empty','Nenhum lead encaminhado no período.'));
+    for(const row of g.rows)box.append(leadCard(row));
+    grid.append(box);
+  }
+  body.append(grid);
+}
+
 async function act(rpc,task,btn){
   if(READONLY){status('Visão de supervisão: somente leitura.');return;}
   btn.disabled=true;status('');
@@ -1000,6 +1126,7 @@ for(const b of document.querySelectorAll('.mkt-toggle button')){
 $('mkt-nav-mes').onclick=()=>{viewMode='mes';showPlan=false;render();};
 $('mkt-nav-planejamento').onclick=()=>{viewMode='planejamento';showPlan=false;render();};
 $('mkt-nav-gastos').onclick=()=>{viewMode='gastos';showPlan=false;spendLoadedFor=null;render();};
+$('mkt-nav-leads').onclick=()=>{viewMode='leads';showPlan=false;leadsCache=null;render();};
 $('mkt-plan-toggle').onclick=e=>{e.stopPropagation();togglePlan();};
 $('mkt-plan').onclick=()=>{togglePlan();};
 $('mkt-plan-back').onclick=()=>{togglePlan(false);};
@@ -1010,6 +1137,11 @@ $('mkt-month-prev').onclick=()=>{const[y,m]=monthCursor.split('-').map(Number);c
 $('mkt-month-next').onclick=()=>{const[y,m]=monthCursor.split('-').map(Number);const d=new Date(y,m,1);monthCursor=toISO(d.getFullYear(),d.getMonth()+1,1).slice(0,7);render();};
 $('mkt-reload').onclick=()=>{status('Atualizando…');void load();};
 $('mkt-signout').onclick=async()=>{try{await client.auth.signOut({scope:'local'});}catch{}window.location.assign('/crm-acesso.html');};
+if(SUP_PARAM){
+  setInterval(()=>{void supPoll();},SUP_LIVE_MS);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void supPoll();});
+  window.addEventListener('focus',()=>{void supPoll();});
+}
 void load();
 })();
 </script>
