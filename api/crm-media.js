@@ -49,7 +49,7 @@ const MIME={
   image:['image/jpeg','image/png','image/gif','image/webp'],
   audio:['audio/ogg','audio/mpeg','audio/mp4','audio/wav','audio/webm','audio/aac'],
   video:['video/mp4','video/webm','video/quicktime'],
-  document:['application/pdf','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  document:['application/pdf','image/png','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   sticker:['image/webp','image/png']
 };
 function safeType(kind,provided){
