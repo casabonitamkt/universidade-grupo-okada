@@ -11,6 +11,7 @@ CREATE TABLE public.profiles (
   role text NOT NULL,
   store text NOT NULL
 );
+GRANT SELECT ON public.profiles TO service_role;
 CREATE SCHEMA storage;
 CREATE TABLE storage.buckets (
   id text PRIMARY KEY,
@@ -45,3 +46,11 @@ BEGIN
 END
 $test$;
 ROLLBACK;
+
+-- Local fixtures for the profiles referenced by the original Muse seed.
+-- The architect role reflects the current schema before replaying the history.
+INSERT INTO public.profiles (id, full_name, role, store) VALUES
+  ('b3ccd23e-905b-49fa-b9f2-a8679f031a58', 'Aline Aguiar', 'consultant', 'Casa Bonita Móveis'),
+  ('26a3b44c-39ad-44c7-a053-4a22043f9ece', 'Juliana Miguel', 'consultant', 'Casa Bonita Móveis'),
+  ('af95dee3-e9fe-44d3-b599-ce6a771992fe', 'Grasiele Cristina', 'consultant', 'Casa Bonita Móveis'),
+  ('c6e732c0-30d8-4d70-85b1-573a853f71e8', 'Thiago Gomes', 'arquiteto', 'Casa Bonita Móveis');

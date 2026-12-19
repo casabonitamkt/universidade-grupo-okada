@@ -227,7 +227,10 @@ Bruno; o aceite final é dela, no app). Plano completo:
   `crm_consultant_history_jobs` (fila do histórico),
   `crm_consultant_signup_events` (session logging) e
   `crm_consultant_alerts` (silêncio). Pré-cadastra as 3 consultoras como
-  `pending`, sem `phone_number_id`. **AINDA NÃO APLICADA.**
+  `pending`, sem `phone_number_id`. **APLICADA em 18/12/2026** via
+  Management API e conferida: as 6 tabelas existem e
+  `crm_consultant_channels` traz as 3 consultoras `pending` (Grasiele com
+  `history_shared=true`, todas sem `phone_number_id`).
 - `lib/consultant-coexistence.cjs` — módulo **SÓ-INGESTÃO**: consome
   `messages`, `smb_message_echoes` (incl. edit/revoke),
   `smb_app_state_sync`, `history` (enfileira; processamento assíncrono) e
@@ -250,6 +253,19 @@ Bruno; o aceite final é dela, no app). Plano completo:
   despachantes; grava só o resumo do evento — `code`/token são removidos
   na sanitização; na conclusão, amarra o `phone_number_id` ao canal da
   consultora, sem ativar nada).
+- `lib/embedded-signup-admin.cjs` + `api/embedded-signup-config.js` +
+  `conectar-whatsapp-consultora.html` — **página de lançamento do
+  Embedded Signup (construída em 18/12/2026)**: página restrita ao
+  Master (login do CRM + profile `role='admin'` + diretores, mesmo
+  critério do `crm-acesso`); o front busca appId/config_id na rota
+  protegida `GET /api/embedded-signup-config` (JWT do CRM validado no
+  servidor — nenhum segredo vai ao navegador; sem a env do config_id,
+  responde 422 `signup_not_configured` e a página mostra "cadastro
+  ainda não liberado"), carrega o SDK do Facebook, lança o `FB.login`
+  com os `extras` de coexistência e registra os eventos
+  `WA_EMBEDDED_SIGNUP` em `/api/embedded-signup-session` — que passou a
+  aceitar, além da credencial dos despachantes, o JWT de Master. A
+  página **não ativa nada**: a flag segue desligada.
 - `api/consultant-history-dispatch.js` — drena a fila de history
   (cron de 1 min no `vercel.json` do pacote; com a flag desligada,
   responde 200 sem tocar na fila).
@@ -266,7 +282,8 @@ Bruno; o aceite final é dela, no app). Plano completo:
 
 ### Para deployar (junto do lote, sem ativar nada)
 
-1. Aplicar a migration no Supabase (Management API ou SQL editor).
+1. ~~Aplicar a migration no Supabase~~ **FEITO em 18/12/2026**
+   (Management API; verificação registrada acima).
 2. Merge do PR desta fase; conferir que o `vercel.json` da raiz soma os
    2 crons novos **sem** perder os redirects nem o cron do
    bridge-dispatch (atenção ao limite de crons do plano Vercel — se
@@ -286,10 +303,12 @@ Bruno; o aceite final é dela, no app). Plano completo:
    empresas com a feature de onboarding de Business app users + session
    logging apontando para `/api/embedded-signup-session`, e obter o
    **config_id** → env `WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID` na Vercel.
-2. **Página de lançamento** do fluxo (botão "Conectar WhatsApp da
-   consultora" no painel do CRM, com o SDK do Facebook): trabalho de
-   front do CRM — o back já entrega `buildLaunchConfig` e o endpoint de
-   session logging prontos.
+2. ~~**Página de lançamento** do fluxo~~ **CONSTRUÍDA em 18/12/2026**:
+   `conectar-whatsapp-consultora.html` no ar (restrita ao Master), com
+   SDK do Facebook, config via `/api/embedded-signup-config` e session
+   logging via `/api/embedded-signup-session`. Só falta a env
+   `WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID` (item 1) para o botão liberar o
+   fluxo.
 3. **Assinatura dos campos novos** (`smb_message_echoes`,
    `smb_app_state_sync`, `history`, `account_update`) no
    `subscribed_apps` da WABA para o app Casa Bonita CRM: preparada, mas

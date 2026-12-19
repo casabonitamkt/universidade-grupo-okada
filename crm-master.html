@@ -6,139 +6,222 @@
 <link rel="stylesheet" href="/assets/crm-muse.css?v=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-:root{color-scheme:light;--bg:#F7F5EF;--panel:#FFFFFF;--panel2:#F0F2EB;--line:#CED5C8;--gold:#486247;--muted:#535E53;--text:#202A22}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-button,input,select{font:inherit}button{cursor:pointer}a{color:#273328;text-decoration:none}a:hover{text-decoration:underline}
-.sidebar{position:fixed;inset:0 auto 0 0;width:230px;background:#F7F5EF;border-right:1px solid var(--line);padding:23px 13px;display:flex;flex-direction:column}
-.brand{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:4px 8px 24px}
-.brand-logo{display:block;width:100px;height:54px;object-fit:cover;border-radius:7px;flex:none}.brand small{font-size:9px;color:#4C594D;letter-spacing:.12em}
-.side-caption{font-size:10px;letter-spacing:.15em;color:#4C594D;margin:24px 11px 12px}
-.nav{display:grid;gap:6px}.nav[hidden]{display:none}.nav button{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000;padding:12px 14px;border-radius:10px;font-weight:600}
-.nav button.active,.nav button:hover{background:#FFFFFF;border-color:#CED5C8;color:#273328}
+/* ============================================================
+   REDESIGN DO MASTER — 17/12/2026 (decisão do Bruno: redesign
+   só do Master; consultoras e marketing intocados).
+   Linguagem da proposta visual aprovada em 16/12/2026:
+   minimalista, alto padrão, respiro, hierarquia clara,
+   títulos serifados, cartões brancos com sombra suave,
+   pouco texto por bloco. Somente apresentação e estrutura
+   visual: nenhum id, classe funcional ou comportamento muda.
+   ============================================================ */
+:root{color-scheme:light;
+  --bg:#F6F4EE;--panel:#FFFFFF;--panel2:#F1EFE6;--line:#E2DED0;--line-strong:#C9CFC0;
+  --gold:#486247;--bronze:#7D6234;--muted:#5A6459;--text:#1F2921;
+  --red:#B02028;--red-bg:#FCEEEE;--red-line:#EFC9C9;
+  --green:#1E784C;--green-bg:#E9F6EE;
+  --shadow:0 1px 2px rgba(31,41,33,.04),0 16px 40px rgba(31,41,33,.055);
+  --serif:Georgia,'Iowan Old Style','Times New Roman',serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif}
+button,input,select{font:inherit}button{cursor:pointer}
+a{color:#273328;text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* ---------- Lateral ---------- */
+.sidebar{position:fixed;inset:0 auto 0 0;width:248px;background:#FFFFFF;border-right:1px solid var(--line);box-shadow:12px 0 32px rgba(31,41,33,.04);padding:24px 16px;display:flex;flex-direction:column;z-index:20}
+.brand{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:2px 8px 22px}
+.brand-logo{display:block;width:100px;height:54px;object-fit:cover;border-radius:8px;flex:none}
+.brand small{font-size:9px;color:var(--bronze);letter-spacing:.14em;font-weight:700}
+.side-caption{font-size:10px;letter-spacing:.18em;color:var(--bronze);font-weight:700;margin:22px 12px 10px}
+/* Polimento da lateral (19/12/2026): itens em flex com coluna de ícone
+   fixa (22px) + gap — rótulos começam todos na mesma linha, o "R$" do
+   Financeiro não cola mais no rótulo e rótulo longo quebra com recuo
+   alinhado (sem voltar para baixo do ícone). Só apresentação. */
+.nav{display:grid;gap:2px}.nav[hidden]{display:none}
+.nav button,.nav a.nav-link{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000 !important;padding:10px 12px;border-radius:12px;font-weight:600;display:flex;align-items:center;gap:10px;line-height:1.3;transition:background .15s ease,border-color .15s ease}
+.nav button:hover,.nav a.nav-link:hover{background:#F4F2EA}
+.nav button.active{background:#EDF2E6;border-color:#D8E0D2;color:#273328 !important;box-shadow:inset 3px 0 0 #486247}
+.nav-icon{flex:0 0 22px;width:22px;text-align:center;font-size:14px;opacity:.72}
+.sidebar .nav button,.sidebar .nav a.nav-link{color:#000000 !important}
+.sidebar .nav button.active,.sidebar .nav button:hover,.sidebar .nav a.nav-link:hover{color:#273328 !important}
 .sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding:18px 12px 0;display:grid;gap:8px;font-size:12px}
 .sidebar-bottom small{color:#4C594D}
-main{margin-left:230px;padding:25px clamp(15px,2.2vw,38px) 40px;min-height:100vh}
-.eyebrow{color:var(--gold);letter-spacing:.15em;font-weight:750;font-size:10px}.page-head{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:24px}
-h1{font-size:clamp(23px,2.7vw,35px);line-height:1.2;margin:5px 0}h2{font-size:18px;margin:0 0 12px;font-weight:750}h3{font-size:14px;margin:0}
-.sub{color:var(--muted);font-size:12px;margin:0}.status{font-size:11px;color:#4C594D}
-.refresh{border:1px solid #839780;border-radius:9px;padding:9px 14px;background:#FFFFFF;color:#273328}
+
+/* ---------- Conteúdo e topo ---------- */
+main{margin-left:248px;padding:34px clamp(20px,3vw,48px) 56px;min-height:100vh}
+.eyebrow{color:var(--bronze);letter-spacing:.16em;font-weight:700;font-size:10px}
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:26px}
+h1{font-family:var(--serif);font-weight:700;font-size:clamp(27px,3vw,40px);line-height:1.15;margin:6px 0;letter-spacing:-.01em;color:#22392A}
+h2{font-family:var(--serif);font-size:20px;margin:0 0 12px;font-weight:700;letter-spacing:-.01em;color:#22392A}
+h3{font-size:14px;margin:0}
+.sub{color:var(--muted);font-size:12.5px;margin:0}
+.status{font-size:11.5px;color:#4C594D}
+.refresh{border:1px solid var(--line-strong);border-radius:999px;padding:9px 16px;background:#FFFFFF;color:#273328;box-shadow:0 1px 2px rgba(31,41,33,.05)}
+.refresh:hover{background:#F4F2EA}
 .page-actions{display:flex;align-items:stretch;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 .page-actions .refresh,.login-link{align-items:center;justify-content:center;text-align:center}
 .page-actions .refresh,.login-link:not([hidden]){display:inline-flex}
+.page-actions .refresh{font-weight:700}
 .login-link{min-height:44px}
-.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:18px 0 25px}
-.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px}
-.card span{display:block;font-size:11px;color:#4C594D}.card strong{display:block;font-size:clamp(25px,2.5vw,36px);margin:7px 0;color:#273328}.card small{color:#4C594D;font-size:10px}
-.card.gold{background:linear-gradient(125deg,#FFFFFF,#FFFFFF);border-color:#839780}.card.gold strong{color:#273328}
-.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:15px}
-.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
-th{font-size:10px;letter-spacing:.08em;color:#4C594D;font-weight:750;text-transform:uppercase}
-th,td{padding:12px 9px;border-bottom:1px solid #CED5C8}tr:last-child td{border-bottom:0}
-.empty{color:#4C594D;padding:15px 0;font-size:12px}.badge{border:1px solid #CED5C8;border-radius:99px;color:#273328;padding:3px 8px;font-size:10px}
-.section[hidden]{display:none}.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
-select,input{background:#FFFFFF;color:var(--text);border:1px solid #CED5C8;border-radius:9px;padding:10px 12px;max-width:100%}
-.conversation-layout{display:grid;grid-template-columns:minmax(240px,34%) minmax(0,1fr);gap:14px;min-height:530px}
-.conversation-list{max-height:67vh;overflow-y:auto;display:grid;align-content:start;gap:7px}
-.conversation-button,.follow-button{width:100%;text-align:left;border:1px solid #CED5C8;background:#FFFFFF;border-radius:10px;color:#273328;padding:11px}
-.conversation-button:hover,.conversation-button[aria-pressed="true"],.follow-button:hover{border-color:#839780;background:#FFFFFF}
-.conversation-button strong,.follow-button strong{display:block;font-size:12px}
-.conversation-button small,.follow-button small{display:block;color:#4C594D;font-size:10px;margin-top:3px}
-.messages{max-height:57vh;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:10px 2px}
-.message{max-width:85%;padding:11px 13px;border-radius:12px;background:#FFFFFF;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
-.message.out{align-self:flex-end;background:#E6EEDC;border:1px solid #839780}
-.message small{display:block;font-size:9px;color:#4C594D;margin-bottom:5px}
+.mkt-menu-wrap{position:relative;display:inline-flex}
+.mkt-menu-wrap .refresh{width:100%}
+.mkt-menu{position:absolute;top:calc(100% + 8px);right:0;min-width:225px;background:#FFFFFF;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 44px rgba(31,41,33,.16);padding:6px;display:grid;gap:2px;z-index:60;text-align:left}
+.mkt-menu[hidden]{display:none}
+.mkt-menu a{display:block;padding:10px 12px;border-radius:9px;color:#273328;font-weight:600;text-decoration:none}
+.mkt-menu a:hover{background:#F2EFE3}
+.mkt-menu-note{display:block;padding:10px 12px;color:#4C594D;font-size:12px}
+.section[hidden]{display:none}
+.section>.panel{margin-top:18px}
+.section>.panel:first-child{margin-top:0}
+.group-title{font-family:var(--serif);font-size:18px;font-weight:700;color:#22392A;margin:30px 0 12px}
+.group-title:first-of-type{margin-top:6px}
+
+/* ---------- Cartões e painéis ---------- */
+.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin:20px 0 26px}
+.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+.card{padding:22px 24px}
+.panel{padding:22px 24px}
+.card span{display:block;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--bronze)}
+.card strong{display:block;font-family:var(--serif);font-size:clamp(28px,2.6vw,40px);line-height:1.1;margin:9px 0 5px;color:#22392A}
+.card small{color:var(--muted);font-size:11px}
+.card.gold{background:linear-gradient(125deg,#FFFFFF,#EEF3E8);border-color:#B9C8B2}
+.card.gold strong{color:#273328}
+.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:16px}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:12.5px}
+th{font-size:10px;letter-spacing:.09em;color:var(--bronze);font-weight:700;text-transform:uppercase}
+th,td{padding:13px 10px;border-bottom:1px solid #E9E6DA}
+th:first-child,td:first-child{padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+tbody tr:hover td{background:#FAF8F1}
+tr:last-child td{border-bottom:0}
+.empty{color:#4C594D;padding:15px 0;font-size:12.5px}
+.badge{border:1px solid #D8E0D2;background:#EFF3E9;border-radius:99px;color:#3E5C3F;font-weight:700;padding:3px 9px;font-size:10.5px}
+.note{color:#4C594D;font-size:11.5px;margin-top:18px}
+.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
+select,input{background:#FFFFFF;color:var(--text);border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px;max-width:100%}
+/* Metas do mês na Visão geral: linhas suaves de progresso */
+#overview-goals p{background:#F7F8F3;border:1px solid #E1E7DB;border-radius:12px;padding:12px 15px;margin:9px 0;font-size:13.5px}
+#overview-goals p.empty{background:transparent;border:0;padding:0;margin:0}
+
+/* ---------- Conversas ---------- */
+.conversation-layout{display:grid;grid-template-columns:minmax(210px,290px) minmax(0,1fr);gap:16px;min-height:530px}
+.conversation-list{max-height:67vh;overflow-y:auto;display:grid;align-content:start;gap:8px}
+.conversation-button,.follow-button{width:100%;text-align:left;border:1px solid var(--line);background:#FFFFFF;border-radius:12px;color:#273328;padding:13px 14px}
+.conversation-button:hover,.conversation-button[aria-pressed="true"],.follow-button:hover{border-color:#839780;background:#F7F9F3}
+.conversation-button[aria-pressed="true"]{box-shadow:inset 3px 0 0 #486247}
+.conversation-button strong,.follow-button strong{display:block;font-size:12.5px}
+.conversation-button small,.follow-button small{display:block;color:#4C594D;font-size:11px;margin-top:3px}
+.conversation-button .recent-reply{color:var(--gold);font-weight:700}
+.messages{height:clamp(290px,54dvh,680px);max-height:none;overflow-anchor:none;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:14px;background:#F4F2EA;border-radius:14px}
+.messages .message{flex:none;overflow-wrap:anywhere}
+.message{max-width:85%;padding:11px 14px;border-radius:14px;background:#FFFFFF;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;box-shadow:0 1px 2px rgba(31,41,33,.05)}
+.message.out{align-self:flex-end;background:#E3EDD8;border:1px solid #B9C8B2}
+.message small{display:block;font-size:9.5px;color:#4C594D;margin-bottom:5px}
 .message .media{color:#486247;font-style:italic}
-.media-open{display:block;margin:8px 0 3px;border:1px solid #839780;background:#FFFFFF;color:#273328;border-radius:8px;padding:7px 10px;font:inherit;font-size:12px}
+.message.from-client{background:#FFFFFF;color:#202A22}
+.message.out,.message.from-consultant{background:#E3EDD8;color:#202A22;border-color:#B9C8B2}
+.media-open{display:block;margin:8px 0 3px;border:1px solid #839780;background:#FFFFFF;color:#273328;border-radius:999px;padding:7px 13px;font:inherit;font-size:12px}
 .media-open:disabled{opacity:.55;cursor:wait}
-.media-preview{display:block;max-width:100%;max-height:360px;margin:8px 0;border-radius:8px;object-fit:contain}
+.media-preview{display:block;max-width:100%;max-height:360px;margin:8px 0;border-radius:10px;object-fit:contain}
 audio.media-preview{width:min(100%,380px);height:48px}
 video.media-preview{width:min(100%,580px)}
 .media-link{display:inline-block;margin:7px 0;color:#273328;text-decoration:underline}
-.media-pdf-preview{display:block;width:min(100%,420px);height:270px;margin:9px 0;border:0;border-radius:8px;pointer-events:none}
+.media-pdf-preview{display:block;width:min(100%,420px);height:270px;margin:9px 0;border:0;border-radius:10px;pointer-events:none}
 .media-error{font-size:11px;color:#84400C;margin:5px 0}
-.follow-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
-.follow-grid .panel{min-width:0}.follow-list{display:grid;gap:8px;margin-top:12px}
-.pipeline-row{display:grid;grid-template-columns:150px 1fr 30px;align-items:center;gap:10px;font-size:12px;margin:12px 0}
-.track{height:9px;border-radius:99px;background:#FFFFFF;overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,#DCE7D8,#DCE7D8)}
-.note{color:#4C594D;font-size:11px;margin-top:18px}
-@media(max-width:1300px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
-@media(max-width:800px){
-  .sidebar{position:static;width:100%;height:auto;padding:10px 12px 0;border-right:0}
-  .brand{padding:3px 0 10px}
-  .brand-logo{width:86px;height:46px}
-  .side-caption,.sidebar-bottom{display:none}
-  .nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-top:6px}
-  .nav button{min-height:44px;padding:4px 3px;text-align:center;font-size:clamp(11px,3.1vw,13px);line-height:1.25}
-  .nav-icon{display:none}
-  main{margin:0;padding:16px 12px 28px}
-  .page-head{display:grid;gap:12px;margin-bottom:14px}
-  .page-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  .page-actions .refresh{min-height:44px;padding:6px;font-size:12px;line-height:1.3}
-  .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0 18px}
-  .cards>.card:last-child:nth-child(odd){grid-column:1/-1}
-  .card,.panel{min-width:0;padding:12px}
-  .card strong{line-height:1.15}
-  .grid,.follow-grid{grid-template-columns:minmax(0,1fr)}
-  .toolbar input,.toolbar select{font-size:16px}
-  .pipeline-row{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:6px}
-}
-
 #conversation-team{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
 #day-folders button[aria-pressed="true"],#conversation-team button[aria-pressed="true"]{background:#DCE7D8;color:#486247}
-.conversation-layout{grid-template-columns:minmax(210px,290px) minmax(0,1fr)}
-.conversation-button small{font-size:12px}
-.messages{height:clamp(290px,54dvh,680px);max-height:none;overflow-anchor:none}
-.messages .message{flex:none;overflow-wrap:anywhere}
 #conversation-live{margin:6px 0 0}
-@media(max-width:800px){.conversation-layout{grid-template-columns:minmax(0,1fr)}.conversation-list{max-height:190px}}
 
-.day-execution-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:12px 0 22px}
-.day-execution-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px;color:var(--text);text-align:left}
+/* ---------- Follow-up ---------- */
+.follow-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.follow-grid .panel{min-width:0}
+.follow-list{display:grid;gap:8px;margin-top:12px}
+.panel-alert{background:var(--red-bg);border-color:var(--red-line)}
+.panel-alert h3{color:var(--red)}
+.panel-alert .badge{background:#FFFFFF;border-color:var(--red-line);color:var(--red)}
+.pipeline-row{display:grid;grid-template-columns:170px 1fr 36px;align-items:center;gap:12px;font-size:12.5px;margin:13px 0}
+.track{height:10px;border-radius:99px;background:#EFF0E8;overflow:hidden}
+.fill{height:100%;background:linear-gradient(90deg,#486247,#5F7D5C);border-radius:99px}
+
+/* ---------- Meu dia da equipe ---------- */
+.day-team-total{border:1px solid #B9C8B2;border-radius:18px;background:linear-gradient(125deg,#FFFFFF,#EEF3E8);padding:20px 22px;margin:14px 0 6px;box-shadow:var(--shadow)}
+.day-team-total-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.9rem;color:var(--muted);font-weight:600}
+.day-team-total-head strong{font-family:var(--serif);font-size:1.55rem;font-weight:700;color:#22392A}
+.day-team-total progress{display:block;width:100%;margin:11px 0 4px;accent-color:var(--gold)}
+.day-team-total .note{margin:4px 0 0}
+.day-execution-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin:14px 0 24px}
+.day-execution-card{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px;color:var(--text);text-align:left;box-shadow:var(--shadow)}
 .day-execution-card[aria-pressed="true"]{border-color:var(--gold);outline:1px solid var(--gold)}
 .day-execution-card strong,.day-execution-card small{display:block}
-.day-execution-card strong{font-size:1.05rem;font-weight:750}
+.day-execution-card strong{font-size:1.08rem;font-weight:700}
 .day-execution-card small{margin-top:6px;color:var(--muted)}
 .day-execution-card progress{display:block;width:100%;margin:10px 0 4px;accent-color:var(--gold)}
-
 .day-chart{margin:0 0 16px}
 .day-chart h2{margin-top:0}
-.day-chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:8px 14px}
-.day-chart-row{display:grid;grid-template-columns:1fr auto;gap:5px 10px;width:100%;padding:8px 10px;text-align:left;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px}
+.day-chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:10px 16px}
+.day-chart-row{display:grid;grid-template-columns:1fr auto;gap:5px 10px;width:100%;padding:11px 13px;text-align:left;background:#FBFAF6;color:var(--text);border:1px solid var(--line);border-radius:12px}
 .day-chart-row[aria-pressed="true"]{border-color:var(--gold)}
 .day-chart-row meter{grid-column:1/-1;width:100%;height:12px}
 .day-chart-row meter::-webkit-meter-optimum-value{background:var(--gold)}
 .consultant-identity{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
-.consultant-identity .refresh{display:inline-block;padding:6px 10px;font-size:12px;line-height:1.35}
-.conversation-button .recent-reply{color:var(--gold);font-weight:700}
+.consultant-identity .refresh{display:inline-block;padding:6px 12px;font-size:12px;line-height:1.35}
 
-.messages{background:#F7F5EF;border-radius:12px}
-.message,.message.from-client{background:#FFFFFF;color:#202A22}
-.message.out,.message.from-consultant{background:#E6EEDC;color:#202A22;border-color:#CED5C8}
-.fill{background:#486247}
+/* ---------- Calendário ---------- */
 .calendar-navigation h2{margin:0;text-transform:capitalize}
-.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 18px;text-align:center}
-.calendar-grid button{min-width:0;min-height:48px;padding:4px 2px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:14px 0 20px;text-align:center}
+.calendar-grid button{min-width:0;min-height:56px;padding:5px 2px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;cursor:pointer}
 .calendar-grid button[aria-pressed="true"]{border-color:var(--gold);outline:1px solid var(--gold);background:#E6EEDC}
-.calendar-grid button[aria-current="date"]{font-weight:750}
+.calendar-grid button[aria-current="date"]{font-weight:750;background:var(--red-bg);border-color:var(--red);color:var(--red)}
 .calendar-grid small,.calendar-grid strong{display:block}
-.calendar-grid small{color:var(--gold)}
-.listing-card{display:grid;grid-template-columns:minmax(14rem,2fr) minmax(11rem,1.2fr) minmax(10rem,1fr);gap:10px;border-top:1px solid var(--line);padding:16px 0;align-items:center}.listing-card h3{margin:0 0 4px;font-size:1rem}.listing-card p{margin:2px 0;overflow-wrap:anywhere}.listing-card a,#global-listings a{color:var(--green,#325a43);text-underline-offset:.18em}.listing-links{display:flex;flex-wrap:wrap;gap:12px}.listing-note{font-size:.84rem;color:#526157}.listing-status{font-weight:650}.listing-filters select{max-width:100%}@media(max-width:700px){.listing-card{grid-template-columns:1fr;gap:5px}}
-/* ===== Marketing · Janeiro — novo layout (propostas 03) ===== */
-.mktm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
-.mktm-kpi{background:var(--panel,#fff);border:1px solid var(--line);border-radius:16px;padding:14px 17px}
-.mktm-kpi span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted,#5C665C);font-weight:700}
-.mktm-kpi b{display:block;font-size:27px;margin-top:3px;font-weight:800}
+.calendar-grid small{color:var(--gold);font-weight:700}
+
+/* ---------- Agendas da equipe ---------- */
+.agenda-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#FBFAF6}
+.agenda-item .when{flex:none;min-width:52px;font-weight:750;color:#22392A}
+.agenda-item .what{min-width:0}
+.agenda-item .what strong{display:block}
+.agenda-item .what small{display:block;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.agenda-item .kind{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--bronze);border:1px solid var(--bronze-soft,#D9C491);border-radius:99px;padding:2px 8px}
+.agenda-item .st{margin-left:auto;flex:none;font-size:11px;font-weight:700}
+.agenda-item .st.done{color:#1E784C}.agenda-item .st.pend{color:#68705F}.agenda-item .st.late{color:var(--red)}
+.agenda-item.done .what strong{color:#68705F;text-decoration:line-through}
+#agenda-form{margin-top:18px;border-top:1px dashed var(--line);padding-top:14px}
+#agenda-form h3{margin:0 0 10px}
+.agenda-form-grid{display:grid;grid-template-columns:2fr 1fr;gap:10px 14px;margin-bottom:12px}
+#agenda-form label{display:grid;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#agenda-form .agenda-details-label{grid-column:1/-1}
+#agenda-form input,#agenda-form textarea{font:inherit;text-transform:none;letter-spacing:normal;color:var(--text)}
+
+/* ---------- Global · anúncios ---------- */
+.listing-card{display:grid;grid-template-columns:minmax(14rem,2fr) minmax(11rem,1.2fr) minmax(10rem,1fr);gap:12px;border-top:1px solid var(--line);padding:18px 0;align-items:center}
+.listing-card h3{margin:0 0 4px;font-family:var(--serif);font-size:1.05rem}
+.listing-card p{margin:2px 0;overflow-wrap:anywhere}
+.listing-card a,#global-listings a{color:var(--green,#325a43);text-underline-offset:.18em}
+.listing-links{display:flex;flex-wrap:wrap;gap:12px}
+.listing-note{font-size:.84rem;color:#526157}
+.listing-status{font-weight:650}
+.listing-filters select{max-width:100%}
+
+/* ---------- Marketing · Janeiro ---------- */
+.mktm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:16px 0}
+.mktm-kpi{background:var(--panel,#fff);border:1px solid var(--line);border-radius:18px;padding:20px 22px;box-shadow:var(--shadow)}
+.mktm-kpi span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--bronze);font-weight:700}
+.mktm-kpi b{display:block;font-family:var(--serif);font-size:31px;margin-top:4px;font-weight:700;color:#22392A}
 .mktm-kpi small{font-size:11.5px;color:var(--muted,#5C665C)}
-.mktm-kpi.warn b{color:#B02028}.mktm-kpi.late{background:#FCEEEE;border-color:#EFC9C9}.mktm-kpi.late span,.mktm-kpi.late b{color:#B02028}
-.mktm-kpi .bar{height:7px;border-radius:99px;background:#E9E4D2;margin-top:9px;overflow:hidden}
+.mktm-kpi.warn b{color:var(--red)}
+.mktm-kpi.late{background:var(--red-bg);border-color:var(--red-line)}
+.mktm-kpi.late span,.mktm-kpi.late b{color:var(--red)}
+.mktm-kpi .bar{height:7px;border-radius:99px;background:#E9E4D2;margin-top:10px;overflow:hidden}
 .mktm-kpi .bar i{display:block;height:100%;background:#486247;border-radius:99px}
-.mktm-people{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.mktm-person{background:var(--panel,#fff);border:1px solid var(--line);border-radius:20px;padding:19px 20px 15px}
+.mktm-people{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.mktm-person{background:var(--panel,#fff);border:1px solid var(--line);border-radius:18px;padding:22px 24px;box-shadow:var(--shadow)}
 .mktm-phead{display:flex;gap:13px;align-items:center}
-.mktm-avatar{width:50px;height:50px;flex:none;border-radius:15px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#22392A;background:linear-gradient(140deg,#C9A86A,#A37F45)}
+.mktm-avatar{width:52px;height:52px;flex:none;border-radius:16px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#22392A;background:linear-gradient(140deg,#C9A86A,#A37F45)}
 .mktm-avatar.alt{background:linear-gradient(140deg,#9DBE9A,#6E8F6A);color:#1E3320}
-.mktm-phead h3{margin:0;font-size:18.5px;line-height:1.15}
-.mktm-phead .area{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#7D6234}
+.mktm-phead h3{margin:0;font-family:var(--serif);font-size:20px;line-height:1.15}
+.mktm-phead .area{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--bronze)}
 .mktm-ring{margin-left:auto;position:relative;width:66px;height:66px;flex:none}
 .mktm-ring svg{transform:rotate(-90deg)}
 .mktm-ring .pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15.5px}
@@ -148,94 +231,110 @@ video.media-preview{width:min(100%,580px)}
 .mktm-mlabel b{color:var(--text)}
 .mktm-plan{font-size:12.5px;color:var(--muted,#5C665C);line-height:1.5;margin-top:8px}
 .mktm-statrow{display:flex;gap:8px;margin-top:13px}
-.mktm-stat{flex:1;border:1px solid var(--line);border-radius:12px;padding:8px 11px;background:#FBFAF6}
+.mktm-stat{flex:1;border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:#FBFAF6}
 .mktm-stat b{display:block;font-size:14px}
 .mktm-stat span{font-size:10.5px;color:var(--muted,#5C665C);font-weight:600}
-.mktm-stat.bad{border-color:#EFC9C9;background:#FCEEEE}
-.mktm-stat.bad b{color:#B02028}.mktm-stat.bad span{color:#B02028}
+.mktm-stat.bad{border-color:var(--red-line);background:var(--red-bg)}
+.mktm-stat.bad b{color:var(--red)}.mktm-stat.bad span{color:var(--red)}
 .mktm-today{margin-top:15px;border-top:1px dashed var(--line);padding-top:12px}
 .mktm-today h4{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#5C665C);margin:0 0 9px}
 .mktm-trow{display:flex;align-items:center;gap:9px;padding:6.5px 0;font-size:13px}
 .mktm-trow .dot{width:9px;height:9px;border-radius:50%;flex:none;background:#C9CFC0}
-.mktm-trow .dot.cb{background:#3E5C3F}.mktm-trow .dot.sierra{background:#A05C36}.mktm-trow .dot.outlet{background:#B8862B}.mktm-trow .dot.late{background:#B02028}.mktm-trow .dot.done{background:#486247}
+.mktm-trow .dot.cb{background:#3E5C3F}.mktm-trow .dot.sierra{background:#A05C36}.mktm-trow .dot.outlet{background:#B8862B}.mktm-trow .dot.late{background:var(--red)}.mktm-trow .dot.done{background:#486247}
 .mktm-trow .st{margin-left:auto;font-size:11px;font-weight:700;flex:none}
-.mktm-trow .st.done{color:#486247}.mktm-trow .st.pend{color:#68705F}.mktm-trow .st.late{color:#B02028}
+.mktm-trow .st.done{color:#486247}.mktm-trow .st.pend{color:#68705F}.mktm-trow .st.late{color:var(--red)}
 .mktm-trow.done .tt{color:#68705F;text-decoration:line-through}
 .mktm-trow .lk{font-size:11px;color:#486247;font-weight:700;background:#EFF3E9;border-radius:99px;padding:2.5px 9px;flex:none;text-decoration:none}
 .mktm-trow .when{font-size:11px;color:var(--muted,#5C665C);flex:none;font-weight:600}
 .mktm-person details{margin-top:12px}
 .mktm-person summary{cursor:pointer;font-weight:700;font-size:13px;color:#486247}
-.mktm-alerts{margin-top:14px;background:#FCEEEE;border:1px solid #EFC9C9;border-radius:16px;padding:14px 18px;display:flex;gap:12px;align-items:flex-start}
-.mktm-alerts .ic{flex:none;width:30px;height:30px;border-radius:50%;background:#B02028;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
-.mktm-alerts h4{font-size:13px;color:#B02028;margin:4px 0 0}
+.mktm-alerts{margin-top:16px;background:var(--red-bg);border:1px solid var(--red-line);border-radius:18px;padding:16px 20px;display:flex;gap:12px;align-items:flex-start}
+.mktm-alerts .ic{flex:none;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+.mktm-alerts h4{font-size:13px;color:var(--red);margin:4px 0 0}
 .mktm-alerts p{font-size:12.5px;color:#6E4634;line-height:1.55;margin:2px 0 0}
 .mktm-alerts p b{color:#5C2E1B}
-@media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}}
-/* ===== Contadores do dia (Fase 3): X de Y · Z% + barra ===== */
-.mktm-day-counter{margin-top:13px;border-top:1px dashed var(--line);padding-top:11px}.mktm-suprow{margin-top:13px;border-top:1px dashed var(--line);padding-top:12px}
+.mktm-day-counter{margin-top:13px;border-top:1px dashed var(--line);padding-top:11px}
+.mktm-suprow{margin-top:13px;border-top:1px dashed var(--line);padding-top:12px}
 .mktm-day-counter-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:11.5px;color:var(--muted,#5C665C);font-weight:600}
-.mktm-day-counter-head strong{font-size:16px;font-weight:800;color:var(--text)}
+.mktm-day-counter-head strong{font-size:16.5px;font-weight:800;color:var(--text)}
 .mktm-day-counter-bar{height:9px;border-radius:99px;background:#E9E4D2;overflow:hidden;margin-top:7px}
 .mktm-day-counter-bar i{display:block;height:100%;background:linear-gradient(90deg,#486247,#5F7D5C);border-radius:99px}
-.day-team-total{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:14px 16px;margin:12px 0 4px;box-shadow:var(--cb-shadow)}
-.day-team-total-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.86rem;color:var(--muted);font-weight:600}
-.day-team-total-head strong{font-size:1.12rem;font-weight:800;color:var(--text)}
-.day-team-total progress{display:block;width:100%;margin:9px 0 4px;accent-color:var(--gold)}
-.day-team-total .note{margin:4px 0 0}
-/* ===== Resumo diário das consultoras ===== */
-.dsm-day{margin:0 0 16px;padding:18px 20px}
-.dsm-day-title{margin:0 0 12px;font-size:17px;text-transform:capitalize}
-.dsm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.dsm-card{border:1px solid var(--line);border-radius:14px;padding:13px 15px;background:#FBFAF6}
-.dsm-card h4{margin:0 0 8px;font-size:15.5px}
+
+/* ---------- Resumo diário das consultoras ---------- */
+.dsm-day{margin:0 0 18px;padding:22px 24px}
+.dsm-day-title{margin:0 0 14px;font-family:var(--serif);font-size:19px;font-weight:700;text-transform:capitalize;color:#22392A}
+.dsm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.dsm-card{border:1px solid #D8E0D2;border-radius:16px;padding:18px 20px;background:#FFFFFF;box-shadow:var(--shadow)}
+.dsm-card h4{margin:0 0 8px;font-size:16px}
 .dsm-line{font-size:13px;margin:5px 0;line-height:1.45}
-.dsm-sub{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#5C665C);margin:10px 0 4px}
+.dsm-sub{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);margin:10px 0 4px}
 .dsm-list{margin:0;padding-left:17px;font-size:12.5px;line-height:1.5}
 .dsm-none{font-size:13px;color:var(--muted,#5C665C);font-style:italic;margin:5px 0}
 .dsm-note{font-size:12.5px;color:#526157;line-height:1.5;margin-top:10px;border-top:1px dashed var(--line);padding-top:9px}
-@media(max-width:900px){.dsm-grid{grid-template-columns:1fr}}
 
-/* ============================================================
-   POLIMENTO VISUAL — mesma linguagem do layout aprovado pelo
-   Bruno em 16/12/2026 (PDF "Proposta visual do novo Início"):
-   cartões brancos com respiro e sombra suave, hierarquia clara
-   nas visões principais (Visão geral, Resumo diário, Metas).
-   Somente apresentação.
-   ============================================================ */
-:root{--cb-red:#B02028;--cb-red-bg:#FCEEEE;--cb-green:#1E784C;--cb-green-bg:#E9F6EE;--cb-shadow:0 1px 2px rgba(32,42,34,.04),0 12px 30px rgba(32,42,34,.05)}
-.card,.panel{border-radius:16px;box-shadow:var(--cb-shadow)}
-.card{padding:19px}
-.card span{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
-.card.gold{background:linear-gradient(125deg,#FFFFFF,#F2F5EE)}
-.panel{padding:20px 22px}
-h1{letter-spacing:-.02em}
-h2{letter-spacing:-.015em}
-.nav button.active{box-shadow:inset 3px 0 0 #486247}
-/* Lateral do Master: rótulos em preto — regra tardia e mais específica
-   (0,2,1 > 0,1,1 da regra base), para o preto vencer em qualquer ordem
-   de cascata; ativo/hover preservados com a cor que já tinham. */
-.sidebar .nav button{color:#000000}
-.sidebar .nav button.active,.sidebar .nav button:hover{color:#273328}
-.badge{background:#F0F2EB;font-weight:650}
-th{padding:12px 10px}
-td{padding:13px 10px}
-tbody tr:hover td{background:#FBFAF6}
-/* Visão geral: metas do mês como linhas suaves */
-#overview-goals p{background:#F0F2EB;border:1px solid #E1E7DB;border-radius:10px;padding:10px 13px;margin:8px 0;font-size:13px}
-#overview-goals p.empty{background:transparent;border:0;padding:0;margin:0}
-/* Resumo diário: cartões das consultoras em branco, com respiro */
-.dsm-day{padding:20px 22px}
-.dsm-card{background:#FFFFFF;border-color:#D8E0D2;border-radius:16px;padding:16px 18px;box-shadow:var(--cb-shadow)}
-.dsm-card h4{font-size:16px}
-.dsm-sub{color:var(--gold)}
-/* Execução do dia e gráficos */
-.day-execution-card{border-radius:16px;padding:16px;box-shadow:var(--cb-shadow)}
-.day-chart-row{border-radius:10px;padding:10px 12px}
-/* Calendário do Master: hoje em vermelho suave, como nas consultoras */
-.calendar-grid{gap:6px}
-.calendar-grid button{border-radius:11px;min-height:54px}
-.calendar-grid button[aria-current="date"]{background:var(--cb-red-bg);border-color:var(--cb-red);color:var(--cb-red)}
-@media(max-width:800px){.panel{padding:14px}.dsm-day{padding:14px}}
+/* ---------- Metas (formulário) ---------- */
+#goal-form label{display:grid;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#goal-form .refresh{align-self:end}
+
+/* ---------- Cor por setor (camada visual — 18/12/2026) ----------
+   Pedido do Bruno: o Master do redesign (#309) ficou "muito básico"
+   (claro/neutro demais). Esta camada aplica COR COM HIERARQUIA sobre
+   a estrutura existente — nenhum layout, ordem de bloco, ID ou
+   comportamento muda; são só variáveis, filetes, bordas e barras.
+   Paleta: bronze/dourado da Casa Bonita como destaque; fundo em tom
+   quente sutil; acento por setor — verde da casa (#486247) para
+   consultoras e follow-up, dourado (#A07C2C) para o marketing,
+   bronze (#7D6234) para as metas; os semânticos seguem os da casa:
+   verde #1E784C (hoje/ok) e vermelho #B02028 (atrasado). */
+:root{--bg:#F8F2E7;--panel2:#F3ECDB;--line:#E4DCC6;--gold-strong:#A07C2C;--bronze-soft:#D9C491}
+.brand{box-shadow:inset 0 3px 0 var(--bronze)}
+.section>h2,.panel>h2{border-left:4px solid var(--bronze);padding-left:11px}
+#team-day>h2,#daily-summaries>h2,#followup>h2,#agendas>h2{border-left-color:#486247}
+#marketing>h2{border-left-color:var(--gold-strong)}
+#metas>h2{border-left-color:var(--bronze)}
+.cards .card{border-top:3px solid #486247}
+.cards .card.gold{background:linear-gradient(125deg,#FFFFFF,#F6ECD4);border-color:#D9C491;border-top-color:var(--bronze)}
+thead th{border-bottom:2px solid var(--bronze-soft)}
+#team-day .panel,#daily-summaries .panel,#followup .panel{border-top:3px solid #486247}
+#metas .panel{border-top:3px solid var(--bronze)}
+#marketing .mktm-kpi,#marketing .mktm-person{border-top:3px solid var(--gold-strong)}
+.mktm-kpi .bar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+.mktm-mbar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+.mktm-day-counter-bar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+#overview-goals p{background:#FAF3E0;border-color:#E3D3AC}
+progress{accent-color:#486247}
+.day-execution-card .day-meter-count{font-family:var(--serif);font-size:1.3rem;font-weight:700;color:#22392A;margin:2px 0 4px}
+.day-execution-card progress{display:block;width:100%;margin:6px 0}
+
+/* ---------- Responsivo ---------- */
+@media(max-width:1300px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
+@media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}.dsm-grid{grid-template-columns:1fr}}
+@media(max-width:800px){
+  .sidebar{position:static;width:100%;height:auto;padding:12px 14px 4px;border-right:0;box-shadow:none}
+  .brand{padding:3px 0 12px}
+  .brand-logo{width:86px;height:46px}
+  .side-caption,.sidebar-bottom{display:none}
+  .nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-top:6px}
+  .nav button,.nav a.nav-link{min-height:44px;padding:4px 3px;text-align:center;font-size:clamp(11px,3.1vw,13px);line-height:1.25}
+  .nav button,.nav a.nav-link{justify-content:center}
+  .nav-icon{display:none}
+  main{margin:0;padding:20px 14px 36px}
+  .page-head{display:grid;gap:12px;margin-bottom:16px}
+  .page-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .page-actions .refresh{min-height:44px;padding:6px;font-size:12px;line-height:1.3}
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 18px}
+  .cards>.card:last-child:nth-child(odd){grid-column:1/-1}
+  .card,.panel{min-width:0;padding:16px}
+  .card strong{line-height:1.15}
+  .grid,.follow-grid{grid-template-columns:minmax(0,1fr)}
+  .toolbar input,.toolbar select{font-size:16px}
+  .pipeline-row{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:6px}
+  .conversation-layout{grid-template-columns:minmax(0,1fr)}
+  .conversation-list{max-height:190px}
+  .dsm-day{padding:16px}
+}
+@media(max-width:700px){.listing-card{grid-template-columns:1fr;gap:5px}}
+
 </style></head>
 <body>
 <aside class="sidebar">
@@ -252,8 +351,10 @@ tbody tr:hover td{background:#FBFAF6}
 <button type="button" data-view="marketing"><span class="nav-icon" aria-hidden="true">⚑ </span>Marketing · Janeiro</button>
 <button type="button" data-view="copiloto"><span class="nav-icon" aria-hidden="true">✎ </span>Copiloto · Temas e argumentos</button>
 <button type="button" data-view="calendar"><span class="nav-icon" aria-hidden="true">▦ </span>Calendário</button>
+<button type="button" data-view="agendas"><span class="nav-icon" aria-hidden="true">◱ </span>Agendas da equipe</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
+<a class="nav-link" href="https://casa-bonita-cadastro-demo.vercel.app/financeiro.html" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true">R$ </span>Financeiro</a>
 <button id="global-nav" type="button" data-view="global" hidden><span class="nav-icon" aria-hidden="true">⊕ </span>Global Digital Ventures</button>
 <button id="global-listings-nav" type="button" data-view="global-listings" hidden><span class="nav-icon" aria-hidden="true">☰ </span>Anúncios da Global</button>
 </nav>
@@ -266,6 +367,7 @@ tbody tr:hover td{background:#FBFAF6}
     <a class="refresh" href="/crm-acesso.html">Acesso e notificações no celular</a>
     <a class="refresh" href="/crm-ajuda.html">Ajuda do CRM</a>
     <a class="refresh" href="/crm-piloto.html?visao=demonstracao">Ver como consultor</a>
+    <span class="mkt-menu-wrap"><button type="button" class="refresh" id="view-as-marketing" aria-haspopup="true" aria-expanded="false">Ver como marketing</button><span class="mkt-menu" id="marketing-menu" hidden role="menu" aria-label="Ver como marketing — escolha a pessoa"></span></span>
     <button type="button" class="refresh" id="refresh">Atualizar ↻</button>
   </div>
 </div>
@@ -280,9 +382,9 @@ tbody tr:hover td{background:#FBFAF6}
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
 <article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
+<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída; valor de vendas = soma, em R$, dos valores de venda desses leads. Cadastro e edição na seção Metas mensais.</p></article>
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
-<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída. Cadastro e edição na seção Metas mensais.</p></article>
 </section>
 <section id="access" class="section" hidden></section>
 <section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
@@ -306,13 +408,13 @@ tbody tr:hover td{background:#FBFAF6}
     <section><h3>Pendentes</h3><div id="day-execution-pending" class="follow-list"></div></section>
   </div>
 </details>
+<article class="panel"><h2 id="day-title">Fila de hoje</h2>
+<p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
 <section class="panel day-chart" aria-labelledby="day-chart-title">
 <h2 id="day-chart-title">Carga de trabalho por categoria</h2>
 <p class="note" id="day-chart-note"></p>
 <div id="day-chart-grid" class="day-chart-grid" role="group" aria-label="Gráfico de contatos por categoria"></div>
 </section>
-<article class="panel"><h2 id="day-title">Fila de hoje</h2>
-<p class="note" id="day-status"></p><div id="day-folders" class="toolbar" role="group" aria-label="Pastas do dia"></div><div id="day-tasks" class="follow-list"></div></article>
 </section>
 <section id="daily-summaries" class="section" hidden>
 <h2>Resumo diário das consultoras</h2>
@@ -324,12 +426,7 @@ tbody tr:hover td{background:#FBFAF6}
 <div id="dsm-days"></div>
 </section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
-<article class="panel">
-<h3>Prospecção do Thiago · Construtoras</h3>
-<p id="master-builder-progress" role="status">Aguardando consulta.</p>
-<div id="master-builder-list" class="follow-list"></div>
-</article>
-<h3>Agenda da equipe</h3>
+<h3 class="group-title">Agenda da equipe</h3>
 <article class="panel">
 <h3 id="team-day-heading">Retornos do dia por consultor</h3>
 <div class="table-wrap"><table aria-labelledby="team-day-heading"><thead><tr><th scope="col">Consultor</th><th scope="col">Marcados para hoje</th><th scope="col">Atrasados</th><th scope="col">Na agenda atual</th><th scope="col">Concluídos</th><th scope="col">Execução</th></tr></thead><tbody id="team-day-table"></tbody></table></div>
@@ -337,16 +434,21 @@ tbody tr:hover td{background:#FBFAF6}
 </article>
 <div class="toolbar"><label for="team-return-filter">Consultor da agenda</label><select id="team-return-filter"><option value="">Todos os consultores</option></select></div>
 <div class="follow-grid">
-<article class="panel"><h3>Atrasados <span id="master-overdue-count" class="badge">0</span></h3><div id="master-overdue" class="follow-list"></div></article>
+<article class="panel panel-alert"><h3>Atrasados <span id="master-overdue-count" class="badge">0</span></h3><div id="master-overdue" class="follow-list"></div></article>
 <article class="panel"><h3>Hoje <span id="master-today-count" class="badge">0</span></h3><div id="master-today" class="follow-list"></div></article>
 <article class="panel"><h3>Próximos dias <span id="master-upcoming-count" class="badge">0</span></h3><div id="master-upcoming" class="follow-list"></div></article>
 <article class="panel"><h3>Sem data combinada <span id="master-undated-count" class="badge">0</span></h3><div id="master-undated" class="follow-list"></div></article>
 </div>
-<h3>Conversas sem movimentação</h3><p class="sub">Faixas exclusivas pela última mensagem, sem presumir que o cliente aguarda retorno.</p><div class="follow-grid">
+<h3 class="group-title">Conversas sem movimentação</h3><p class="sub">Faixas exclusivas pela última mensagem, sem presumir que o cliente aguarda retorno.</p><div class="follow-grid">
 <article class="panel"><h3>24 horas a 3 dias <span class="badge" id="fu24-count">0</span></h3><div id="fu24" class="follow-list"></div></article>
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
-</div></section>
+</div><article class="panel">
+<h3>Prospecção do Thiago · Construtoras</h3>
+<p id="master-builder-progress" role="status">Aguardando consulta.</p>
+<div id="master-builder-list" class="follow-list"></div>
+</article>
+</section>
 <section id="metas" class="section" hidden>
 <h2>Metas mensais e diárias</h2>
 <p class="sub">Uma meta por escopo, mês e métrica, com alvo mensal e alvo diário em campos separados. A estrutura aceita todos os meses de 2027; preencha só o que já estiver decidido — os demais campos ficam vazios.</p>
@@ -357,7 +459,7 @@ tbody tr:hover td{background:#FBFAF6}
 <label>Escopo <select id="goal-scope"><option value="loja">Loja (toda a equipe)</option><option value="consultora">Consultora</option></select></label>
 <label>Consultora <select id="goal-consultant" disabled><option value="">Selecione</option></select></label>
 <label>Mês <input type="month" id="goal-month" required></label>
-<label>Métrica <select id="goal-metric"><option value="leads_atendidos">Leads atendidos</option><option value="propostas_enviadas">Propostas enviadas</option><option value="vendas">Vendas</option></select></label>
+<label>Métrica <select id="goal-metric"><option value="leads_atendidos">Leads atendidos</option><option value="propostas_enviadas">Propostas enviadas</option><option value="vendas">Vendas</option><option value="valor_vendas">Valor de vendas</option></select></label>
 </div>
 <div class="toolbar">
 <label>Meta mensal <input type="number" id="goal-monthly" min="0" step="1" required placeholder="Ex.: 60"></label>
@@ -372,7 +474,7 @@ tbody tr:hover td{background:#FBFAF6}
 <article class="panel"><h3>Metas cadastradas</h3>
 <p class="note" id="goals-status" role="status">Consultando as metas…</p>
 <div class="table-wrap"><table><thead><tr><th>Escopo</th><th>Mês</th><th>Métrica</th><th>Meta mensal</th><th>Meta diária</th><th>Realizado no mês</th><th>Observação</th><th>Ações</th></tr></thead><tbody id="goals-rows"></tbody></table></div>
-<p class="note">Realizado: leads reais do CRM (sem testes) criados no mês da meta — leads atendidos = total criado; propostas = etapa atual em proposta ou além; vendas = etapa Venda concluída.</p>
+<p class="note">Realizado: leads reais do CRM (sem testes) criados no mês da meta — leads atendidos = total criado; propostas = etapa atual em proposta ou além; vendas = etapa Venda concluída; valor de vendas = soma dos valores de venda dos leads na etapa Venda concluída, exibida em R$ (a meta dessa métrica também é em reais).</p>
 </article>
 </section>
 <section id="copiloto" class="section" hidden></section>
@@ -388,6 +490,28 @@ tbody tr:hover td{background:#FBFAF6}
 <div class="toolbar calendar-navigation"><button type="button" class="refresh" id="calendar-prev" aria-label="Mês anterior">←</button><h2 id="calendar-month" aria-live="polite"></h2><button type="button" class="refresh" id="calendar-next" aria-label="Próximo mês">→</button><button type="button" class="refresh" id="calendar-today">Hoje</button></div>
 <p class="note" id="calendar-note"></p><div id="calendar-grid" class="calendar-grid" role="group" aria-label="Dias do mês"></div>
 <h3 id="calendar-day"></h3><div id="calendar-items" class="follow-list"></div></article></section>
+<section id="agendas" class="section" hidden>
+<h2>Agendas da equipe</h2>
+<p class="sub">Escolha a pessoa, clique no dia e crie a tarefa com horário. Ela cai na agenda dela: Kauã e Gesiel veem na tela de marketing; Aline, Juliana, Grasiele e Thiago, no bloco “Tarefas do dia” da tela deles.</p>
+<article class="panel">
+<div class="toolbar"><label for="agenda-person">Pessoa</label><select id="agenda-person" aria-label="Pessoa da agenda"></select></div>
+<div class="toolbar calendar-navigation"><button type="button" class="refresh" id="agenda-prev" aria-label="Mês anterior">←</button><h2 id="agenda-month" aria-live="polite"></h2><button type="button" class="refresh" id="agenda-next" aria-label="Próximo mês">→</button><button type="button" class="refresh" id="agenda-today">Hoje</button></div>
+<p class="note" id="agenda-note" role="status">Consultando a agenda…</p>
+<div id="agenda-grid" class="calendar-grid" role="group" aria-label="Dias do mês"></div>
+<h3 id="agenda-day-title"></h3>
+<div id="agenda-items" class="follow-list"></div>
+<form id="agenda-form">
+<h3 id="agenda-form-title">Nova tarefa neste dia</h3>
+<div class="agenda-form-grid">
+<label>Título da tarefa<input id="agenda-title" type="text" maxlength="160" required autocomplete="off"></label>
+<label>Horário<input id="agenda-time" type="time"></label>
+<label class="agenda-details-label">Detalhe<textarea id="agenda-details" rows="3" maxlength="2000"></textarea></label>
+</div>
+<button type="submit" class="refresh" id="agenda-save">Criar tarefa</button>
+<p class="note" id="agenda-form-status" role="status"></p>
+</form>
+</article>
+</section>
 <section id="results" class="section" hidden><h2>Resultados consolidados</h2><p class="note" id="result-coverage"></p><div class="cards">
 <article class="card"><span>Leads</span><strong id="result-total">—</strong></article>
 <article class="card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong></article>
@@ -559,7 +683,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -577,6 +701,7 @@ function setView(next){
   if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
+  if(next==='agendas')void loadAgenda();
 }
 let globalRequest=0, globalCursor=null, globalContact=null, globalLabel='';
 let openGlobalOnEntry=location.hash==='#global-anuncios'?'global-listings':location.hash==='#global'?'global':null;
@@ -816,6 +941,33 @@ async function loadMarketing(){
     $('marketing-status').textContent='Falha ao consultar as tarefas de marketing. Clique em Atualizar para tentar novamente.';
   }
 }
+function renderMarketingMenu(people){
+  const menu=$('marketing-menu');if(!menu)return;
+  menu.innerHTML='';
+  if(!people||!people.length){
+    menu.append(node('span','Nenhuma pessoa de marketing encontrada.','mkt-menu-note'));
+    return;
+  }
+  for(const person of people){
+    const link=node('a',person.full_name);
+    link.href='/marketing-tarefas.html?supervisao='+encodeURIComponent(person.id);
+    link.setAttribute('role','menuitem');
+    link.setAttribute('aria-label','Ver a tela de tarefas como '+person.full_name+' (supervisão, somente leitura)');
+    menu.append(link);
+  }
+}
+function toggleMarketingMenu(force){
+  const menu=$('marketing-menu'),btn=$('view-as-marketing');
+  if(!menu||!btn)return;
+  const open=force!=null?force:menu.hidden;
+  if(open){
+    if(!marketingData)void loadMarketing();
+    else if(!menu.children.length)renderMarketingMenu(marketingData.people||[]);
+    if(!menu.children.length)menu.append(node('span','Consultando…','mkt-menu-note'));
+  }
+  menu.hidden=!open;
+  btn.setAttribute('aria-expanded',String(open));
+}
 let dailySummariesRequest=0;
 async function loadDailySummaries(){
   const request=++dailySummariesRequest;
@@ -951,6 +1103,7 @@ function renderMarketing(){
   const people=marketingData?.people||[];
   const day=marketingData?.day||'';
   $('marketing-status').textContent=people.length?'Progresso do mês, tarefas de hoje, atrasadas e links de post de cada um.':'Nenhuma pessoa de marketing encontrada.';
+  renderMarketingMenu(people);
   if(!people.length)return;
   /* ----- KPIs gerais ----- */
   const totT=people.reduce((s,p)=>s+(p.total||0),0);
@@ -1214,15 +1367,19 @@ function renderDayExecution(owner,records,pendingContacts){
     card.append(node('strong',consultant.full_name));
     const metrics=summarizeDayExecution(records?.[consultant.id]);
     if(metrics){
-      card.append(node('small',metrics.planned+' retornos previstos · '+metrics.done+' feitos · '+metrics.pending+' pendentes'));
+      // Medidor do dia no formato da casa: "feitos de total · Z%" + barra
+      // SEMPRE renderizada — sem retorno agendado, o medidor mostra
+      // "0 de 0 · 0%" com a barra em 0 (nunca some, nunca estima).
+      const pct=metrics.percent??0;
+      card.append(node('strong',metrics.done+' de '+metrics.planned+' · '+pct+'%','day-meter-count'));
       const progress=node('progress');
-      if(metrics.percent!==null){
-        progress.max=100;
-        progress.value=metrics.percent;
-        progress.setAttribute('aria-label','Percentual de execução de '+consultant.full_name);
-        card.append(progress);
-      }
-      card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
+      progress.max=100;
+      progress.value=pct;
+      progress.setAttribute('aria-label','Execução do dia de '+consultant.full_name+': '+metrics.done+' de '+metrics.planned+' retornos · '+pct+'%');
+      card.append(progress);
+      card.append(node('small',metrics.planned
+        ?metrics.planned+' retornos previstos · '+metrics.done+' feitos · '+metrics.pending+' pendentes'
+        :'Nenhum retorno agendado para hoje'));
     }else if(records)card.append(node('small','Nenhum retorno agendado para hoje'));
     else card.append(node('small',dayExecutionFailed?'Sem dados no momento · falha temporária na consulta':'Consultando…'));
     const pending=pendingContacts.get(consultant.id)||0;
@@ -1351,6 +1508,146 @@ function renderCalendar(){
     return button;
   });
   $('calendar-items').replaceChildren(...(items.length?items:[node('p','Nenhum retorno registrado neste dia.','empty')]));
+}
+/* ---------- Agendas da equipe (Master cria a tarefa na agenda da pessoa) ----------
+   Leitura: RPC staff_agenda (security definer, só admin) — unifica tarefas de
+   marketing (mkt_tasks) e, das consultoras, crm_staff_tasks + retornos com o
+   nome do cliente. Escrita: insert direto via cliente, protegido pelas
+   policies de admin da migração 20261218235500 (mkt_tasks_insert_admin /
+   crm_staff_tasks_insert_admin). A supervisão NÃO passa por aqui: segue
+   somente leitura. */
+const AGENDA_TEST_PROFILE_ID='e83b95a9-49be-4577-b56e-1a57232df7ec';
+let agendaPeople=[],agendaPersonId='',agendaDay=calendarToday(),agendaItems=[],agendaLoadKey='',agendaLoading=false;
+function agendaPerson(){return agendaPeople.find(p=>p.id===agendaPersonId)||null}
+async function loadAgendaPeople(){
+  if(agendaPeople.length)return true;
+  const {data,error}=await sb.from('profiles').select('id,full_name,role')
+    .in('role',['marketing','consultant','arquiteto']).neq('id',AGENDA_TEST_PROFILE_ID)
+    .order('full_name',{ascending:true});
+  if(error||!data?.length)return false;
+  agendaPeople=[...data].sort((a,b)=>(a.role===b.role?0:a.role==='marketing'?-1:1)||a.full_name.localeCompare(b.full_name,'pt-BR'));
+  const select=$('agenda-person');
+  select.replaceChildren(...agendaPeople.map(p=>{
+    const option=node('option',p.full_name+(p.role==='marketing'?' · Marketing':p.role==='arquiteto'?' · Arquiteto orçamentista':' · Consultor(a)'));
+    option.value=p.id;
+    return option;
+  }));
+  if(!agendaPeople.some(p=>p.id===agendaPersonId))agendaPersonId=agendaPeople[0].id;
+  select.value=agendaPersonId;
+  return true;
+}
+async function loadAgenda(){
+  const personReady=await loadAgendaPeople();
+  if(!personReady){$('agenda-note').textContent='Não foi possível carregar a equipe agora.';return}
+  const person=agendaPerson();
+  if(!person)return;
+  const month=agendaDay.slice(0,7);
+  const from=month+'-01',to=month+'-'+String(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate()).padStart(2,'0');
+  const key=person.id+'|'+month;
+  if(agendaLoading||agendaLoadKey===key){renderAgenda();return}
+  agendaLoading=true;
+  $('agenda-note').textContent='Consultando a agenda de '+person.full_name+'…';
+  try{
+    const {data,error}=await sb.rpc('staff_agenda',{p_person_id:person.id,p_from:from,p_to:to});
+    if(error)throw error;
+    agendaItems=data||[];
+    agendaLoadKey=key;
+  }catch{
+    agendaItems=[];
+    $('agenda-note').textContent='Não foi possível carregar a agenda de '+person.full_name+' agora.';
+  }
+  agendaLoading=false;
+  renderAgenda();
+}
+function renderAgenda(){
+  const person=agendaPerson();
+  const first=calendarMonthDate(agendaDay),month=agendaDay.slice(0,7);
+  const days=new Date(calendarMonthDate(agendaDay,1).getTime()-86400000).getUTCDate();
+  const today=calendarToday();
+  $('agenda-month').textContent=calendarLabel.format(first);
+  const byDay=new Map();
+  for(const item of agendaItems){
+    if(!byDay.has(item.scheduled_on))byDay.set(item.scheduled_on,[]);
+    byDay.get(item.scheduled_on).push(item);
+  }
+  if(person)$('agenda-note').textContent='Agenda de '+person.full_name+' — clique num dia para ver os compromissos e criar a tarefa.';
+  const cells=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=>node('strong',day));
+  for(let index=0;index<first.getUTCDay();index++)cells.push(node('span'));
+  for(let day=1;day<=days;day++){
+    const date=month+'-'+String(day).padStart(2,'0');
+    const count=byDay.get(date)?.length||0;
+    const button=node('button');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(date===agendaDay));
+    button.setAttribute('aria-label',date.split('-').reverse().join('/')+' · '+count+' compromissos');
+    if(date===today)button.setAttribute('aria-current','date');
+    button.append(node('strong',day));
+    if(count)button.append(node('small',count));
+    button.onclick=()=>{agendaDay=date;renderAgenda();$('agenda-grid').querySelector('[aria-pressed="true"]')?.focus()};
+    cells.push(button);
+  }
+  $('agenda-grid').replaceChildren(...cells);
+  $('agenda-day-title').textContent='Compromissos de '+agendaDay.split('-').reverse().join('/');
+  $('agenda-form-title').textContent='Nova tarefa neste dia — '+agendaDay.split('-').reverse().join('/');
+  const items=[...(byDay.get(agendaDay)||[])].sort((a,b)=>String(a.scheduled_time||'99').localeCompare(String(b.scheduled_time||'99'))||String(a.title).localeCompare(String(b.title),'pt-BR'));
+  const rows=items.map(item=>{
+    const row=node('div',null,'agenda-item'+(item.done_at?' done':''));
+    const when=node('span',item.scheduled_time?item.scheduled_time.slice(0,5):'—','when');
+    const what=node('div',null,'what');
+    what.append(node('strong',item.title));
+    if(item.details)what.append(node('small',item.details));
+    const kind=node('span',item.kind==='retorno'?'Retorno':'Tarefa','kind');
+    const late=!item.done_at&&item.scheduled_on<today;
+    const st=node('span',item.done_at?'✓ Concluída':late?'Atrasada':'Pendente','st '+(item.done_at?'done':late?'late':'pend'));
+    row.append(when,what,kind,st);
+    return row;
+  });
+  $('agenda-items').replaceChildren(...(rows.length?rows:[node('p','Nenhum compromisso registrado neste dia.','empty')]));
+}
+function changeAgendaMonth(offset){
+  agendaDay=calendarMonthDate(agendaDay,offset).toISOString().slice(0,10);
+  agendaLoadKey='';
+  void loadAgenda();
+}
+async function createAgendaTask(event){
+  event.preventDefault();
+  const person=agendaPerson();
+  const title=$('agenda-title').value.trim();
+  const time=$('agenda-time').value||null;
+  const details=$('agenda-details').value.trim()||null;
+  const status=$('agenda-form-status');
+  if(!person){status.textContent='Escolha a pessoa da agenda.';return}
+  if(!title){status.textContent='Dê um título à tarefa.';return}
+  $('agenda-save').disabled=true;
+  try{
+    if(person.role==='marketing'){
+      const [{data:lastArea},{data:lastOrder}]=await Promise.all([
+        sb.from('mkt_tasks').select('area').eq('assignee_id',person.id).order('created_at',{ascending:false}).limit(1),
+        sb.from('mkt_tasks').select('sort_order').eq('assignee_id',person.id).eq('scheduled_on',agendaDay).order('sort_order',{ascending:false}).limit(1)
+      ]);
+      const {error}=await sb.from('mkt_tasks').insert({
+        assignee_id:person.id,scheduled_on:agendaDay,scheduled_time:time,
+        title,details,area:lastArea?.[0]?.area||'Marketing',
+        sort_order:(lastOrder?.[0]?.sort_order||0)+10
+      });
+      if(error)throw error;
+    }else{
+      const {data:{session}}=await sb.auth.getSession();
+      if(!session?.user?.id)throw new Error('session');
+      const {error}=await sb.from('crm_staff_tasks').insert({
+        person_id:person.id,title,details,scheduled_on:agendaDay,
+        scheduled_time:time,created_by:session.user.id
+      });
+      if(error)throw error;
+    }
+    $('agenda-title').value='';$('agenda-details').value='';$('agenda-time').value='';
+    status.textContent='Tarefa criada para '+person.full_name+' em '+agendaDay.split('-').reverse().join('/')+(time?' às '+time:'')+'.';
+    agendaLoadKey='';
+    await loadAgenda();
+  }catch{
+    status.textContent='Não foi possível criar a tarefa agora. Tente de novo.';
+  }
+  $('agenda-save').disabled=false;
 }
 function renderTeamReturns(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -1629,7 +1926,7 @@ async function load(){
 }
 
 // ===== Metas mensais e diárias (M3) — tabela crm_monthly_goals =====
-const goalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propostas enviadas',vendas:'Vendas'};
+const goalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propostas enviadas',vendas:'Vendas',valor_vendas:'Valor de vendas'};
 const goalSlugs=['aline','juliana','grasiele'];
 const goalSlugOf=c=>{const slug=(c?.full_name||'').trim().split(/\s+/)[0].normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();return goalSlugs.includes(slug)?slug:null};
 let monthlyGoals=[],goalsLoaded=false;
@@ -1649,6 +1946,25 @@ function goalCount(goal,dayOnly){
     return l.stage==='ganho';
   }).length;
 }
+// Realizado da métrica monetária valor_vendas: SOMA do sale_value (M1) dos
+// leads na etapa 'ganho', na mesma janela/regra da métrica 'vendas' acima
+// (leads reais criados no mês da meta; consultora = owner_consultant_id).
+const goalIsMoney=goal=>goal.metric==='valor_vendas';
+const goalBRL=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+function goalSum(goal,dayOnly){
+  const monthKey=String(goal.reference_month).slice(0,7);
+  return businessLeads().filter(l=>{
+    if(!l.created_at||l.stage!=='ganho')return false;
+    const created=new Date(l.created_at);
+    if(goalMonthKeyOf(created)!==monthKey)return false;
+    if(dayOnly&&goalDayKeyOf(created)!==goalDayKeyOf(new Date()))return false;
+    if(goal.scope==='consultora'&&l.owner_consultant_id!==goal.consultant_id)return false;
+    return true;
+  }).reduce((sum,l)=>sum+(Number(l.sale_value)||0),0);
+}
+// Realizado genérico: soma em R$ para valor_vendas; contagem nas demais.
+const goalDone=(goal,dayOnly)=>goalIsMoney(goal)?goalSum(goal,dayOnly):goalCount(goal,dayOnly);
+const goalFmt=(goal,v)=>goalIsMoney(goal)?goalBRL(v):String(v);
 const goalScopeLabel=g=>g.scope==='loja'?'Loja':(consultants.find(c=>c.id===g.consultant_id)?.full_name||'Consultora');
 function renderGoalsProgress(){
   const box=$('overview-goals');if(!box)return;
@@ -1658,11 +1974,16 @@ function renderGoalsProgress(){
   if(!current.length){box.replaceChildren(node('p','Nenhuma meta cadastrada para '+goalMonthLabel(mk)+'. Cadastre na seção Metas mensais.','empty'));return}
   const list=node('div');
   for(const g of current){
-    const done=goalCount(g,false),target=Number(g.monthly_target||0);
+    const done=goalDone(g,false),target=Number(g.monthly_target||0);
     const pct=target?Math.min(100,Math.round(100*done/target)):0;
     const row=node('p');
-    row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(done+' de '+target+' no mês ('+pct+'%)'));
-    if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalCount(g,true)+' de '+g.daily_target));
+    if(goalIsMoney(g)){
+      row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(goalBRL(done)+' de '+goalBRL(target)+' no mês · '+pct+'%'));
+      if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalBRL(goalDone(g,true))+' de '+goalBRL(g.daily_target)));
+    }else{
+      row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(done+' de '+target+' no mês ('+pct+'%)'));
+      if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalCount(g,true)+' de '+g.daily_target));
+    }
     list.append(row);
   }
   box.replaceChildren(list);
@@ -1680,7 +2001,7 @@ function renderGoalsTable(){
   for(const g of sorted){
     const tr=node('tr');
     const isCurrent=String(g.reference_month).slice(0,7)===goalMonthKeyOf(new Date());
-    tr.append(td(goalScopeLabel(g)),td(goalMonthLabel(String(g.reference_month).slice(0,7))),td(goalMetrics[g.metric]||g.metric),td(g.monthly_target),td(g.daily_target==null?'—':g.daily_target),td(isCurrent?goalCount(g,false):'—'),td(g.note||'—'));
+    tr.append(td(goalScopeLabel(g)),td(goalMonthLabel(String(g.reference_month).slice(0,7))),td(goalMetrics[g.metric]||g.metric),td(goalFmt(g,g.monthly_target)),td(g.daily_target==null?'—':goalFmt(g,g.daily_target)),td(isCurrent?goalFmt(g,goalDone(g,false)):'—'),td(g.note||'—'));
     const actions=td('');
     const edit=node('button','Editar','refresh');edit.type='button';edit.onclick=()=>fillGoalForm(g);
     const del=node('button','Excluir','refresh');del.type='button';del.onclick=()=>void deleteGoal(g);
@@ -1742,7 +2063,16 @@ $('goal-form').addEventListener('submit',async event=>{
 });
 
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
+$('agenda-person').addEventListener('change',()=>{agendaPersonId=$('agenda-person').value;agendaLoadKey='';void loadAgenda()});
+$('agenda-prev').addEventListener('click',()=>changeAgendaMonth(-1));
+$('agenda-next').addEventListener('click',()=>changeAgendaMonth(1));
+$('agenda-today').addEventListener('click',()=>{agendaDay=calendarToday();agendaLoadKey='';void loadAgenda()});
+$('agenda-form').addEventListener('submit',createAgendaTask);
 $('refresh').addEventListener('click',load);
+$('view-as-marketing').addEventListener('click',event=>{event.stopPropagation();toggleMarketingMenu();});
+$('marketing-menu').addEventListener('click',()=>toggleMarketingMenu(false));
+document.addEventListener('click',event=>{const menu=$('marketing-menu');if(menu&&!menu.hidden&&!event.target.closest('.mkt-menu-wrap'))toggleMarketingMenu(false);});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=$('marketing-menu');if(menu&&!menu.hidden)toggleMarketingMenu(false);}});
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
 window.addEventListener('pagehide',()=>{musePanel?.dispose();accessPanel?.dispose();for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();});
 $('global-more').addEventListener('click',()=>loadGlobalActivity(true));
