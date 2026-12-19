@@ -283,6 +283,13 @@
     .architect-today-actions a.workspace-button{text-decoration:none;display:inline-flex;align-items:center}
     .architect-today-suggestion{margin-top:8px;display:grid;gap:6px}
     .architect-today-suggestion textarea{width:100%;background:#FFFFFF;border:1px solid #CED5C8;border-radius:8px;padding:9px;font:inherit;font-size:14.5px;color:#273328;resize:vertical}
+    .architect-prospect{margin-top:8px;display:grid;gap:6px;border-top:1px dashed #CED5C8;padding-top:8px;text-align:left}
+    .architect-prospect-title{font-size:12.5px;font-weight:700;letter-spacing:.03em;color:#486247;text-transform:uppercase}
+    .architect-prospect-summary{color:#4C594D;font-size:12.5px;line-height:1.45}
+    .architect-prospect textarea{width:100%;background:#F7F9F5;border:1px solid #CED5C8;border-radius:8px;padding:9px;font:inherit;font-size:14.5px;color:#273328;resize:vertical}
+    .architect-prospect-actions{display:flex;flex-wrap:wrap;gap:8px}
+    .architect-prospect-actions a.workspace-button{text-decoration:none;display:inline-flex;align-items:center}
+    #architect-list .architect-prospect{max-width:560px}
     .copilot-actions{margin-bottom:14px}
     .copilot-action-card{cursor:default;text-align:left}
     .followup-item{background:#FFFFFF;border:1px solid #CED5C8;border-radius:9px;padding:11px;color:#273328;text-align:left;cursor:pointer;display:grid;gap:3px}
@@ -1692,7 +1699,7 @@ async function loadArchitectsToday(owner){
   architectsTodayLoading=true;
   try{
     const {data,error}=await sb.from('architect_portfolio')
-      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect')
+      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect,prospect_message,research_summary')
       .eq('consultant_id',owner).order('architect_name').limit(500);
     if(error)throw error;
     architectsTodayRows=data||[];
@@ -1702,6 +1709,59 @@ async function loadArchitectsToday(owner){
     if(!architectsTodayRows)architectsTodayRows=[];
   }
   architectsTodayLoading=false;
+}
+/* Mensagem de prospecção pesquisada (architect_portfolio.prospect_message,
+   gravada pela Muse a partir da pesquisa pública de cada arquiteto, com o
+   resumo em research_summary). É a mensagem pronta e personalizada: a tela
+   mostra o texto completo e exato, com Copiar e Enviar no WhatsApp — o
+   envio continua sendo um ato manual da consultora. Sem mensagem gravada,
+   a seção simplesmente não aparece. */
+function architectProspectWhatsAppUrl(row,message){
+  const digits=String(row.phone||'').replace(/\D/g,'');
+  if(digits.length<10)return null;
+  const fullPhone=digits.startsWith('55')?digits:'55'+digits;
+  return 'https://wa.me/'+fullPhone+'?text='+encodeURIComponent(message);
+}
+function architectProspectBlock(row){
+  const message=String(row&&row.prospect_message||'');
+  if(!message.trim())return null;
+  const block=node('div','');
+  block.className='architect-prospect';
+  const title=node('span','Mensagem de prospecção pronta');
+  title.className='architect-prospect-title';
+  block.append(title);
+  const summary=String(row.research_summary||'').trim();
+  if(summary){
+    const summaryNode=node('span',summary);
+    summaryNode.className='architect-prospect-summary';
+    block.append(summaryNode);
+  }
+  const area=node('textarea','');
+  area.value=message;
+  area.readOnly=true;
+  area.rows=Math.min(10,Math.max(4,message.split('\n').length+Math.ceil(message.length/70)));
+  area.setAttribute('aria-label','Mensagem de prospecção para '+row.architect_name);
+  const actions=node('div','');
+  actions.className='architect-prospect-actions';
+  const copy=node('button','Copiar mensagem');
+  copy.type='button';copy.className='panel-button';
+  copy.addEventListener('click',async()=>{
+    try{await navigator.clipboard.writeText(message);copy.textContent='Copiado ✓';}
+    catch{copy.textContent='Selecione o texto e copie';if(typeof area.select==='function'){area.focus();area.select();}}
+    setTimeout(()=>{copy.textContent='Copiar mensagem'},2400);
+  });
+  actions.append(copy);
+  const waUrl=architectProspectWhatsAppUrl(row,message);
+  if(waUrl){
+    const wa=node('a','Enviar no WhatsApp');
+    wa.className='workspace-button';
+    wa.href=waUrl;
+    wa.target='_blank';wa.rel='noopener';
+    wa.setAttribute('aria-label','Abrir WhatsApp de '+row.architect_name+' com a mensagem de prospecção preenchida');
+    actions.append(wa);
+  }
+  block.append(area,actions,node('small','Mensagem personalizada da pesquisa: o envio é manual, pelo seu WhatsApp.'));
+  return block;
 }
 function architectSuggestedMessage(row){
   const consultant=dayConsultantName?dayConsultantName+', consultora':'Consultora';
@@ -1794,6 +1854,8 @@ function architectTodayCard(row,today){
   register.addEventListener('click',()=>{void recordArchitectTodayContact(row,register);});
   actions.append(wa,suggest,register);
   card.append(head,node('small',meta),node('small',doneToday?'Contato feito hoje.':'Contato de hoje na rotação do mês.'),actions,box);
+  const prospectBlock=architectProspectBlock(row);
+  if(prospectBlock)card.append(prospectBlock);
   return card;
 }
 function renderArchitectsToday(today){
@@ -4189,7 +4251,7 @@ async function refreshArchitectPortfolio(owner){
   const status=el('architect-status'),list=el('architect-list');
   try{
     const {data,error}=await sb.from('architect_portfolio')
-      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect').eq('consultant_id',owner).order('architect_name');
+      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect,prospect_message,research_summary').eq('consultant_id',owner).order('architect_name');
     if(portfolioVersion!==architectPortfolioVersion)return;
     if(error)throw error;
     const month=architectCalendar.format(new Date()).slice(0,7);
@@ -4215,6 +4277,20 @@ async function refreshArchitectPortfolio(owner){
         button.setAttribute('aria-label','Registrar contato com '+row.architect_name);
         button.onclick=()=>recordArchitectContact(owner,row,button);
         item.append(' ',button);
+      }
+      const prospectBlock=architectProspectBlock(row);
+      if(prospectBlock){
+        prospectBlock.hidden=true;
+        const toggle=node('button','Mensagem de prospecção');
+        toggle.type='button';
+        toggle.className='workspace-button';
+        toggle.setAttribute('aria-label','Ver mensagem de prospecção de '+row.architect_name);
+        toggle.setAttribute('aria-expanded','false');
+        toggle.addEventListener('click',()=>{
+          prospectBlock.hidden=!prospectBlock.hidden;
+          toggle.setAttribute('aria-expanded',String(!prospectBlock.hidden));
+        });
+        item.append(' ',toggle,prospectBlock);
       }
       return item;
     }));
