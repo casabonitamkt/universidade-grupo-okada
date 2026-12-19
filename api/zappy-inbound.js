@@ -1,11 +1,73 @@
 'use strict';
 // Recepção unilateral Zappy -> CRM piloto. Nunca envia WhatsApp nem altera esquema/RLS.
 // ATIVAÇÃO: somente Vercel, flag explícita e segredos reais configurados no servidor.
+//
+// MULTI-INSTÂNCIA (18/12/2026): além da instância legada do piloto (Thiago,
+// envs ZAPPY_INSTANCE_ID/CRM_THIAGO_USER_ID/ZAPPY_WEBHOOK_SECRET, store
+// 'Casa Bonita - piloto'), o receptor aceita rotas de consultoras via env
+// ZAPPY_INSTANCE_ROUTES (JSON: instance_id -> { owner, store, secret? }).
+// Rota de consultora é INGESTÃO PURA: grava lead/mensagens com o owner e a
+// store da rota e NUNCA chama a ponte (maybeBridgeReply) — quem responde a
+// cliente é a própria consultora, no app dela. A rota legada mantém o
+// comportamento histórico, inclusive a ponte no modo teste.
 const { createHmac, timingSafeEqual } = require('node:crypto');
 const { maybeBridgeReply } = require('../lib/zappy-bridge.cjs');
 
 const MAX_BODY = 256 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const LEGACY_STORE = 'Casa Bonita - piloto';
+const DEFAULT_CONSULTANT_STORE = 'Casa Bonita';
+
+// Monta o mapa instance_id -> rota a partir das envs. Entradas inválidas
+// são ignoradas (com aviso sem dados sensíveis) sem derrubar as demais.
+// A rota legada é registrada por último: se um instance_id aparecer nas
+// duas configurações, vale o comportamento legado (piloto intacto).
+function parseInstanceRoutes(env = process.env) {
+  const routes = new Map();
+  const rawRoutes = env.ZAPPY_INSTANCE_ROUTES;
+  if (typeof rawRoutes === 'string' && rawRoutes.trim()) {
+    let parsed = null;
+    try { parsed = JSON.parse(rawRoutes); } catch { console.warn('zappy_routes_invalid_json'); }
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      for (const [instanceId, entry] of Object.entries(parsed)) {
+        if (!instanceId || !entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          console.warn('zappy_route_invalid_entry');
+          continue;
+        }
+        if (!UUID.test(entry.owner || '')) {
+          console.warn('zappy_route_invalid_owner');
+          continue;
+        }
+        const secret = typeof entry.secret === 'string' && entry.secret
+          ? entry.secret
+          : (typeof env.ZAPPY_WEBHOOK_SECRET === 'string' ? env.ZAPPY_WEBHOOK_SECRET : '');
+        if (!secret) {
+          console.warn('zappy_route_missing_secret');
+          continue;
+        }
+        const store = typeof entry.store === 'string' && entry.store.trim()
+          ? entry.store.trim().slice(0, 80)
+          : DEFAULT_CONSULTANT_STORE;
+        routes.set(instanceId, {
+          instance: instanceId, owner: entry.owner, store, secret,
+          kind: 'consultant', bridgeReply: false
+        });
+      }
+    }
+  }
+  if (env.ZAPPY_INSTANCE_ID && UUID.test(env.CRM_THIAGO_USER_ID || '') && env.ZAPPY_WEBHOOK_SECRET) {
+    routes.set(env.ZAPPY_INSTANCE_ID, {
+      instance: env.ZAPPY_INSTANCE_ID, owner: env.CRM_THIAGO_USER_ID,
+      store: LEGACY_STORE, secret: env.ZAPPY_WEBHOOK_SECRET,
+      kind: 'legacy', bridgeReply: true
+    });
+  }
+  return routes;
+}
+function resolveInstanceRoute(env, instanceId) {
+  if (typeof instanceId !== 'string' || !instanceId) return null;
+  return parseInstanceRoutes(env).get(instanceId) || null;
+}
 
 function verifySignature(raw, signature, secret) {
   if (!secret || typeof signature !== 'string' || !/^sha256=[0-9a-f]{64}$/i.test(signature)) return false;
@@ -146,7 +208,7 @@ async function persist(message, config) {
         method: 'POST', headers: { Prefer: 'return=representation' },
         body: JSON.stringify({
           source: 'zapi', phone: message.phone, display_name: message.name,
-          store: 'Casa Bonita - piloto', owner_consultant_id: config.owner, stage: 'novo'
+          store: config.store || LEGACY_STORE, owner_consultant_id: config.owner, stage: 'novo'
         })
       }, config);
       leadId = assertOwner(inserted[0], config);
@@ -177,7 +239,7 @@ async function persist(message, config) {
 }
 function webhookOrigin(requestUrl = '') {
   const query = requestUrl.split('?')[1] || '';
-  return /(?:^|&)origem=(cima|baixo)(?:&|$)/.exec(query)?.[1] || 'sem_identificador';
+  return /(?:^|&)origem=(cima|baixo|juliana)(?:&|$)/.exec(query)?.[1] || 'sem_identificador';
 }
 
 module.exports = async function handler(req, res) {
@@ -190,28 +252,38 @@ module.exports = async function handler(req, res) {
     console.warn('zappy_inbound_disabled');
     return res.status(503).json({ error: 'inbound_disabled' });
   }
-  const config = {
-    url: env.SUPABASE_URL?.replace(/\/$/, ''), key: env.SUPABASE_SERVICE_ROLE_KEY,
-    owner: env.CRM_THIAGO_USER_ID, instance: env.ZAPPY_INSTANCE_ID,
-    secret: env.ZAPPY_WEBHOOK_SECRET
+  const base = {
+    url: env.SUPABASE_URL?.replace(/\/$/, ''), key: env.SUPABASE_SERVICE_ROLE_KEY
   };
-  if (!config.url?.startsWith('https://') || !config.key || !UUID.test(config.owner || '') ||
-      !config.instance || !config.secret) {
+  const routes = parseInstanceRoutes(env);
+  const legacyRoute = [...routes.values()].find(r => r.kind === 'legacy') || null;
+  if (!base.url?.startsWith('https://') || !base.key || routes.size === 0) {
     console.error('zappy_inbound_not_configured');
     return res.status(503).json({ error: 'inbound_not_configured' });
   }
   let raw;
   try { raw = await readRaw(req); } catch { console.warn('zappy_inbound_body_read_failed'); return res.status(413).json({ error: 'body_too_large' }); }
   if (!raw.length) console.warn('zappy_inbound_empty_body');
-  if (!verifySignature(raw, req.headers['x-webhook-signature'], config.secret)) {
+  // A rota é resolvida pelo instance_id do payload para escolher o segredo
+  // da assinatura. Sem rota conhecida (instância ausente/desconhecida ou
+  // JSON inválido), a verificação cai para o segredo legado — preservando
+  // o comportamento histórico: assinatura inválida -> 401 (com o
+  // diagnóstico abaixo) antes de qualquer 403/400.
+  let event = null;
+  try { event = JSON.parse(raw.toString('utf8')); } catch { event = null; }
+  const payloadInstance = typeof event?.payload?.instance_id === 'string' ? event.payload.instance_id : null;
+  const route = payloadInstance ? routes.get(payloadInstance) || null : null;
+  const authRoute = route || legacyRoute;
+  if (!authRoute || !verifySignature(raw, req.headers['x-webhook-signature'], authRoute.secret)) {
     // Diagnóstico sem revelar segredo, assinatura, corpo, número ou mensagem.
     const signature = req.headers['x-webhook-signature'];
     const signatureFormatOk = typeof signature === 'string' && /^sha256=[0-9a-f]{64}$/i.test(signature);
+    const diagSecret = authRoute?.secret || '';
     let signatureMatchesReserializedJson = false;
     try {
       if (signatureFormatOk) {
         const normalized = Buffer.from(JSON.stringify(JSON.parse(raw.toString('utf8'))), 'utf8');
-        signatureMatchesReserializedJson = verifySignature(normalized, signature, config.secret);
+        signatureMatchesReserializedJson = verifySignature(normalized, signature, diagSecret);
       }
     } catch (_) { /* JSON inválido continua não autenticado */ }
     // Diferenciar eventos recentes de retries antigos sem expor dados do cliente.
@@ -231,9 +303,9 @@ module.exports = async function handler(req, res) {
     console.warn('zappy_inbound_invalid_signature', {
       webhook_origin,
       // Apenas sinais de formatação; nunca registrar valor, tamanho ou hash do segredo.
-      secret_outer_whitespace: config.secret !== config.secret.trim(),
-      secret_wrapping_quotes: /^(?:"[\s\S]*"|'[\s\S]*')$/.test(config.secret),
-      secret_is_variable_name: config.secret === 'ZAPPY_WEBHOOK_SECRET',
+      secret_outer_whitespace: diagSecret !== diagSecret.trim(),
+      secret_wrapping_quotes: /^(?:"[\s\S]*"|'[\s\S]*')$/.test(diagSecret),
+      secret_is_variable_name: diagSecret === 'ZAPPY_WEBHOOK_SECRET',
       event_age_bucket: age_bucket,
       signature_present: Boolean(signature),
       signature_format_ok: signatureFormatOk,
@@ -244,33 +316,36 @@ module.exports = async function handler(req, res) {
     });
     return res.status(401).json({ error: 'invalid_signature' });
   }
-  let event;
-  try { event = JSON.parse(raw.toString('utf8')); }
-  catch { console.warn('zappy_inbound_invalid_json'); return res.status(400).json({ error: 'invalid_json' }); }
-  if (event?.payload?.instance_id !== config.instance) {
+  if (!event) {
+    console.warn('zappy_inbound_invalid_json');
+    return res.status(400).json({ error: 'invalid_json' });
+  }
+  if (!route) {
     console.warn('zappy_inbound_wrong_instance');
     return res.status(403).json({ error: 'wrong_instance' });
   }
   if (event.event === 'connection.update') {
-    const {status} = event.payload;
-    const recognized = ['connected','connecting','disconnected','logged_out','banned'].includes(status);
+    const { status } = event.payload;
+    const recognized = ['connected', 'connecting', 'disconnected', 'logged_out', 'banned'].includes(status);
     console.info('zappy_inbound_ignored_event', {
-      webhook_origin, event_type: event.event, connection_status: recognized ? status : 'unknown'
+      webhook_origin, event_type: event.event, instance_route: route.kind,
+      connection_status: recognized ? status : 'unknown'
     });
     return res.status(204).end();
   }
+  const config = { ...base, owner: route.owner, store: route.store, instance: route.instance };
   // Outros eventos autenticados são ignorados; não há resposta automática nem download de mídia.
   if (!['message.received','message.sent'].includes(event.event)) {
     console.info('zappy_inbound_ignored_event', { webhook_origin, event_type: typeof event.event === 'string' && /^[a-z.]{1,40}$/.test(event.event) ? event.event : 'other', is_from_me: event.payload?.message?.is_from_me === true });
     return res.status(204).end();
   }
-  const logContext = { webhook_origin, event_type: event.event };
+  const logContext = { webhook_origin, event_type: event.event, instance_route: route.kind };
   if (event.event === 'message.sent') {
     // Classify only the source reported by Zappy in the authenticated message.sent event.
     const source = event.payload.source;
     logContext.send_source = source === 'api' || source === 'device' ? source : 'unknown';
   }
-  const message = normalizeEvent(event, config.instance);
+  const message = normalizeEvent(event, route.instance);
   if (!message) {
     const rawMessage = event.payload.message;
     const group = Boolean(rawMessage?.is_group);
@@ -278,8 +353,7 @@ module.exports = async function handler(req, res) {
       ...logContext, group,
       outbound: rawMessage?.is_from_me === true || event.event === 'message.sent',
       has_sender_pn: Boolean(rawMessage?.sender_pn), has_recipient_pn: Boolean(rawMessage?.recipient_pn),
-      from_format: phoneFormat(rawMessage?.from), to_format: phoneFormat(rawMessage?.to),
-      chat_format: phoneFormat(rawMessage?.chat)
+      from_format: phoneFormat(rawMessage?.from), to_format: phoneFormat(rawMessage?.to), chat_format: phoneFormat(rawMessage?.chat)
     });
     return res.status(204).end();
   }
@@ -290,7 +364,12 @@ module.exports = async function handler(req, res) {
     // Ponte do pré-atendimento: só age em mensagem nova gravada, com a flag
     // ligada e o número na lista de teste (ver lib/zappy-bridge.cjs).
     // Nunca derruba a resposta do webhook.
-    if (result === 'stored') {
+    // ROTAS DE CONSULTORA SÃO INGESTÃO PURA: bridgeReply=false e a ponte
+    // nunca é chamada — o maybeBridgeReply envia sempre pela instância de
+    // env (a do piloto) e não tem roteamento por instância; deixar um
+    // evento de consultora chegar até ele poderia responder a cliente real
+    // a partir do número errado. O gate é estrutural, não por allowlist.
+    if (result === 'stored' && route.bridgeReply) {
       const bridgeStatus = await maybeBridgeReply(message);
       if (bridgeStatus !== 'disabled') console.info('zappy_bridge_result', { status: bridgeStatus });
     }
@@ -303,4 +382,6 @@ module.exports = async function handler(req, res) {
 };
 module.exports.verifySignature = verifySignature;
 module.exports.normalizeEvent = normalizeEvent;
+module.exports.parseInstanceRoutes = parseInstanceRoutes;
+module.exports.resolveInstanceRoute = resolveInstanceRoute;
 

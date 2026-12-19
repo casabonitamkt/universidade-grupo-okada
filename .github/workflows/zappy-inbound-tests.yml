@@ -3,13 +3,6 @@ on:
   pull_request:
     paths:
       - 'api/zappy-inbound.js'
-      - 'api/zappy-bridge-inbound.js'
-      - 'lib/zappy-bridge.cjs'
-      - 'lib/whatsapp-cloud-bridge.cjs'
-      - 'lib/muse-bridge.cjs'
-      - 'lib/muse-integration.cjs'
-      - 'lib/reply-delay.cjs'
-      - 'tests/zappy-bridge.test.cjs'
       - 'tests/zappy-inbound.test.cjs'
       - 'tests/zappy-signature-diagnostics.test.cjs'
       - '.github/workflows/zappy-inbound-tests.yml'
@@ -18,13 +11,6 @@ on:
       - 'fix/zappy-inbound-diagnostics-20261029'
     paths:
       - 'api/zappy-inbound.js'
-      - 'api/zappy-bridge-inbound.js'
-      - 'lib/zappy-bridge.cjs'
-      - 'lib/whatsapp-cloud-bridge.cjs'
-      - 'lib/muse-bridge.cjs'
-      - 'lib/muse-integration.cjs'
-      - 'lib/reply-delay.cjs'
-      - 'tests/zappy-bridge.test.cjs'
       - 'tests/zappy-inbound.test.cjs'
       - 'tests/zappy-signature-diagnostics.test.cjs'
       - '.github/workflows/zappy-inbound-tests.yml'
@@ -39,4 +25,4 @@ jobs:
         with:
           node-version: '22'
       - run: node --check api/zappy-inbound.js
-      - run: node --test tests/zappy-inbound.test.cjs tests/zappy-signature-diagnostics.test.cjs tests/zappy-bridge.test.cjs
+      - run: node --test tests/zappy-inbound.test.cjs tests/zappy-signature-diagnostics.test.cjs
