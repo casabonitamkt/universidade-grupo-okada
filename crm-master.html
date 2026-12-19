@@ -1256,9 +1256,10 @@ async function loadDayExecution(){
   try{
     const result=await api('/api/crm-master?view=return-execution');
     if(request!==dayExecutionRequest)return;
-    dayExecutionDay=result.day;
     if(!result.partial&&Array.isArray(result.tasks)){
       dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
+      // Só muda a data quando os registros completos dessa data também mudam.
+      dayExecutionDay=result.day;
       dayExecutionFailed=false;
       dayExecutionRetryCount=0;
       dayExecutionNotice='';

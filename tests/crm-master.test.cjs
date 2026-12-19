@@ -265,3 +265,57 @@ test('anúncios da Global protegem o catálogo e paginam pela chave estável',as
     h.request.query.after='inválido';await handler(h.request,res);assert.equal(res.statusCode,400);
   }finally{h.restore()}
 });
+
+
+test('o cartão de retornos conserva os totais somente na data do relatório completo',async()=>{
+  const script=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].at(-1)[1];
+  const state=script.slice(script.indexOf('function summarizeDayExecution'),script.indexOf('let marketingData='));
+  const loader=script.slice(script.indexOf('async function loadDayExecution'),script.indexOf('function renderDayExecutionDetails'));
+  const execution=script.slice(script.indexOf('function renderDayExecution(owner'),script.indexOf('function renderDayWorkload'));
+  const team=script.slice(script.indexOf('function renderTeamDay()'),script.indexOf('const calendarToday='));
+  const days=['2026-12-17','2026-12-18'];
+  const task={id:'fixture-return',owner_consultant_id:'fixture-owner',scheduled_on:days[0],completed_at:'2026-12-17T22:00:00Z'};
+  const responses=[
+    {day:days[0],partial:false,tasks:[task]},
+    {day:days[0],partial:true,tasks:[]},
+    {day:days[1],partial:true,tasks:[]},
+    {day:days[1],partial:false,tasks:[]}
+  ];
+  const consultants=[{id:'fixture-owner',full_name:'Consultora fictícia'}];
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{value:'',textContent:'',replaceChildren(){}});
+    return elements.get(id);
+  };
+  let now='2026-12-18T02:59:59Z';
+  class TestDate extends Date{
+    constructor(){super(now);}
+    static now(){return Date.parse(now);}
+  }
+  let retries=0;
+  const run=new Function('api','consultants','scheduleDayExecutionRetry','$','Date',`
+    const view='team-day', dayFolder='todos', dayFolders={todos:'Pendências'}, leads=[], partial=false;
+    const node=()=>({setAttribute(){},append(){}});
+    const getTeamDayTasks=()=>[], businessLeads=()=>[], isMuseTest=()=>false;
+    const countPendingContacts=()=>new Map(), renderDayWorkload=()=>{}, renderDayExecutionDetails=()=>{};
+    ${state}${loader}${execution}${team}
+    return {loadDayExecution};
+  `);
+  const report=run(async()=>responses.shift(),consultants,()=>retries++,$,TestDate);
+  const total=$('day-execution-team-count');
+  const note=$('day-execution-team-note');
+  await report.loadDayExecution();
+  assert.equal(total.textContent,'1 de 1 · 100%');
+  await report.loadDayExecution();
+  assert.equal(total.textContent,'1 de 1 · 100%');
+  assert.match(note.textContent,/Exibindo os últimos dados carregados/);
+
+  now='2026-12-18T03:00:00Z';
+  await report.loadDayExecution();
+  assert.equal(total.textContent,'—');
+  assert.match(note.textContent,/Não foi possível consultar os retornos/);
+  assert.equal(retries,2);
+  await report.loadDayExecution();
+  assert.equal(total.textContent,'0 de 0 · 0%');
+  assert.equal(note.textContent,'Nenhum retorno marcado para hoje.');
+});
