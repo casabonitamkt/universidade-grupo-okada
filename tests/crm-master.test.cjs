@@ -8,6 +8,17 @@ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
+
+test('Master conta somente última mensagem recebida sem leitura registrada',()=>{
+  const source=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
+  const unread=new Function(source+';return unread;')();
+  const lead={last_message_at:'2026-12-08T10:30:00Z'};
+  assert.equal(unread({...lead,crm_last_message_direction:'entrada'}),true);
+  assert.equal(unread({...lead,crm_last_message_direction:'saida'}),false);
+  assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:lead.last_message_at}),false);
+  assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:'2026-12-08T10:20:00Z'}),true);
+  assert.equal(unread({...lead,last_message_at:'invalid',crm_last_message_direction:'entrada'}),false);
+});
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
   const h=harness(BRUNO,'global',undefined,rows);

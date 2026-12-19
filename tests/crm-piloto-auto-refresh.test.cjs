@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog}={}){
+function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog,beforeMarkRead}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -72,14 +72,23 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     },
     from:table=>{
       if(table==='architect_portfolio')return {
-        select(fields){assert.equal(fields,'id,architect_name,last_contact_at');return this;},
+        select(fields){this.fields=fields.split(',');return this;},
         eq(column,owner){assert.equal(column,'consultant_id');this.owner=owner;return this;},
-        async order(column){
+        order(column){
           assert.equal(column,'architect_name');
-          const owner=this.owner;
-          requests.push({table,owner});
-          await beforeArchitectRead?.();
-          return {data:architects[owner]||[],error:null};
+          const {owner,fields}=this;
+          let maximum=Infinity;
+          async function read(){
+            requests.push({table,owner});
+            await beforeArchitectRead?.();
+            const data=(architects[owner]||[]).slice(0,maximum).map(row=>
+              Object.fromEntries(fields.map(field=>[field,row[field]])));
+            return {data,error:null};
+          }
+          return {
+            limit(value){maximum=value;return this;},
+            then(resolve,reject){return read().then(resolve,reject);},
+          };
         },
         update(){assert.fail('A supervisão só pode consultar arquitetos');},
       };
@@ -103,14 +112,25 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       };
       const q={filter:null,
         updated:null,
+        matches:new Map(),
         select(){return this},
         in(column,values){this.productLeadIds=values;return this},
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
         lt(column,value){this.toDate=value;return this},
-        eq(column,value){this.filter={column,value};return this},
+        eq(column,value){this.filter={column,value};this.matches.set(column,value);return this},
+        is(column,value){this.matches.set(column,value);return this},
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
+        async maybeSingle(){
+          assert.equal(table,'crm_pilot_leads');
+          requests.push({table,updated:this.updated,filters:Object.fromEntries(this.matches)});
+          await beforeMarkRead?.();
+          const lead=leads.find(row=>[...this.matches].every(([key,value])=>(row[key]??null)===value));
+          if(!lead)return {data:null,error:null};
+          Object.assign(lead,this.updated);
+          return {data:{last_read_at:lead.last_read_at},error:null};
+        },
         async single(){
           if(table!=='crm_pilot_leads'||!this.updated)throw Error('Unexpected single()');
           const lead=leads.find(l=>l.id===this.filter.value);
@@ -282,29 +302,39 @@ test('Master consulta todos os arquitetos da carteira supervisionada sem oferece
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const supervision={id:'carteira-a'};
   const h=harness({supervision,architects:{
-    'carteira-a':[{id:'a',architect_name:'Arquiteta pendente'},{id:'b',architect_name:'Arquiteta contatada',last_contact_at:today}],
-    'carteira-b':[{id:'c',architect_name:'Arquiteta da outra carteira'}],
+    'carteira-a':[
+      {id:'a',architect_name:'Arquiteta pendente',city:'Cidade da carteira A',phone:'00000000000',is_prospect:true},
+      {id:'b',architect_name:'Arquiteta contatada',last_contact_at:today},
+    ],
+    'carteira-b':[
+      {id:'c',architect_name:'Arquiteta da outra carteira',city:'Cidade da carteira B',phone:'11111111111'},
+    ],
   }});
   await settle();
   const nav=h.elements.get('prospecting-nav');
+  const portfolioReads=()=>h.requests.filter(request=>request.table==='architect_portfolio');
   assert.equal(nav.hidden,false);
-  assert.equal(nav.textContent,'Arquitetos');
-  assert.equal(h.requests.some(request=>request.table==='architect_portfolio'),false);
+  assert.match(nav.innerHTML,/Meus arquitetos/);
+  assert.ok(portfolioReads().length);
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
   nav.listeners.click();
   await settle();
   const list=h.elements.get('architect-list');
   assert.equal(list.children.length,2);
   assert.match(list.textContent,/Arquiteta pendente/);
   assert.match(list.textContent,/Arquiteta contatada/);
-  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Registrar contato/);
-  assert.deepEqual(h.requests.filter(request=>request.table==='architect_portfolio'),[{table:'architect_portfolio',owner:'carteira-a'}]);
+  assert.match(list.textContent,/Cidade da carteira A.*00000000000/);
+  assert.match(list.textContent,/NOVO · PROSPECTAR/);
+  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Cidade da carteira B|11111111111|Registrar contato/);
+  const readsBeforeDenial=portfolioReads().length;
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
 
   supervision.denied=true;
   await h.intervals[0].cb();
   await settle();
   assert.equal(nav.hidden,true);
   assert.equal(list.textContent,'');
-  assert.equal(h.requests.filter(request=>request.table==='architect_portfolio').length,1);
+  assert.equal(portfolioReads().length,readsBeforeDenial);
 });
 
 test('consulta de arquitetos em andamento é descartada ao encerrar a sessão Master',async()=>{
@@ -552,7 +582,7 @@ test('CRM premium oferece menu, visão geral, follow-up e resultados sem dados f
   assert.match(html,/CRM de Vendas/);
   assert.match(html,/CASA BONITA \| SIERRA/);
   assert.match(html,/Conversão por valor/);
-  assert.match(html,/Aguardando integração de propostas e vendas/);
+  assert.match(html,/id="result-value-conversion-note">Sem valores registrados ainda/);
   assert.match(html,/\.crm-sidebar\{position:fixed/);
 });
 test('indicadores premium derivam de contatos reais, não números de exemplo',async()=>{
@@ -885,7 +915,7 @@ test('conversa informa o retorno atrasado, de hoje e fechado',async()=>{
 test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
   const h=harness({userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}]});
   await settle();
-  assert.equal(h.elements.get('prospecting-nav').textContent,'Construtoras');
+  assert.match(h.elements.get('prospecting-nav').innerHTML,/Construtoras/);
   h.elements.get('prospecting-nav').listeners.click();
   await settle();
   assert.equal(h.elements.get('prospecting-panel').hidden,false);
@@ -900,7 +930,7 @@ test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
 test('fila de hoje combina motivos sem repetir contatos ou incluir vendas encerradas',async()=>{
   const h=harness();
   h.leads.push(
-    {id:'quote',display_name:'Orçamento de teste',stage:'orcamento_a_elaborar',next_contact_on:'2020-01-01',next_contact_action:'Confirmar medidas',last_message_at:'2026-10-30T12:00:00Z'},
+    {id:'quote',display_name:'Orçamento de teste',stage:'orcamento_a_elaborar',next_contact_on:'2020-01-01',next_contact_action:'Confirmar medidas',last_message_at:'2026-10-30T12:00:00Z',crm_last_message_direction:'entrada'},
     {id:'closed',display_name:'Venda encerrada na fila',stage:'ganho',next_contact_on:'2020-01-01'},
     {id:'future',display_name:'Retorno distante',stage:'negociacao',next_contact_on:'2099-01-01'},
   );
@@ -1053,6 +1083,62 @@ test('fila de resposta inclui conversa lida com última mensagem do cliente',asy
   assert.doesNotMatch(queue.textContent,/Consultor já respondeu|Conversa não lida/);
 });
 
+test('registra a leitura da mensagem exibida sem retirar a conversa da fila de resposta',async()=>{
+  const h=harness();
+  const incoming=h.messages['lead-1'][0];
+  Object.assign(h.leads[0],{last_message_at:incoming.event_at,crm_last_message_direction:'entrada'});
+  h.leads.push({id:'out',display_name:'Contato já respondido',stage:'novo',last_message_at:incoming.event_at,crm_last_message_direction:'saida'});
+  await settle();
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
+  assert.match(h.elements.get('leads').children[0].textContent,/Não lida/);
+  assert.doesNotMatch(h.elements.get('leads').children[1].textContent,/Não lida/);
+  await h.elements.get('leads').children[0].onclick();
+  assert.equal(h.requests.filter(row=>row.updated).length,0);
+  const button=h.elements.get('mark-conversation-read');
+  assert.equal(button.hidden,false);
+  await button.listeners.click();
+  assert.equal(h.leads[0].last_read_at,incoming.event_at);
+  assert.equal(h.elements.get('kpi-unread').textContent,'0');
+  assert.equal(button.hidden,true);
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='resposta';
+  filter.listeners.change();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente Um.*Possível resposta pendente/);
+});
+
+test('uma nova mensagem durante a confirmação não é marcada como lida',async()=>{
+  const h=harness({beforeMarkRead(){
+    h.leads[0].last_message_at='2026-10-30T12:05:00Z';
+    h.messages['lead-1'].push({id:'msg-2',direction:'entrada',kind:'text',body:'Ainda há dúvida',event_at:h.leads[0].last_message_at});
+  }});
+  Object.assign(h.leads[0],{last_message_at:h.messages['lead-1'][0].event_at,crm_last_message_direction:'entrada'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('mark-conversation-read').listeners.click();
+  await settle();
+  assert.equal(h.leads[0].last_read_at,undefined);
+  assert.equal(h.elements.get('kpi-unread').textContent,'1');
+  assert.match(h.elements.get('messages').textContent,/Ainda há dúvida/);
+});
+
+test('leitura simultânea em outra aba mantém o marcador mais recente',async()=>{
+  const readBefore='2026-10-30T11:40:00Z';
+  const readAfter='2026-10-30T12:05:00Z';
+  const h=harness({beforeMarkRead(){h.leads[0].last_read_at=readAfter;}});
+  const incoming=h.messages['lead-1'][0];
+  Object.assign(h.leads[0],{last_message_at:incoming.event_at,last_read_at:readBefore,crm_last_message_direction:'entrada'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const button=h.elements.get('mark-conversation-read');
+  assert.equal(button.hidden,false);
+  await button.listeners.click();
+  await settle();
+  const write=h.requests.find(request=>request.updated?.last_read_at);
+  assert.deepEqual(write.filters,{id:'lead-1',last_message_at:incoming.event_at,last_read_at:readBefore});
+  assert.equal(h.leads[0].last_read_at,readAfter);
+  assert.equal(button.hidden,true);
+});
+
 test('fila de amanhã mostra somente os retornos do próximo dia em Umuarama',async()=>{
   const h=harness();
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -1188,17 +1274,17 @@ test('abrir Construtoras durante a atualização carrega a carteira ao concluir'
   assert.match(h.elements.get('builder-progress')?.textContent||'',/1 de 5 construtoras distintas/);
 });
 
-test('cards abrem propostas e prospecção e não tratam mensagem apenas não lida como pendência',async()=>{
+test('cards abrem propostas e prospecção sem classificar envio como conversa não lida',async()=>{
   const h=harness();
   h.leads.push(
     {id:'quote-card',display_name:'Cliente da proposta',stage:'proposta'},
     {id:'builder-card',display_name:'Construtora da fila',stage:'novo',is_builder:true},
-    {id:'unread-card',display_name:'Só não lido',stage:'em_atendimento',last_message_at:'2026-10-30T12:00:00Z'}
+    {id:'outbound-card',display_name:'Mensagem enviada',stage:'em_atendimento',last_message_at:new Date().toISOString(),crm_last_message_direction:'saida'}
   );
   await settle();
   const queue=h.elements.get('today-queue');
   const cards=h.elements.get('today-priorities').children;
-  assert.doesNotMatch(queue.textContent,/Só não lido/);
+  assert.doesNotMatch(queue.textContent,/Mensagem enviada/);
   const proposal=cards.find(card=>card.dataset.folder==='proposta');
   assert.equal(proposal.children[1].textContent,'1');
   proposal.onclick();
@@ -1210,7 +1296,7 @@ test('cards abrem propostas e prospecção e não tratam mensagem apenas não li
   const filter=h.elements.get('today-queue-filter');
   filter.value='nao-lida';
   filter.listeners.change();
-  assert.match(queue.textContent,/Só não lido/);
+  assert.match(queue.textContent,/Nenhuma pendência neste filtro/);
 });
 
 test('contexto revisável do Copiloto indica autor e horário local da última troca',async()=>{
