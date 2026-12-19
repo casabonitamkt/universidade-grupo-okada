@@ -30,6 +30,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     querySelector(tag){return this.querySelectorAll(tag)[0]??null}
     addEventListener(type,cb){this.listeners[type]=cb}
     replaceChildren(...children){this._text='';this.children=children}
+    replaceChild(next,previous){this.children.splice(this.children.indexOf(previous),1,next)}
     append(...children){this.children.push(...children)}
     prepend(...children){this.children.unshift(...children)}
     scrollTo({top}){this.scrollTop=top}
@@ -441,6 +442,30 @@ test('ignora página anterior que chega depois da troca de conversa',async()=>{
   assert.equal(h.elements.get('messages').children.length,1);
   assert.match(h.elements.get('messages').textContent,/Conversa separada/);
   assert.doesNotMatch(h.elements.get('messages').textContent,/Histórico/);
+});
+
+test('ao atualizar uma mensagem recente, mantém os cards antigos e o trecho em leitura',async()=>{
+  const h=harness();
+  h.messages['lead-1']=fixtureConversation(405);
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await h.elements.get('load-previous-messages').listeners.click();
+  const thread=h.elements.get('messages');
+  assert.equal(thread.children.length,400);
+  const oldest=thread.children[0];
+  const visible=thread.children[10];
+  const previous=thread.children.at(-1);
+  thread.scrollTop=200;
+  h.messages['lead-1'].at(-1).body='Eco recente completado.';
+  h.messages['lead-1'].push(fixtureConversation(406).at(-1));
+  h.intervals[0].cb();await settle();
+  assert.equal(thread.children.length,401);
+  assert.equal(thread.children[0],oldest);
+  assert.equal(thread.children[10],visible);
+  assert.equal(thread.scrollTop,200);
+  assert.notEqual(thread.children.at(-2),previous);
+  assert.match(thread.children.at(-2).textContent,/Eco recente completado/);
+  assert.match(thread.children.at(-1).textContent,/Histórico 0406/);
 });
 
 test('consulta novos contatos periodicamente sem redefinir conversa existente',async()=>{
