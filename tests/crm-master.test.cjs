@@ -8,8 +8,9 @@ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
-test('Master pausa os players antes de liberar a mídia ao trocar de contato',async()=>{
+test('Master pausa os players e cancela o download ao trocar de contato',async()=>{
   const source=html.slice(html.indexOf('let activeConversation=null;'),html.indexOf('async function refreshConversation(conversation)'));
+  const mediaSource=html.slice(html.indexOf('async function openMasterMedia('),html.indexOf('function setView(next)'));
   const calls=[];
   const elements=new Map();
   const players=[{pause(){calls.push('pausa áudio')}},{pause(){calls.push('pausa vídeo')}}];
@@ -27,18 +28,36 @@ test('Master pausa os players antes de liberar a mídia ao trocar de contato',as
     URL:{revokeObjectURL(url){assert.equal(url,'blob:video-ficticio');calls.push('liberação da mídia')}},
     refreshConversation(conversation){assert.equal(conversation.lead.id,LEAD);calls.push('histórico do próximo contato')}
   };
-  const selectLead=new Function('context',`
-    const {$,mediaUrls,URL,refreshConversation}=context;
+  let downloadSignal,finishDownload;
+  context.fetch=(_url,{signal})=>{
+    downloadSignal=signal;
+    return new Promise((resolve,reject)=>{
+      finishDownload=resolve;
+      signal?.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    });
+  };
+  const {selectLead,openMasterMedia}=new Function('context',`
+    const {$,mediaUrls,URL,refreshConversation,fetch}=context;
     const musePanel=null,labels={novo:'Novo'};
+    let mediaDownloadController=new AbortController();
     let selectedLead='outro-contato',requestCounter=0;
+    const sessionToken=async()=> 'sessao-ficticia';
     const clientName=lead=>lead.display_name;
     const consultantName=()=> 'Consultora fictícia';
     const setView=()=>{},renderConversations=()=>{},renderCrmReturnStatus=()=>{},node=()=>({});
+    ${mediaSource}
     ${source}
-    return selectLead;
+    return {selectLead,openMasterMedia};
   `)(context);
 
-  await selectLead({id:LEAD,display_name:'Próximo contato',stage:'novo'});
+  const oldButton={isConnected:true};
+  const pendingMedia=openMasterMedia('video-anterior','video',oldButton,{append(){assert.fail('A mídia antiga não deve ser exibida')}},'outro-contato',0);
+  await Promise.resolve();
+  try{
+    await selectLead({id:LEAD,display_name:'Próximo contato',stage:'novo'});
+    assert.equal(downloadSignal?.aborted,true);
+    await pendingMedia;
+  }finally{finishDownload?.({ok:true,blob:async()=>({size:12})});}
   assert.deepEqual(calls,['pausa áudio','pausa vídeo','liberação da mídia','substituição do histórico','histórico do próximo contato']);
   assert.equal(context.mediaUrls.size,0);
 });
@@ -87,6 +106,7 @@ test('Master pausa a mídia antes de liberar o arquivo ao encerrar a sessão',()
     const $=()=>({});
     const accessPanel=null,musePanel=null,view='conversations';
     const pauseMasterMedia=()=>events.push('pausa');
+    let mediaDownloadController=new AbortController();
     const URL={revokeObjectURL:()=>events.push('libera')};
     const clearGlobalActivity=()=>{},resetListings=()=>{};
     let requestCounter=0,globalRequest=0,globalContact=null,globalLabel='';

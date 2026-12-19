@@ -558,6 +558,7 @@ const labels={
 };
 let consultants=[],leads=[],view='overview',selectedLead=null,partial=false,requestCounter=0;
 const mediaUrls=new Map();
+let mediaDownloadController=new AbortController();
 const musePanel=window.CrmMuse?.createPanel({container:$('muse-qualification'),getToken:sessionToken});
 window.CrmMobile?.init({getToken:sessionToken});
 const accessPanel=window.CrmAccess?.create({container:$('access'),getToken:sessionToken});
@@ -638,12 +639,14 @@ function masterMediaElement(kind,url,type){
   return wrapper;
 }
 async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
-  if(!messageId||!['image','audio','video','document','sticker'].includes(kind))return;
+  if(!messageId||!['image','audio','video','document','sticker'].includes(kind)||selectedLead!==leadId||requestCounter!==requestId)return;
+  const {signal}=mediaDownloadController;
   button.disabled=true;button.textContent='Carregando mídia…';
   try{
     const token=await sessionToken();
+    if(signal.aborted)return;
     const r=await fetch('/api/crm-media?message_id='+encodeURIComponent(messageId),{
-      headers:{Authorization:'Bearer '+token},cache:'no-store'
+      headers:{Authorization:'Bearer '+token},cache:'no-store',signal
     });
     if(!r.ok){
       const data=await r.json().catch(()=>({}));
@@ -656,12 +659,12 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
       throw Error('Não foi possível abrir esta mídia (código '+r.status+').');
     }
     const blob=await r.blob();if(!blob.size)throw Error('Arquivo vazio.');
-    if(selectedLead!==leadId||requestCounter!==requestId)return;
+    if(signal.aborted||selectedLead!==leadId||requestCounter!==requestId)return;
     const previous=mediaUrls.get(messageId);if(previous)URL.revokeObjectURL(previous);
     const url=URL.createObjectURL(blob);mediaUrls.set(messageId,url);
     card.append(masterMediaElement(kind,url,blob.type));button.hidden=true;
   }catch(error){
-    if(button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
+    if(!signal.aborted&&button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
       card.append(node('p',error.message,'media-error'));button.textContent='Tentar abrir novamente';
       button.hidden=Boolean(error.mediaTooLarge);
     }
@@ -1798,6 +1801,8 @@ function pauseMasterMedia(container=$('messages')){
 }
 function disposeMasterMedia(){
   pauseMasterMedia();
+  mediaDownloadController.abort();
+  mediaDownloadController=new AbortController();
   for(const url of mediaUrls.values())URL.revokeObjectURL(url);
   mediaUrls.clear();
 }
