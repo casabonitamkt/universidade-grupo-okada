@@ -253,6 +253,36 @@ video.media-preview{width:min(100%,580px)}
 #goal-form label{display:grid;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 #goal-form .refresh{align-self:end}
 
+/* ---------- Cor por setor (camada visual — 18/12/2026) ----------
+   Pedido do Bruno: o Master do redesign (#309) ficou "muito básico"
+   (claro/neutro demais). Esta camada aplica COR COM HIERARQUIA sobre
+   a estrutura existente — nenhum layout, ordem de bloco, ID ou
+   comportamento muda; são só variáveis, filetes, bordas e barras.
+   Paleta: bronze/dourado da Casa Bonita como destaque; fundo em tom
+   quente sutil; acento por setor — verde da casa (#486247) para
+   consultoras e follow-up, dourado (#A07C2C) para o marketing,
+   bronze (#7D6234) para as metas; os semânticos seguem os da casa:
+   verde #1E784C (hoje/ok) e vermelho #B02028 (atrasado). */
+:root{--bg:#F8F2E7;--panel2:#F3ECDB;--line:#E4DCC6;--gold-strong:#A07C2C;--bronze-soft:#D9C491}
+.brand{box-shadow:inset 0 3px 0 var(--bronze)}
+.section>h2,.panel>h2{border-left:4px solid var(--bronze);padding-left:11px}
+#team-day>h2,#daily-summaries>h2,#followup>h2{border-left-color:#486247}
+#marketing>h2{border-left-color:var(--gold-strong)}
+#metas>h2{border-left-color:var(--bronze)}
+.cards .card{border-top:3px solid #486247}
+.cards .card.gold{background:linear-gradient(125deg,#FFFFFF,#F6ECD4);border-color:#D9C491;border-top-color:var(--bronze)}
+thead th{border-bottom:2px solid var(--bronze-soft)}
+#team-day .panel,#daily-summaries .panel,#followup .panel{border-top:3px solid #486247}
+#metas .panel{border-top:3px solid var(--bronze)}
+#marketing .mktm-kpi,#marketing .mktm-person{border-top:3px solid var(--gold-strong)}
+.mktm-kpi .bar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+.mktm-mbar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+.mktm-day-counter-bar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+#overview-goals p{background:#FAF3E0;border-color:#E3D3AC}
+progress{accent-color:#486247}
+.day-execution-card .day-meter-count{font-family:var(--serif);font-size:1.3rem;font-weight:700;color:#22392A;margin:2px 0 4px}
+.day-execution-card progress{display:block;width:100%;margin:6px 0}
+
 /* ---------- Responsivo ---------- */
 @media(max-width:1300px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
 @media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}.dsm-grid{grid-template-columns:1fr}}
@@ -326,7 +356,7 @@ video.media-preview{width:min(100%,580px)}
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
 <article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
-<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída. Cadastro e edição na seção Metas mensais.</p></article>
+<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída; valor de vendas = soma, em R$, dos valores de venda desses leads. Cadastro e edição na seção Metas mensais.</p></article>
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
 </section>
@@ -403,7 +433,7 @@ video.media-preview{width:min(100%,580px)}
 <label>Escopo <select id="goal-scope"><option value="loja">Loja (toda a equipe)</option><option value="consultora">Consultora</option></select></label>
 <label>Consultora <select id="goal-consultant" disabled><option value="">Selecione</option></select></label>
 <label>Mês <input type="month" id="goal-month" required></label>
-<label>Métrica <select id="goal-metric"><option value="leads_atendidos">Leads atendidos</option><option value="propostas_enviadas">Propostas enviadas</option><option value="vendas">Vendas</option></select></label>
+<label>Métrica <select id="goal-metric"><option value="leads_atendidos">Leads atendidos</option><option value="propostas_enviadas">Propostas enviadas</option><option value="vendas">Vendas</option><option value="valor_vendas">Valor de vendas</option></select></label>
 </div>
 <div class="toolbar">
 <label>Meta mensal <input type="number" id="goal-monthly" min="0" step="1" required placeholder="Ex.: 60"></label>
@@ -418,7 +448,7 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h3>Metas cadastradas</h3>
 <p class="note" id="goals-status" role="status">Consultando as metas…</p>
 <div class="table-wrap"><table><thead><tr><th>Escopo</th><th>Mês</th><th>Métrica</th><th>Meta mensal</th><th>Meta diária</th><th>Realizado no mês</th><th>Observação</th><th>Ações</th></tr></thead><tbody id="goals-rows"></tbody></table></div>
-<p class="note">Realizado: leads reais do CRM (sem testes) criados no mês da meta — leads atendidos = total criado; propostas = etapa atual em proposta ou além; vendas = etapa Venda concluída.</p>
+<p class="note">Realizado: leads reais do CRM (sem testes) criados no mês da meta — leads atendidos = total criado; propostas = etapa atual em proposta ou além; vendas = etapa Venda concluída; valor de vendas = soma dos valores de venda dos leads na etapa Venda concluída, exibida em R$ (a meta dessa métrica também é em reais).</p>
 </article>
 </section>
 <section id="copiloto" class="section" hidden></section>
@@ -1289,15 +1319,19 @@ function renderDayExecution(owner,records,pendingContacts){
     card.append(node('strong',consultant.full_name));
     const metrics=summarizeDayExecution(records?.[consultant.id]);
     if(metrics){
-      card.append(node('small',metrics.planned+' retornos previstos · '+metrics.done+' feitos · '+metrics.pending+' pendentes'));
+      // Medidor do dia no formato da casa: "feitos de total · Z%" + barra
+      // SEMPRE renderizada — sem retorno agendado, o medidor mostra
+      // "0 de 0 · 0%" com a barra em 0 (nunca some, nunca estima).
+      const pct=metrics.percent??0;
+      card.append(node('strong',metrics.done+' de '+metrics.planned+' · '+pct+'%','day-meter-count'));
       const progress=node('progress');
-      if(metrics.percent!==null){
-        progress.max=100;
-        progress.value=metrics.percent;
-        progress.setAttribute('aria-label','Percentual de execução de '+consultant.full_name);
-        card.append(progress);
-      }
-      card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
+      progress.max=100;
+      progress.value=pct;
+      progress.setAttribute('aria-label','Execução do dia de '+consultant.full_name+': '+metrics.done+' de '+metrics.planned+' retornos · '+pct+'%');
+      card.append(progress);
+      card.append(node('small',metrics.planned
+        ?metrics.planned+' retornos previstos · '+metrics.done+' feitos · '+metrics.pending+' pendentes'
+        :'Nenhum retorno agendado para hoje'));
     }else if(records)card.append(node('small','Nenhum retorno agendado para hoje'));
     else card.append(node('small',dayExecutionFailed?'Sem dados no momento · falha temporária na consulta':'Consultando…'));
     const pending=pendingContacts.get(consultant.id)||0;
@@ -1704,7 +1738,7 @@ async function load(){
 }
 
 // ===== Metas mensais e diárias (M3) — tabela crm_monthly_goals =====
-const goalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propostas enviadas',vendas:'Vendas'};
+const goalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propostas enviadas',vendas:'Vendas',valor_vendas:'Valor de vendas'};
 const goalSlugs=['aline','juliana','grasiele'];
 const goalSlugOf=c=>{const slug=(c?.full_name||'').trim().split(/\s+/)[0].normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();return goalSlugs.includes(slug)?slug:null};
 let monthlyGoals=[],goalsLoaded=false;
@@ -1724,6 +1758,25 @@ function goalCount(goal,dayOnly){
     return l.stage==='ganho';
   }).length;
 }
+// Realizado da métrica monetária valor_vendas: SOMA do sale_value (M1) dos
+// leads na etapa 'ganho', na mesma janela/regra da métrica 'vendas' acima
+// (leads reais criados no mês da meta; consultora = owner_consultant_id).
+const goalIsMoney=goal=>goal.metric==='valor_vendas';
+const goalBRL=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+function goalSum(goal,dayOnly){
+  const monthKey=String(goal.reference_month).slice(0,7);
+  return businessLeads().filter(l=>{
+    if(!l.created_at||l.stage!=='ganho')return false;
+    const created=new Date(l.created_at);
+    if(goalMonthKeyOf(created)!==monthKey)return false;
+    if(dayOnly&&goalDayKeyOf(created)!==goalDayKeyOf(new Date()))return false;
+    if(goal.scope==='consultora'&&l.owner_consultant_id!==goal.consultant_id)return false;
+    return true;
+  }).reduce((sum,l)=>sum+(Number(l.sale_value)||0),0);
+}
+// Realizado genérico: soma em R$ para valor_vendas; contagem nas demais.
+const goalDone=(goal,dayOnly)=>goalIsMoney(goal)?goalSum(goal,dayOnly):goalCount(goal,dayOnly);
+const goalFmt=(goal,v)=>goalIsMoney(goal)?goalBRL(v):String(v);
 const goalScopeLabel=g=>g.scope==='loja'?'Loja':(consultants.find(c=>c.id===g.consultant_id)?.full_name||'Consultora');
 function renderGoalsProgress(){
   const box=$('overview-goals');if(!box)return;
@@ -1733,11 +1786,16 @@ function renderGoalsProgress(){
   if(!current.length){box.replaceChildren(node('p','Nenhuma meta cadastrada para '+goalMonthLabel(mk)+'. Cadastre na seção Metas mensais.','empty'));return}
   const list=node('div');
   for(const g of current){
-    const done=goalCount(g,false),target=Number(g.monthly_target||0);
+    const done=goalDone(g,false),target=Number(g.monthly_target||0);
     const pct=target?Math.min(100,Math.round(100*done/target)):0;
     const row=node('p');
-    row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(done+' de '+target+' no mês ('+pct+'%)'));
-    if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalCount(g,true)+' de '+g.daily_target));
+    if(goalIsMoney(g)){
+      row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(goalBRL(done)+' de '+goalBRL(target)+' no mês · '+pct+'%'));
+      if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalBRL(goalDone(g,true))+' de '+goalBRL(g.daily_target)));
+    }else{
+      row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(done+' de '+target+' no mês ('+pct+'%)'));
+      if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalCount(g,true)+' de '+g.daily_target));
+    }
     list.append(row);
   }
   box.replaceChildren(list);
@@ -1755,7 +1813,7 @@ function renderGoalsTable(){
   for(const g of sorted){
     const tr=node('tr');
     const isCurrent=String(g.reference_month).slice(0,7)===goalMonthKeyOf(new Date());
-    tr.append(td(goalScopeLabel(g)),td(goalMonthLabel(String(g.reference_month).slice(0,7))),td(goalMetrics[g.metric]||g.metric),td(g.monthly_target),td(g.daily_target==null?'—':g.daily_target),td(isCurrent?goalCount(g,false):'—'),td(g.note||'—'));
+    tr.append(td(goalScopeLabel(g)),td(goalMonthLabel(String(g.reference_month).slice(0,7))),td(goalMetrics[g.metric]||g.metric),td(goalFmt(g,g.monthly_target)),td(g.daily_target==null?'—':goalFmt(g,g.daily_target)),td(isCurrent?goalFmt(g,goalDone(g,false)):'—'),td(g.note||'—'));
     const actions=td('');
     const edit=node('button','Editar','refresh');edit.type='button';edit.onclick=()=>fillGoalForm(g);
     const del=node('button','Excluir','refresh');del.type='button';del.onclick=()=>void deleteGoal(g);
