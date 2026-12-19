@@ -1,5 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
 const handler=require('../api/crm-media.js');
 const owner='ff819b24-a03e-4e24-a37b-8369db465fd9';
 const other='8f819b24-a03e-4e24-a37b-8369db465fd9';
@@ -47,7 +50,8 @@ function setup(options={}){
    if(options.failFirst){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
    else {assert.equal(request.mimetype,options.mime||'image/png');assert.equal(Object.hasOwn(request,'mime_type'),false)}
    const bytes=options.bytes||Buffer.from('image-binary');
-   return json(200,{data:bytes.toString('base64')});
+   const data=bytes.toString('base64');
+   return json(200,options.dataUrl?{media:{base64:'data:'+options.mime+';base64,'+data}}:{data});
   }
   throw Error('unexpected endpoint '+u);
  };
@@ -86,8 +90,21 @@ test('devolve imagem sem expor chave de mídia ao navegador',async()=>{
  assert.equal(JSON.stringify(x.headers).includes('private-unit-key'),false);
  }finally{h.restore()}
 });
-test('rejeita mídia maior do que o limite de segurança',()=>{
- assert.equal(handler.decodeMediaAnswer({data:Buffer.alloc(12*1024*1024+1).toString('base64')}),null);
+test('resposta JSON com base64 inválido mantém o erro de formato do provedor',()=>{
+ assert.equal(handler.decodeMediaAnswer({data:'inválido!'}),null);
+});
+test('vídeo no limite de 12 MiB é transmitido em partes a partir de um data URL',async()=>{
+ const bytes=Buffer.alloc(12*1024*1024,0x5a);
+ const h=setup({kind:'video',mime:'video/mp4',fileLength:bytes.length,bytes,dataUrl:true});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,200);
+  assert.equal(x.headers['Content-Type'],'video/mp4');
+  assert.equal(x.headers['Content-Length'],undefined);
+  assert.ok(x.chunks.length>1);
+  assert.deepEqual(x.body,bytes);
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
 });
 test('aceita somente formatos seguros para pré-visualização',()=>{
  assert.equal(handler.safeType('image','image/svg+xml'),null);
@@ -125,4 +142,78 @@ test('falha no download registra categoria fixa sem expor detalhes da exceção'
   assert.equal(h.downloads,1);
   assert.deepEqual(logs,[['crm_media_proxy_failure',{reason:'timeout'}]]);
  }finally{console.error=original;h.restore()}
+});
+
+test('tamanho registrado acima de 12 MiB é verificado depois da autorização e antes do download',async()=>{
+ const options={kind:'video',mime:'video/mp4',fileLength:12*1024*1024+1};
+ const authorized=setup(options);
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,413);
+  assert.deepEqual(x.body,{error:'media_too_large'});
+  assert.equal(authorized.downloads,0);
+ }finally{authorized.restore()}
+ const otherConsultant=setup({...options,user:other});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,404);
+  assert.deepEqual(x.body,{error:'media_not_found'});
+  assert.equal(otherConsultant.downloads,0);
+ }finally{otherConsultant.restore()}
+});
+
+test('vídeo JSON acima do limite com tamanho subestimado recebe erro de tamanho',async()=>{
+ const h=setup({kind:'video',mime:'video/mp4',bytes:Buffer.alloc(12*1024*1024+1),dataUrl:true});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,413);
+  assert.deepEqual(x.body,{error:'media_too_large'});
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
+
+test('vídeo maior que a prévia exibe orientação no CRM do consultor e no Master',async t=>{
+ const scenarios=[
+  {
+   file:'crm-piloto.html',fn:'viewMedia',user:owner,
+   variables:{selected:lead,mediaGeneration:1,isSupervision:false,
+    sb:{auth:{getSession:async()=>({data:{session:{access_token:'unit-user-token-very-long'}}})}}},
+   args:[1,lead],message:'Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'
+  },
+  {
+   file:'crm-master.html',fn:'openMasterMedia',user:master,
+   variables:{selectedLead:lead,requestCounter:1,sessionToken:async()=> 'unit-user-token-very-long'},
+   args:[lead,1],message:'Este arquivo é grande demais para a prévia do CRM. O consultor pode abrir a mídia no WhatsApp.'
+  }
+ ];
+ const bytes=Buffer.alloc(12*1024*1024+1);
+ for(const {file,fn,user,variables,args,message} of scenarios){
+  await t.test(file,async()=>{
+   const h=setup({user,kind:'video',mime:'video/mp4',bytes});
+   try{
+    const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+    const start=html.indexOf('async function '+fn+'(');
+    assert.notEqual(start,-1);
+    const end=html.indexOf('\nfunction ',start);
+    assert.notEqual(end,-1);
+    const button={isConnected:true,hidden:false};
+    const children=[];
+    const container={append:element=>children.push(element)};
+    const render=vm.runInNewContext(html.slice(start,end)+'\n'+fn,{
+     ...variables,mediaUrls:new Map(),node:(tag,text)=>({tag,text}),
+     fetch:async(url,{headers})=>{
+      assert.equal(url,'/api/crm-media?message_id='+mid);
+      const x=res();
+      await handler({...req(),headers:{authorization:headers.Authorization}},x);
+      return json(x.code,x.body);
+     }
+    },{filename:file});
+    await render(mid,'video',button,container,...args);
+    assert.deepEqual(children.map(item=>item.text),[message]);
+    assert.equal(button.hidden,true);
+    assert.equal(button.disabled,false);
+    assert.equal(h.downloads,1);
+   }finally{h.restore()}
+  });
+ }
 });
