@@ -5,8 +5,11 @@
    architect_portfolio, com o research_summary como contexto, o botão
    "Copiar mensagem" (texto exato) e, havendo telefone, o botão
    "Enviar no WhatsApp" (wa.me com a mensagem preenchida). Sem mensagem
-   gravada, a seção não aparece. Este teste extrai as funções reais do
-   crm-piloto.html e prova o comportamento com um DOM mínimo. */
+   gravada, a seção não aparece. No mesmo espírito, o Instagram do
+   arquiteto (instagram_url, também da pesquisa) aparece como link clicável
+   com o @ nos dois lugares, como base de conversa; sem Instagram gravado,
+   nada é mostrado. Este teste extrai as funções reais do crm-piloto.html
+   e prova o comportamento com um DOM mínimo. */
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -53,6 +56,7 @@ function row(overrides={}){
   return Object.assign({
     architect_name:'Adriana de Alcantara',phone:'5544998075819',
     prospect_message:MESSAGE,research_summary:'Escritório de interiores em Umuarama.',
+    instagram_url:'https://www.instagram.com/adriana.alcantara.arq',
   },overrides);
 }
 
@@ -121,6 +125,32 @@ test('telefone sem DDI ganha o prefixo 55 no wa.me',()=>{
   assert.ok(links[0].href.startsWith('https://wa.me/5544998075819?text='),'href='+links[0].href);
 });
 
+test('instagram: link clicável com o @, em nova aba, a partir da URL gravada',()=>{
+  const ctx=makeContext();
+  const link=ctx.architectInstagramLink(row());
+  assert.ok(link,'link deveria existir');
+  assert.equal(link.tagName,'A');
+  assert.equal(link.textContent,'@adriana.alcantara.arq');
+  assert.equal(link.href,'https://www.instagram.com/adriana.alcantara.arq');
+  assert.equal(link.target,'_blank');
+  assert.equal(link.rel,'noopener');
+  assert.equal(link.className,'architect-instagram');
+  assert.match(link.attrs['aria-label'],/Adriana de Alcantara/);
+});
+
+test('instagram: sem URL gravada ou fora do formato de perfil, nada é mostrado',()=>{
+  const ctx=makeContext();
+  assert.equal(ctx.architectInstagramLink(row({instagram_url:null})),null);
+  assert.equal(ctx.architectInstagramLink(row({instagram_url:''})),null);
+  assert.equal(ctx.architectInstagramLink(row({instagram_url:'   '})),null);
+  assert.equal(ctx.architectInstagramLink(row({instagram_url:'https://www.instagram.com/p/DeffKJ8n6EG/'})),null,'link de post não é perfil');
+  assert.equal(ctx.architectInstagramLink(row({instagram_url:'https://example.com/adriana'})),null);
+  assert.equal(ctx.architectInstagramLink(null),null);
+  const trailing=ctx.architectInstagramLink(row({instagram_url:'https://www.instagram.com/adriana.alcantara.arq/'}));
+  assert.ok(trailing,'barra final é aceita');
+  assert.equal(trailing.textContent,'@adriana.alcantara.arq');
+});
+
 test('integração: as duas consultas pedem as colunas novas e os dois cartões usam o bloco',()=>{
   const selects=html.match(/prospect_message,research_summary/g)||[];
   assert.equal(selects.length,2,'select de Arquitetos de hoje e o da carteira incluem prospect_message,research_summary');
@@ -129,4 +159,13 @@ test('integração: as duas consultas pedem as colunas novas e os dois cartões 
   const portfolio=sliceBetween('async function refreshArchitectPortfolio','/* Demonstração: carteira fictícia');
   assert.ok(portfolio.includes('architectProspectBlock(row)'),'item da carteira anexa o bloco');
   assert.ok(portfolio.includes("node('button','Mensagem de prospecção')"),'carteira tem o botão que revela a mensagem');
+});
+
+test('integração: instagram_url nas duas consultas e o link nos dois cartões',()=>{
+  const selects=html.match(/research_summary,instagram_url/g)||[];
+  assert.equal(selects.length,2,'select de Arquitetos de hoje e o da carteira incluem instagram_url');
+  const todayCard=sliceBetween('function architectTodayCard','function renderArchitectsToday');
+  assert.ok(todayCard.includes('architectInstagramLink(row)'),'cartão de hoje mostra o Instagram');
+  const portfolio=sliceBetween('async function refreshArchitectPortfolio','/* Demonstração: carteira fictícia');
+  assert.ok(portfolio.includes('architectInstagramLink(row)'),'item da carteira mostra o Instagram');
 });

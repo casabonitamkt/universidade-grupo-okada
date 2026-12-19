@@ -290,6 +290,8 @@
     .architect-prospect-actions{display:flex;flex-wrap:wrap;gap:8px}
     .architect-prospect-actions a.workspace-button{text-decoration:none;display:inline-flex;align-items:center}
     #architect-list .architect-prospect{max-width:560px}
+    .architect-instagram{color:#486247;font-weight:600;font-size:13px;text-decoration:none}
+    .architect-instagram:hover{text-decoration:underline}
     .copilot-actions{margin-bottom:14px}
     .copilot-action-card{cursor:default;text-align:left}
     .followup-item{background:#FFFFFF;border:1px solid #CED5C8;border-radius:9px;padding:11px;color:#273328;text-align:left;cursor:pointer;display:grid;gap:3px}
@@ -1699,7 +1701,7 @@ async function loadArchitectsToday(owner){
   architectsTodayLoading=true;
   try{
     const {data,error}=await sb.from('architect_portfolio')
-      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect,prospect_message,research_summary')
+      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect,prospect_message,research_summary,instagram_url')
       .eq('consultant_id',owner).order('architect_name').limit(500);
     if(error)throw error;
     architectsTodayRows=data||[];
@@ -1721,6 +1723,21 @@ function architectProspectWhatsAppUrl(row,message){
   if(digits.length<10)return null;
   const fullPhone=digits.startsWith('55')?digits:'55'+digits;
   return 'https://wa.me/'+fullPhone+'?text='+encodeURIComponent(message);
+}
+/* Instagram do arquiteto (architect_portfolio.instagram_url, gravado pela
+   Muse a partir da pesquisa pública): link clicável com o @, para a
+   consultora olhar o perfil antes de conversar. Sem Instagram gravado (ou
+   com valor fora do formato de perfil), nada é mostrado — sem placeholder. */
+function architectInstagramLink(row){
+  const url=String(row&&row.instagram_url||'').trim();
+  const match=/^https:\/\/(?:www\.)?instagram\.com\/([A-Za-z0-9._]+)\/?$/.exec(url);
+  if(!match)return null;
+  const link=node('a','@'+match[1]);
+  link.className='architect-instagram';
+  link.href=url;
+  link.target='_blank';link.rel='noopener';
+  link.setAttribute('aria-label','Abrir o Instagram de '+row.architect_name+' (@'+match[1]+') em nova aba');
+  return link;
 }
 function architectProspectBlock(row){
   const message=String(row&&row.prospect_message||'');
@@ -1853,7 +1870,10 @@ function architectTodayCard(row,today){
   register.disabled=doneToday;
   register.addEventListener('click',()=>{void recordArchitectTodayContact(row,register);});
   actions.append(wa,suggest,register);
-  card.append(head,node('small',meta),node('small',doneToday?'Contato feito hoje.':'Contato de hoje na rotação do mês.'),actions,box);
+  card.append(head);
+  const igLink=architectInstagramLink(row);
+  if(igLink)card.append(igLink);
+  card.append(node('small',meta),node('small',doneToday?'Contato feito hoje.':'Contato de hoje na rotação do mês.'),actions,box);
   const prospectBlock=architectProspectBlock(row);
   if(prospectBlock)card.append(prospectBlock);
   return card;
@@ -4251,7 +4271,7 @@ async function refreshArchitectPortfolio(owner){
   const status=el('architect-status'),list=el('architect-list');
   try{
     const {data,error}=await sb.from('architect_portfolio')
-      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect,prospect_message,research_summary').eq('consultant_id',owner).order('architect_name');
+      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect,prospect_message,research_summary,instagram_url').eq('consultant_id',owner).order('architect_name');
     if(portfolioVersion!==architectPortfolioVersion)return;
     if(error)throw error;
     const month=architectCalendar.format(new Date()).slice(0,7);
@@ -4270,6 +4290,8 @@ async function refreshArchitectPortfolio(owner){
       if(type)item.append(' · ',node('span',type));
       if(row.city)item.append(' · ',node('span',row.city));
       if(row.phone)item.append(' · ',node('span',row.phone));
+      const igLink=architectInstagramLink(row);
+      if(igLink)item.append(' · ',igLink);
       if(!isSupervision&&!contacted){
         const button=node('button','Registrar contato');
         button.type='button';
