@@ -452,6 +452,51 @@ test('Master descarta o resumo antigo sem interferir na consulta da nova sessão
   assert.deepEqual(master.ids(),[]);
 });
 
+test('Master limpa a sessão quando o histórico ativo perde acesso e ignora recusas antigas',async()=>{
+  const historyStart=html.indexOf('async function refreshConversation(');
+  const history=html.slice(historyStart,html.indexOf('setInterval(',historyStart));
+  const accessStart=html.indexOf('function showMasterAccessError(');
+  const access=html.slice(accessStart,html.indexOf('async function load()',accessStart));
+  const makeRuntime=new Function('$','api',`
+    const musePanel=null,view='conversations';
+    let selectedLead='atual',requestCounter=1;
+    function clearMasterSession(){
+      requestCounter++;
+      selectedLead=null;
+      $('master-data').hidden=true;
+      $('messages').textContent='';
+    }
+    ${access}
+    ${history}
+    return {refreshConversation,switchConversation(){requestCounter++;selectedLead='novo';}};
+  `);
+  for(const scenario of [
+    {status:401,clears:true,login:true},
+    {status:403,clears:true,login:false},
+    {status:503,clears:false},
+    {status:403,clears:false,old:true}
+  ]){
+    const elements={
+      messages:{textContent:'Histórico fictício'},
+      'master-data':{hidden:false},'master-login':{hidden:true},
+      'conversation-live':{textContent:''},status:{textContent:''}
+    };
+    let rejectHistory;
+    const runtime=makeRuntime(id=>elements[id],()=>new Promise((_,reject)=>{rejectHistory=reject;}));
+    const conversation={lead:{id:'atual'},req:1,pending:false,historyKey:'carregado'};
+    const refresh=runtime.refreshConversation(conversation);
+    if(scenario.old)runtime.switchConversation();
+    rejectHistory(Object.assign(new Error('Falha simulada'),{status:scenario.status}));
+    await refresh;
+    assert.equal(elements['master-data'].hidden,scenario.clears);
+    assert.equal(elements.messages.textContent,scenario.clears?'':'Histórico fictício');
+    if(scenario.clears)assert.equal(elements['master-login'].hidden,!scenario.login);
+    if(scenario.old)assert.equal(elements['conversation-live'].textContent,'');
+    if(scenario.status===503)assert.match(elements['conversation-live'].textContent,/Falha na atualização/);
+    assert.equal(conversation.pending,false);
+  }
+});
+
 test('Master esvazia os painéis e descarta resumos, notas e metas da sessão anterior',async()=>{
   const start=html.indexOf('function clearMasterSession(){');
   const reset=html.slice(start,html.indexOf('async function load(){',start));
