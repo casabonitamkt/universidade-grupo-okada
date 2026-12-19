@@ -172,6 +172,23 @@ video.media-preview{width:min(100%,580px)}
 .calendar-grid small,.calendar-grid strong{display:block}
 .calendar-grid small{color:var(--gold);font-weight:700}
 
+/* ---------- Agendas da equipe ---------- */
+.agenda-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#FBFAF6}
+.agenda-item .when{flex:none;min-width:52px;font-weight:750;color:#22392A}
+.agenda-item .what{min-width:0}
+.agenda-item .what strong{display:block}
+.agenda-item .what small{display:block;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.agenda-item .kind{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--bronze);border:1px solid var(--bronze-soft,#D9C491);border-radius:99px;padding:2px 8px}
+.agenda-item .st{margin-left:auto;flex:none;font-size:11px;font-weight:700}
+.agenda-item .st.done{color:#1E784C}.agenda-item .st.pend{color:#68705F}.agenda-item .st.late{color:var(--red)}
+.agenda-item.done .what strong{color:#68705F;text-decoration:line-through}
+#agenda-form{margin-top:18px;border-top:1px dashed var(--line);padding-top:14px}
+#agenda-form h3{margin:0 0 10px}
+.agenda-form-grid{display:grid;grid-template-columns:2fr 1fr;gap:10px 14px;margin-bottom:12px}
+#agenda-form label{display:grid;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#agenda-form .agenda-details-label{grid-column:1/-1}
+#agenda-form input,#agenda-form textarea{font:inherit;text-transform:none;letter-spacing:normal;color:var(--text)}
+
 /* ---------- Global · anúncios ---------- */
 .listing-card{display:grid;grid-template-columns:minmax(14rem,2fr) minmax(11rem,1.2fr) minmax(10rem,1fr);gap:12px;border-top:1px solid var(--line);padding:18px 0;align-items:center}
 .listing-card h3{margin:0 0 4px;font-family:var(--serif);font-size:1.05rem}
@@ -254,6 +271,36 @@ video.media-preview{width:min(100%,580px)}
 #goal-form label{display:grid;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 #goal-form .refresh{align-self:end}
 
+/* ---------- Cor por setor (camada visual — 18/12/2026) ----------
+   Pedido do Bruno: o Master do redesign (#309) ficou "muito básico"
+   (claro/neutro demais). Esta camada aplica COR COM HIERARQUIA sobre
+   a estrutura existente — nenhum layout, ordem de bloco, ID ou
+   comportamento muda; são só variáveis, filetes, bordas e barras.
+   Paleta: bronze/dourado da Casa Bonita como destaque; fundo em tom
+   quente sutil; acento por setor — verde da casa (#486247) para
+   consultoras e follow-up, dourado (#A07C2C) para o marketing,
+   bronze (#7D6234) para as metas; os semânticos seguem os da casa:
+   verde #1E784C (hoje/ok) e vermelho #B02028 (atrasado). */
+:root{--bg:#F8F2E7;--panel2:#F3ECDB;--line:#E4DCC6;--gold-strong:#A07C2C;--bronze-soft:#D9C491}
+.brand{box-shadow:inset 0 3px 0 var(--bronze)}
+.section>h2,.panel>h2{border-left:4px solid var(--bronze);padding-left:11px}
+#team-day>h2,#daily-summaries>h2,#followup>h2,#agendas>h2{border-left-color:#486247}
+#marketing>h2{border-left-color:var(--gold-strong)}
+#metas>h2{border-left-color:var(--bronze)}
+.cards .card{border-top:3px solid #486247}
+.cards .card.gold{background:linear-gradient(125deg,#FFFFFF,#F6ECD4);border-color:#D9C491;border-top-color:var(--bronze)}
+thead th{border-bottom:2px solid var(--bronze-soft)}
+#team-day .panel,#daily-summaries .panel,#followup .panel{border-top:3px solid #486247}
+#metas .panel{border-top:3px solid var(--bronze)}
+#marketing .mktm-kpi,#marketing .mktm-person{border-top:3px solid var(--gold-strong)}
+.mktm-kpi .bar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+.mktm-mbar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+.mktm-day-counter-bar i{background:linear-gradient(90deg,var(--gold-strong),#C9A86A)}
+#overview-goals p{background:#FAF3E0;border-color:#E3D3AC}
+progress{accent-color:#486247}
+.day-execution-card .day-meter-count{font-family:var(--serif);font-size:1.3rem;font-weight:700;color:#22392A;margin:2px 0 4px}
+.day-execution-card progress{display:block;width:100%;margin:6px 0}
+
 /* ---------- Responsivo ---------- */
 @media(max-width:1300px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
 @media(max-width:900px){.mktm-people{grid-template-columns:1fr}.mktm-kpis{grid-template-columns:1fr 1fr}.dsm-grid{grid-template-columns:1fr}}
@@ -298,6 +345,7 @@ video.media-preview{width:min(100%,580px)}
 <button type="button" data-view="marketing"><span class="nav-icon" aria-hidden="true">⚑ </span>Marketing · Janeiro</button>
 <button type="button" data-view="copiloto"><span class="nav-icon" aria-hidden="true">✎ </span>Copiloto · Temas e argumentos</button>
 <button type="button" data-view="calendar"><span class="nav-icon" aria-hidden="true">▦ </span>Calendário</button>
+<button type="button" data-view="agendas"><span class="nav-icon" aria-hidden="true">◱ </span>Agendas da equipe</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
 <button id="global-nav" type="button" data-view="global" hidden><span class="nav-icon" aria-hidden="true">⊕ </span>Global Digital Ventures</button>
@@ -327,7 +375,7 @@ video.media-preview{width:min(100%,580px)}
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
 <article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
-<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída. Cadastro e edição na seção Metas mensais.</p></article>
+<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída; valor de vendas = soma, em R$, dos valores de venda desses leads. Cadastro e edição na seção Metas mensais.</p></article>
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
 </section>
@@ -404,7 +452,7 @@ video.media-preview{width:min(100%,580px)}
 <label>Escopo <select id="goal-scope"><option value="loja">Loja (toda a equipe)</option><option value="consultora">Consultora</option></select></label>
 <label>Consultora <select id="goal-consultant" disabled><option value="">Selecione</option></select></label>
 <label>Mês <input type="month" id="goal-month" required></label>
-<label>Métrica <select id="goal-metric"><option value="leads_atendidos">Leads atendidos</option><option value="propostas_enviadas">Propostas enviadas</option><option value="vendas">Vendas</option></select></label>
+<label>Métrica <select id="goal-metric"><option value="leads_atendidos">Leads atendidos</option><option value="propostas_enviadas">Propostas enviadas</option><option value="vendas">Vendas</option><option value="valor_vendas">Valor de vendas</option></select></label>
 </div>
 <div class="toolbar">
 <label>Meta mensal <input type="number" id="goal-monthly" min="0" step="1" required placeholder="Ex.: 60"></label>
@@ -419,7 +467,7 @@ video.media-preview{width:min(100%,580px)}
 <article class="panel"><h3>Metas cadastradas</h3>
 <p class="note" id="goals-status" role="status">Consultando as metas…</p>
 <div class="table-wrap"><table><thead><tr><th>Escopo</th><th>Mês</th><th>Métrica</th><th>Meta mensal</th><th>Meta diária</th><th>Realizado no mês</th><th>Observação</th><th>Ações</th></tr></thead><tbody id="goals-rows"></tbody></table></div>
-<p class="note">Realizado: leads reais do CRM (sem testes) criados no mês da meta — leads atendidos = total criado; propostas = etapa atual em proposta ou além; vendas = etapa Venda concluída.</p>
+<p class="note">Realizado: leads reais do CRM (sem testes) criados no mês da meta — leads atendidos = total criado; propostas = etapa atual em proposta ou além; vendas = etapa Venda concluída; valor de vendas = soma dos valores de venda dos leads na etapa Venda concluída, exibida em R$ (a meta dessa métrica também é em reais).</p>
 </article>
 </section>
 <section id="copiloto" class="section" hidden></section>
@@ -435,6 +483,28 @@ video.media-preview{width:min(100%,580px)}
 <div class="toolbar calendar-navigation"><button type="button" class="refresh" id="calendar-prev" aria-label="Mês anterior">←</button><h2 id="calendar-month" aria-live="polite"></h2><button type="button" class="refresh" id="calendar-next" aria-label="Próximo mês">→</button><button type="button" class="refresh" id="calendar-today">Hoje</button></div>
 <p class="note" id="calendar-note"></p><div id="calendar-grid" class="calendar-grid" role="group" aria-label="Dias do mês"></div>
 <h3 id="calendar-day"></h3><div id="calendar-items" class="follow-list"></div></article></section>
+<section id="agendas" class="section" hidden>
+<h2>Agendas da equipe</h2>
+<p class="sub">Escolha a pessoa, clique no dia e crie a tarefa com horário. Ela cai na agenda dela: Kauã e Gesiel veem na tela de marketing; Aline, Juliana, Grasiele e Thiago, no bloco “Tarefas do dia” da tela deles.</p>
+<article class="panel">
+<div class="toolbar"><label for="agenda-person">Pessoa</label><select id="agenda-person" aria-label="Pessoa da agenda"></select></div>
+<div class="toolbar calendar-navigation"><button type="button" class="refresh" id="agenda-prev" aria-label="Mês anterior">←</button><h2 id="agenda-month" aria-live="polite"></h2><button type="button" class="refresh" id="agenda-next" aria-label="Próximo mês">→</button><button type="button" class="refresh" id="agenda-today">Hoje</button></div>
+<p class="note" id="agenda-note" role="status">Consultando a agenda…</p>
+<div id="agenda-grid" class="calendar-grid" role="group" aria-label="Dias do mês"></div>
+<h3 id="agenda-day-title"></h3>
+<div id="agenda-items" class="follow-list"></div>
+<form id="agenda-form">
+<h3 id="agenda-form-title">Nova tarefa neste dia</h3>
+<div class="agenda-form-grid">
+<label>Título da tarefa<input id="agenda-title" type="text" maxlength="160" required autocomplete="off"></label>
+<label>Horário<input id="agenda-time" type="time"></label>
+<label class="agenda-details-label">Detalhe<textarea id="agenda-details" rows="3" maxlength="2000"></textarea></label>
+</div>
+<button type="submit" class="refresh" id="agenda-save">Criar tarefa</button>
+<p class="note" id="agenda-form-status" role="status"></p>
+</form>
+</article>
+</section>
 <section id="results" class="section" hidden><h2>Resultados consolidados</h2><p class="note" id="result-coverage"></p><div class="cards">
 <article class="card"><span>Leads</span><strong id="result-total">—</strong></article>
 <article class="card"><span>Vendas registradas no CRM</span><strong id="result-won">—</strong></article>
@@ -570,6 +640,7 @@ function masterMediaElement(kind,url,type){
 }
 async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
   if(!messageId||!['image','audio','video','document','sticker'].includes(kind))return;
+  card.querySelector('.media-error')?.remove();
   button.disabled=true;button.textContent='Carregando mídia…';
   try{
     const token=await sessionToken();
@@ -608,7 +679,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -626,6 +697,7 @@ function setView(next){
   if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
   if(next==='calendar')renderCalendar();
+  if(next==='agendas')void loadAgenda();
 }
 let globalRequest=0, globalCursor=null, globalContact=null, globalLabel='';
 let openGlobalOnEntry=location.hash==='#global-anuncios'?'global-listings':location.hash==='#global'?'global':null;
@@ -1291,15 +1363,19 @@ function renderDayExecution(owner,records,pendingContacts){
     card.append(node('strong',consultant.full_name));
     const metrics=summarizeDayExecution(records?.[consultant.id]);
     if(metrics){
-      card.append(node('small',metrics.planned+' retornos previstos · '+metrics.done+' feitos · '+metrics.pending+' pendentes'));
+      // Medidor do dia no formato da casa: "feitos de total · Z%" + barra
+      // SEMPRE renderizada — sem retorno agendado, o medidor mostra
+      // "0 de 0 · 0%" com a barra em 0 (nunca some, nunca estima).
+      const pct=metrics.percent??0;
+      card.append(node('strong',metrics.done+' de '+metrics.planned+' · '+pct+'%','day-meter-count'));
       const progress=node('progress');
-      if(metrics.percent!==null){
-        progress.max=100;
-        progress.value=metrics.percent;
-        progress.setAttribute('aria-label','Percentual de execução de '+consultant.full_name);
-        card.append(progress);
-      }
-      card.append(node('small',metrics.percent===null?'Nenhum retorno agendado para hoje':metrics.percent+'% concluído · '+(100-metrics.percent)+'% pendente'));
+      progress.max=100;
+      progress.value=pct;
+      progress.setAttribute('aria-label','Execução do dia de '+consultant.full_name+': '+metrics.done+' de '+metrics.planned+' retornos · '+pct+'%');
+      card.append(progress);
+      card.append(node('small',metrics.planned
+        ?metrics.planned+' retornos previstos · '+metrics.done+' feitos · '+metrics.pending+' pendentes'
+        :'Nenhum retorno agendado para hoje'));
     }else if(records)card.append(node('small','Nenhum retorno agendado para hoje'));
     else card.append(node('small',dayExecutionFailed?'Sem dados no momento · falha temporária na consulta':'Consultando…'));
     const pending=pendingContacts.get(consultant.id)||0;
@@ -1428,6 +1504,146 @@ function renderCalendar(){
     return button;
   });
   $('calendar-items').replaceChildren(...(items.length?items:[node('p','Nenhum retorno registrado neste dia.','empty')]));
+}
+/* ---------- Agendas da equipe (Master cria a tarefa na agenda da pessoa) ----------
+   Leitura: RPC staff_agenda (security definer, só admin) — unifica tarefas de
+   marketing (mkt_tasks) e, das consultoras, crm_staff_tasks + retornos com o
+   nome do cliente. Escrita: insert direto via cliente, protegido pelas
+   policies de admin da migração 20261218235500 (mkt_tasks_insert_admin /
+   crm_staff_tasks_insert_admin). A supervisão NÃO passa por aqui: segue
+   somente leitura. */
+const AGENDA_TEST_PROFILE_ID='e83b95a9-49be-4577-b56e-1a57232df7ec';
+let agendaPeople=[],agendaPersonId='',agendaDay=calendarToday(),agendaItems=[],agendaLoadKey='',agendaLoading=false;
+function agendaPerson(){return agendaPeople.find(p=>p.id===agendaPersonId)||null}
+async function loadAgendaPeople(){
+  if(agendaPeople.length)return true;
+  const {data,error}=await sb.from('profiles').select('id,full_name,role')
+    .in('role',['marketing','consultant']).neq('id',AGENDA_TEST_PROFILE_ID)
+    .order('full_name',{ascending:true});
+  if(error||!data?.length)return false;
+  agendaPeople=[...data].sort((a,b)=>(a.role===b.role?0:a.role==='marketing'?-1:1)||a.full_name.localeCompare(b.full_name,'pt-BR'));
+  const select=$('agenda-person');
+  select.replaceChildren(...agendaPeople.map(p=>{
+    const option=node('option',p.full_name+(p.role==='marketing'?' · Marketing':' · Consultor(a)'));
+    option.value=p.id;
+    return option;
+  }));
+  if(!agendaPeople.some(p=>p.id===agendaPersonId))agendaPersonId=agendaPeople[0].id;
+  select.value=agendaPersonId;
+  return true;
+}
+async function loadAgenda(){
+  const personReady=await loadAgendaPeople();
+  if(!personReady){$('agenda-note').textContent='Não foi possível carregar a equipe agora.';return}
+  const person=agendaPerson();
+  if(!person)return;
+  const month=agendaDay.slice(0,7);
+  const from=month+'-01',to=month+'-'+String(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate()).padStart(2,'0');
+  const key=person.id+'|'+month;
+  if(agendaLoading||agendaLoadKey===key){renderAgenda();return}
+  agendaLoading=true;
+  $('agenda-note').textContent='Consultando a agenda de '+person.full_name+'…';
+  try{
+    const {data,error}=await sb.rpc('staff_agenda',{p_person_id:person.id,p_from:from,p_to:to});
+    if(error)throw error;
+    agendaItems=data||[];
+    agendaLoadKey=key;
+  }catch{
+    agendaItems=[];
+    $('agenda-note').textContent='Não foi possível carregar a agenda de '+person.full_name+' agora.';
+  }
+  agendaLoading=false;
+  renderAgenda();
+}
+function renderAgenda(){
+  const person=agendaPerson();
+  const first=calendarMonthDate(agendaDay),month=agendaDay.slice(0,7);
+  const days=new Date(calendarMonthDate(agendaDay,1).getTime()-86400000).getUTCDate();
+  const today=calendarToday();
+  $('agenda-month').textContent=calendarLabel.format(first);
+  const byDay=new Map();
+  for(const item of agendaItems){
+    if(!byDay.has(item.scheduled_on))byDay.set(item.scheduled_on,[]);
+    byDay.get(item.scheduled_on).push(item);
+  }
+  if(person)$('agenda-note').textContent='Agenda de '+person.full_name+' — clique num dia para ver os compromissos e criar a tarefa.';
+  const cells=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day=>node('strong',day));
+  for(let index=0;index<first.getUTCDay();index++)cells.push(node('span'));
+  for(let day=1;day<=days;day++){
+    const date=month+'-'+String(day).padStart(2,'0');
+    const count=byDay.get(date)?.length||0;
+    const button=node('button');
+    button.type='button';
+    button.setAttribute('aria-pressed',String(date===agendaDay));
+    button.setAttribute('aria-label',date.split('-').reverse().join('/')+' · '+count+' compromissos');
+    if(date===today)button.setAttribute('aria-current','date');
+    button.append(node('strong',day));
+    if(count)button.append(node('small',count));
+    button.onclick=()=>{agendaDay=date;renderAgenda();$('agenda-grid').querySelector('[aria-pressed="true"]')?.focus()};
+    cells.push(button);
+  }
+  $('agenda-grid').replaceChildren(...cells);
+  $('agenda-day-title').textContent='Compromissos de '+agendaDay.split('-').reverse().join('/');
+  $('agenda-form-title').textContent='Nova tarefa neste dia — '+agendaDay.split('-').reverse().join('/');
+  const items=[...(byDay.get(agendaDay)||[])].sort((a,b)=>String(a.scheduled_time||'99').localeCompare(String(b.scheduled_time||'99'))||String(a.title).localeCompare(String(b.title),'pt-BR'));
+  const rows=items.map(item=>{
+    const row=node('div',null,'agenda-item'+(item.done_at?' done':''));
+    const when=node('span',item.scheduled_time?item.scheduled_time.slice(0,5):'—','when');
+    const what=node('div',null,'what');
+    what.append(node('strong',item.title));
+    if(item.details)what.append(node('small',item.details));
+    const kind=node('span',item.kind==='retorno'?'Retorno':'Tarefa','kind');
+    const late=!item.done_at&&item.scheduled_on<today;
+    const st=node('span',item.done_at?'✓ Concluída':late?'Atrasada':'Pendente','st '+(item.done_at?'done':late?'late':'pend'));
+    row.append(when,what,kind,st);
+    return row;
+  });
+  $('agenda-items').replaceChildren(...(rows.length?rows:[node('p','Nenhum compromisso registrado neste dia.','empty')]));
+}
+function changeAgendaMonth(offset){
+  agendaDay=calendarMonthDate(agendaDay,offset).toISOString().slice(0,10);
+  agendaLoadKey='';
+  void loadAgenda();
+}
+async function createAgendaTask(event){
+  event.preventDefault();
+  const person=agendaPerson();
+  const title=$('agenda-title').value.trim();
+  const time=$('agenda-time').value||null;
+  const details=$('agenda-details').value.trim()||null;
+  const status=$('agenda-form-status');
+  if(!person){status.textContent='Escolha a pessoa da agenda.';return}
+  if(!title){status.textContent='Dê um título à tarefa.';return}
+  $('agenda-save').disabled=true;
+  try{
+    if(person.role==='marketing'){
+      const [{data:lastArea},{data:lastOrder}]=await Promise.all([
+        sb.from('mkt_tasks').select('area').eq('assignee_id',person.id).order('created_at',{ascending:false}).limit(1),
+        sb.from('mkt_tasks').select('sort_order').eq('assignee_id',person.id).eq('scheduled_on',agendaDay).order('sort_order',{ascending:false}).limit(1)
+      ]);
+      const {error}=await sb.from('mkt_tasks').insert({
+        assignee_id:person.id,scheduled_on:agendaDay,scheduled_time:time,
+        title,details,area:lastArea?.[0]?.area||'Marketing',
+        sort_order:(lastOrder?.[0]?.sort_order||0)+10
+      });
+      if(error)throw error;
+    }else{
+      const {data:{session}}=await sb.auth.getSession();
+      if(!session?.user?.id)throw new Error('session');
+      const {error}=await sb.from('crm_staff_tasks').insert({
+        person_id:person.id,title,details,scheduled_on:agendaDay,
+        scheduled_time:time,created_by:session.user.id
+      });
+      if(error)throw error;
+    }
+    $('agenda-title').value='';$('agenda-details').value='';$('agenda-time').value='';
+    status.textContent='Tarefa criada para '+person.full_name+' em '+agendaDay.split('-').reverse().join('/')+(time?' às '+time:'')+'.';
+    agendaLoadKey='';
+    await loadAgenda();
+  }catch{
+    status.textContent='Não foi possível criar a tarefa agora. Tente de novo.';
+  }
+  $('agenda-save').disabled=false;
 }
 function renderTeamReturns(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -1706,7 +1922,7 @@ async function load(){
 }
 
 // ===== Metas mensais e diárias (M3) — tabela crm_monthly_goals =====
-const goalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propostas enviadas',vendas:'Vendas'};
+const goalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propostas enviadas',vendas:'Vendas',valor_vendas:'Valor de vendas'};
 const goalSlugs=['aline','juliana','grasiele'];
 const goalSlugOf=c=>{const slug=(c?.full_name||'').trim().split(/\s+/)[0].normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();return goalSlugs.includes(slug)?slug:null};
 let monthlyGoals=[],goalsLoaded=false;
@@ -1726,6 +1942,25 @@ function goalCount(goal,dayOnly){
     return l.stage==='ganho';
   }).length;
 }
+// Realizado da métrica monetária valor_vendas: SOMA do sale_value (M1) dos
+// leads na etapa 'ganho', na mesma janela/regra da métrica 'vendas' acima
+// (leads reais criados no mês da meta; consultora = owner_consultant_id).
+const goalIsMoney=goal=>goal.metric==='valor_vendas';
+const goalBRL=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+function goalSum(goal,dayOnly){
+  const monthKey=String(goal.reference_month).slice(0,7);
+  return businessLeads().filter(l=>{
+    if(!l.created_at||l.stage!=='ganho')return false;
+    const created=new Date(l.created_at);
+    if(goalMonthKeyOf(created)!==monthKey)return false;
+    if(dayOnly&&goalDayKeyOf(created)!==goalDayKeyOf(new Date()))return false;
+    if(goal.scope==='consultora'&&l.owner_consultant_id!==goal.consultant_id)return false;
+    return true;
+  }).reduce((sum,l)=>sum+(Number(l.sale_value)||0),0);
+}
+// Realizado genérico: soma em R$ para valor_vendas; contagem nas demais.
+const goalDone=(goal,dayOnly)=>goalIsMoney(goal)?goalSum(goal,dayOnly):goalCount(goal,dayOnly);
+const goalFmt=(goal,v)=>goalIsMoney(goal)?goalBRL(v):String(v);
 const goalScopeLabel=g=>g.scope==='loja'?'Loja':(consultants.find(c=>c.id===g.consultant_id)?.full_name||'Consultora');
 function renderGoalsProgress(){
   const box=$('overview-goals');if(!box)return;
@@ -1735,11 +1970,16 @@ function renderGoalsProgress(){
   if(!current.length){box.replaceChildren(node('p','Nenhuma meta cadastrada para '+goalMonthLabel(mk)+'. Cadastre na seção Metas mensais.','empty'));return}
   const list=node('div');
   for(const g of current){
-    const done=goalCount(g,false),target=Number(g.monthly_target||0);
+    const done=goalDone(g,false),target=Number(g.monthly_target||0);
     const pct=target?Math.min(100,Math.round(100*done/target)):0;
     const row=node('p');
-    row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(done+' de '+target+' no mês ('+pct+'%)'));
-    if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalCount(g,true)+' de '+g.daily_target));
+    if(goalIsMoney(g)){
+      row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(goalBRL(done)+' de '+goalBRL(target)+' no mês · '+pct+'%'));
+      if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalBRL(goalDone(g,true))+' de '+goalBRL(g.daily_target)));
+    }else{
+      row.append(node('strong',goalScopeLabel(g)+' · '+goalMetrics[g.metric]+': '),document.createTextNode(done+' de '+target+' no mês ('+pct+'%)'));
+      if(g.daily_target!=null)row.append(document.createTextNode(' · hoje: '+goalCount(g,true)+' de '+g.daily_target));
+    }
     list.append(row);
   }
   box.replaceChildren(list);
@@ -1757,7 +1997,7 @@ function renderGoalsTable(){
   for(const g of sorted){
     const tr=node('tr');
     const isCurrent=String(g.reference_month).slice(0,7)===goalMonthKeyOf(new Date());
-    tr.append(td(goalScopeLabel(g)),td(goalMonthLabel(String(g.reference_month).slice(0,7))),td(goalMetrics[g.metric]||g.metric),td(g.monthly_target),td(g.daily_target==null?'—':g.daily_target),td(isCurrent?goalCount(g,false):'—'),td(g.note||'—'));
+    tr.append(td(goalScopeLabel(g)),td(goalMonthLabel(String(g.reference_month).slice(0,7))),td(goalMetrics[g.metric]||g.metric),td(goalFmt(g,g.monthly_target)),td(g.daily_target==null?'—':goalFmt(g,g.daily_target)),td(isCurrent?goalFmt(g,goalDone(g,false)):'—'),td(g.note||'—'));
     const actions=td('');
     const edit=node('button','Editar','refresh');edit.type='button';edit.onclick=()=>fillGoalForm(g);
     const del=node('button','Excluir','refresh');del.type='button';del.onclick=()=>void deleteGoal(g);
@@ -1819,6 +2059,11 @@ $('goal-form').addEventListener('submit',async event=>{
 });
 
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
+$('agenda-person').addEventListener('change',()=>{agendaPersonId=$('agenda-person').value;agendaLoadKey='';void loadAgenda()});
+$('agenda-prev').addEventListener('click',()=>changeAgendaMonth(-1));
+$('agenda-next').addEventListener('click',()=>changeAgendaMonth(1));
+$('agenda-today').addEventListener('click',()=>{agendaDay=calendarToday();agendaLoadKey='';void loadAgenda()});
+$('agenda-form').addEventListener('submit',createAgendaTask);
 $('refresh').addEventListener('click',load);
 $('view-as-marketing').addEventListener('click',event=>{event.stopPropagation();toggleMarketingMenu();});
 $('marketing-menu').addEventListener('click',()=>toggleMarketingMenu(false));
