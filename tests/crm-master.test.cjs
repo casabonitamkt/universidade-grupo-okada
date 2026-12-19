@@ -75,6 +75,36 @@ test('Master pausa a conversa antes de abrir outra seção e mantém o históric
   assert.deepEqual(calls,[history]);
 });
 
+test('Master pausa a mídia antes de liberar o arquivo ao encerrar a sessão',()=>{
+  const source=html.slice(html.indexOf('let lastGlobalUser='),html.indexOf("$('calendar-owner').addEventListener"));
+  const start=html.indexOf('function disposeMasterMedia()');
+  const cleanup=start<0?'':html.slice(start,html.indexOf('async function selectLead(',start));
+  const events=[];
+  let authChange;
+  const sb={auth:{onAuthStateChange(handler){authChange=handler;}}};
+  const mediaUrls=new Map([['video','blob:video-ficticio']]);
+  new Function('sb','mediaUrls','events',`
+    const $=()=>({});
+    const accessPanel=null,musePanel=null,view='conversations';
+    const pauseMasterMedia=()=>events.push('pausa');
+    const URL={revokeObjectURL:()=>events.push('libera')};
+    const clearGlobalActivity=()=>{},resetListings=()=>{};
+    let requestCounter=0,globalRequest=0,globalContact=null,globalLabel='';
+    let selectedLead='contato-ficticio',activeConversation={};
+    ${cleanup}
+    ${source}
+  `)(sb,mediaUrls,events);
+  const session={user:{id:'diretoria-ficticia'}};
+  authChange('INITIAL_SESSION',session);
+  authChange('TOKEN_REFRESHED',session);
+  assert.deepEqual(events,[]);
+  assert.equal(mediaUrls.size,1);
+
+  authChange('SIGNED_OUT',null);
+  assert.deepEqual(events,['pausa','libera']);
+  assert.equal(mediaUrls.size,0);
+});
+
 test('Master pausa somente o player retirado durante a atualização do histórico',async()=>{
   const historyStart=html.indexOf('let activeConversation=null;');
   const historyEnd=html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",historyStart);
@@ -203,7 +233,7 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="conversation-list"/);
   assert.match(html,/id="followup"/);
   assert.match(html,/id="result-conversion"/);
-  assert.match(html,/id="result-value-conversion-note">Sem valores registrados ainda/);
+  assert.match(html,/id="result-proposals-value-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
 test('Master exige sessão e não aceita POST',async()=>{
