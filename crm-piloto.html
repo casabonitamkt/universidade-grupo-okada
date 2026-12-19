@@ -4476,6 +4476,12 @@ async function load(){
       setSync('Atualização automática pausada: entre na sua conta.');
       return;
     }
+    // Arquiteto orçamentista (Thiago, desde 19/12/2026) não tem mais acesso
+    // a clientes: a área dele é a página de frentes (construtoras/licitações).
+    try{
+      const {data:profile}=await sb.from('profiles').select('role').eq('id',user.id).single();
+      if(profile?.role==='arquiteto'){window.location.replace('/arquiteto-tarefas.html');return;}
+    }catch{/* se a leitura do perfil falhar, segue o fluxo normal */}
     renderLeads(await loadConsultantLeads(user.id));
     void loadMyGoals(user.id);
     void loadDailyPhrase();
