@@ -110,7 +110,7 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="result-proposals-value-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
-test('Master preserva a página anterior e a posição de leitura quando chega nova mensagem',async()=>{
+test('Master atualiza as mensagens recentes enquanto a página antiga ainda está pendente',async()=>{
   const start=html.indexOf('let activeConversation=null;');
   const script=html.slice(start,html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",start));
   class Element{
@@ -137,6 +137,7 @@ test('Master preserva a página anterior e a posição de leitura quando chega n
     event_at:'2026-12-18T12:00:00Z',created_at:'2026-12-18T12:01:00.00000'+n+'Z'});
   const next={id:'3',eventAt:message(3).event_at,createdAt:message(3).created_at};
   let recent=[message(3),message(4),message(5)];
+  let finishOlder;
   const requests=[];
   const api=async url=>{
     const query=new URL(url,'https://fixture.invalid').searchParams;
@@ -144,9 +145,10 @@ test('Master preserva a página anterior e a posição de leitura quando chega n
     if(query.has('before_id')){
       assert.equal(query.get('before_id'),next.id);
       assert.equal(query.get('before_created_at'),next.createdAt);
-      return {messages:[message(1),message(2)],olderCursor:null};
+      return new Promise(resolve=>{finishOlder=()=>resolve({messages:[message(1),message(2)],olderCursor:null});});
     }
-    return {messages:recent,olderCursor:next};
+    const first=recent[0];
+    return {messages:recent,olderCursor:{id:first.id,eventAt:first.event_at,createdAt:first.created_at}};
   };
   const master=new Function('$','api','node',`
     const musePanel=null,mediaUrls=new Map(),view='conversations',labels={novo:'Novo'};
@@ -163,18 +165,37 @@ test('Master preserva a página anterior e a posição de leitura quando chega n
   assert.equal(messages.children.length,3);
   messages.scrollTop=0;
   const first=messages.children[0];
-  await button.click();
+  const older=button.click();
+  try{
+    assert.equal(button.disabled,true);
+    recent=[message(4),message(5),message(6)];
+    await master.refresh();
+    assert.deepEqual(messages.children.map(child=>child.children[1].textContent),
+      [3,4,5,6].map(n=>'Mensagem '+n));
+    assert.equal(messages.children[0],first);
+    assert.equal(messages.scrollTop,0);
+    assert.equal(button.disabled,true);
+  }finally{finishOlder();}
+  await older;
   assert.equal(messages.scrollTop,40);
   assert.equal(messages.children[2],first);
   assert.equal(button.hidden,true);
-
-  recent=[message(4),message(5),message(6)];
-  await master.refresh();
-  assert.equal(messages.scrollTop,40);
-  assert.equal(messages.children[2],first);
   assert.deepEqual(messages.children.map(child=>child.children[1].textContent),
     [1,2,3,4,5,6].map(n=>'Mensagem '+n));
   assert.deepEqual(requests,[LEAD,LEAD,LEAD]);
+
+  recent=[message(3),message(4),message(5)];
+  await master.selectLead({id:LEAD,display_name:'Contato fictício',stage:'novo'});
+  const obsolete=button.click();
+  try{
+    recent=[message(7),message(8),message(9)];
+    await master.refresh();
+  }finally{finishOlder();}
+  await obsolete;
+  assert.deepEqual(messages.children.map(child=>child.children[1].textContent),
+    [7,8,9].map(n=>'Mensagem '+n));
+  assert.equal(button.hidden,false);
+  assert.equal(button.disabled,false);
 });
 test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
