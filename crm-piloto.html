@@ -1238,12 +1238,6 @@ const isMuseSelection=()=>leads.some(lead=>lead.id===selected&&lead.source==='mu
 const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
 const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
-let museSessionUser=null;
-sb.auth.onAuthStateChange?.((event,session)=>{
-  const user=session?.user?.id||null;
-  if(event==='SIGNED_OUT'||(museSessionUser&&museSessionUser!==user))musePanel?.reset();
-  museSessionUser=user;
-});
 const fullscreenToggle=el('fullscreen-toggle');
 if(fullscreenToggle){
   fullscreenToggle.addEventListener('click',async()=>{
@@ -4479,6 +4473,12 @@ async function load(){
       setSync('Atualização automática pausada: entre na sua conta.');
       return;
     }
+    // Arquiteto orçamentista (Thiago, desde 19/12/2026) não tem mais acesso
+    // a clientes: a área dele é a página de frentes (construtoras/licitações).
+    try{
+      const {data:profile}=await sb.from('profiles').select('role').eq('id',user.id).single();
+      if(profile?.role==='arquiteto'){window.location.replace('/arquiteto-tarefas.html');return;}
+    }catch{/* se a leitura do perfil falhar, segue o fluxo normal */}
     renderLeads(await loadConsultantLeads(user.id));
     void loadMyGoals(user.id);
     void loadDailyPhrase();
@@ -4630,6 +4630,15 @@ setInterval(()=>{if(!document.hidden)load()},REFRESH_MS);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 window.addEventListener('focus',()=>{if(!document.hidden)load()});
 window.addEventListener('online',()=>load());
+let crmSessionUser=null;
+sb.auth.onAuthStateChange?.((event,session)=>{
+  const user=session?.user?.id||null;
+  if(event==='SIGNED_OUT'||(crmSessionUser&&crmSessionUser!==user)){
+    musePanel?.reset();
+    disposeMedia();
+  }
+  crmSessionUser=user;
+});
 if(isSupervision)el('back-to-master').hidden=false;
 if(isSupervision&&!demoMode){
   let supervisionUser=null;

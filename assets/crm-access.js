@@ -47,6 +47,7 @@
     $('access-master-link').hidden=!(profile.role==='admin'&&DIRECTORS.has(session.user.id));
     const wallet=$('access-wallet-link');
     if(wallet&&profile.role==='marketing'){wallet.href='/marketing-tarefas.html';wallet.textContent='Abrir minhas tarefas';}
+    if(wallet&&profile.role==='arquiteto'){wallet.href='/arquiteto-tarefas.html';wallet.textContent='Abrir minhas frentes';}
     mobilePanel?.dispose();mobilePanel=global.CrmMobile?.mount({container:$('access-mobile'),getToken:token});
   }
   function showRecovery(session){

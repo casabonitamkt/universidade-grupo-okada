@@ -501,6 +501,8 @@ test('as nove etapas do funil podem ser registradas e filtradas no CRM do consul
 
 test('consultor amplia foto PNG e fecha a prévia ao encerrar a sessão',async()=>{
   const h=harness({mediaType:'image/png'});
+  const session={user:{id:'consultor-ficticio'}};
+  h.authChange('INITIAL_SESSION',session);
   h.messages['lead-1']=[{id:'foto-documento',direction:'entrada',kind:'document',media_name:'foto.png',event_at:'2026-10-30T12:00:00Z'}];
   await settle();
   await h.elements.get('leads').children[0].onclick();
@@ -523,7 +525,12 @@ test('consultor amplia foto PNG e fecha a prévia ao encerrar a sessão',async()
   const enlarged=dialog.querySelector('img');
   assert.equal(enlarged.src,'blob:media-test');
 
+  h.authChange('TOKEN_REFRESHED',session);
+  assert.equal(dialog.open,true,'A renovação da mesma sessão preserva a imagem.');
   h.authChange('SIGNED_OUT',null);
+  assert.equal(dialog.open,false,'A foto deve fechar no evento de saída.');
+  assert.equal(enlarged.getAttribute('src'),null);
+  assert.deepEqual(h.revokedMediaUrls,['blob:media-test']);
   h.intervals[0].cb();
   await settle();
   assert.match(thread.textContent,/Selecione um contato/);
