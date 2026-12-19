@@ -6,7 +6,11 @@ on:
       - 'tests/supabase-migration-versions.test.cjs'
       - 'tests/crm-homologation-foundation.sql'
       - 'tests/crm-homologation-muse.sql'
+      - 'tests/crm-homologation-role-setup.sql'
+      - 'tests/crm-homologation-role.sql'
       - 'tests/fixtures/20261026194408_crm_zapi_piloto.sql'
+      - 'migrations/2026-11-25-crm-agenda-retornos.sql'
+      - 'migrations/2026-12-01-crm-execucao-retornos.sql'
       - 'tests/consultant-coexistence.test.cjs'
       - 'lib/consultant-coexistence.cjs'
       - '.github/workflows/supabase-migration-versions.yml'
@@ -54,3 +58,17 @@ jobs:
           fi
           grep -q 'muse_consultant_seed_mismatch' "$log"
           psql "$PGURL" -f tests/crm-homologation-muse.sql
+      - name: Replay the architect role migration and check CRM visibility
+        env:
+          PGURL: postgresql://postgres:fixture@127.0.0.1:5432/postgres
+        run: |
+          migration=supabase/migrations/20261219120000_thiago_arquiteto_orcamentista.sql
+          log="$RUNNER_TEMP/crm-architect-role.log"
+          psql "$PGURL" -f tests/crm-homologation-role-setup.sql
+          if psql "$PGURL" -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -f "$migration" > "$log" 2>&1; then
+            exit 1
+          fi
+          grep -q '22P02.*arquiteto' "$log"
+          psql "$PGURL" -v ON_ERROR_STOP=1 -c "ALTER TYPE public.app_role ADD VALUE 'arquiteto'"
+          psql "$PGURL" -v ON_ERROR_STOP=1 -f "$migration"
+          psql "$PGURL" -f tests/crm-homologation-role.sql
