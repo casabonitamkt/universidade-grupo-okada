@@ -1522,13 +1522,13 @@ function agendaPerson(){return agendaPeople.find(p=>p.id===agendaPersonId)||null
 async function loadAgendaPeople(){
   if(agendaPeople.length)return true;
   const {data,error}=await sb.from('profiles').select('id,full_name,role')
-    .in('role',['marketing','consultant']).neq('id',AGENDA_TEST_PROFILE_ID)
+    .in('role',['marketing','consultant','arquiteto']).neq('id',AGENDA_TEST_PROFILE_ID)
     .order('full_name',{ascending:true});
   if(error||!data?.length)return false;
   agendaPeople=[...data].sort((a,b)=>(a.role===b.role?0:a.role==='marketing'?-1:1)||a.full_name.localeCompare(b.full_name,'pt-BR'));
   const select=$('agenda-person');
   select.replaceChildren(...agendaPeople.map(p=>{
-    const option=node('option',p.full_name+(p.role==='marketing'?' · Marketing':' · Consultor(a)'));
+    const option=node('option',p.full_name+(p.role==='marketing'?' · Marketing':p.role==='arquiteto'?' · Arquiteto orçamentista':' · Consultor(a)'));
     option.value=p.id;
     return option;
   }));
