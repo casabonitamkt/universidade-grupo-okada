@@ -863,12 +863,13 @@ const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Cli
 let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
+  const lastCommercialAt=lead=>Date.parse(lead.crm_last_commercial_message_at??lead.last_message_at);
   const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   for(const lead of contacts){
     if(owner&&lead.owner_consultant_id!==owner)continue;
     const reasons=[];
     const folders=[];
-    const sent=Date.parse(lead.last_message_at);
+    const sent=lastCommercialAt(lead);
     if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(sent)===today)folders.push('atendidos');
     if(['ganho','perdido'].includes(lead.stage)){
       if(folders.length)tasks.push({lead,reasons,folders,priority:false,dueDate:''});
@@ -898,7 +899,7 @@ function getTeamDayTasks(contacts,today,owner,now){
       }
     }
     const waiting=lead.crm_last_message_direction==='entrada';
-    const priority=waiting&&now-Date.parse(lead.last_message_at)>=15*60*1000;
+    const priority=waiting&&now-sent>=15*60*1000;
     if(waiting)folders.push('resposta');
     if(priority)folders.push('prioridade');
     if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
@@ -909,7 +910,7 @@ function getTeamDayTasks(contacts,today,owner,now){
   }
   return tasks.sort((a,b)=>{
     if(a.priority!==b.priority)return Number(b.priority)-Number(a.priority);
-    if(a.priority)return Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at);
+    if(a.priority)return lastCommercialAt(a.lead)-lastCommercialAt(b.lead);
     if(!a.dueDate||!b.dueDate)return Number(Boolean(b.dueDate))-Number(Boolean(a.dueDate));
     return a.dueDate.localeCompare(b.dueDate);
   });
