@@ -23,6 +23,7 @@ CREATE POLICY crm_pilot_messages_owner_read ON public.crm_pilot_messages
             WHERE l.id = lead_id AND l.owner_consultant_id = (SELECT auth.uid()))
   );
 
+\ir fixtures/20261030121800_crm_pilot_consultant_workflow.sql
 \ir ../migrations/2026-11-25-crm-agenda-retornos.sql
 \ir ../migrations/2026-12-01-crm-execucao-retornos.sql
 
@@ -36,8 +37,9 @@ FROM (VALUES
 JOIN public.profiles p USING (id);
 
 INSERT INTO public.crm_pilot_messages
-  (lead_id, source, instance_id, external_message_id, direction, body)
-SELECT id, 'zapi', 'test-instance', 'test-role-' || phone, 'entrada', 'Histórico fictício'
+  (lead_id, source, instance_id, external_message_id, direction, body, event_at)
+SELECT id, 'zapi', 'test-instance', 'test-role-' || phone, 'entrada', 'Histórico fictício',
+       '2026-12-10T12:00:00Z'::timestamptz
 FROM public.crm_pilot_leads WHERE phone IN ('00000000001', '00000000002');
 
 BEGIN;

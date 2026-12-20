@@ -9,6 +9,7 @@ on:
       - 'tests/crm-homologation-role-setup.sql'
       - 'tests/crm-homologation-role.sql'
       - 'tests/fixtures/20261026194408_crm_zapi_piloto.sql'
+      - 'tests/fixtures/20261030121800_crm_pilot_consultant_workflow.sql'
       - 'migrations/2026-11-25-crm-agenda-retornos.sql'
       - 'migrations/2026-12-01-crm-execucao-retornos.sql'
       - 'tests/consultant-coexistence.test.cjs'
@@ -58,7 +59,7 @@ jobs:
           fi
           grep -q 'muse_consultant_seed_mismatch' "$log"
           psql "$PGURL" -f tests/crm-homologation-muse.sql
-      - name: Replay the architect role migration and check CRM visibility
+      - name: Replay the architect role migration and check CRM visibility and message reads
         env:
           PGURL: postgresql://postgres:fixture@127.0.0.1:5432/postgres
         run: |
