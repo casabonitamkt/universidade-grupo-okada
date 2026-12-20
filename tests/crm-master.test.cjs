@@ -74,7 +74,7 @@ test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
     assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')));
   }finally{h.restore()}
 });
-function harness(userId,view='summary',leadId,globalRows=[]){
+function harness(userId,view='summary',leadId,globalRows=[],portfolioRows){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
   const oldFetch=global.fetch;const calls=[];
@@ -91,7 +91,7 @@ function harness(userId,view='summary',leadId,globalRows=[]){
     }
     else if(['/rest/v1/gdv_contact_activity','/rest/v1/gdv_listings'].includes(u.pathname))data=globalRows;
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
-    else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
+    else if(u.pathname==='/rest/v1/crm_pilot_leads')data=portfolioRows??[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
     else if(u.pathname==='/rest/v1/crm_pilot_messages')data=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}];
     return {ok:true,json:async()=>data};
@@ -222,6 +222,36 @@ test('Master destaca proposta sem resposta pelo mesmo critério da fila do consu
     {...proposal,crm_last_message_direction:'entrada'},{...proposal,next_contact_on:'2026-12-06'},
     {...proposal,stage:'negociacao'}],'2026-12-04',THIAGO,now);
   assert.deepEqual(rows.filter(row=>row.folders.includes('propostaSemResposta')).map(row=>row.lead),[proposal]);
+});
+
+test('Master mede respostas prioritárias pela última mensagem comercial e preserva a ordem de espera',async()=>{
+  const base={stage:'negociacao',owner_consultant_id:THIAGO,last_message_at:'2026-12-19T14:58:00Z'};
+  const row=(id,direction,event_at)=>({...base,id,crm_last_message_direction:direction,commercial_message:[{direction,event_at}]});
+  const h=harness(BRUNO,'summary',undefined,[],[
+    row('second','entrada','2026-12-19T14:40:00Z'),
+    row('first','entrada','2026-12-19T14:30:00Z'),
+    row('recent','entrada','2026-12-19T14:56:00Z'),
+    {...base,id:'technical-only',crm_last_message_direction:'saida',commercial_message:[]}
+  ]);
+  try{
+    const res=mockRes();
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+    const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+    const rows=tasks(res.data.leads,'2026-12-19',THIAGO,Date.parse('2026-12-19T15:00:00Z'));
+    assert.deepEqual(rows.filter(item=>item.priority).map(item=>item.lead.id),['first','second']);
+    assert.ok(rows.some(item=>item.lead.id==='recent'&&item.folders.includes('resposta')&&!item.priority));
+    assert.ok(!rows.some(item=>item.lead.id==='technical-only'));
+    assert.equal(res.data.leads[0].last_message_at,base.last_message_at);
+
+    const params=new URL(h.calls.at(-1).url).searchParams;
+    assert.match(params.get('select'),/commercial_message:crm_pilot_messages\(direction,event_at\)/);
+    assert.equal(params.get('commercial_message.source'),'eq.zapi');
+    assert.equal(params.get('commercial_message.kind'),'not.in.(protocol,reaction,unknown)');
+    assert.equal(params.get('commercial_message.order'),'event_at.desc,created_at.desc,id.desc');
+    assert.equal(params.get('commercial_message.limit'),'1');
+  }finally{h.restore()}
 });
 
 
