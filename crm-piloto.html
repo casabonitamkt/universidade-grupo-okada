@@ -2615,7 +2615,7 @@ function getCopilotContext(){
   const context=redactCrmContext(el('ai-briefing').value.trim());
   return (purpose?purpose+'\n\n'+context:context).slice(0,4500);
 }
-let questionInFlight=false, questionView=0, lastQuestionContext=null;
+let questionInFlight=false, copilotView=0, lastQuestionContext=null;
 let currentTipFeedback=null;
 function setTipFeedback(lead, latest, kind){
   const key=kind&&lead?.id&&latest?.id?lead.id+':'+latest.id+':'+kind:null;
@@ -2746,7 +2746,7 @@ async function askCopilot(event){
   if(!selected||questionInFlight)return;
   const question=redactCrmContext(el('ai-question').value.trim());
   if(!question)return;
-  const leadId=selected, generation=questionView, history=getCopilotHistory();
+  const leadId=selected, generation=copilotView, history=getCopilotHistory();
   const context=getCopilotContext();
   const status=el('ai-question-status'), answer=el('ai-answer');
   const instruction='Pergunta do consultor: '+question+
@@ -2760,7 +2760,7 @@ async function askCopilot(event){
     const {data,error}=await sb.functions.invoke('crm-copiloto',{
       body:{briefing:instruction+'\n\n'+context.slice(0,4500-instruction.length-2)}
     });
-    if(selected!==leadId||generation!==questionView)return;
+    if(selected!==leadId||generation!==copilotView)return;
     if(history!==getCopilotHistory()||context!==getCopilotContext()){
       status.textContent='A conversa mudou. Envie a pergunta novamente para usar o contexto atualizado.';
       return;
@@ -2773,10 +2773,10 @@ async function askCopilot(event){
     answer.hidden=false;
     status.textContent='Orientação para o consultor.';
   }catch{
-    if(selected===leadId&&generation===questionView)
+    if(selected===leadId&&generation===copilotView)
       status.textContent='Não foi possível obter a orientação. Tente novamente.';
   }finally{
-    if(generation===questionView){
+    if(generation===copilotView){
       questionInFlight=false;
       el('ai-ask').disabled=!selected;
     }
@@ -2786,15 +2786,19 @@ const COPILOT_CLOSING_LOCK_NOTES={
   supervision:'Supervisão (somente leitura): a análise de fechamento é feita na tela da consultora.',
   muse:'Neste lead da ponte, o atendimento segue pelo WhatsApp da consultora. A nota de fechamento vale para as conversas conduzidas aqui no CRM.'
 };
+const COPILOT_CLOSING_RUNNING='Analisando o atendimento…';
+const copilotClosingInFlight=new Set();
 function updateCopilotClosingLock(lead){
   const button=el('copilot-closing-run');if(!button)return;
   const status=el('copilot-closing-status');
   const note=isSupervision?COPILOT_CLOSING_LOCK_NOTES.supervision
     :lead?.source==='muse'?COPILOT_CLOSING_LOCK_NOTES.muse:'';
-  button.disabled=Boolean(note);
+  const pending=copilotClosingInFlight.has(lead?.id);
+  button.disabled=!lead||Boolean(note)||pending;
   if(!status)return;
   if(note)status.textContent=note;
-  else if(Object.values(COPILOT_CLOSING_LOCK_NOTES).includes(status.textContent))status.textContent='';
+  else if(pending)status.textContent=COPILOT_CLOSING_RUNNING;
+  else if(status.textContent===COPILOT_CLOSING_RUNNING||Object.values(COPILOT_CLOSING_LOCK_NOTES).includes(status.textContent))status.textContent='';
 }
 function updateSuggestion(){
   const lead=leads.find(l=>l.id===selected);
@@ -2804,7 +2808,7 @@ function updateSuggestion(){
     copilotBusy=false;questionInFlight=false;
     el('ai-generate').textContent='✧ Gerar com IA';
     el('ai-purpose').value='resposta';
-    questionView++;
+    copilotView++;
     lastQuestionContext=null;
     el('ai-question').value='';
     el('ai-question-status').textContent='';
@@ -3097,15 +3101,19 @@ function renderCopilotClosing(data){
   if(!(data.actions_applied||[]).length)box.append(node('p','Nenhuma ação automática: a conversa não sustentou mudança de etapa nem retorno combinado.','small-note'));
 }
 el('copilot-closing-run').addEventListener('click',async()=>{
-  if(isSupervision||!selected||isMuseSelection())return;
+  if(isSupervision||!selected||isMuseSelection()||copilotClosingInFlight.has(selected))return;
   const lead=leads.find(item=>item.id===selected);if(!lead)return;
-  const button=el('copilot-closing-run'),status=el('copilot-closing-status');
-  button.disabled=true;status.textContent='Analisando o atendimento…';
+  const view=copilotView,status=el('copilot-closing-status');
+  const isCurrent=()=>selected===lead.id&&copilotView===view;
+  copilotClosingInFlight.add(lead.id);
+  updateCopilotClosingLock(lead);
   try{
     const {data:{session},error:sessionError}=await sb.auth.getSession();
+    if(!isCurrent())return;
     if(sessionError||!session?.access_token)throw new Error('Sessão expirada. Entre novamente.');
     const briefing=buildCopilotBriefing(lead);
     const {data,error}=await sb.functions.invoke('crm-copiloto',{body:{action:'fechamento',lead_id:lead.id,briefing,timing:copilotResponseTiming()}});
+    if(!isCurrent())return;
     if(error||data?.error)throw new Error('A análise não foi concluída agora. Tente novamente.');
     renderCopilotClosing(data);
     for(const a of data.actions_applied||[]){
@@ -3115,8 +3123,12 @@ el('copilot-closing-run').addEventListener('click',async()=>{
     }
     if((data.actions_applied||[]).length){copilotActionsRows=null;copilotActionsLoadedAt=0;copilotActionsSignature='';renderCopilotActions();if(typeof renderReturnAgenda==='function')renderReturnAgenda();}
     status.textContent=data.saved?'Análise registrada. A nota também entra na média do Master.':'Análise gerada, mas não foi possível registrar agora.';
-  }catch(error){status.textContent=error.message||'Falha na análise. Tente novamente.';}
-  finally{button.disabled=false;}
+  }catch(error){
+    if(isCurrent())status.textContent=error.message||'Falha na análise. Tente novamente.';
+  }finally{
+    copilotClosingInFlight.delete(lead.id);
+    if(selected===lead.id)updateCopilotClosingLock(leads.find(item=>item.id===lead.id));
+  }
 });
 el('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
 el('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
