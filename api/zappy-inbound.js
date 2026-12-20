@@ -120,11 +120,14 @@ function normalizeEvent(event, expectedInstance) {
       url:typeof m.url === 'string' ? m.url.slice(0,4096) : null
     };
   }
-  const rawTimestamp = m.timestamp || p.timestamp || event.timestamp;
-  const numericTimestamp = Number(rawTimestamp);
-  const timestamp = Number.isFinite(numericTimestamp) && numericTimestamp > 1000000000
-    ? new Date(numericTimestamp < 100000000000 ? numericTimestamp * 1000 : numericTimestamp).getTime()
-    : Date.parse(rawTimestamp || '');
+  // O eco parcial pode trazer um campo inválido junto de um horário válido em outro nível.
+  const timestamp = [m.timestamp, p.timestamp, event.timestamp].map(value => {
+    if (typeof value !== 'number' && typeof value !== 'string') return NaN;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return Date.parse(value);
+    if (numeric <= 1000000000) return NaN;
+    return new Date(numeric < 100000000000 ? numeric * 1000 : numeric).getTime();
+  }).find(Number.isFinite);
   // Um eco parcial pode trazer zero no lugar do tamanho. Só grave um tamanho confirmado.
   const mediaLength = [m.file_length, p.file_length]
     .filter(value => typeof value === 'number' || typeof value === 'string')

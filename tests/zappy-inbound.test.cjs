@@ -121,6 +121,26 @@ test('normaliza o formato oficial top-level de message.sent da Zappy', () => {
   assert.equal(value?.body, 'Resposta enviada pelo CRM');
 });
 
+test('eco parcial usa a primeira data válida para preservar o dia do atendimento', () => {
+  const messageAt = '2026-12-17T02:58:00.000Z';
+  const envelopeAt = '2026-12-17T03:14:00.000Z';
+  const event = {
+    event: 'message.sent', timestamp: Date.parse(envelopeAt) / 1000,
+    payload: {
+      instance_id: instance, message_id: 'eco-hora-ficticio', to: '5500000000000',
+      type: 'text', content: 'Resposta fictícia', timestamp: messageAt,
+      message: {type:'text', timestamp:'invalid date'},
+    },
+  };
+  assert.equal(normalizeEvent(event, instance)?.eventAt, messageAt);
+  event.payload.message.timestamp = '0';
+  assert.equal(normalizeEvent(event, instance)?.eventAt, messageAt);
+  event.payload.timestamp = 'invalid date';
+  assert.equal(normalizeEvent(event, instance)?.eventAt, envelopeAt);
+  event.payload.message.timestamp = Date.parse(messageAt);
+  assert.equal(normalizeEvent(event, instance)?.eventAt, messageAt);
+});
+
 test('recupera o texto confirmado quando o espelho de message.sent vem incompleto', () => {
   const event = {
     event: 'message.sent',
@@ -469,7 +489,10 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
 
   await t.test('preenche o texto confirmado na mesma saída e preserva horário e duplicatas', async () => {
     const id = 'fake-device-echo-later';
-    assert.equal((await deliver(incompleteEcho(id))).body.status, 'stored');
+    const partial = incompleteEcho(id);
+    partial.payload.timestamp = partial.payload.message.timestamp;
+    partial.payload.message.timestamp = 'invalid date';
+    assert.equal((await deliver(partial)).body.status, 'stored');
     const stored = { ...saved.get(id) };
     assert.equal((await deliver(confirmEcho(id, ' '))).body.status, 'duplicate');
     assert.deepEqual(saved.get(id), stored);
