@@ -372,10 +372,13 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       const record = [...saved.values()].find(row => 'eq.' + row.id === url.searchParams.get('id'));
       assert.equal(url.searchParams.get('lead_id'), 'eq.' + record.lead_id);
       assert.equal(url.searchParams.get('direction'), 'eq.saida');
-      assert.equal(url.searchParams.get('kind'), 'eq.unknown');
       assert.equal(record.direction, 'saida');
-      assert.equal(record.kind, 'unknown');
+      assert.equal(url.searchParams.get('kind'), 'eq.' + record.kind);
       const changes = JSON.parse(options.body);
+      if (record.kind !== 'unknown') {
+        assert.equal(url.searchParams.get('body'), 'eq.' + record.body);
+        assert.deepEqual(Object.keys(changes), ['body']);
+      }
       completions.push(record.external_message_id);
       Object.assign(record, changes);
       return Response.json([{ id: record.id }]);
@@ -621,6 +624,30 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(media.get(initial.id).media_type, 'video');
     assert.equal(writes.filter(value => value === id).length, 1);
     assert.equal(completions.filter(value => value === id).length, 1);
+  });
+
+  await t.test('completa a legenda tardia de um vídeo já identificado sem regravar o anexo', async () => {
+    const id = 'fixture-video-legenda-tardia';
+    const initialEcho = incompleteEcho(id);
+    Object.assign(initialEcho.payload.message, {
+      type: 'video', filename: 'demonstracao.mp4', mimetype: 'video/mp4', file_length: 1024,
+      direct_path: '/video-ficticio', media_key: 'fixture-media-key'
+    });
+    assert.equal((await deliver(initialEcho)).body.status, 'stored');
+    const initial = { ...saved.get(id) };
+    const attachment = structuredClone(media.get(initial.id));
+    const confirmation = { event: 'message.sent', payload: {
+      instance_id: instance, source: 'device', message_id: id, to: phone,
+      type: 'video', caption: 'Legenda fictícia confirmada', timestamp: '2026-12-12T18:16:00Z'
+    } };
+
+    assert.equal((await deliver(confirmation)).body.status, 'enriched');
+    assert.deepEqual(saved.get(id), { ...initial, body: 'Legenda fictícia confirmada' });
+    assert.deepEqual(media.get(initial.id), attachment);
+    confirmation.payload.caption = 'Outra legenda em um reenvio';
+    assert.equal((await deliver(confirmation)).body.status, 'duplicate');
+    assert.deepEqual(saved.get(id), { ...initial, body: 'Legenda fictícia confirmada' });
+    assert.equal(writes.filter(value => value === id).length, 1);
   });
 });
 

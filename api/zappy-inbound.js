@@ -17,6 +17,7 @@ const MAX_BODY = 256 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const LEGACY_STORE = 'Casa Bonita - piloto';
 const DEFAULT_CONSULTANT_STORE = 'Casa Bonita';
+const MEDIA_KINDS = new Set(['image', 'audio', 'video', 'document', 'sticker']);
 
 // Monta o mapa instance_id -> rota a partir das envs. Entradas inválidas
 // são ignoradas (com aviso sem dados sensíveis) sem derrubar as demais.
@@ -109,7 +110,7 @@ function normalizeEvent(event, expectedInstance) {
   const rawName = m.filename || p.filename;
   const mediaName = typeof rawName === 'string' ? rawName.slice(0, 180) : null;
   let mediaDownload = null;
-  if (['image','audio','video','document','sticker'].includes(kind) &&
+  if (MEDIA_KINDS.has(kind) &&
       typeof m.direct_path === 'string' && m.direct_path.startsWith('/') && m.direct_path.length <= 4096 &&
       typeof m.media_key === 'string' && m.media_key.trim() && m.media_key.length <= 1024) {
     mediaDownload = {
@@ -185,25 +186,32 @@ function assertOwner(lead, config) {
 }
 async function findMessage(message, config) {
   return supabase('crm_pilot_messages?' + new URLSearchParams({
-    select: 'id,lead_id,direction,kind', source: 'eq.zapi', instance_id: 'eq.' + message.instanceId,
+    select: 'id,lead_id,direction,kind,body', source: 'eq.zapi', instance_id: 'eq.' + message.instanceId,
     external_message_id: 'eq.' + message.messageId, limit: '1'
   }), { method: 'GET' }, config);
 }
 async function completeOutboundMessage(record, message, leadId, config) {
-  const confirmedText = message.kind === 'text' && Boolean(message.body.trim());
-  if (message.direction !== 'saida' || (!confirmedText && !message.mediaDownload) ||
-      record.lead_id !== leadId || record.direction !== 'saida' || record.kind !== 'unknown') return 'duplicate';
+  if (message.direction !== 'saida' || record.lead_id !== leadId || record.direction !== 'saida') return 'duplicate';
+  const hasBody = Boolean(message.body.trim());
+  const confirmedText = message.kind === 'text' && hasBody;
+  const completesUnknown = record.kind === 'unknown' && (confirmedText || message.mediaDownload);
+  const fillsCaption = record.kind === message.kind && MEDIA_KINDS.has(record.kind) &&
+    hasBody && typeof record.body === 'string' && !record.body.trim();
+  if (!completesUnknown && !fillsCaption) return 'duplicate';
 
   // O primeiro evento confirmado completa o registro sem alterar seu horário.
-  const updated = await supabase('crm_pilot_messages?' + new URLSearchParams({
-    id: 'eq.' + record.id, lead_id: 'eq.' + leadId, direction: 'eq.saida', kind: 'eq.unknown', select: 'id'
-  }), {
+  const filters = new URLSearchParams({
+    id: 'eq.' + record.id, lead_id: 'eq.' + leadId, direction: 'eq.saida', kind: 'eq.' + record.kind, select: 'id'
+  });
+  if (fillsCaption) filters.set('body', 'eq.' + record.body);
+  const fields = completesUnknown ? {
+    kind: message.kind,
+    ...(message.body ? { body: message.body } : {}),
+    ...(message.mediaName ? { media_name: message.mediaName } : {})
+  } : { body: message.body };
+  const updated = await supabase('crm_pilot_messages?' + filters, {
     method: 'PATCH', headers: { Prefer: 'return=representation' },
-    body: JSON.stringify({
-      kind: message.kind,
-      ...(message.body ? { body: message.body } : {}),
-      ...(message.mediaName ? { media_name: message.mediaName } : {})
-    })
+    body: JSON.stringify(fields)
   }, config);
   return updated.length ? 'enriched' : 'duplicate';
 }
