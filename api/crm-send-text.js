@@ -104,13 +104,21 @@ module.exports=async function handler(req,res){
     if(error.status===409){
       try{
         const [existing]=await storage(cfg.db,cfg.service,'crm_pilot_outbox?'+new URLSearchParams({
-          select:'status,lead_id,error_code',owner_consultant_id:'eq.'+userId,
+          select:'status,lead_id,error_code,external_message_id',owner_consultant_id:'eq.'+userId,
           client_request_id:'eq.'+requestId,limit:'1'
         }));
         if(existing?.lead_id===leadId){
           if(existing.status==='failed')return rejectedSend(res,existing.error_code==='zappy_429');
           if(existing.status==='unknown')return uncertainSend(res);
-          return res.status(200).json({status:existing.status==='sent'?'already_sent':'already_processing'});
+          if(existing.status==='sent'){
+            const history=existing.external_message_id?await storage(cfg.db,cfg.service,'crm_pilot_messages?'+new URLSearchParams({
+              select:'id',lead_id:'eq.'+leadId,source:'eq.zapi',instance_id:'eq.'+cfg.instance,
+              external_message_id:'eq.'+existing.external_message_id,direction:'eq.saida',kind:'eq.text',limit:'1'
+            })).catch(()=>[]):[];
+            if(history?.length)return res.status(200).json({status:'already_sent'});
+            return res.status(202).json({status:'sent_unconfirmed_in_crm'});
+          }
+          return res.status(200).json({status:'already_processing'});
         }
       }catch{}
       return res.status(409).json({error:'request_conflict'});

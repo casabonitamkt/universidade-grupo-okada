@@ -283,6 +283,15 @@
     .architect-today-actions a.workspace-button{text-decoration:none;display:inline-flex;align-items:center}
     .architect-today-suggestion{margin-top:8px;display:grid;gap:6px}
     .architect-today-suggestion textarea{width:100%;background:#FFFFFF;border:1px solid #CED5C8;border-radius:8px;padding:9px;font:inherit;font-size:14.5px;color:#273328;resize:vertical}
+    .architect-prospect{margin-top:8px;display:grid;gap:6px;border-top:1px dashed #CED5C8;padding-top:8px;text-align:left}
+    .architect-prospect-title{font-size:12.5px;font-weight:700;letter-spacing:.03em;color:#486247;text-transform:uppercase}
+    .architect-prospect-summary{color:#4C594D;font-size:12.5px;line-height:1.45}
+    .architect-prospect textarea{width:100%;background:#F7F9F5;border:1px solid #CED5C8;border-radius:8px;padding:9px;font:inherit;font-size:14.5px;color:#273328;resize:vertical}
+    .architect-prospect-actions{display:flex;flex-wrap:wrap;gap:8px}
+    .architect-prospect-actions a.workspace-button{text-decoration:none;display:inline-flex;align-items:center}
+    #architect-list .architect-prospect{max-width:560px}
+    .architect-instagram{color:#486247;font-weight:600;font-size:13px;text-decoration:none}
+    .architect-instagram:hover{text-decoration:underline}
     .copilot-actions{margin-bottom:14px}
     .copilot-action-card{cursor:default;text-align:left}
     .followup-item{background:#FFFFFF;border:1px solid #CED5C8;border-radius:9px;padding:11px;color:#273328;text-align:left;cursor:pointer;display:grid;gap:3px}
@@ -342,8 +351,14 @@
     .media-pdf-preview{width:100%;height:clamp(200px,40dvh,380px)}
     audio.media-preview{width:min(100%,460px)}
     #conversation-tools-panel{position:static;width:auto;min-width:0;min-height:0;overflow:auto}
+    /* Lista de conversas mais larga (18/12/2026, pedido do Bruno): a lista
+       ficava limitada a 240px com o painel aberto e os nomes dos clientes
+       cortavam. O espaço sai do painel central. */
     @media(min-width:1101px){
-      .layout:has(>#conversation-tools-panel:not([hidden])){grid-template-columns:clamp(170px,20%,240px) minmax(0,1fr) clamp(245px,28%,340px);grid-template-rows:minmax(0,1fr)}
+      .layout:has(>#conversation-tools-panel:not([hidden])){grid-template-columns:clamp(305px,26%,350px) minmax(0,1fr) clamp(245px,28%,340px);grid-template-rows:minmax(0,1fr)}
+    }
+    @media(min-width:1101px) and (max-width:1249px){
+      .layout:has(>#conversation-tools-panel:not([hidden])){grid-template-columns:clamp(265px,27%,320px) minmax(0,1fr) clamp(230px,26%,300px)}
     }
     @media(max-width:1100px){
       .layout:has(>#conversation-tools-panel:not([hidden])){height:auto}
@@ -396,7 +411,7 @@
 .calendar-marker.is-late{color:var(--cb-red);font-weight:600}
 .calendar-marker.is-today{color:#9A6206;font-weight:600}
     /* Central de conversas Casa Bonita */
-    .layout:not([hidden]){gap:0;border:1px solid #d7dccf;border-radius:18px;overflow:hidden;background:white;grid-template-columns:clamp(248px,29%,340px) minmax(0,1fr)}
+    .layout:not([hidden]){gap:0;border:1px solid #d7dccf;border-radius:18px;overflow:hidden;background:white;grid-template-columns:clamp(290px,30%,350px) minmax(0,1fr)}
     .layout>.box{border:0;border-radius:0;padding:0;background:#fff}
     .layout>.contacts-box{border-right:1px solid #e2e6dd;overflow:hidden}
     .inbox-head{padding:20px 18px 13px;border-bottom:1px solid #e9ebe4}
@@ -419,7 +434,8 @@
     .lead:nth-child(3n+2) .inbox-avatar{background:#f1e6d3;color:#624a30}
     .lead:nth-child(3n+3) .inbox-avatar{background:#e5e8ee;color:#414f65}
     .inbox-row{display:grid;gap:3px;min-width:0}
-    .layout .lead-name{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .layout .lead-top{min-width:0}
+    .layout .lead-name{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto}
     .layout .lead-time{flex-shrink:0;font-size:12.5px;color:#526152}
     .layout .lead-preview{font-size:13.5px;color:#505c50;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .layout .lead-stage{margin:0;font-size:12.5px}
@@ -500,6 +516,17 @@
     .day-column .followup-item small{font-size:.92rem;color:#535E53;line-height:1.45}
     .day-next{font-weight:650;font-size:.97rem;color:#273328}
     .day-next.is-overdue{display:block;background:var(--cb-red-bg);color:var(--cb-red);font-weight:750;border-radius:8px;padding:6px 9px}
+    /* Tarefas do dia (crm_staff_tasks): cartão com ação de concluir à direita */
+    .staff-task-item{border-radius:13px;padding:13px 14px;gap:5px;border-color:#D8E0D2;box-shadow:0 1px 2px rgba(32,42,34,.04);cursor:default;display:flex;align-items:flex-start;gap:10px;text-align:left}
+    .staff-task-item .staff-task-main{min-width:0;display:grid;gap:3px}
+    .staff-task-item strong{font-size:1.05rem}
+    .staff-task-item small{font-size:.92rem;color:#535E53;line-height:1.45}
+    .staff-task-item .staff-task-meta{font-weight:650;font-size:.9rem;color:#273328}
+    .staff-task-item .staff-task-meta.is-overdue{display:inline-block;background:var(--cb-red-bg);color:var(--cb-red);font-weight:750;border-radius:8px;padding:4px 8px}
+    .staff-task-item.is-done strong{color:#68705F;text-decoration:line-through}
+    .staff-task-btn{flex:none;border:1px solid #486247;background:#486247;color:#fff;border-radius:99px;padding:7px 14px;font-weight:700;cursor:pointer}
+    .staff-task-btn.reopen{background:#fff;color:#486247}
+    .staff-task-btn:disabled{opacity:.55;cursor:default}
     /* Chips de etapa e selos nas cores do desenho aprovado */
     .day-chip{padding:3px 9px;font-weight:700;font-size:12px;letter-spacing:.03em}
     .day-chip[data-stage="novo"]{background:var(--cb-blue-bg);color:var(--cb-blue)}
@@ -536,7 +563,8 @@
     .calendar-grid button{border-radius:11px;min-height:56px;padding:6px 4px}
     .calendar-grid button[aria-current="date"]{background:var(--cb-red-bg);border-color:var(--cb-red);color:var(--cb-red)}
     /* Lista de conversas: etapa como selo */
-    .layout .lead-stage{display:inline-block;background:#EDF1EA;color:#486247;border-radius:99px;padding:1px 8px;font-weight:650}
+    .layout .lead-stage{display:inline-flex;flex-wrap:wrap;align-items:center;gap:1px 6px;max-width:100%;background:#EDF1EA;color:#486247;border-radius:99px;padding:1px 8px;font-weight:650}
+    .layout .lead-stage .crm-muse-test{white-space:nowrap}
     @media(max-width:740px){
       .today-queue-panel{padding:16px}
       #daily-phrase{padding:12px 14px}
@@ -617,6 +645,20 @@
           <div class="day-column"><h3><span class="day-dot is-today" aria-hidden="true"></span>Hoje <span id="day-count-today" class="day-count"></span></h3><div id="day-col-today" class="followup-list"><p class="day-empty">Nada para hoje por aqui.</p></div></div>
           <div class="day-column"><h3><span class="day-dot is-next" aria-hidden="true"></span>Próximas <span id="day-count-next" class="day-count"></span></h3><div id="day-col-next" class="followup-list"><p class="day-empty">Nenhuma próxima pendência.</p></div></div>
         </div>
+      </section>
+      <section id="staff-tasks" class="today-queue-panel staff-tasks" aria-labelledby="staff-tasks-heading">
+        <div class="day-start-head">
+          <div>
+            <h2 id="staff-tasks-heading">Tarefas do dia</h2>
+            <p id="staff-tasks-status" class="small-note" role="status">Tarefas que a direção colocou na sua agenda.</p>
+          </div>
+        </div>
+        <div class="day-counter" id="staff-tasks-counter">
+          <div class="day-counter-head"><span>Concluídas hoje</span><strong id="staff-tasks-count">Consultando…</strong></div>
+          <div class="day-progress day-counter-bar" role="progressbar" aria-label="Tarefas do dia concluídas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="staff-tasks-bar"></span></div>
+          <p class="small-note" id="staff-tasks-note"></p>
+        </div>
+        <div id="staff-tasks-list" class="followup-list"><p class="day-empty">Consultando suas tarefas…</p></div>
       </section>
       <section id="my-goals" class="today-queue-panel" hidden aria-labelledby="my-goals-heading">
         <h2 id="my-goals-heading">Suas metas do mês</h2>
@@ -1439,11 +1481,113 @@ async function loadDayReturns(today){
   dayReturnsLoading=false;
   renderDayReturns();
 }
+/* Tarefas do dia: as tarefas genéricas que a direção cria para a pessoa na
+   área "Agendas da equipe" do Master (tabela crm_staff_tasks, migração
+   20261218235500). O contador é SÓ das tarefas de hoje, no formato da casa
+   ("feitos de total · Z%" + barra, sempre visível — inclusive "0 de 0 · 0%");
+   pendentes de dias anteriores aparecem no topo da lista com a data, fora do
+   contador. Concluir/reabrir é pelas RPCs crm_complete_staff_task /
+   crm_reopen_staff_task (a tabela não tem policy de UPDATE — mesmo desenho
+   dos retornos). Na supervisão o bloco é somente leitura, sem botões. */
+let staffTasksState={key:'',status:'idle',todayRows:[],overdueRows:[]},staffTasksLoading=false,staffTasksLoadedAt=0;
+function renderStaffTasks(){
+  const count=el('staff-tasks-count'),bar=el('staff-tasks-bar'),note=el('staff-tasks-note'),list=el('staff-tasks-list'),status=el('staff-tasks-status');
+  if(!count||!bar||!note||!list)return;
+  const state=staffTasksState;
+  if(state.status==='ok'){
+    const total=state.todayRows.length,done=state.todayRows.filter(row=>row.done_at).length;
+    const pct=total?Math.round(100*done/total):0;
+    count.textContent=done+' de '+total+' · '+pct+'%';
+    bar.style.width=pct+'%';
+    if(bar.parentElement)bar.parentElement.setAttribute('aria-valuenow',String(pct));
+    note.textContent=state.overdueRows.length
+      ?state.overdueRows.length+' tarefa(s) atrasada(s) pendente(s) — ela(s) aparece(m) no topo da lista.'
+      :(total?(done>=total?'Todas as tarefas de hoje foram concluídas.':'Falta(m) '+(total-done)+' tarefa(s) para fechar o dia.'):'Nenhuma tarefa marcada para hoje.');
+    if(status)status.textContent=isSupervision?'Tarefas que a direção colocou na agenda — supervisão, somente leitura.':'Tarefas que a direção colocou na sua agenda.';
+    const renderRow=(row,overdue)=>{
+      const card=node('article','');
+      card.className='followup-item staff-task-item'+(row.done_at?' is-done':'');
+      const main=node('div','');main.className='staff-task-main';
+      main.append(node('strong',row.title));
+      const metaParts=[];
+      if(overdue)metaParts.push('Atrasada · '+row.scheduled_on.split('-').reverse().join('/'));
+      if(row.scheduled_time)metaParts.push('Horário: '+row.scheduled_time.slice(0,5));
+      if(row.done_at)metaParts.push('Concluída');
+      if(metaParts.length){const meta=node('span',metaParts.join(' · '));meta.className='staff-task-meta'+(overdue&&!row.done_at?' is-overdue':'');main.append(meta);}
+      if(row.details)main.append(node('small',row.details));
+      card.append(main);
+      if(!isSupervision){
+        const btn=node('button',row.done_at?'↩ Reabrir':'Concluir');
+        btn.type='button';
+        btn.className='staff-task-btn'+(row.done_at?' reopen':'');
+        btn.addEventListener('click',()=>{btn.disabled=true;void actStaffTask(row.done_at?'crm_reopen_staff_task':'crm_complete_staff_task',row);});
+        card.append(btn);
+      }
+      return card;
+    };
+    const rows=[...state.overdueRows.map(row=>renderRow(row,true)),...state.todayRows.map(row=>renderRow(row,false))];
+    const empty=node('p','Nenhuma tarefa por aqui.');empty.className='day-empty';
+    list.replaceChildren(...(rows.length?rows:[empty]));
+  }else if(state.status==='error'){
+    count.textContent='—';
+    bar.style.width='0%';
+    note.textContent='Não foi possível carregar as tarefas de hoje.';
+    const empty=node('p','Não foi possível carregar as tarefas de hoje.');empty.className='day-empty';
+    list.replaceChildren(empty);
+  }else{
+    count.textContent='Consultando…';
+    note.textContent='';
+  }
+}
+async function loadStaffTasks(today){
+  const owner=isSupervision?(supervisionId||''):dayOwnerId;
+  const key=today+'|'+owner;
+  if(staffTasksLoading)return;
+  if(!owner){
+    if(!isSupervision){renderStaffTasks();return;}
+    if(staffTasksState.key!==key||staffTasksState.status!=='ok'){staffTasksState={key,status:'ok',todayRows:[],overdueRows:[]};}
+    renderStaffTasks();
+    return;
+  }
+  if(staffTasksState.key===key&&staffTasksState.status==='ok'&&Date.now()-staffTasksLoadedAt<(isSupervision?REFRESH_MS:60000)){renderStaffTasks();return;}
+  staffTasksLoading=true;
+  if(staffTasksState.key!==key)staffTasksState={key,status:'loading',todayRows:[],overdueRows:[]};
+  renderStaffTasks();
+  try{
+    const {data,error}=await sb.from('crm_staff_tasks')
+      .select('id,title,details,scheduled_on,scheduled_time,done_at')
+      .eq('person_id',owner).lte('scheduled_on',today)
+      .order('scheduled_on',{ascending:true}).order('scheduled_time',{ascending:true,nullsFirst:false}).limit(500);
+    if(error)throw error;
+    const rows=data||[];
+    staffTasksState={key,status:'ok',
+      todayRows:rows.filter(row=>row.scheduled_on===today),
+      overdueRows:rows.filter(row=>row.scheduled_on<today&&!row.done_at)};
+    staffTasksLoadedAt=Date.now();
+  }catch{
+    staffTasksState={key,status:'error',todayRows:[],overdueRows:[]};
+  }
+  staffTasksLoading=false;
+  renderStaffTasks();
+}
+async function actStaffTask(rpc,task){
+  try{
+    const {data,error}=await sb.rpc(rpc,{task_id:task.id});
+    if(error||!data)throw new Error('staff_task_action_failed');
+    staffTasksLoadedAt=0;
+    staffTasksState={...staffTasksState,status:'loading'};
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+    await loadStaffTasks(today);
+  }catch{
+    renderStaffTasks();
+  }
+}
 function renderDayStart(today){
   const section=el('day-start');
   section.hidden=false;
   if(!isSupervision&&!dayNameRequested){dayNameRequested=true;void loadDayConsultantName();}
   void loadDayReturns(today);
+  void loadStaffTasks(today);
   const now=Date.now();
   const hour=Number(new Intl.DateTimeFormat('pt-BR',{hour:'numeric',hour12:false,timeZone:'America/Sao_Paulo'}).format(now));
   const greeting=(hour<12?'Bom dia':hour<18?'Boa tarde':'Boa noite')+(dayConsultantName?', '+dayConsultantName:'')+'!';
@@ -1557,7 +1701,7 @@ async function loadArchitectsToday(owner){
   architectsTodayLoading=true;
   try{
     const {data,error}=await sb.from('architect_portfolio')
-      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect')
+      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect,prospect_message,research_summary,instagram_url')
       .eq('consultant_id',owner).order('architect_name').limit(500);
     if(error)throw error;
     architectsTodayRows=data||[];
@@ -1567,6 +1711,74 @@ async function loadArchitectsToday(owner){
     if(!architectsTodayRows)architectsTodayRows=[];
   }
   architectsTodayLoading=false;
+}
+/* Mensagem de prospecção pesquisada (architect_portfolio.prospect_message,
+   gravada pela Muse a partir da pesquisa pública de cada arquiteto, com o
+   resumo em research_summary). É a mensagem pronta e personalizada: a tela
+   mostra o texto completo e exato, com Copiar e Enviar no WhatsApp — o
+   envio continua sendo um ato manual da consultora. Sem mensagem gravada,
+   a seção simplesmente não aparece. */
+function architectProspectWhatsAppUrl(row,message){
+  const digits=String(row.phone||'').replace(/\D/g,'');
+  if(digits.length<10)return null;
+  const fullPhone=digits.startsWith('55')?digits:'55'+digits;
+  return 'https://wa.me/'+fullPhone+'?text='+encodeURIComponent(message);
+}
+/* Instagram do arquiteto (architect_portfolio.instagram_url, gravado pela
+   Muse a partir da pesquisa pública): link clicável com o @, para a
+   consultora olhar o perfil antes de conversar. Sem Instagram gravado (ou
+   com valor fora do formato de perfil), nada é mostrado — sem placeholder. */
+function architectInstagramLink(row){
+  const url=String(row&&row.instagram_url||'').trim();
+  const match=/^https:\/\/(?:www\.)?instagram\.com\/([A-Za-z0-9._]+)\/?$/.exec(url);
+  if(!match)return null;
+  const link=node('a','@'+match[1]);
+  link.className='architect-instagram';
+  link.href=url;
+  link.target='_blank';link.rel='noopener';
+  link.setAttribute('aria-label','Abrir o Instagram de '+row.architect_name+' (@'+match[1]+') em nova aba');
+  return link;
+}
+function architectProspectBlock(row){
+  const message=String(row&&row.prospect_message||'');
+  if(!message.trim())return null;
+  const block=node('div','');
+  block.className='architect-prospect';
+  const title=node('span','Mensagem de prospecção pronta');
+  title.className='architect-prospect-title';
+  block.append(title);
+  const summary=String(row.research_summary||'').trim();
+  if(summary){
+    const summaryNode=node('span',summary);
+    summaryNode.className='architect-prospect-summary';
+    block.append(summaryNode);
+  }
+  const area=node('textarea','');
+  area.value=message;
+  area.readOnly=true;
+  area.rows=Math.min(10,Math.max(4,message.split('\n').length+Math.ceil(message.length/70)));
+  area.setAttribute('aria-label','Mensagem de prospecção para '+row.architect_name);
+  const actions=node('div','');
+  actions.className='architect-prospect-actions';
+  const copy=node('button','Copiar mensagem');
+  copy.type='button';copy.className='panel-button';
+  copy.addEventListener('click',async()=>{
+    try{await navigator.clipboard.writeText(message);copy.textContent='Copiado ✓';}
+    catch{copy.textContent='Selecione o texto e copie';if(typeof area.select==='function'){area.focus();area.select();}}
+    setTimeout(()=>{copy.textContent='Copiar mensagem'},2400);
+  });
+  actions.append(copy);
+  const waUrl=architectProspectWhatsAppUrl(row,message);
+  if(waUrl){
+    const wa=node('a','Enviar no WhatsApp');
+    wa.className='workspace-button';
+    wa.href=waUrl;
+    wa.target='_blank';wa.rel='noopener';
+    wa.setAttribute('aria-label','Abrir WhatsApp de '+row.architect_name+' com a mensagem de prospecção preenchida');
+    actions.append(wa);
+  }
+  block.append(area,actions,node('small','Mensagem personalizada da pesquisa: o envio é manual, pelo seu WhatsApp.'));
+  return block;
 }
 function architectSuggestedMessage(row){
   const consultant=dayConsultantName?dayConsultantName+', consultora':'Consultora';
@@ -1658,7 +1870,12 @@ function architectTodayCard(row,today){
   register.disabled=doneToday;
   register.addEventListener('click',()=>{void recordArchitectTodayContact(row,register);});
   actions.append(wa,suggest,register);
-  card.append(head,node('small',meta),node('small',doneToday?'Contato feito hoje.':'Contato de hoje na rotação do mês.'),actions,box);
+  card.append(head);
+  const igLink=architectInstagramLink(row);
+  if(igLink)card.append(igLink);
+  card.append(node('small',meta),node('small',doneToday?'Contato feito hoje.':'Contato de hoje na rotação do mês.'),actions,box);
+  const prospectBlock=architectProspectBlock(row);
+  if(prospectBlock)card.append(prospectBlock);
   return card;
 }
 function renderArchitectsToday(today){
@@ -2215,12 +2432,14 @@ function followUpGuidance(now,lastEventAt){
 // objeções gerenciáveis pelo Master, com vigência). Sem a tabela, o checklist
 // usa a lista de reserva do assets/crm-checklist.js.
 let copilotConfig={topics:null,arguments:null,objections:null};
-let copilotLogId=null;
+let copilotSuggestionLog=null;
 // Varredura automática do Copiloto (decisão do Bruno, 18/12/2026): ao abrir
 // uma conversa, o painel já apresenta contexto, onde a conversa parou e a
 // sugestão gerada uma única vez. Estes mapas guardam, por conversa, a
 // sugestão já gerada (para não repetir custo a cada abertura) e a
-// qualificação recebida da Muse nos leads da ponte.
+// qualificação recebida da Muse nos leads da ponte. O cache guarda também
+// o registro (log) da sugestão, para a confirmação de uso cair sempre no
+// registro da sugestão exibida, mesmo quando ela vem do cache.
 const copilotSuggestionCache=new Map();
 const copilotQualificationCache=new Map();
 function effectiveCopilotItems(items){return typeof crmCopilotEffectiveItems==='function'?crmCopilotEffectiveItems(items||[]):[]}
@@ -2248,16 +2467,22 @@ async function loadCopilotConfig(){
 }
 void loadCopilotConfig();
 async function logCopilotGeneration(leadId,purpose){
-  copilotLogId=null;
-  if(isSupervision)return;
+  if(isSupervision)return null;
   try{
     const {data,error}=await sb.from('crm_copilot_generations')
       .insert({lead_id:leadId,purpose,outcome:'gerada'}).select('id').single();
-    if(!error&&data)copilotLogId=data.id;
+    if(!error&&data)return data.id;
   }catch{/* a medição nunca bloqueia o atendimento */}
+  return null;
 }
-async function markCopilotOutcome(outcome){
-  const id=copilotLogId;copilotLogId=null;
+async function markCopilotOutcome(log,outcome){
+  if(!log||log.reported)return;
+  if(outcome==='descartada'&&log.copyPending){
+    log.discardAfterCopy=true;
+    return;
+  }
+  log.reported=true;
+  const id=await log.idPromise;
   if(!id)return;
   try{await sb.from('crm_copilot_generations').update({outcome}).eq('id',id);}catch{}
 }
@@ -2268,7 +2493,12 @@ function copilotCollectionFacts(){
   const incoming=renderedMessages.filter(row=>row.direction==='entrada');
   const incomingText=incoming.map(row=>row.content||'').join('\n');
   const normalized=incomingText.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-  const material=incoming.some(row=>row.mediaKind==='image'||row.mediaKind==='document');
+  const attachments=[];
+  if(incoming.some(row=>row.mediaKind==='image'))attachments.push('imagem');
+  if(incoming.some(row=>row.mediaKind==='document'))attachments.push('documento');
+  const attachmentState=attachments.length
+    ? 'O histórico registra '+attachments.join(' e ')+' do cliente.'
+    : 'O histórico consultado não registra imagem ou documento do cliente.';
   const dimensions=/\b\d+(?:[.,]\d+)?\s*(?:m|cm|metros?|centimetros?)\b/.test(normalized);
   const deadline=/(?:preciso|quero|necessito)[^.\n]{0,40}(?:dia|semana|mes|prazo)|\burgente\b|\bdata limite\b/.test(normalized);
   const style=/\b(?:estilo|moderno|classico|rustico|minimalista|contemporaneo|industrial|escandinavo|tecido|couro|veludo|linho)\b/.test(normalized);
@@ -2281,11 +2511,14 @@ function copilotCollectionFacts(){
     const coverage=crmChecklistCoverage(copilotHistoryRows(),items);
     missing=coverage.filter(item=>!item.evidence).map(item=>item.name);
   }
-  return {material,dimensions,deadline,style,city,missing};
+  return {attachments,attachmentState,dimensions,deadline,style,city,missing};
 }
 function copilotCollectionStateLines(){
-  const {material,dimensions,deadline,style,city,missing}=copilotCollectionFacts();
-  const lines=['ESTADO DA COLETA (não peça de novo o que já consta como recebido; reconheça e use o que o cliente já enviou): foto/projeto '+(material?'RECEBIDO':'não recebido')+'; medidas '+(dimensions?'informadas':'não informadas')+'; cidade '+(city||'não informada')+'; prazo '+(deadline?'mencionado':'não mencionado')+'; estilo '+(style?'mencionado':'não mencionado')+'.'];
+  const {attachments,attachmentState,dimensions,deadline,style,city,missing}=copilotCollectionFacts();
+  const lines=['ESTADO DA COLETA. '+attachmentState+
+    ' Medidas '+(dimensions?'informadas':'não informadas')+'. Cidade '+(city||'não informada')+
+    '. Prazo '+(deadline?'mencionado':'não mencionado')+'. Estilo '+(style?'mencionado':'não mencionado')+'.'];
+  if(attachments.length)lines.push('Identifique a finalidade do anexo pela legenda ou pela conversa antes de afirmar que recebeu uma foto do ambiente ou um projeto. Evite pedir o mesmo material quando estiver identificado.');
   if(missing!==null){
     lines.push(missing.length
       ? 'Temas ainda não cobertos neste atendimento (priorize o mais relevante para avançar): '+missing.join('; ')+'.'
@@ -2345,7 +2578,8 @@ function getCopilotHistory(){
   return JSON.stringify(renderedMessages.slice(-12).map(row=>[row.id,row.direction,row.content,row.eventAt]));
 }
 function discardOutdatedSuggestion(){
-  void markCopilotOutcome('descartada');
+  void markCopilotOutcome(copilotSuggestionLog,'descartada');
+  copilotSuggestionLog=null;
   copilotLastMessage='';copilotLastContext='';copilotLastHistory=null;
   el('suggestion-text').textContent='Gere uma nova sugestão para este contexto.';
   el('suggestion-copy').disabled=true;
@@ -2565,7 +2799,7 @@ function updateCopilotClosingLock(lead){
 function updateSuggestion(){
   const lead=leads.find(l=>l.id===selected);
   if(copilotForLead!==selected){
-    copilotLogId=null;
+    copilotSuggestionLog=null;
     copilotForLead=selected;copilotGeneration++;copilotDirty=false;
     copilotBusy=false;questionInFlight=false;
     el('ai-generate').textContent='✧ Gerar com IA';
@@ -2698,8 +2932,8 @@ async function generateCopilotSuggestion(origin){
     const match=analysis.match(/Mensagem para WhatsApp:\s*([\s\S]*?)(?=\n\s*Cuidado:|$)/i);
     const message=(match?.[1]||'').trim().replace(/^["'“”]+|["'“”]+$/g,'');
     if(!message)throw new Error('A IA não retornou uma mensagem válida. Gere novamente.');
-    void logCopilotGeneration(leadId,el('ai-purpose').value);
-    copilotSuggestionCache.set(leadId,{history,context:briefing,message,analysis});
+    copilotSuggestionLog={idPromise:logCopilotGeneration(leadId,el('ai-purpose').value),reported:false};
+    copilotSuggestionCache.set(leadId,{history,context:briefing,message,analysis,log:copilotSuggestionLog});
     showCopilotSuggestion(message,analysis,briefing,history);
     el('ai-status').textContent=(message.length>260
       ?'Sugestão gerada, mas ultrapassa 260 caracteres. Revise antes de usar.'
@@ -2731,6 +2965,7 @@ function maybeAutoGenerateCopilot(lead){
   if(cached){
     if(cached.history===getCopilotHistory()){
       if(!copilotLastMessage){
+        copilotSuggestionLog=cached.log||null;
         showCopilotSuggestion(cached.message,cached.analysis,cached.context,cached.history);
         el('ai-generate').textContent='✧ Gerar nova sugestão';
         el('ai-status').textContent='Sugestão preparada na abertura desta conversa. Confira os fatos e aprove manualmente.';
@@ -2794,7 +3029,8 @@ function renderCopilotScan(lead){
     state.append(node('p','Última mensagem: '+(latest.direction==='entrada'?'do cliente':'da consultora')+(Number.isFinite(at)?' · '+messageClock.format(at):'')+'.'));
     const facts=copilotCollectionFacts();
     const collected=[],missingList=[];
-    (facts.material?collected:missingList).push('foto ou projeto do ambiente');
+    if(facts.attachments.length)collected.push('anexo do cliente ('+facts.attachments.join(' e ')+') — confirmar se é foto do ambiente ou projeto');
+    missingList.push('foto ou projeto do ambiente');
     (facts.dimensions?collected:missingList).push('medidas');
     (facts.city?collected:missingList).push('cidade');
     (facts.deadline?collected:missingList).push('prazo');
@@ -2903,17 +3139,28 @@ el('suggestion-use').addEventListener('click',()=>{
     return;
   }
   field.value=copilotLastMessage;
-  void markCopilotOutcome('usada');
+  void markCopilotOutcome(copilotSuggestionLog,'usada');
   field.focus();
   field.setSelectionRange(field.value.length,field.value.length);
 });
 el('suggestion-copy').addEventListener('click',async()=>{
   const content=copilotLastMessage;
   if(!selected||!content)return;
-  try{await navigator.clipboard.writeText(content);el('suggestion-copy').textContent='Copiado ✓'}
-  catch{el('suggestion-copy').textContent='Selecione e copie o texto acima'}
-  void markCopilotOutcome('usada');
-  setTimeout(()=>{el('suggestion-copy').textContent='Copiar sugestão'},2400);
+  const log=copilotSuggestionLog;
+  if(!log||log.copyPending)return;
+  const button=el('suggestion-copy');
+  log.copyPending=true;
+  try{
+    await navigator.clipboard.writeText(content);
+    void markCopilotOutcome(log,'usada');
+    if(log===copilotSuggestionLog)button.textContent='Copiado ✓';
+  }catch{
+    if(log===copilotSuggestionLog)button.textContent='Selecione e copie o texto acima';
+  }finally{
+    log.copyPending=false;
+    if(log.discardAfterCopy)void markCopilotOutcome(log,'descartada');
+  }
+  setTimeout(()=>{if(log===copilotSuggestionLog)button.textContent='Copiar sugestão'},2400);
 });
 
 function node(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
@@ -4024,7 +4271,7 @@ async function refreshArchitectPortfolio(owner){
   const status=el('architect-status'),list=el('architect-list');
   try{
     const {data,error}=await sb.from('architect_portfolio')
-      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect').eq('consultant_id',owner).order('architect_name');
+      .select('id,architect_name,relationship_stage,last_contact_at,phone,city,notes,next_action,is_prospect,prospect_message,research_summary,instagram_url').eq('consultant_id',owner).order('architect_name');
     if(portfolioVersion!==architectPortfolioVersion)return;
     if(error)throw error;
     const month=architectCalendar.format(new Date()).slice(0,7);
@@ -4043,6 +4290,8 @@ async function refreshArchitectPortfolio(owner){
       if(type)item.append(' · ',node('span',type));
       if(row.city)item.append(' · ',node('span',row.city));
       if(row.phone)item.append(' · ',node('span',row.phone));
+      const igLink=architectInstagramLink(row);
+      if(igLink)item.append(' · ',igLink);
       if(!isSupervision&&!contacted){
         const button=node('button','Registrar contato');
         button.type='button';
@@ -4050,6 +4299,20 @@ async function refreshArchitectPortfolio(owner){
         button.setAttribute('aria-label','Registrar contato com '+row.architect_name);
         button.onclick=()=>recordArchitectContact(owner,row,button);
         item.append(' ',button);
+      }
+      const prospectBlock=architectProspectBlock(row);
+      if(prospectBlock){
+        prospectBlock.hidden=true;
+        const toggle=node('button','Mensagem de prospecção');
+        toggle.type='button';
+        toggle.className='workspace-button';
+        toggle.setAttribute('aria-label','Ver mensagem de prospecção de '+row.architect_name);
+        toggle.setAttribute('aria-expanded','false');
+        toggle.addEventListener('click',()=>{
+          prospectBlock.hidden=!prospectBlock.hidden;
+          toggle.setAttribute('aria-expanded',String(!prospectBlock.hidden));
+        });
+        item.append(' ',toggle,prospectBlock);
       }
       return item;
     }));
@@ -4213,6 +4476,12 @@ async function load(){
       setSync('Atualização automática pausada: entre na sua conta.');
       return;
     }
+    // Arquiteto orçamentista (Thiago, desde 19/12/2026) não tem mais acesso
+    // a clientes: a área dele é a página de frentes (construtoras/licitações).
+    try{
+      const {data:profile}=await sb.from('profiles').select('role').eq('id',user.id).single();
+      if(profile?.role==='arquiteto'){window.location.replace('/arquiteto-tarefas.html');return;}
+    }catch{/* se a leitura do perfil falhar, segue o fluxo normal */}
     renderLeads(await loadConsultantLeads(user.id));
     void loadMyGoals(user.id);
     void loadDailyPhrase();

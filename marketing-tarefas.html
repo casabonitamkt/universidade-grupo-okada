@@ -578,7 +578,7 @@ async function load(){
   me=profile;
   const [{data:planRow}, {data:rows,error}] = await Promise.all([
     client.from('mkt_task_plans').select('area,title,description').eq('assignee_id',me.id).maybeSingle(),
-    client.from('mkt_tasks').select('id,scheduled_on,title,details,area,sort_order,post_url,completed_at').eq('assignee_id',me.id).order('scheduled_on',{ascending:true}).order('sort_order',{ascending:true})
+    client.from('mkt_tasks').select('id,scheduled_on,scheduled_time,title,details,area,sort_order,post_url,completed_at').eq('assignee_id',me.id).order('scheduled_on',{ascending:true}).order('sort_order',{ascending:true})
   ]);
   if(error){$('mkt-pre').hidden=true;$('mkt-loading').hidden=true;$('mkt-app').hidden=false;status('Não foi possível carregar suas tarefas. Toque em Atualizar.',true);return;}
   plan=planRow||null;
@@ -751,6 +751,7 @@ function taskCard(task){
   main.append(el('h4',null,task.title));
   const meta=el('div','meta');
   const dateSpan=el('span');dateSpan.append(document.createTextNode('📅 '));const db=el('b',null,fmtDay(task.scheduled_on));dateSpan.append(db);meta.append(dateSpan);
+  if(task.scheduled_time){const timeSpan=el('span');timeSpan.append(document.createTextNode('🕐 '));timeSpan.append(el('b',null,String(task.scheduled_time).slice(0,5)));meta.append(timeSpan);}
   if(win){const w=el('span');w.append(document.createTextNode('🕐 Janela '));w.append(el('b',null,win));meta.append(w);}
   main.append(meta);
   if(task.details){
