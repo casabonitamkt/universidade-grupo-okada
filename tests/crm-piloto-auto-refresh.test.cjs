@@ -261,6 +261,29 @@ test('atualizar o histórico não libera novo fechamento enquanto a análise est
   assert.equal(button.disabled,false);
 });
 
+for(const [name,hasReply] of [['mede até a resposta comercial',true],['deixa o tempo em aberto sem resposta comercial',false]]){
+  test(`fechamento ${name} ao ignorar reações, protocolo e formato desconhecido`,async()=>{
+    const h=harness({generate:({body})=>({data:body.action==='fechamento'
+      ? {score:90,obtained_points:90,applicable_points:100,saved:true}
+      : {analysis:'Orientação fictícia'},error:null})});
+    h.messages['lead-1']=[
+      {id:'reaction',kind:'reaction',direction:'entrada',body:'',event_at:'2026-10-30T11:45:00Z'},
+      {id:'question',kind:'text',direction:'entrada',body:'Pergunta fictícia',event_at:'2026-10-30T12:00:00Z'},
+      {id:'receipt',kind:'protocol',direction:'saida',body:'',event_at:'2026-10-30T12:02:00Z'},
+      {id:'unknown',kind:'unknown',direction:'saida',body:'',event_at:'2026-10-30T12:04:00Z'},
+    ];
+    if(hasReply)h.messages['lead-1'].push({id:'reply',kind:'audio',direction:'saida',body:'',event_at:'2026-10-30T12:35:00Z'});
+    await settle();
+    await h.elements.get('leads').children[0].onclick();
+    await h.elements.get('copilot-closing-run').listeners.click();
+    const request=h.aiCalls.find(call=>call.options.body.action==='fechamento');
+    assert.ok(request);
+    const timing=request.options.body.timing;
+    if(hasReply)assert.deepEqual({...timing},{count:1,avg_minutes:35,max_minutes:35});
+    else assert.equal(timing,null);
+  });
+}
+
 test('um registro atrasado do Copiloto não toma o lugar da sugestão de outra conversa',async()=>{
   let releaseFirst;
   const pendingFirst=new Promise(resolve=>{releaseFirst=resolve});

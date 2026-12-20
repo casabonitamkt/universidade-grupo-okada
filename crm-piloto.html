@@ -3069,6 +3069,7 @@ function copilotResponseTiming(){
   const gaps=[];
   let pendingSince=null;
   for(const row of renderedMessages){
+    if(['protocol','reaction','unknown'].includes(row.kind))continue;
     const at=Date.parse(row.eventAt);
     if(!Number.isFinite(at))continue;
     if(row.direction==='entrada'){if(pendingSince===null)pendingSince=at;}
@@ -3917,7 +3918,7 @@ async function refreshMessages(lead,manual=false){
         (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
       const timestamp=Date.parse(m.event_at);
       const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
-      return {id:m.id,direction:m.direction,eventAt:m.event_at,
+      return {id:m.id,direction:m.direction,kind:m.kind,eventAt:m.event_at,
         time,
         content,mediaName:m.media_name,mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
         text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
