@@ -89,11 +89,15 @@ function makeRest(db) {
     }
     if (method === 'PATCH') {
       const patch = JSON.parse(options.body || '{}');
-      for (const [key, value] of params.entries()) {
-        const operand = value.replace(/^eq\./, '');
-        for (const row of rows) {
-          if (String(row[key] ?? '') === operand) Object.assign(row, patch);
-        }
+      const id = params.get('id')?.replace(/^eq\./, '');
+      const echoFilter = params.get('or');
+      const echoBefore = echoFilter?.match(/^\(last_echo_at\.is\.null,last_echo_at\.lt\.(.+)\)$/)?.[1];
+      assert.equal(params.size, echoFilter ? 2 : 1);
+      if (echoFilter) assert.ok(echoBefore && Number.isFinite(Date.parse(echoBefore)));
+      for (const row of rows) {
+        if (row.id !== id) continue;
+        if (echoBefore && row.last_echo_at && Date.parse(row.last_echo_at) >= Date.parse(echoBefore)) continue;
+        Object.assign(row, patch);
       }
       return null;
     }
@@ -158,6 +162,29 @@ async function main() {
     assert.equal(status, 'ingested_echoes');
     assert.equal(db.crm_consultant_messages.length, 2, 'duplicada por wamid não grava de novo');
     console.log('ok 3 - echo ingerido e deduplicado');
+  }
+
+  // Um echo atrasado entra no histórico sem retroceder o último echo do canal.
+  {
+    const delayedDb = newDb();
+    const delayedDeps = depsFor(delayedDb);
+    const channel = delayedDb.crm_consultant_channels[0];
+    channel.connected_at = '2026-12-13T10:00:00.000Z';
+    coex.clearChannelCache();
+    await coex.resolveChannel(delayedDeps, GRASIELE_PNID);
+
+    // Outra execução já processou um echo recente. O cache local ainda está antigo.
+    channel.last_echo_at = '2026-12-16T12:00:00.000Z';
+    const delayedEvent = waEvent([change('smb_message_echoes', {
+      message_echoes: [{ id: 'wamid.DELAYED', to: CUSTOMER, type: 'text',
+        text: { body: 'Echo atrasado' }, timestamp: Date.parse('2026-12-13T12:00:00.000Z') / 1000 }],
+    })]);
+    assert.equal(await coex.maybeIngestConsultantEvent(delayedEvent, ENV_ON, delayedDeps), 'ingested_echoes');
+    assert.equal(delayedDb.crm_consultant_messages[0].body, 'Echo atrasado');
+    const status = await coex.checkSilence(delayedDeps, new Date('2026-12-16T15:00:00.000Z'));
+    assert.deepEqual(status, { checked: 1, stale: [], alerts: 0 });
+    assert.equal(channel.last_echo_at, '2026-12-16T12:00:00.000Z');
+    console.log('ok 3b - echo atrasado preserva o indicador e entra no histórico');
   }
 
   // 4) Edit e revoke atualizam a mensagem original.
