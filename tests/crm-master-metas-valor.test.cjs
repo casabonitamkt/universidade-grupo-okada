@@ -30,8 +30,8 @@ function runProgress(leads, goals) {
   const segEnd = html.indexOf('function renderGoalsTable');
   assert.ok(segStart > 0 && segEnd > segStart, 'trecho de metas encontrado no script');
   const seg = html.slice(segStart, segEnd);
-  const mTest = html.match(/const isMuseTest=[^\n]+\nconst businessLeads=[^\n]+/);
-  assert.ok(mTest, 'isMuseTest/businessLeads encontrados');
+  const mTest = html.match(/const isTestLead=[^\n]+\nconst businessLeads=[^\n]+/);
+  assert.ok(mTest, 'isTestLead/businessLeads encontrados');
 
   const mkEl = (tag, text) => ({
     tag, _text: text == null ? '' : String(text), children: [],
@@ -70,6 +70,7 @@ const baseLeads = [
   { created_at: '2027-01-11T15:00:00.000Z', stage: 'proposta', sale_value: null, owner_consultant_id: ALINE, source: 'zapi', is_test: false, display_name: 'Cliente B' },
   // venda de teste da Muse: fora de tudo (businessLeads)
   { created_at: '2027-01-12T15:00:00.000Z', stage: 'ganho', sale_value: 999999, owner_consultant_id: JULIANA, source: 'muse', is_test: true, display_name: '[TESTE MUSE] X' },
+  { created_at: '2027-01-13T15:00:00.000Z', stage: 'ganho', sale_value: 888888, owner_consultant_id: JULIANA, source: 'simulador', is_test: true, display_name: 'Venda do simulador' },
   // venda real de dez/2026: fora da janela de jan/2027
   { created_at: '2026-12-10T15:00:00.000Z', stage: 'ganho', sale_value: 777000, owner_consultant_id: GRASIELE, source: 'zapi', is_test: false, display_name: 'Cliente C' }
 ];

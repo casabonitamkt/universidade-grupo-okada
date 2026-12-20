@@ -29,18 +29,22 @@ a{color:#273328;text-decoration:none}a:hover{text-decoration:underline}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
 /* ---------- Lateral ---------- */
-.sidebar{position:fixed;inset:0 auto 0 0;width:248px;background:#FFFFFF;border-right:1px solid var(--line);box-shadow:12px 0 32px rgba(31,41,33,.04);padding:26px 16px;display:flex;flex-direction:column;z-index:20}
+.sidebar{position:fixed;inset:0 auto 0 0;width:248px;background:#FFFFFF;border-right:1px solid var(--line);box-shadow:12px 0 32px rgba(31,41,33,.04);padding:24px 16px;display:flex;flex-direction:column;z-index:20}
 .brand{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:2px 8px 22px}
 .brand-logo{display:block;width:100px;height:54px;object-fit:cover;border-radius:8px;flex:none}
 .brand small{font-size:9px;color:var(--bronze);letter-spacing:.14em;font-weight:700}
-.side-caption{font-size:10px;letter-spacing:.18em;color:var(--bronze);font-weight:700;margin:26px 12px 12px}
-.nav{display:grid;gap:4px}.nav[hidden]{display:none}
-.nav button{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000 !important;padding:12px 14px;border-radius:12px;font-weight:600}
-.nav button:hover{background:#F4F2EA}
+.side-caption{font-size:10px;letter-spacing:.18em;color:var(--bronze);font-weight:700;margin:22px 12px 10px}
+/* Polimento da lateral (19/12/2026): itens em flex com coluna de ícone
+   fixa (22px) + gap — rótulos começam todos na mesma linha, o "R$" do
+   Financeiro não cola mais no rótulo e rótulo longo quebra com recuo
+   alinhado (sem voltar para baixo do ícone). Só apresentação. */
+.nav{display:grid;gap:2px}.nav[hidden]{display:none}
+.nav button,.nav a.nav-link{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000 !important;padding:10px 12px;border-radius:12px;font-weight:600;display:flex;align-items:center;gap:10px;line-height:1.3;transition:background .15s ease,border-color .15s ease}
+.nav button:hover,.nav a.nav-link:hover{background:#F4F2EA}
 .nav button.active{background:#EDF2E6;border-color:#D8E0D2;color:#273328 !important;box-shadow:inset 3px 0 0 #486247}
-.nav-icon{opacity:.72}
-.sidebar .nav button{color:#000000 !important}
-.sidebar .nav button.active,.sidebar .nav button:hover{color:#273328 !important}
+.nav-icon{flex:0 0 22px;width:22px;text-align:center;font-size:14px;opacity:.72}
+.sidebar .nav button,.sidebar .nav a.nav-link{color:#000000 !important}
+.sidebar .nav button.active,.sidebar .nav button:hover,.sidebar .nav a.nav-link:hover{color:#273328 !important}
 .sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding:18px 12px 0;display:grid;gap:8px;font-size:12px}
 .sidebar-bottom small{color:#4C594D}
 
@@ -74,20 +78,22 @@ h3{font-size:14px;margin:0}
 .group-title:first-of-type{margin-top:6px}
 
 /* ---------- Cartões e painéis ---------- */
-.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:20px 0 26px}
+.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin:20px 0 26px}
 .card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
-.card{padding:22px}
-.panel{padding:24px 26px}
+.card{padding:22px 24px}
+.panel{padding:22px 24px}
 .card span{display:block;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--bronze)}
 .card strong{display:block;font-family:var(--serif);font-size:clamp(28px,2.6vw,40px);line-height:1.1;margin:9px 0 5px;color:#22392A}
 .card small{color:var(--muted);font-size:11px}
 .card.gold{background:linear-gradient(125deg,#FFFFFF,#EEF3E8);border-color:#B9C8B2}
 .card.gold strong{color:#273328}
-.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:18px}
+.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:16px}
 .table-wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;text-align:left;font-size:12.5px}
 th{font-size:10px;letter-spacing:.09em;color:var(--bronze);font-weight:700;text-transform:uppercase}
 th,td{padding:13px 10px;border-bottom:1px solid #E9E6DA}
+th:first-child,td:first-child{padding-left:0}
+th:last-child,td:last-child{padding-right:0}
 tbody tr:hover td{background:#FAF8F1}
 tr:last-child td{border-bottom:0}
 .empty{color:#4C594D;padding:15px 0;font-size:12.5px}
@@ -145,7 +151,7 @@ video.media-preview{width:min(100%,580px)}
 .day-team-total-head strong{font-family:var(--serif);font-size:1.55rem;font-weight:700;color:#22392A}
 .day-team-total progress{display:block;width:100%;margin:11px 0 4px;accent-color:var(--gold)}
 .day-team-total .note{margin:4px 0 0}
-.day-execution-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin:14px 0 24px}
+.day-execution-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin:14px 0 24px}
 .day-execution-card{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px;color:var(--text);text-align:left;box-shadow:var(--shadow)}
 .day-execution-card[aria-pressed="true"]{border-color:var(--gold);outline:1px solid var(--gold)}
 .day-execution-card strong,.day-execution-card small{display:block}
@@ -199,8 +205,8 @@ video.media-preview{width:min(100%,580px)}
 .listing-filters select{max-width:100%}
 
 /* ---------- Marketing · Janeiro ---------- */
-.mktm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
-.mktm-kpi{background:var(--panel,#fff);border:1px solid var(--line);border-radius:18px;padding:18px 20px;box-shadow:var(--shadow)}
+.mktm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:16px 0}
+.mktm-kpi{background:var(--panel,#fff);border:1px solid var(--line);border-radius:18px;padding:20px 22px;box-shadow:var(--shadow)}
 .mktm-kpi span{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--bronze);font-weight:700}
 .mktm-kpi b{display:block;font-family:var(--serif);font-size:31px;margin-top:4px;font-weight:700;color:#22392A}
 .mktm-kpi small{font-size:11.5px;color:var(--muted,#5C665C)}
@@ -210,7 +216,7 @@ video.media-preview{width:min(100%,580px)}
 .mktm-kpi .bar{height:7px;border-radius:99px;background:#E9E4D2;margin-top:10px;overflow:hidden}
 .mktm-kpi .bar i{display:block;height:100%;background:#486247;border-radius:99px}
 .mktm-people{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.mktm-person{background:var(--panel,#fff);border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:var(--shadow)}
+.mktm-person{background:var(--panel,#fff);border:1px solid var(--line);border-radius:18px;padding:22px 24px;box-shadow:var(--shadow)}
 .mktm-phead{display:flex;gap:13px;align-items:center}
 .mktm-avatar{width:52px;height:52px;flex:none;border-radius:16px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#22392A;background:linear-gradient(140deg,#C9A86A,#A37F45)}
 .mktm-avatar.alt{background:linear-gradient(140deg,#9DBE9A,#6E8F6A);color:#1E3320}
@@ -257,8 +263,8 @@ video.media-preview{width:min(100%,580px)}
 /* ---------- Resumo diário das consultoras ---------- */
 .dsm-day{margin:0 0 18px;padding:22px 24px}
 .dsm-day-title{margin:0 0 14px;font-family:var(--serif);font-size:19px;font-weight:700;text-transform:capitalize;color:#22392A}
-.dsm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.dsm-card{border:1px solid #D8E0D2;border-radius:16px;padding:17px 19px;background:#FFFFFF;box-shadow:var(--shadow)}
+.dsm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.dsm-card{border:1px solid #D8E0D2;border-radius:16px;padding:18px 20px;background:#FFFFFF;box-shadow:var(--shadow)}
 .dsm-card h4{margin:0 0 8px;font-size:16px}
 .dsm-line{font-size:13px;margin:5px 0;line-height:1.45}
 .dsm-sub{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);margin:10px 0 4px}
@@ -309,7 +315,8 @@ progress{accent-color:#486247}
   .brand-logo{width:86px;height:46px}
   .side-caption,.sidebar-bottom{display:none}
   .nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-top:6px}
-  .nav button{min-height:44px;padding:4px 3px;text-align:center;font-size:clamp(11px,3.1vw,13px);line-height:1.25}
+  .nav button,.nav a.nav-link{min-height:44px;padding:4px 3px;text-align:center;font-size:clamp(11px,3.1vw,13px);line-height:1.25}
+  .nav button,.nav a.nav-link{justify-content:center}
   .nav-icon{display:none}
   main{margin:0;padding:20px 14px 36px}
   .page-head{display:grid;gap:12px;margin-bottom:16px}
@@ -347,6 +354,7 @@ progress{accent-color:#486247}
 <button type="button" data-view="agendas"><span class="nav-icon" aria-hidden="true">◱ </span>Agendas da equipe</button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
+<a class="nav-link" href="https://casa-bonita-cadastro-demo.vercel.app/financeiro.html" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true">R$ </span>Financeiro</a>
 <button id="global-nav" type="button" data-view="global" hidden><span class="nav-icon" aria-hidden="true">⊕ </span>Global Digital Ventures</button>
 <button id="global-listings-nav" type="button" data-view="global-listings" hidden><span class="nav-icon" aria-hidden="true">☰ </span>Anúncios da Global</button>
 </nav>
@@ -577,8 +585,8 @@ async function loadMasterCopilotConfig(){
 }
 void loadMasterCopilotConfig();
 const copilotAdminPanel=window.CrmCopilotAdmin?.create({container:$('copiloto'),client:sb,onChange:()=>{masterCopilotConfig=null;void loadMasterCopilotConfig();}});
-const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
-const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
+const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.display_name||'').startsWith('[TESTE MUSE]'));
+const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
 const node=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n};
 const number=x=>Number(x||0);
@@ -855,13 +863,16 @@ const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Cli
 let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
+  const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+  const lastCommercialAt=lead=>Date.parse(lead.crm_last_commercial_message_at??lead.last_message_at);
   const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   for(const lead of contacts){
     if(owner&&lead.owner_consultant_id!==owner)continue;
     const reasons=[];
     const folders=[];
-    const sent=Date.parse(lead.last_message_at);
-    if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(sent)===today)folders.push('atendidos');
+    const sent=lastCommercialAt(lead);
+    const latestOutgoing=Date.parse(lead.latest_outgoing?.[0]?.event_at);
+    if(Number.isFinite(latestOutgoing)&&localDate.format(latestOutgoing)===today)folders.push('atendidos');
     if(['ganho','perdido'].includes(lead.stage)){
       if(folders.length)tasks.push({lead,reasons,folders,priority:false,dueDate:''});
       continue;
@@ -890,18 +901,20 @@ function getTeamDayTasks(contacts,today,owner,now){
       }
     }
     const waiting=lead.crm_last_message_direction==='entrada';
-    const priority=waiting&&now-Date.parse(lead.last_message_at)>=15*60*1000;
+    const priority=waiting&&now-sent>=15*60*1000;
     if(waiting)folders.push('resposta');
     if(priority)folders.push('prioridade');
     if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
     if(lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim())){folders.push('proposta');reasons.push('Proposta sem retorno definido');}
-    if(waiting&&unread(lead)){folders.push('naoLida');reasons.push('Mensagem recebida sem leitura registrada no CRM');}
+    if(waiting&&Number.isFinite(sent)&&(!lead.last_read_at||sent>Date.parse(lead.last_read_at))){
+      folders.push('naoLida');reasons.push('Mensagem recebida sem leitura registrada no CRM');
+    }
     if(folders.some(folder=>['retorno','sugerido','orcamento','resposta','proposta','naoLida'].includes(folder)))folders.push('todos');
     if(folders.length)tasks.push({lead,reasons,folders,priority,dueDate});
   }
   return tasks.sort((a,b)=>{
     if(a.priority!==b.priority)return Number(b.priority)-Number(a.priority);
-    if(a.priority)return Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at);
+    if(a.priority)return lastCommercialAt(a.lead)-lastCommercialAt(b.lead);
     if(!a.dueDate||!b.dueDate)return Number(Boolean(b.dueDate))-Number(Boolean(a.dueDate));
     return a.dueDate.localeCompare(b.dueDate);
   });
@@ -1417,7 +1430,7 @@ function renderTeamDay(){
   link.hidden=!owner;
   if(owner)link.href='/crm-piloto.html?supervisao='+encodeURIComponent(owner);
   const teamItems=getTeamDayTasks(businessLeads(),today,'',Date.now());
-  const testLeadIds=new Set(leads.filter(isMuseTest).map(lead=>lead.id));
+  const testLeadIds=new Set(leads.filter(isTestLead).map(lead=>lead.id));
   const commercialExecution=dayExecutionDay===today&&dayExecutionRecords
     ?Object.fromEntries(Object.entries(dayExecutionRecords).map(([consultant,tasks])=>[consultant,tasks.filter(task=>!testLeadIds.has(task.lead_id))])):null;
   renderDayExecution(owner,commercialExecution,countPendingContacts(teamItems));
@@ -1433,12 +1446,12 @@ function renderTeamDay(){
   }));
   $('day-title').textContent=dayFolders[dayFolder]+' · '+today.split('-').reverse().join('/')+' · '+visible.length+' contatos';
   $('day-status').textContent=(partial?'Lista parcial pelo limite da consulta. ':'')+
-    (dayFolder==='atendidos'?'Clientes cuja última mensagem registrada foi enviada pelo consultor hoje.':'Um cliente pode aparecer em mais de uma pasta.');
+    (dayFolder==='atendidos'?'Clientes com pelo menos um envio do consultor registrado hoje.':'Um cliente pode aparecer em mais de uma pasta.');
   const buttons=visible.map(({lead,reasons})=>{
     const button=node('button',null,'follow-button');
     button.type='button';
     button.append(node('strong',clientName(lead)),
-      node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Última mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
+      node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
     if(lead.next_contact_action&&(lead.next_contact_on<=today||dayFolder==='amanha'))
       button.append(node('span',lead.next_contact_action));
     else if(dayFolder==='aguardando'||dayFolder==='sugerido')button.append(node('span','Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'));
@@ -1514,13 +1527,13 @@ function agendaPerson(){return agendaPeople.find(p=>p.id===agendaPersonId)||null
 async function loadAgendaPeople(){
   if(agendaPeople.length)return true;
   const {data,error}=await sb.from('profiles').select('id,full_name,role')
-    .in('role',['marketing','consultant']).neq('id',AGENDA_TEST_PROFILE_ID)
+    .in('role',['marketing','consultant','arquiteto']).neq('id',AGENDA_TEST_PROFILE_ID)
     .order('full_name',{ascending:true});
   if(error||!data?.length)return false;
   agendaPeople=[...data].sort((a,b)=>(a.role===b.role?0:a.role==='marketing'?-1:1)||a.full_name.localeCompare(b.full_name,'pt-BR'));
   const select=$('agenda-person');
   select.replaceChildren(...agendaPeople.map(p=>{
-    const option=node('option',p.full_name+(p.role==='marketing'?' · Marketing':' · Consultor(a)'));
+    const option=node('option',p.full_name+(p.role==='marketing'?' · Marketing':p.role==='arquiteto'?' · Arquiteto orçamentista':' · Consultor(a)'));
     option.value=p.id;
     return option;
   }));
@@ -1780,7 +1793,7 @@ function renderConversations(){
     const suggested=!hasClientName(l)&&conversationNames.get(l.id);
     b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(labels[l.stage]||'Novo contato')));
     if(l.source==='muse')b.append(node('small','Lead qualificado pela Muse'));
-    if(isMuseTest(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
+    if(isTestLead(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
     if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
     const recent=hasRecentReply(l,now);
     const timestamp=Date.parse(leadActivity(l));
