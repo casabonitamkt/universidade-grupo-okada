@@ -139,7 +139,7 @@ const mediaScenarios=[
  {name:'orienta ao abrir ZIP incompatível',mime:'application/zip',status:415,error:'media_format_not_supported',downloads:0,hideRetry:true},
  {name:'distingue mídia sem configuração',status:503,error:'media_not_configured',downloads:0,hideRetry:true},
  {name:'orienta o acesso a vídeo fora da instância de download',kind:'video',mime:'video/mp4',
-  messageInstance:'instancia-ficticia-separada',status:404,error:'media_not_found',downloads:0,hideRetry:false},
+  messageInstance:'instancia-ficticia-separada',status:404,error:'media_not_found',downloads:0,hideRetry:true},
  {name:'remove o aviso ao reabrir a mídia após falha temporária',status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false,retry:true}
 ];
 for(const viewer of mediaViewers){

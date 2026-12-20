@@ -3236,7 +3236,7 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     if(!response.ok){
       const data=await response.json().catch(()=>({}));
       if(data.error==='media_not_configured')throw Object.assign(new Error('Prévia de mídia indisponível neste ambiente. Abra o arquivo no WhatsApp.'),{previewUnavailable:true});
-      if(data.error==='media_not_found')throw new Error('Não foi possível abrir esta mídia no CRM. Confira o arquivo na conversa do WhatsApp.');
+      if(data.error==='media_not_found')throw Object.assign(new Error('Não foi possível abrir esta mídia no CRM. Confira o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='media_not_available')throw new Error('Arquivo antigo sem dados para abrir.');
       if(data.error==='media_format_not_supported')throw Object.assign(new Error('Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw new Error('A Zappy não disponibilizou esta mídia.');
@@ -4480,6 +4480,12 @@ async function load(){
       setSync('Atualização automática pausada: entre na sua conta.');
       return;
     }
+    // Arquiteto orçamentista (Thiago, desde 19/12/2026) não tem mais acesso
+    // a clientes: a área dele é a página de frentes (construtoras/licitações).
+    try{
+      const {data:profile}=await sb.from('profiles').select('role').eq('id',user.id).single();
+      if(profile?.role==='arquiteto'){window.location.replace('/arquiteto-tarefas.html');return;}
+    }catch{/* se a leitura do perfil falhar, segue o fluxo normal */}
     renderLeads(await loadConsultantLeads(user.id));
     void loadMyGoals(user.id);
     void loadDailyPhrase();
