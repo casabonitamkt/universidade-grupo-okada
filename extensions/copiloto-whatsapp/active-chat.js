@@ -3,6 +3,7 @@
 let matchedHistory;
 const chatIdPattern=/^\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter)$/;
 const canonicalChatId=id=>id.replace(/@s\.whatsapp\.net$/,'@c.us');
+const phoneFromChatId=id=>id.match(/^(\d{10,15})@(?:c\.us|s\.whatsapp\.net)$/)?.[1];
 function* visibleContactHeadings(){
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   for(let heading=walker.nextNode();heading;heading=walker.nextNode()){
@@ -49,11 +50,16 @@ function readActiveChat(){
   const details=readContactDetails(row);
   if(details?.reason)return {reason:details.reason};
   const detailsPhone=details?.phone;
-  if(!label)return detailsPhone?{phone:detailsPhone,label:details.label}:{reason:'no-chat'};
+  const selectedIds=row?conversationRowIds(row).filter(id=>chatIdPattern.test(id||'')):[];
+  if(!label){
+    if(!detailsPhone)return {reason:'no-chat'};
+    if(selectedIds.map(phoneFromChatId).some(phone=>phone&&phone!==detailsPhone))return {reason:'changing'};
+    return {phone:detailsPhone,label:details.label};
+  }
   const rowTitles=row?[...row.querySelectorAll('[title]')].map(node=>node.getAttribute('title')).filter(Boolean):[];
   const rowMatches=rowTitles.includes(label);
   if(selected.length>1||(rowTitles.length>0&&!rowMatches))return {reason:'changing'};
-  const rowIds=rowMatches?conversationRowIds(row).filter(id=>chatIdPattern.test(id||'')):[];
+  const rowIds=rowMatches?selectedIds:[];
   const rowKeys=rowIds.map(canonicalChatId);
   const messages=[...main.querySelectorAll('[data-id]')];
   const remoteIds=messages.map(node=>node.getAttribute('data-id')?.match(/^(?:(?:true|false)_)?(\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter))(?:_|$)/)?.[1]).filter(Boolean);
@@ -67,7 +73,7 @@ function readActiveChat(){
   if(oldHistory&&!rowKeys.some(id=>remoteKeys.includes(id)))return {reason:'changing'};
   const ids=[...new Set([...rowIds,...remoteIds])];
   if(ids.some(id=>/@(?:g\.us|broadcast|newsletter)$/.test(id)))return {reason:'unsupported'};
-  const phones=new Set(ids.map(id=>id.match(/^(\d{10,15})@(?:c\.us|s\.whatsapp\.net)$/)?.[1]).filter(Boolean));
+  const phones=new Set(ids.map(phoneFromChatId).filter(Boolean));
   if(/^\+?[\d() -]{10,23}$/.test(label)){
     const digits=label.replace(/\D/g,'');
     if(digits.length>=10&&digits.length<=15)phones.add(digits);

@@ -798,7 +798,8 @@ test('reads the selected CRM conversation after a change', () => {
 
 test('reads the visible contact details phone when that panel replaces the conversation', () => {
   let rowTitle = 'Bruno - Casa Bonita';
-  const row = {getAttribute: () => null, querySelectorAll: selector => selector === '[title]' ? [{getAttribute: () => rowTitle}] : []};
+  let rowId = null;
+  const row = {getAttribute: name => name === 'data-jid' ? rowId : null, querySelectorAll: selector => selector === '[title]' ? [{getAttribute: () => rowTitle}] : []};
   const leaf = textContent => ({textContent, childElementCount: 0, getClientRects: () => [{}]});
   const fields = [leaf('Bruno - Casa Bonita'), leaf('+55 44 99999-2222')];
   const panel = {getClientRects: () => [{}], contains: () => false, querySelector: () => null, querySelectorAll: () => fields};
@@ -832,6 +833,16 @@ test('reads the visible contact details phone when that panel replaces the conve
   vm.runInContext(fs.readFileSync(path.join(folder, 'active-chat.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'Object.assign(globalThis,{readActiveChat,readChatDiagnostic,followActiveChat,getProbeStatus:()=>probeStatus});})();'), context);
   const read = () => vm.runInContext('readActiveChat()', context);
   assert.equal(read().phone, '5544999992222');
+  rowId = '5544999992222@c.us';
+  assert.equal(read().phone, '5544999992222');
+  // Em uma janela estreita, a ficha de um homônimo pode continuar aberta depois de mudar a linha selecionada.
+  rowId = '5544999993333@s.whatsapp.net';
+  assert.equal(read().reason, 'changing');
+  assert.equal(read().phone, undefined);
+  fields[1] = leaf('+55 44 99999-3333');
+  assert.equal(read().phone, '5544999993333');
+  rowId = null;
+  fields[1] = leaf('+55 44 99999-2222');
   detailsOpen = false;
   assert.equal(read().reason, 'no-phone');
   detailsOpen = true;
