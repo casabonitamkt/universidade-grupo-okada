@@ -1,0 +1,40 @@
+name: CRM message direction tests
+on:
+  pull_request:
+    paths:
+      - 'migrations/2026-11-27-crm-ultima-direcao.sql'
+      - 'supabase/migrations/20261216030000_crm_latest_commercial_direction.sql'
+      - 'tests/crm-message-direction.sql'
+      - 'api/crm-master.js'
+      - 'crm-master.html'
+      - 'tests/crm-master.test.cjs'
+      - '.github/workflows/crm-message-direction-tests.yml'
+permissions:
+  contents: read
+jobs:
+  message-direction:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migration and check CRM message direction
+        env:
+          PGPASSWORD: fixture
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
+          psql -h 127.0.0.1 -U postgres -f tests/crm-message-direction.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/crm-master.test.cjs
