@@ -22,6 +22,8 @@
 .mkt-brand b{color:#F3EFE3}
 .mkt-sync{font-size:10.5px;color:#B9C6B4;display:flex;align-items:center;gap:5px}
 .mkt-sync i{width:7px;height:7px;border-radius:50%;background:#8FC97F;display:inline-block}
+.mkt-sync.live i{animation:mkt-live-pulse 1.6s ease-in-out infinite}
+@keyframes mkt-live-pulse{0%,100%{opacity:1}50%{opacity:.3}}
 .mkt-who{display:flex;gap:12px;align-items:center;margin-top:16px}
 .mkt-avatar{width:52px;height:52px;flex:none;border-radius:16px;background:linear-gradient(140deg,#C9A86A,#A37F45);color:#22392A;display:flex;align-items:center;justify-content:center;font-family:Fraunces,Georgia,serif;font-weight:700;font-size:20px;box-shadow:inset 0 0 0 2px #ffffff33}
 .mkt-whotxt h1{font-size:21px;line-height:1.1;font-weight:700;margin:0;color:#F3EFE3;letter-spacing:0}
@@ -56,7 +58,7 @@
 /* ---------- área principal ---------- */
 .mkt-main{padding:16px 14px 26px;min-width:0}
 .mkt-mainhead{display:flex;justify-content:space-between;align-items:flex-end;gap:14px}
-.mkt-mainhead h2{font-family:Fraunces,Georgia,serif;font-size:22px;line-height:1.1;margin:0;color:var(--mkt-ink)}
+.mkt-mainhead h2{font-family:Fraunces,Georgia,serif;font-size:22px;line-height:1.1;margin:0;color:var(--mkt-ink);font-weight:700}
 .mkt-mainhead .sub{font-size:12px;color:var(--mkt-muted);font-weight:600;margin-top:4px}
 .mkt-toggle{display:flex;background:#E9E4D2;border-radius:99px;padding:4px;flex:none}
 .mkt-toggle button{border:0;background:none;font-size:12.5px;font-weight:700;color:var(--mkt-muted);padding:7px 16px;border-radius:99px;min-height:34px;cursor:pointer}
@@ -66,7 +68,7 @@
 .mkt-wd{flex:1;background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:12px;padding:7px 2px 8px;text-align:center;cursor:pointer;min-height:0}
 .mkt-wd .dow{display:block;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mkt-muted)}
 .mkt-wd .dnum{display:block;font-family:Fraunces,Georgia,serif;font-size:16px;font-weight:700;margin-top:1px}
-.mkt-wd .dstat{display:block;font-size:9px;font-weight:700;color:#9AA294;margin-top:1px}
+.mkt-wd .dstat{display:block;font-size:9px;font-weight:700;color:#68705F;margin-top:1px}
 .mkt-wd .dstat.ok{color:var(--mkt-green)}
 .mkt-wd .dstat.warn{color:var(--mkt-amber)}
 .mkt-wd.today{border:2px solid var(--mkt-deep);padding:6px 1px 7px}
@@ -75,9 +77,20 @@
 /* seções e colunas */
 .mkt-section{margin-top:18px}
 .mkt-sechead{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 9px}
-.mkt-sechead h3{font-family:Fraunces,Georgia,serif;font-size:17.5px;margin:0;color:var(--mkt-ink)}
+.mkt-sechead h3{font-family:Fraunces,Georgia,serif;font-size:17.5px;margin:0;color:var(--mkt-ink);font-weight:700}
 .mkt-sechead span{font-size:11.5px;color:var(--mkt-muted);font-weight:600}
-.mkt-section.late .mkt-sechead h3{color:var(--mkt-amber)}
+/* Contador do dia (Fase 2): feitos de total + percentual, sempre visível na lista */
+.mkt-day-progress{background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:16px;padding:13px 15px;margin-top:14px;box-shadow:0 4px 14px #202a2208}
+.mkt-day-progress-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.86rem;color:var(--mkt-muted)}
+.mkt-day-progress-head strong{font-size:1.12rem;font-weight:800;color:var(--mkt-ink)}
+.mkt-day-progress-bar{height:10px;border-radius:99px;background:#E9E4D2;margin-top:7px;overflow:hidden}
+.mkt-day-progress-bar i{display:block;height:100%;width:0;background:var(--mkt-green);border-radius:99px}
+.mkt-day-progress-note{font-size:11.5px;color:var(--mkt-muted);font-weight:600;margin:7px 0 0}
+.mkt-day-progress-note:empty{display:none}
+/* Cabeçalhos das seções no padrão tintado do desenho aprovado (só apresentação) */
+.mkt-sechead{background:#EEF2E6;border:1px solid #DCE5D2;border-radius:12px;padding:8px 12px;margin:0 0 9px}
+.mkt-section.late .mkt-sechead{background:#FCEEEE;border-color:#EFC9C9}
+.mkt-section.late .mkt-sechead h3{color:#B02028}
 .mkt-segbar{display:flex;gap:5px;margin:0 2px 13px}
 .mkt-segbar i{flex:1;height:7px;border-radius:99px;background:#E4DFCE}
 .mkt-segbar i.f{background:var(--mkt-green)}
@@ -105,7 +118,7 @@
 .mkt-tag{font-size:9.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;padding:3px 8px;border-radius:99px;color:#fff;background:#8A9184}
 .mkt-tag.cb{background:var(--mkt-cb)} .mkt-tag.sierra{background:var(--mkt-sierra)} .mkt-tag.outlet{background:var(--mkt-outlet)}
 .mkt-tag.kind{background:#EFF0E6;color:#5C665C;border:1px solid var(--mkt-line)}
-.mkt-tag.latebadge{background:var(--mkt-amber)}
+.mkt-tag.latebadge{background:#B02028}
 .mkt-task h4{font-size:15px;line-height:1.3;margin:6px 0 0;font-weight:700;color:var(--mkt-ink)}
 .mkt-task .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:5px;font-size:11px;color:var(--mkt-muted);font-weight:500}
 .mkt-task .meta b{color:var(--mkt-ink);font-weight:600}
@@ -115,16 +128,16 @@
 .mkt-checkbtn svg{opacity:.25}
 .mkt-checkbtn:hover{border-color:var(--mkt-green)}
 .mkt-task.done{background:#FBFAF5}
-.mkt-task.done h4{text-decoration:line-through;color:#8A9184}
+.mkt-task.done h4{text-decoration:line-through;color:#68705F}
 .mkt-task.done .mkt-checkbtn{background:var(--mkt-green);border-color:var(--mkt-green)}
 .mkt-task.done .mkt-checkbtn svg{opacity:1}
-.mkt-task.late{border-color:#EBCDBB;background:#FFFaf6}
+.mkt-task.late{border-color:#EFC9C9;background:#FFF7F7}
 .mkt-doneinfo{display:flex;align-items:center;gap:10px;margin-top:9px;font-size:11.5px;color:var(--mkt-green);font-weight:600;flex-wrap:wrap}
 .mkt-reopen{background:#fff;border:1.5px solid var(--mkt-green);color:var(--mkt-green);border-radius:99px;padding:5px 12px;font-size:11.5px;font-weight:700;min-height:32px;cursor:pointer}
 .mkt-linkrow{display:flex;align-items:center;gap:7px;margin-top:10px;border-top:1px dashed var(--mkt-line);padding-top:9px;font-size:12px}
 .mkt-linkrow .lk{color:var(--mkt-green);font-weight:600;text-decoration:none;display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:0}
 .mkt-linkrow .lkpill{font-size:10.5px;color:var(--mkt-green);font-weight:700;background:#EFF3E9;border-radius:99px;padding:2.5px 9px;flex:none}
-.mkt-linkrow button{background:none;border:0;color:#9AA294;font-weight:600;font-size:12px;padding:0;min-height:0;cursor:pointer;text-align:left}
+.mkt-linkrow button{background:none;border:0;color:#4C594D;font-weight:700;font-size:12px;padding:0;min-height:0;cursor:pointer;text-align:left}
 .mkt-linkrow .edit{margin-left:auto;color:var(--mkt-green);font-weight:700;flex:none}
 .mkt-linkform{display:flex;gap:8px;margin-top:10px}
 .mkt-linkform input{flex:1;min-width:0;padding:9px 11px;border:1px solid #C9BDA6;border-radius:10px;font-size:13px;background:#fff}
@@ -152,7 +165,7 @@
 .mkt-day .dhead{display:flex;align-items:center;gap:5px}
 .mkt-day .dnum{font-family:Fraunces,Georgia,serif;font-size:15px;font-weight:700}
 .mkt-day.past .dnum{color:#8A9184}
-.mkt-day .dstat{margin-left:auto;font-size:9px;font-weight:700;color:#9AA294;text-align:right}
+.mkt-day .dstat{margin-left:auto;font-size:9px;font-weight:700;color:#68705F;text-align:right}
 .mkt-day .dstat.ok{color:var(--mkt-green)}
 .mkt-day .dstat.warn{color:var(--mkt-amber)}
 .mkt-hoje{background:var(--mkt-deep);color:#F3EFE3;font-size:8px;font-weight:800;letter-spacing:.08em;padding:2px 6px;border-radius:99px}
@@ -165,11 +178,53 @@
 .mkt-chip.sierra{border-left-color:var(--mkt-sierra);background:#F7EDE4;color:#5F3A22}
 .mkt-chip.outlet{border-left-color:var(--mkt-outlet);background:#F8F0DA;color:#6B4E14}
 .mkt-chip.done{opacity:.55}
-.mkt-chip.late{background:var(--mkt-amberbg);color:var(--mkt-amber);border-left-color:var(--mkt-amber);opacity:1}
+.mkt-chip.late{background:#FCEEEE;color:#B02028;border-left-color:#B02028;opacity:1}
 .mkt-chip.more{border-left-color:#C9CFC0;background:#F1EFE6;color:var(--mkt-muted);font-weight:600}
 .mkt-calfoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:11.5px;color:var(--mkt-muted);font-weight:600}
 .mkt-calfoot b{color:var(--mkt-ink)}
-.mkt-foot{font-size:11px;color:#A6AC9E;margin-top:22px;line-height:1.6;text-align:center}
+/* ---------- tarefa geral na área principal ---------- */
+.mkt-plan{cursor:pointer}
+.mkt-planback{background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:99px;padding:7px 14px;font-weight:700;font-size:12px;color:var(--mkt-deep);min-height:36px;cursor:pointer;margin-top:14px}
+.mkt-plancard{margin-top:12px;background:var(--mkt-paper);border:1px solid var(--mkt-line);border-left:5px solid var(--mkt-gold);border-radius:18px;padding:18px;box-shadow:0 6px 20px #202a220a}
+.mkt-plancard .txt{font-size:14px;line-height:1.65;color:var(--mkt-ink);white-space:pre-wrap}
+/* ---------- planejamento mensal pessoal ---------- */
+.mkt-planningcard{margin-top:14px;background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:18px;padding:16px;box-shadow:0 6px 20px #202a220a}
+.mkt-planningbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mkt-planningbar label{font-size:12px;font-weight:700;color:var(--mkt-muted)}
+.mkt-planningbar input[type="month"]{border:1px solid var(--mkt-line);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;color:var(--mkt-ink);background:#fff}
+.mkt-planningsave{margin-left:auto;background:var(--mkt-deep);color:#F3EFE3;border:0;border-radius:99px;padding:9px 18px;font-weight:700;font-size:12.5px;min-height:38px;cursor:pointer}
+.mkt-planningsave:disabled{opacity:.55;cursor:default}
+.mkt-planningstatus{font-size:12px;font-weight:600;color:var(--mkt-green)}
+.mkt-planningstatus.err{color:var(--mkt-amber)}
+.mkt-planningtext{width:100%;box-sizing:border-box;margin-top:12px;border:1px solid var(--mkt-line);border-radius:14px;padding:13px 14px;font:inherit;font-size:13.5px;line-height:1.6;color:var(--mkt-ink);background:#FDFCF8;min-height:300px;resize:vertical}
+.mkt-planningnote{font-size:11.5px;color:var(--mkt-muted);font-weight:600;margin-top:10px}
+/* ---------- gerenciamento de gastos ---------- */
+.mkt-spendgrid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:14px}
+@media(min-width:760px){.mkt-spendgrid{grid-template-columns:1fr 1fr}}
+.mkt-spendcard{background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:18px;padding:16px;box-shadow:0 6px 20px #202a220a}
+.mkt-spendcard h3{font-family:Fraunces,Georgia,serif;font-size:17px;margin:0 0 8px;color:var(--mkt-ink)}
+.mkt-spendcard .big{font-family:Fraunces,Georgia,serif;font-size:24px;font-weight:700;color:var(--mkt-ink)}
+.mkt-spendcard .lbl{font-size:11px;color:var(--mkt-muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.mkt-spendcard .row{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--mkt-muted);font-weight:600;margin-top:6px}
+.mkt-spendcard .row b{color:var(--mkt-ink)}
+.mkt-spendtable{width:100%;border-collapse:collapse;margin-top:12px;background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:14px;overflow:hidden}
+.mkt-spendtable th,.mkt-spendtable td{font-size:12px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--mkt-line);color:var(--mkt-ink)}
+.mkt-spendtable th{background:#F1EFE6;color:var(--mkt-muted);font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-size:10.5px}
+.mkt-spendtable tr:last-child td{border-bottom:0}
+.mkt-budgetref{margin-top:12px;background:var(--mkt-goldsoft);border:1px solid #E4D3AC;border-radius:14px;padding:11px 14px;font-size:12.5px;color:#6B4E14;font-weight:600}
+.mkt-budgetref b{color:#54400F}
+/* ---------- acompanhar leads ---------- */
+.mkt-leadgroups{display:grid;grid-template-columns:1fr;gap:12px;margin-top:14px;align-items:start}
+@media(min-width:1100px){.mkt-leadgroups{grid-template-columns:1fr 1fr 1fr}}
+.mkt-leadgroup{background:var(--mkt-paper);border:1px solid var(--mkt-line);border-radius:18px;padding:16px;box-shadow:0 6px 20px #202a220a}
+.mkt-leadgroup h3{font-family:Fraunces,Georgia,serif;font-size:17px;margin:0;color:var(--mkt-ink)}
+.mkt-leadgroup .cnt{font-size:11px;color:var(--mkt-muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-top:3px}
+.mkt-leadcard{border-top:1px solid var(--mkt-line);padding:11px 0 4px;margin-top:11px}
+.mkt-leadcard .nm{font-weight:700;font-size:14.5px;color:var(--mkt-ink)}
+.mkt-leadcard .meta{font-size:12px;color:var(--mkt-muted);font-weight:600;margin-top:3px;line-height:1.55}
+.mkt-leadcard .meta b{color:var(--mkt-ink)}
+.mkt-leadstage{display:inline-block;background:var(--mkt-goldsoft);color:#6B4E14;border-radius:99px;padding:2px 9px;font-size:10.5px;font-weight:800;letter-spacing:.03em;margin-left:7px;vertical-align:2px;white-space:nowrap}
+.mkt-foot{font-size:11px;color:#68705F;margin-top:22px;line-height:1.6;text-align:center}
 /* ---------- desktop ---------- */
 @media(min-width:1024px){
   .mkt-layout{flex-direction:row;align-items:stretch}
@@ -186,7 +241,8 @@
   .mkt-nav button.on{background:#ffffff1c;color:#fff;box-shadow:inset 0 0 0 1px #ffffff2a}
   .mkt-nav .bdg{margin-left:auto}
   .mkt-plan{margin-top:auto}
-  .mkt-main{flex:1;padding:24px 26px 30px;max-width:1180px}
+  /* tela inteira (Bruno, 18/12): sem max-width — a área principal ocupa toda a largura disponível */
+  .mkt-main{flex:1;padding:24px 26px 30px}
   .mkt-mainhead h2{font-size:26px}
   .mkt-cols{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:16px;align-items:start}
   .mkt-cols .mkt-section{margin-top:14px}
@@ -197,6 +253,73 @@
   .mkt-chip{font-size:8.5px;padding:2px 4px}
   .mkt-day .dstat{display:none}
   .mkt-miletag{display:none}
+}
+.mkt-supbar{position:sticky;top:0;z-index:80;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#B02028;color:#fff;padding:10px 18px;font-size:13.5px;line-height:1.45}
+.mkt-supbar[hidden]{display:none}
+.mkt-supbar a{margin-left:auto;background:#fff;color:#B02028;font-weight:700;text-decoration:none;padding:7px 14px;border-radius:99px;font-size:13px;white-space:nowrap}
+.mkt-checkbtn:disabled{cursor:default}
+/* ---------- leitura (Bruno, 18/12): fonte ~+12,5% e negrito onde a leitura importa ---------- */
+.mkt-brand{font-size:11px}
+.mkt-sync{font-size:12px}
+.mkt-whotxt h1{font-size:23.5px}
+.mkt-area{font-size:11.5px}
+.mkt-ministats .ms b{font-size:16px}
+.mkt-ministats .ms span{font-size:11px}
+.mkt-ring .pct b{font-size:21px}
+.mkt-nav button{font-size:14px;font-weight:700}
+.mkt-plan .t b{font-size:17.5px}
+.mkt-plan p{font-size:13px}
+.mkt-plan button{font-size:13px}
+.mkt-sideactions button{font-size:14px}
+.mkt-supbar{font-size:15px}
+.mkt-mainhead h2{font-size:25px}
+.mkt-mainhead .sub{font-size:13.5px}
+.mkt-toggle button{font-size:14px}
+.mkt-wd .dow{font-size:10px}
+.mkt-wd .dnum{font-size:17.5px}
+.mkt-wd .dstat{font-size:10px}
+.mkt-day-progress-head{font-size:.97rem}
+.mkt-day-progress-head strong{font-size:1.26rem}
+.mkt-day-progress-note{font-size:13px}
+.mkt-sechead h3{font-size:19.5px}
+.mkt-sechead span{font-size:13px;font-weight:700}
+.mkt-task h4{font-size:16.5px;font-weight:800}
+.mkt-task .meta{font-size:12.5px}
+.mkt-task .det{font-size:13.5px}
+.mkt-det-toggle{font-size:13px}
+.mkt-empty{font-size:14.5px}
+.mkt-more{font-size:13px}
+.mkt-legend .li{font-size:13px}
+.mkt-monthnav button{font-size:13.5px}
+.mkt-monthnav .cur{font-size:18px}
+.mkt-day .dnum{font-size:16.5px}
+.mkt-chip{font-size:10.5px}
+.mkt-miletag{font-size:10px}
+.mkt-calfoot{font-size:13px}
+.mkt-plancard .txt{font-size:15.5px}
+.mkt-planback{font-size:13.5px}
+.mkt-planningbar label{font-size:13.5px}
+.mkt-planningbar input[type="month"]{font-size:14.5px}
+.mkt-planningsave{font-size:14px}
+.mkt-planningstatus{font-size:13.5px}
+.mkt-planningtext{font-size:15px}
+.mkt-planningnote{font-size:13px}
+.mkt-spendcard h3{font-size:19px}
+.mkt-spendcard .big{font-size:27px}
+.mkt-spendcard .row{font-size:14px}
+.mkt-spendtable th,.mkt-spendtable td{font-size:13.5px}
+.mkt-budgetref{font-size:14px}
+.mkt-leadgroup h3{font-size:19px}
+.mkt-leadcard .nm{font-size:16px}
+.mkt-leadcard .meta{font-size:13.5px}
+.mkt-foot{font-size:12px}
+@media(min-width:1024px){
+  .mkt-nav button{font-size:15px}
+  .mkt-ring .pct b{font-size:32px}
+  .mkt-mainhead h2{font-size:29px}
+}
+@media(max-width:560px){
+  .mkt-chip{font-size:9.5px}
 }
 </style>
 </head><body>
@@ -209,6 +332,7 @@
 </main>
 
 <section id="mkt-app" hidden>
+<div class="mkt-supbar" id="mkt-supbar" hidden><span>👁 <b>Supervisão · somente leitura</b> — você está vendo a tela de <b id="mkt-sup-name">marketing</b> exatamente como a pessoa vê. Nada pode ser alterado nesta visão.</span><a href="/crm-master.html">← Voltar ao CRM Master</a></div>
 <div class="mkt-layout">
   <aside class="mkt-side">
     <div class="mkt-brandrow"><span class="mkt-brand">GRUPO OKADA · <b>CRM</b></span><span class="mkt-sync"><i></i>Suas tarefas</span></div>
@@ -228,9 +352,13 @@
     <nav class="mkt-nav" id="mkt-nav" aria-label="Filtrar tarefas">
       <button type="button" data-filter="hoje" class="on">Hoje</button>
       <button type="button" data-filter="semana">Semana</button>
+      <button type="button" id="mkt-nav-mes">Mês</button>
       <button type="button" data-filter="atrasadas">Atrasadas <span class="bdg" id="bdg-atrasadas" hidden>0</span></button>
       <button type="button" data-filter="concluidas">Concluídas <span class="bdg gy" id="bdg-concluidas">0</span></button>
       <button type="button" data-filter="todas">Todas</button>
+      <button type="button" id="mkt-nav-planejamento">Planejamento Mensal</button>
+      <button type="button" id="mkt-nav-gastos">Gerenciamento de Gastos</button>
+      <button type="button" id="mkt-nav-leads">Acompanhar Leads</button>
     </nav>
     <div class="mkt-plan" id="mkt-plan" hidden>
       <div class="t"><b id="mkt-plan-title"></b></div>
@@ -254,6 +382,11 @@
     </div>
 
     <div id="mkt-listwrap">
+      <div class="mkt-day-progress" id="mkt-today-progress">
+        <div class="mkt-day-progress-head"><span>Tarefas de hoje</span><strong id="mkt-today-count">Consultando…</strong></div>
+        <div class="mkt-day-progress-bar" role="progressbar" aria-label="Tarefas de hoje concluídas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="mkt-today-bar"></i></div>
+        <p class="mkt-day-progress-note" id="mkt-today-note"></p>
+      </div>
       <div class="mkt-weekstrip" id="mkt-weekstrip" aria-label="Semana atual"></div>
       <div id="mkt-listview"></div>
     </div>
@@ -275,6 +408,35 @@
       </div>
       <section class="mkt-cal" id="mkt-cal"></section>
       <div class="mkt-calfoot" id="mkt-calfoot"></div>
+    </div>
+
+    <div id="mkt-planwrap" hidden>
+      <button type="button" class="mkt-planback" id="mkt-plan-back">← Voltar</button>
+      <div class="mkt-plancard"><div class="txt" id="mkt-plan-full-desc"></div></div>
+    </div>
+
+    <div id="mkt-planningwrap" hidden>
+      <div id="mkt-planning-private" hidden>
+        <p class="mkt-empty">O Planejamento Mensal é pessoal: só a própria pessoa vê e edita o dela. Na visão de supervisão ele não é exibido.</p>
+      </div>
+      <div class="mkt-planningcard" id="mkt-planning-card">
+        <div class="mkt-planningbar">
+          <label for="mkt-planning-month">Mês</label>
+          <input type="month" id="mkt-planning-month">
+          <span class="mkt-planningstatus" id="mkt-planning-status" role="status" aria-live="polite"></span>
+          <button type="button" class="mkt-planningsave" id="mkt-planning-save">Salvar planejamento</button>
+        </div>
+        <textarea class="mkt-planningtext" id="mkt-planning-text" placeholder="Escreva aqui o seu planejamento deste mês: frentes, campanhas, datas e prioridades. Ele fica salvo só para você."></textarea>
+        <p class="mkt-planningnote">Planejamento pessoal — fica ao lado do plano oficial (Tarefa geral e tarefas), sem alterar nada dele.</p>
+      </div>
+    </div>
+
+    <div id="mkt-spendwrap" hidden>
+      <div id="mkt-spend-body"></div>
+    </div>
+
+    <div id="mkt-leadswrap" hidden>
+      <div id="mkt-leads-body"></div>
     </div>
 
     <p class="mkt-foot">Casa Bonita Móveis · Sierra · Outlet · Grupo Okada<br>Marque a tarefa como concluída conforme concluir. A diretoria acompanha o progresso no CRM Master.</p>
@@ -300,6 +462,11 @@ const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agos
 const DOWS=['seg','ter','qua','qui','sex','sáb','dom'];
 let me=null,tasks=[],plan=null;
 let filter='hoje',viewMode='lista',selDay=null,monthCursor=null,flashId=null;
+let showPlan=false,planningMonth=null,planningLoadedFor=null,planningDirty=false,spendLoadedFor=null,leadsCache=null;
+const SUP_PARAM=new URLSearchParams(location.search).get('supervisao');
+const READONLY=Boolean(SUP_PARAM);
+const SUP_LIVE_MS=20000;
+let supLiveBooted=false,supPollBusy=false;
 
 function status(text,error){const e=$('mkt-status');e.textContent=text||'';e.classList.toggle('error',Boolean(error));}
 /* ---------- datas (aritmética por componentes, sem fuso) ---------- */
@@ -341,7 +508,66 @@ const isDone=t=>Boolean(t.completed_at);
 const isOverdue=t=>!t.completed_at&&t.scheduled_on<todaySP();
 const byDay=iso=>tasks.filter(t=>t.scheduled_on===iso);
 
+function supFail(msg){
+  $('mkt-loading').hidden=true;$('mkt-pre').hidden=false;
+  const d=$('mkt-denied');d.hidden=false;
+  d.querySelector('h1').textContent='Supervisão do marketing';
+  d.querySelector('p').textContent=msg;
+  d.querySelector('.access-actions').innerHTML='<a class="access-button" href="/crm-master.html">← Voltar ao CRM Master</a>';
+}
+function markSupLive(ok){
+  const sync=document.querySelector('.mkt-sync');if(!sync)return;
+  const time=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  sync.classList.add('live');
+  sync.innerHTML=ok?'<i></i>AO VIVO · atualizado às '+time:'<i></i>AO VIVO · falha ao atualizar às '+time+' — tentando de novo';
+}
+async function loadSupervision(fromPoll){
+  const {data:sessionData}=await client.auth.getSession();
+  const session=sessionData?.session;
+  if(!session){if(fromPoll){markSupLive(false);return;}supFail('Entre com a sua conta do CRM Master e volte a esta página para ver a tela do marketing.');return;}
+  let data=null;
+  try{
+    const r=await fetch('/api/crm-master?view=marketing',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});
+    if(!r.ok)throw new Error('http '+r.status);
+    data=await r.json();
+  }catch(e){if(fromPoll){markSupLive(false);return;}supFail('Não foi possível carregar os dados do marketing agora. Volte ao CRM Master e tente de novo.');return;}
+  const person=(data&&Array.isArray(data.people)?data.people:[]).find(p=>p.id===SUP_PARAM);
+  if(!person){if(fromPoll){markSupLive(false);return;}supFail('Pessoa de marketing não encontrada para esta supervisão.');return;}
+  me={id:person.id,full_name:person.full_name,role:'marketing'};
+  plan=person.plan||null;
+  tasks=Array.isArray(person.tasks)?person.tasks.slice():[];
+  $('mkt-avatar').textContent=initials(me.full_name);
+  $('mkt-name').textContent=me.full_name;
+  $('mkt-area').textContent=plan?.area||'Marketing';
+  if(plan){$('mkt-plan').hidden=false;$('mkt-plan-title').textContent=plan.title;$('mkt-plan-desc').textContent=plan.description||'';}
+  $('mkt-sup-name').textContent=me.full_name;
+  $('mkt-supbar').hidden=false;
+  $('mkt-signout').hidden=true;
+  const foot=document.querySelector('.mkt-foot');
+  if(foot)foot.innerHTML='Supervisão do CRM Master · somente leitura<br>Você está vendo a tela de tarefas de '+me.full_name+' exatamente como ela aparece para a equipe de marketing.';
+  const today=todaySP();
+  if(!supLiveBooted){
+    monthCursor=tasks.some(t=>t.scheduled_on.slice(0,7)===today.slice(0,7))?today.slice(0,7):(tasks.length?tasks[0].scheduled_on.slice(0,7):today.slice(0,7));
+    supLiveBooted=true;
+  }
+  $('mkt-pre').hidden=true;$('mkt-loading').hidden=true;$('mkt-app').hidden=false;
+  render();
+  markSupLive(true);
+}
+/* Supervisão ao vivo: recarrega só os dados da visão aberta a cada 20s, sem
+   recarregar a página — preserva a aba/filtro em uso, o mês navegado e a rolagem.
+   Uma falha pontual de rede só marca o selo; nunca derruba a tela aberta. */
+async function supPoll(){
+  if(supPollBusy||document.hidden)return;
+  supPollBusy=true;
+  const y=window.scrollY||0;
+  leadsCache=null;
+  try{await loadSupervision(true);}catch(e){markSupLive(false);}
+  supPollBusy=false;
+  window.scrollTo(0,y);
+}
 async function load(){
+  if(SUP_PARAM){await loadSupervision();return;}
   const {data:sessionData}=await client.auth.getSession();
   const session=sessionData?.session;
   if(!session){$('mkt-loading').hidden=true;$('mkt-denied').hidden=false;return;}
@@ -352,7 +578,7 @@ async function load(){
   me=profile;
   const [{data:planRow}, {data:rows,error}] = await Promise.all([
     client.from('mkt_task_plans').select('area,title,description').eq('assignee_id',me.id).maybeSingle(),
-    client.from('mkt_tasks').select('id,scheduled_on,title,details,area,sort_order,post_url,completed_at').eq('assignee_id',me.id).order('scheduled_on',{ascending:true}).order('sort_order',{ascending:true})
+    client.from('mkt_tasks').select('id,scheduled_on,scheduled_time,title,details,area,sort_order,post_url,completed_at').eq('assignee_id',me.id).order('scheduled_on',{ascending:true}).order('sort_order',{ascending:true})
   ]);
   if(error){$('mkt-pre').hidden=true;$('mkt-loading').hidden=true;$('mkt-app').hidden=false;status('Não foi possível carregar suas tarefas. Toque em Atualizar.',true);return;}
   plan=planRow||null;
@@ -378,15 +604,37 @@ function render(){
   $('ms-total').textContent=done+' de '+tasks.length;
   const todayTasks=byDay(today);
   $('ms-hoje').textContent=todayTasks.filter(isDone).length+' de '+todayTasks.length;
+  /* Fase 2: contador do dia no topo da lista — mesma fonte (byDay + isDone). */
+  const todayDone=todayTasks.filter(isDone).length;
+  const todayPct=todayTasks.length?Math.round(100*todayDone/todayTasks.length):0;
+  $('mkt-today-count').textContent=todayDone+' de '+todayTasks.length+' · '+todayPct+'%';
+  const todayBar=$('mkt-today-bar');todayBar.style.width=todayPct+'%';
+  if(todayBar.parentElement)todayBar.parentElement.setAttribute('aria-valuenow',String(todayPct));
+  $('mkt-today-note').textContent=todayTasks.length
+    ?(todayDone>=todayTasks.length?'Todas as tarefas de hoje foram concluídas.':'Falta(m) '+(todayTasks.length-todayDone)+' tarefa(s) para fechar o dia.')
+    :'Nenhuma tarefa marcada para hoje.';
   const overdue=tasks.filter(isOverdue);
   $('ms-atrasadas').textContent=overdue.length+(overdue.length===1?' atrasada':' atrasadas');
   const bA=$('bdg-atrasadas');bA.hidden=!overdue.length;bA.textContent=overdue.length;
   $('bdg-concluidas').textContent=done;
-  for(const b of $('mkt-nav').querySelectorAll('button'))b.classList.toggle('on',b.dataset.filter===filter);
+  for(const b of $('mkt-nav').querySelectorAll('button[data-filter]'))b.classList.toggle('on',viewMode==='lista'&&b.dataset.filter===filter);
   for(const b of document.querySelectorAll('.mkt-toggle button'))b.classList.toggle('on',b.dataset.vm===viewMode);
-  $('mkt-listwrap').hidden=viewMode!=='lista';
-  $('mkt-monthwrap').hidden=viewMode!=='mes';
+  const navMes=$('mkt-nav-mes');if(navMes)navMes.classList.toggle('on',viewMode==='mes');
+  const navPlan=$('mkt-nav-planejamento');if(navPlan)navPlan.classList.toggle('on',viewMode==='planejamento');
+  const navSpend=$('mkt-nav-gastos');if(navSpend)navSpend.classList.toggle('on',viewMode==='gastos');
+  const navLeads=$('mkt-nav-leads');if(navLeads)navLeads.classList.toggle('on',viewMode==='leads');
+  const planOpen=showPlan&&Boolean(plan);
+  $('mkt-planwrap').hidden=!planOpen;
+  $('mkt-listwrap').hidden=viewMode!=='lista'||planOpen;
+  $('mkt-monthwrap').hidden=viewMode!=='mes'||planOpen;
+  $('mkt-planningwrap').hidden=viewMode!=='planejamento'||planOpen;
+  $('mkt-spendwrap').hidden=viewMode!=='gastos'||planOpen;
+  $('mkt-leadswrap').hidden=viewMode!=='leads'||planOpen;
+  if(planOpen){renderPlanFull();return;}
   if(viewMode==='mes'){renderMonth();return;}
+  if(viewMode==='planejamento'){renderPlanning();return;}
+  if(viewMode==='gastos'){renderSpend();return;}
+  if(viewMode==='leads'){renderLeads();return;}
   renderWeekStrip();
   renderList();
 }
@@ -409,7 +657,7 @@ function renderWeekStrip(){
       else{st.textContent=d+'/'+list.length+' feitas';}
     }else st.textContent='—';
     cell.append(st);
-    cell.onclick=()=>{filter='dia';selDay=iso;render();};
+    cell.onclick=()=>{filter='dia';selDay=iso;showPlan=false;render();};
     box.append(cell);
   }
 }
@@ -503,6 +751,7 @@ function taskCard(task){
   main.append(el('h4',null,task.title));
   const meta=el('div','meta');
   const dateSpan=el('span');dateSpan.append(document.createTextNode('📅 '));const db=el('b',null,fmtDay(task.scheduled_on));dateSpan.append(db);meta.append(dateSpan);
+  if(task.scheduled_time){const timeSpan=el('span');timeSpan.append(document.createTextNode('🕐 '));timeSpan.append(el('b',null,String(task.scheduled_time).slice(0,5)));meta.append(timeSpan);}
   if(win){const w=el('span');w.append(document.createTextNode('🕐 Janela '));w.append(el('b',null,win));meta.append(w);}
   main.append(meta);
   if(task.details){
@@ -519,15 +768,18 @@ function taskCard(task){
   btn.type='button';
   btn.setAttribute('aria-label',isDone(task)?'Tarefa concluída':'Concluir tarefa');
   btn.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12.5l5.2 5L20 6.5" stroke="'+(isDone(task)?'#fff':'#486247')+'" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  if(!isDone(task))btn.onclick=()=>void act('mkt_complete_task',task,btn);
+  if(READONLY)btn.disabled=true;
+  else if(!isDone(task))btn.onclick=()=>void act('mkt_complete_task',task,btn);
   top.append(main,btn);
   card.append(top);
   if(isDone(task)){
     const info=el('div','mkt-doneinfo');
     info.append(el('span',null,'✓ Concluída em '+new Date(task.completed_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})));
-    const reopen=el('button','mkt-reopen','↩ Reabrir');reopen.type='button';
-    reopen.onclick=()=>void act('mkt_reopen_task',task,reopen);
-    info.append(reopen);
+    if(!READONLY){
+      const reopen=el('button','mkt-reopen','↩ Reabrir');reopen.type='button';
+      reopen.onclick=()=>void act('mkt_reopen_task',task,reopen);
+      info.append(reopen);
+    }
     card.append(info);
   }
   card.append(linkRow(task));
@@ -557,13 +809,20 @@ function linkRow(task){
   if(task.post_url){
     const a=el('a','lk');a.href=task.post_url;a.target='_blank';a.rel='noopener';
     a.append(document.createTextNode('🔗 '),el('span','lkpill','post'),document.createTextNode(task.post_url.replace(/^https?:\/\//,'').slice(0,42)));
-    const edit=el('button','edit','editar');edit.type='button';
-    edit.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());}};
-    row.append(a,edit);
+    row.append(a);
+    if(!READONLY){
+      const edit=el('button','edit','editar');edit.type='button';
+      edit.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());}};
+      row.append(edit);
+    }
   }else{
-    const add=el('button',null,'＋ Adicionar link do post após publicar');add.type='button';
-    add.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());add.remove();}};
-    row.append(add);
+    if(READONLY){
+      row.append(el('span',null,'Sem link do post registrado.'));
+    }else{
+      const add=el('button',null,'＋ Adicionar link do post após publicar');add.type='button';
+      add.onclick=()=>{if(form){form.remove();form=null;}else{wrap.append(buildForm());add.remove();}};
+      row.append(add);
+    }
   }
   wrap.append(row);
   return wrap;
@@ -629,7 +888,7 @@ function renderMonth(){
           if(list.length>4)chips.append(el('span','mkt-chip more','+'+(list.length-4)+' tarefas'));
           day.append(chips);
         }
-        day.onclick=()=>{filter='dia';selDay=iso;viewMode='lista';render();window.scrollTo({top:0,behavior:'smooth'});};
+        day.onclick=()=>{filter='dia';selDay=iso;viewMode='lista';showPlan=false;render();window.scrollTo({top:0,behavior:'smooth'});};
       }
       week.append(day);
     }
@@ -643,7 +902,212 @@ function renderMonth(){
   foot.append(left);
 }
 
+/* ---------- tarefa geral na área principal ---------- */
+function renderPlanFull(){
+  if(!plan)return;
+  $('mkt-view-title').textContent=plan.title;
+  $('mkt-view-sub').textContent=me?me.full_name+' · '+(plan.area||'Marketing'):'';
+  $('mkt-plan-full-desc').textContent=plan.description||'';
+}
+function togglePlan(open){
+  showPlan=open!==undefined?open:!showPlan;
+  $('mkt-plan-toggle').textContent=showPlan?'Ocultar plano':'Ver plano completo';
+  render();
+  if(showPlan)window.scrollTo({top:0,behavior:'smooth'});
+}
+
+/* ---------- planejamento mensal pessoal ---------- */
+function planningStatus(text,isErr){
+  const s=$('mkt-planning-status');s.textContent=text||'';s.classList.toggle('err',Boolean(isErr));
+}
+function renderPlanning(){
+  const today=todaySP();
+  if(!planningMonth)planningMonth=today.slice(0,7);
+  const [yy,mm]=planningMonth.split('-').map(Number);
+  $('mkt-view-title').textContent='Planejamento Mensal';
+  $('mkt-view-sub').textContent=(me?me.full_name+' · ':'')+MESES[mm-1]+' de '+yy+' · só você vê e edita';
+  const input=$('mkt-planning-month');if(input.value!==planningMonth)input.value=planningMonth;
+  if(READONLY){
+    $('mkt-planning-private').hidden=false;$('mkt-planning-card').hidden=true;return;
+  }
+  $('mkt-planning-private').hidden=true;$('mkt-planning-card').hidden=false;
+  if(planningLoadedFor!==planningMonth&&!planningDirty)void loadPlanning();
+}
+async function loadPlanning(){
+  const target=planningMonth;planningLoadedFor=target;
+  planningStatus('Carregando…');
+  const {data,error}=await client.from('mkt_personal_plans').select('content,updated_at').eq('assignee_id',me.id).eq('month',target+'-01').maybeSingle();
+  if(planningMonth!==target)return;
+  if(error){planningStatus('Não foi possível carregar. Saia e volte à aba para tentar de novo.',true);planningLoadedFor=null;return;}
+  $('mkt-planning-text').value=data?String(data.content||''):'';
+  planningDirty=false;
+  planningStatus(data?'Salvo ✓':'Nada salvo neste mês ainda.');
+}
+async function savePlanning(){
+  if(READONLY)return;
+  const btn=$('mkt-planning-save');btn.disabled=true;planningStatus('Salvando…');
+  const {data,error}=await client.rpc('mkt_save_personal_plan',{p_month:planningMonth+'-01',p_content:$('mkt-planning-text').value});
+  btn.disabled=false;
+  if(error||data!==true){planningStatus('Não foi possível salvar. Tente de novo.',true);return;}
+  planningDirty=false;planningLoadedFor=planningMonth;
+  planningStatus('Salvo ✓');
+}
+
+/* ---------- gerenciamento de gastos ---------- */
+const SPEND_STORES=[{key:'casa_bonita',label:'Casa Bonita'},{key:'sierra',label:'Sierra'}];
+const fmtBRL=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+function renderSpend(){
+  const today=todaySP();const ym=today.slice(0,7);const [yy,mm]=ym.split('-').map(Number);
+  $('mkt-view-title').textContent='Gerenciamento de Gastos';
+  $('mkt-view-sub').textContent=(me?me.full_name+' · ':'')+MESES[mm-1]+' de '+yy+' · tráfego pago (Meta Ads)';
+  if(spendLoadedFor!==ym){spendLoadedFor=ym;void loadSpend(ym,today);}
+}
+async function loadSpend(ym,today){
+  const body=$('mkt-spend-body');body.innerHTML='';body.append(el('p','mkt-empty','Carregando gastos…'));
+  const [{data:rows,error},{data:budgets}]=await Promise.all([
+    client.from('mkt_ad_spend').select('spend_date,store,campaign_name,amount,impressions,clicks,conversations').gte('spend_date',ym+'-01').lte('spend_date',today).order('spend_date',{ascending:false}),
+    client.from('mkt_ad_budgets').select('store,period_start,period_end,amount,label').lte('period_start',today).gte('period_end',ym+'-01').order('period_start',{ascending:true})
+  ]);
+  if(viewMode!=='gastos')return;
+  body.innerHTML='';
+  if(error||!rows){
+    body.append(el('p','mkt-empty','Sem leitura de gastos agora — não foi possível carregar a tabela de gastos. Nenhum valor é exibido sem leitura.'));
+    return;
+  }
+  const grid=el('div','mkt-spendgrid');
+  for(const s of SPEND_STORES){
+    const mine=rows.filter(r=>r.store===s.key);
+    const card=el('div','mkt-spendcard');
+    card.append(el('h3',null,s.label));
+    if(!mine.length){
+      card.append(el('div','lbl','Total do mês'));
+      card.append(el('p','mkt-empty','Sem leitura neste mês.'));
+    }else{
+      const total=mine.reduce((a,r)=>a+Number(r.amount||0),0);
+      const lastDay=mine[0].spend_date;
+      const todayRows=mine.filter(r=>r.spend_date===today);
+      card.append(el('div','lbl','Total do mês (com leitura até '+fmtDay(lastDay)+')'));
+      card.append(el('div','big',fmtBRL(total)));
+      const row=el('div','row');
+      row.append(el('span',null,'Gasto de hoje ('+fmtDay(today)+')'));
+      row.append(el('b',null,todayRows.length?fmtBRL(todayRows.reduce((a,r)=>a+Number(r.amount||0),0)):'sem leitura'));
+      card.append(row);
+      const row2=el('div','row');
+      row2.append(el('span',null,'Impressões '+mine.reduce((a,r)=>a+(r.impressions||0),0).toLocaleString('pt-BR')+' · Cliques '+mine.reduce((a,r)=>a+(r.clicks||0),0).toLocaleString('pt-BR')+' · Conversas '+mine.reduce((a,r)=>a+(r.conversations||0),0).toLocaleString('pt-BR')));
+      card.append(row2);
+    }
+    grid.append(card);
+  }
+  body.append(grid);
+  if(budgets&&budgets.length){
+    const ref=el('div','mkt-budgetref');
+    ref.append(el('b',null,'Referência de verba (meta/teto — não é gasto): '));
+    ref.append(document.createTextNode(budgets.map(b=>(b.store==='geral'?'Geral':(b.store==='sierra'?'Sierra':'Casa Bonita'))+': '+fmtBRL(b.amount)+' · '+b.label+' ('+fmtDay(b.period_start)+' a '+fmtDay(b.period_end)+')').join('  ·  ')));
+    body.append(ref);
+  }
+  if(rows.length){
+    const table=el('table','mkt-spendtable');
+    const thead=el('thead');const trh=el('tr');
+    for(const h of ['Data','Loja','Campanha','Gasto','Impressões','Cliques','Conversas'])trh.append(el('th',null,h));
+    thead.append(trh);table.append(thead);
+    const tbody=el('tbody');
+    for(const r of rows){
+      const tr=el('tr');
+      tr.append(el('td',null,fmtDay(r.spend_date)));
+      tr.append(el('td',null,r.store==='sierra'?'Sierra':'Casa Bonita'));
+      tr.append(el('td',null,r.campaign_name||'—'));
+      tr.append(el('td',null,fmtBRL(r.amount)));
+      tr.append(el('td',null,r.impressions==null?'—':Number(r.impressions).toLocaleString('pt-BR')));
+      tr.append(el('td',null,r.clicks==null?'—':Number(r.clicks).toLocaleString('pt-BR')));
+      tr.append(el('td',null,r.conversations==null?'—':Number(r.conversations).toLocaleString('pt-BR')));
+      tbody.append(tr);
+    }
+    table.append(tbody);body.append(table);
+  }else{
+    body.append(el('p','mkt-empty','Sem leitura de gastos neste mês — a rotina diária carrega os valores do Gerenciador de Anúncios. Nada é exibido sem leitura.'));
+  }
+}
+
+/* ---------- acompanhar leads (ponte → consultoras, somente leitura) ---------- */
+const LEAD_STAGES={novo:'Novo lead',em_atendimento:'Em atendimento',levantamento:'Levantamento de necessidades',orcamento_a_elaborar:'Orçamento a elaborar',proposta:'Orçamento enviado',followup:'Follow-up',negociacao:'Em negociação',ganho:'Venda concluída',perdido:'Venda perdida'};
+const LEAD_ROTATION=[{first:'Aline',full:'Aline Aguiar'},{first:'Juliana',full:'Juliana Miguel'},{first:'Grasiele',full:'Grasiele Cristina'}];
+const LEADS_DAYS=30;
+function renderLeads(){
+  $('mkt-view-title').textContent='Acompanhar Leads';
+  $('mkt-view-sub').textContent=(me?me.full_name+' · ':'')+'leads do pré-atendimento encaminhados às consultoras · últimos '+LEADS_DAYS+' dias · somente leitura';
+  if(!leadsCache){void loadLeads();return;}
+  paintLeads();
+}
+async function loadLeads(){
+  const body=$('mkt-leads-body');body.innerHTML='';body.append(el('p','mkt-empty','Carregando leads…'));
+  const {data,error}=await client.rpc('mkt_forwarded_leads',{p_days:LEADS_DAYS});
+  if(viewMode!=='leads')return;
+  body.innerHTML='';
+  if(error||!Array.isArray(data)){
+    leadsCache=null;
+    body.append(el('p','mkt-empty','Sem leitura de leads agora — não foi possível carregar. Nenhum lead é exibido sem leitura.'));
+    return;
+  }
+  leadsCache=data;
+  paintLeads();
+}
+function leadName(row){
+  const n=String(row.display_name||'Cliente');
+  return row.is_test&&!/^\[TESTE/i.test(n)?'[TESTE] '+n:n;
+}
+function fmtLeadWhen(ts){
+  return new Date(ts).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+}
+function leadCard(row){
+  const card=el('article','mkt-leadcard');
+  const nm=el('div','nm',leadName(row));
+  nm.append(el('span','mkt-leadstage',LEAD_STAGES[row.stage]||'Novo lead'));
+  card.append(nm);
+  const meta=el('div','meta');
+  const parts=['Encaminhado em '+fmtLeadWhen(row.lead_created_at)];
+  if(row.channel)parts.push(row.channel==='instagram'?'Direct · Instagram':'WhatsApp');
+  if(row.store)parts.push(row.store);
+  meta.textContent=parts.join(' · ');
+  card.append(meta);
+  const interest=[row.product_interest,row.room].filter(Boolean).join(' · ');
+  if(interest||row.city){
+    const det=el('div','meta');
+    if(interest)det.append(el('b',null,interest));
+    if(interest&&row.city)det.append(document.createTextNode(' · '));
+    if(row.city)det.append(document.createTextNode(row.city));
+    card.append(det);
+  }
+  return card;
+}
+function paintLeads(){
+  const body=$('mkt-leads-body');body.innerHTML='';
+  const byOwner=new Map();
+  for(const row of leadsCache){
+    const key=row.owner_consultant_id||'sem-consultora';
+    if(!byOwner.has(key))byOwner.set(key,{name:row.owner_name||'Consultora',rows:[]});
+    byOwner.get(key).rows.push(row);
+  }
+  const groups=[];
+  for(const r of LEAD_ROTATION){
+    const hit=[...byOwner.entries()].find(([,g])=>g.name.startsWith(r.first));
+    if(hit){groups.push(hit[1]);byOwner.delete(hit[0]);}
+    else groups.push({name:r.full,rows:[]});
+  }
+  for(const g of byOwner.values())groups.push(g);
+  const grid=el('div','mkt-leadgroups');
+  for(const g of groups){
+    const box=el('section','mkt-leadgroup');
+    box.append(el('h3',null,g.name));
+    box.append(el('div','cnt',g.rows.length+(g.rows.length===1?' lead':' leads')+' nos últimos '+LEADS_DAYS+' dias'));
+    if(!g.rows.length)box.append(el('p','mkt-empty','Nenhum lead encaminhado no período.'));
+    for(const row of g.rows)box.append(leadCard(row));
+    grid.append(box);
+  }
+  body.append(grid);
+}
+
 async function act(rpc,task,btn){
+  if(READONLY){status('Visão de supervisão: somente leitura.');return;}
   btn.disabled=true;status('');
   const {data,error}=await client.rpc(rpc,{task_id:task.id});
   btn.disabled=false;
@@ -653,20 +1117,31 @@ async function act(rpc,task,btn){
   render();
 }
 
-for(const b of $('mkt-nav').querySelectorAll('button')){
-  b.onclick=()=>{filter=b.dataset.filter;selDay=null;viewMode='lista';render();};
+for(const b of $('mkt-nav').querySelectorAll('button[data-filter]')){
+  b.onclick=()=>{filter=b.dataset.filter;selDay=null;viewMode='lista';showPlan=false;render();};
 }
 for(const b of document.querySelectorAll('.mkt-toggle button')){
-  b.onclick=()=>{viewMode=b.dataset.vm;render();};
+  b.onclick=()=>{viewMode=b.dataset.vm;showPlan=false;render();};
 }
-$('mkt-plan-toggle').onclick=()=>{
-  const plan=$('mkt-plan');const open=plan.classList.toggle('open');
-  $('mkt-plan-toggle').textContent=open?'Ocultar plano':'Ver plano completo';
-};
+$('mkt-nav-mes').onclick=()=>{viewMode='mes';showPlan=false;render();};
+$('mkt-nav-planejamento').onclick=()=>{viewMode='planejamento';showPlan=false;render();};
+$('mkt-nav-gastos').onclick=()=>{viewMode='gastos';showPlan=false;spendLoadedFor=null;render();};
+$('mkt-nav-leads').onclick=()=>{viewMode='leads';showPlan=false;leadsCache=null;render();};
+$('mkt-plan-toggle').onclick=e=>{e.stopPropagation();togglePlan();};
+$('mkt-plan').onclick=()=>{togglePlan();};
+$('mkt-plan-back').onclick=()=>{togglePlan(false);};
+$('mkt-planning-save').onclick=()=>{void savePlanning();};
+$('mkt-planning-month').onchange=e=>{planningMonth=e.target.value||todaySP().slice(0,7);planningDirty=false;planningLoadedFor=null;render();};
+$('mkt-planning-text').oninput=()=>{if(!planningDirty){planningDirty=true;planningStatus('Alterações não salvas');}};
 $('mkt-month-prev').onclick=()=>{const[y,m]=monthCursor.split('-').map(Number);const d=new Date(y,m-2,1);monthCursor=toISO(d.getFullYear(),d.getMonth()+1,1).slice(0,7);render();};
 $('mkt-month-next').onclick=()=>{const[y,m]=monthCursor.split('-').map(Number);const d=new Date(y,m,1);monthCursor=toISO(d.getFullYear(),d.getMonth()+1,1).slice(0,7);render();};
 $('mkt-reload').onclick=()=>{status('Atualizando…');void load();};
 $('mkt-signout').onclick=async()=>{try{await client.auth.signOut({scope:'local'});}catch{}window.location.assign('/crm-acesso.html');};
+if(SUP_PARAM){
+  setInterval(()=>{void supPoll();},SUP_LIVE_MS);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void supPoll();});
+  window.addEventListener('focus',()=>{void supPoll();});
+}
 void load();
 })();
 </script>

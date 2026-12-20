@@ -2,14 +2,32 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
     {
-      "source": "/login",
       "destination": "/",
-      "permanent": true
+      "permanent": true,
+      "source": "/login"
     },
     {
-      "source": "/crm.html",
       "destination": "/crm-piloto.html",
-      "permanent": true
+      "permanent": true,
+      "source": "/crm.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/bridge-dispatch",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/bridge-sweep",
+      "schedule": "*/30 * * * *"
+    },
+    {
+      "path": "/api/consultant-history-dispatch",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/consultant-coex-monitor",
+      "schedule": "0 12 * * 1-5"
     }
   ]
 }
