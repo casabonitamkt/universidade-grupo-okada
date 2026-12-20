@@ -648,6 +648,7 @@ function masterMediaElement(kind,url,type){
 }
 async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
   if(!messageId||!['image','audio','video','document','sticker'].includes(kind)||selectedLead!==leadId||requestCounter!==requestId)return;
+  card.querySelector('.media-error')?.remove();
   const {signal}=mediaDownloadController;
   button.disabled=true;button.textContent='Carregando mídia…';
   try{

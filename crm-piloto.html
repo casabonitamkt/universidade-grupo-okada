@@ -3225,6 +3225,7 @@ function pumpMedia(){
 async function viewMedia(messageId,kind,button,container,generation=mediaGeneration,leadId=selected){
   if(isSupervision)return;
   if(!button.isConnected || !leadId || !messageId || selected!==leadId || generation!==mediaGeneration)return;
+  container.querySelector('.media-error')?.remove();
   if(mediaUrls.has(messageId)){
     const {url,type}=mediaUrls.get(messageId);
     container.append(createMediaElement(kind,url,type));

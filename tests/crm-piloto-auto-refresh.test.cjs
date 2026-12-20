@@ -33,13 +33,23 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     querySelector(tag){return this.querySelectorAll(tag)[0]??null}
     addEventListener(type,cb){this.listeners[type]=cb}
     replaceChildren(...children){this._text='';this.children=children}
-    append(...children){this.children.push(...children)}
+    append(...children){
+      this.children.push(...children);
+      for(const child of children)if(child instanceof Element)child.parentNode=this;
+    }
+    remove(){
+      if(!this.parentNode)return;
+      this.parentNode.children=this.parentNode.children.filter(child=>child!==this);
+      this.parentNode=null;
+    }
     pause(){}
     focus(){}
     querySelectorAll(selector){
-      const tags=selector.toUpperCase().split(',');
+      const parts=selector.split(',');
       return this.children.flatMap(child=>[
-        ...(tags.includes(child.tagName)?[child]:[]),...(child.querySelectorAll?.(selector)??[])
+        ...(parts.some(part=>part.startsWith('.')
+          ?child.className?.split(' ').includes(part.slice(1))
+          :child.tagName===part.toUpperCase())?[child]:[]),...(child.querySelectorAll?.(selector)??[])
       ]);
     }
   }
@@ -545,6 +555,33 @@ test('trocar de conversa cancela os dois downloads que bloqueiam a mídia do pr�
     assert.equal(message.children.find(node=>node.className==='media-open').hidden,true);
     assert.doesNotMatch(message.textContent,/AbortError/);
   }finally{for(const item of pending)item.resolve(success);}
+});
+
+test('nova tentativa de abrir vídeo substitui a falha anterior e limpa o aviso quando carrega',async()=>{
+  const responses=[
+    {ok:false,status:502,json:async()=>({error:'provider_download_unavailable'})},
+    {ok:false,status:503,json:async()=>({error:'media_temporarily_unavailable'})},
+    {ok:true,blob:async()=>({size:64,type:'video/mp4'})}
+  ];
+  const h=harness({mediaDownload(){return responses.shift();}});
+  h.messages['lead-1']=[{id:'video-ficticio',direction:'entrada',kind:'video',event_at:'2026-10-30T12:00:00Z'}];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const message=h.elements.get('messages').children[0];
+  const button=message.querySelector('.media-open');
+  assert.match(message.querySelector('.media-error').textContent,/Zappy/);
+  assert.equal(button.hidden,false);
+  button.onclick();
+  await settle();
+  assert.equal(message.querySelectorAll('.media-error').length,1);
+  assert.match(message.querySelector('.media-error').textContent,/503/);
+  button.onclick();
+  await settle();
+  assert.equal(message.querySelector('.media-error'),null);
+  assert.ok(message.querySelector('video'));
+  assert.equal(button.hidden,true);
+  assert.equal(h.mediaCalls.length,3);
 });
 
 test('foto ampliada fecha e libera a mídia quando o contato deixa a carteira',async()=>{

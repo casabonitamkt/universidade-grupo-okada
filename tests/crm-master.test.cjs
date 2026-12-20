@@ -51,7 +51,8 @@ test('Master pausa os players e cancela o download ao trocar de contato',async()
   `)(context);
 
   const oldButton={isConnected:true};
-  const pendingMedia=openMasterMedia('video-anterior','video',oldButton,{append(){assert.fail('A mídia antiga não deve ser exibida')}},'outro-contato',0);
+  const card={querySelector:()=>null,append(){assert.fail('A mídia antiga não deve ser exibida')}};
+  const pendingMedia=openMasterMedia('video-anterior','video',oldButton,card,'outro-contato',0);
   await Promise.resolve();
   try{
     await selectLead({id:LEAD,display_name:'Próximo contato',stage:'novo'});
@@ -60,6 +61,47 @@ test('Master pausa os players e cancela o download ao trocar de contato',async()
   }finally{finishDownload?.({ok:true,blob:async()=>({size:12})});}
   assert.deepEqual(calls,['pausa áudio','pausa vídeo','liberação da mídia','substituição do histórico','histórico do próximo contato']);
   assert.equal(context.mediaUrls.size,0);
+});
+
+test('Master limpa o aviso anterior quando a nova tentativa carrega o vídeo',async()=>{
+  const source=html.slice(html.indexOf('async function openMasterMedia('),html.indexOf('function setView(next)'));
+  const responses=[
+    {ok:false,status:502,json:async()=>({error:'provider_download_unavailable'})},
+    {ok:false,status:503,json:async()=>({error:'media_temporarily_unavailable'})},
+    {ok:true,blob:async()=>({size:64,type:'video/mp4'})}
+  ];
+  const children=[];
+  const confirmVideo={kind:'video'};
+  const button={isConnected:true,hidden:false};
+  const card={append:element=>children.push(element),querySelector(selector){
+    assert.equal(selector,'.media-error');
+    return children.find(element=>element.className==='media-error')??null;
+  }};
+  const context={
+    fetch:async()=>responses.shift(),createVideo:()=>confirmVideo,leadId:LEAD,
+    node:(tag,textContent,className)=>({tag,textContent,className,remove(){children.splice(children.indexOf(this),1);}})
+  };
+  const openMasterMedia=new Function('context',`
+    const {fetch,createVideo,leadId,node}=context;
+    const selectedLead=leadId,requestCounter=1,mediaUrls=new Map();
+    const mediaDownloadController=new AbortController();
+    const sessionToken=async()=> 'sessao-ficticia';
+    const URL={createObjectURL:()=> 'blob:video-ficticio'};
+    const masterMediaElement=createVideo;
+    ${source}
+    return openMasterMedia;
+  `)(context);
+  const attempt=()=>openMasterMedia('video','video',button,card,LEAD,1);
+  await attempt();
+  assert.match(children[0].textContent,/Zappy/);
+  assert.equal(button.hidden,false);
+  await attempt();
+  assert.equal(children.length,1);
+  assert.match(children[0].textContent,/503/);
+  await attempt();
+  assert.deepEqual(children,[confirmVideo]);
+  assert.equal(button.hidden,true);
+  assert.equal(responses.length,0);
 });
 
 test('Master pausa a conversa antes de abrir outra seção e mantém o histórico',()=>{
