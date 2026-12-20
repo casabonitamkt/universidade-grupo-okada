@@ -1,0 +1,24 @@
+name: Consultant WhatsApp coexistence tests
+on:
+  pull_request:
+    paths:
+      - 'conectar-whatsapp-consultora.html'
+      - 'api/embedded-signup-*.js'
+      - 'api/whatsapp-inbound.js'
+      - 'lib/embedded-signup-*.cjs'
+      - 'lib/consultant-coexistence.cjs'
+      - 'lib/whatsapp-cloud-bridge.cjs'
+      - 'tests/consultant-coexistence.test.cjs'
+      - 'tests/consultant-signup-ui.test.cjs'
+      - '.github/workflows/consultant-coexistence-tests.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/consultant-coexistence.test.cjs tests/consultant-signup-ui.test.cjs
