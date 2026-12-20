@@ -3177,9 +3177,7 @@ const imageDialog=document.getElementById('media-image-dialog');
 const enlargedImage=imageDialog.querySelector('img');
 
 imageDialog.addEventListener('close',()=>{
-  const url=enlargedImage.getAttribute('src');
-  enlargedImage.removeAttribute('src');
-  if(url && !Array.from(mediaUrls.values()).some(media=>media.url===url))URL.revokeObjectURL(url);
+  if(!imageDialog.open)enlargedImage.removeAttribute('src');
 });
 const mediaQueue=[];
 let mediaActive=0,mediaGeneration=0;
@@ -3207,10 +3205,9 @@ function disposeMedia(){
   mediaQueue.length=0;
   mediaDownloadController.abort();
   mediaDownloadController=new AbortController();
-  const displayedUrl=enlargedImage.getAttribute('src');
-  for(const {url} of mediaUrls.values()){
-    if(url!==displayedUrl)URL.revokeObjectURL(url);
-  }
+  enlargedImage.removeAttribute('src');
+  if(imageDialog.open)imageDialog.close();
+  for(const {url} of mediaUrls.values())URL.revokeObjectURL(url);
   mediaUrls.clear();
 }
 function queueMedia(job){
@@ -4494,6 +4491,12 @@ async function load(){
       setSync('Atualização automática pausada: entre na sua conta.');
       return;
     }
+    // Arquiteto orçamentista (Thiago, desde 19/12/2026) não tem mais acesso
+    // a clientes: a área dele é a página de frentes (construtoras/licitações).
+    try{
+      const {data:profile}=await sb.from('profiles').select('role').eq('id',user.id).single();
+      if(profile?.role==='arquiteto'){window.location.replace('/arquiteto-tarefas.html');return;}
+    }catch{/* se a leitura do perfil falhar, segue o fluxo normal */}
     renderLeads(await loadConsultantLeads(user.id));
     void loadMyGoals(user.id);
     void loadDailyPhrase();

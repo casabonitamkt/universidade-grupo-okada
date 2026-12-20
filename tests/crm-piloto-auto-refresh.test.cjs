@@ -14,6 +14,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
   const mediaCalls=[];
+  const revokedMedia=[];
   const aiCalls=[];
   const copilotOutcomes=[];
   const museCalls=[];
@@ -24,6 +25,8 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     constructor(tag){this.isConnected=true;this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.attrs={};this.className='';this.onclick=null;this._text='';this.listeners={};this.hidden=false;this.value='';this.style={};this.classList={toggle(){},add(){},remove(){}}}
     set textContent(value){this._text=String(value);this.children=[]}
     get textContent(){return this._text+this.children.map(c=>c.textContent).join('')}
+    set src(value){this.setAttribute('src',value);}
+    get src(){return this.getAttribute('src')||'';}
     removeAttribute(name){delete this.attrs[name]}
     setAttribute(name,value){this.attrs[name]=value}
     getAttribute(name){return this.attrs[name]??null}
@@ -41,8 +44,12 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     }
   }
   const elements=new Map(['status','sync','sync-light','search','filter-stage','empty-search','contact-tools','lead-stage','lead-notes','save-notes','action-status','reply-whatsapp','send-panel','send-content','send-button','send-status','leads','title','messages'].map(id=>[id,new Element('div')]));
-  elements.set('media-image-dialog',new Element('dialog'));
-  elements.get('media-image-dialog').append(new Element('img'));
+  const imageDialog=new Element('dialog');
+  imageDialog.open=false;
+  imageDialog.showModal=()=>{imageDialog.open=true;};
+  imageDialog.close=()=>{imageDialog.open=false;queueMicrotask(()=>imageDialog.listeners.close?.());};
+  imageDialog.append(new Element('img'));
+  elements.set('media-image-dialog',imageDialog);
   const prospectingNav=new Element('button');
   prospectingNav.dataset.crmView='prospeccao';
   prospectingNav.hidden=true;
@@ -154,7 +161,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     }
   })};
   const context={supabase,document,window,navigator,localStorage,sessionStorage,AbortController,
-    URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
+    URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:url=>revokedMedia.push(url)},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
     fetch:async(path,options)=>{if(String(path).startsWith('/api/crm-media?')){
       mediaCalls.push(String(path));
@@ -180,7 +187,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
   const museScript=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-muse.js'),'utf8');
   vm.runInNewContext(checklist+'\n'+museScript+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,museCalls,navigator,copilotOutcomes,
+  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,revokedMedia,aiCalls,museCalls,navigator,copilotOutcomes,
     authChange:(event,session)=>{navigator.signedOut=!session;onAuthChange?.(event,session);}};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -538,6 +545,33 @@ test('trocar de conversa cancela os dois downloads que bloqueiam a mídia do pr�
     assert.equal(message.children.find(node=>node.className==='media-open').hidden,true);
     assert.doesNotMatch(message.textContent,/AbortError/);
   }finally{for(const item of pending)item.resolve(success);}
+});
+
+test('foto ampliada fecha e libera a mídia quando o contato deixa a carteira',async()=>{
+  const h=harness();
+  h.messages['lead-1']=[{id:'photo-fixture',direction:'entrada',kind:'image',event_at:'2026-10-30T12:00:00Z'}];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const dialog=h.elements.get('media-image-dialog');
+  const image=dialog.querySelector('img');
+  const expand=h.elements.get('messages').querySelectorAll('button').find(element=>element.className==='media-image-button');
+  assert.ok(expand);
+  expand.listeners.click();
+  assert.equal(dialog.open,true);
+  assert.equal(image.getAttribute('src'),'blob:media-test');
+
+  dialog.close();
+  await settle();
+  assert.equal(image.getAttribute('src'),null);
+  assert.deepEqual(h.revokedMedia,[]);
+  expand.listeners.click();
+  h.leads.length=0;
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(dialog.open,false);
+  assert.equal(image.getAttribute('src'),null);
+  assert.deepEqual(h.revokedMedia,['blob:media-test']);
 });
 
 test('pausa o áudio e o vídeo antes de substituir a conversa do consultor',async()=>{
