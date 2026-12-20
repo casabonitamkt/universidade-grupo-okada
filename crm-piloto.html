@@ -3098,7 +3098,8 @@ function renderCopilotClosing(data){
       ? 'Copiloto moveu a etapa de '+(STAGE_LABELS[p.from_stage]||p.from_stage)+' para '+(STAGE_LABELS[p.to_stage]||p.to_stage)+'. Desfaça no Início, em “O Copiloto organizou”.'
       : 'Copiloto criou o retorno de '+String(p.next_contact_on||'').split('-').reverse().join('/')+(p.next_contact_action?': '+p.next_contact_action:'')+'. Desfaça no Início, em “O Copiloto organizou”.','small-note'));
   }
-  if(!(data.actions_applied||[]).length)box.append(node('p','Nenhuma ação automática: a conversa não sustentou mudança de etapa nem retorno combinado.','small-note'));
+  if(data.preserved_changes)box.append(node('p','O Copiloto preservou as alterações feitas durante a análise.','small-note'));
+  else if(!(data.actions_applied||[]).length)box.append(node('p','Nenhuma ação automática: a conversa não sustentou mudança de etapa nem retorno combinado.','small-note'));
 }
 el('copilot-closing-run').addEventListener('click',async()=>{
   if(isSupervision||!selected||isMuseSelection()||copilotClosingInFlight.has(selected))return;

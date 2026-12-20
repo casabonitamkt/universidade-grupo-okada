@@ -223,17 +223,18 @@ test('análise atrasada de outro contato não ocupa o painel nem libera a análi
   assert.doesNotMatch(calls[0].options.body.briefing,/Histórico exclusivo do segundo contato/);
   assert.match(calls[1].options.body.briefing,/Histórico exclusivo do segundo contato/);
 
-  const reply=(summary)=>({data:{summary,score:90,obtained_points:90,applicable_points:100,saved:true},error:null});
+  const reply=(summary,preserved_changes=false)=>({data:{summary,score:90,obtained_points:90,applicable_points:100,saved:true,preserved_changes},error:null});
   finish.get('lead-1')(reply('Conclusão do primeiro contato'));
   await first;
   const result=h.elements.get('copilot-closing-result');
   assert.equal(result.hidden,true);
   assert.equal(button.disabled,true);
   assert.equal(h.elements.get('copilot-closing-status').textContent,'Analisando o atendimento…');
-  finish.get('lead-2')(reply('Conclusão do segundo contato'));
+  finish.get('lead-2')(reply('Conclusão do segundo contato',true));
   await second;
   assert.equal(result.hidden,false);
   assert.match(result.textContent,/Conclusão do segundo contato/);
+  assert.match(result.textContent,/preservou as alterações/);
   assert.doesNotMatch(result.textContent,/Conclusão do primeiro contato/);
   assert.equal(button.disabled,false);
 });
