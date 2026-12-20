@@ -1238,6 +1238,7 @@ const isMuseSelection=()=>leads.some(lead=>lead.id===selected&&lead.source==='mu
 const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
 const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
+const commercialMessageAt=lead=>lead.crm_last_commercial_message_at??lead.last_message_at;
 let museSessionUser=null;
 sb.auth.onAuthStateChange?.((event,session)=>{
   const user=session?.user?.id||null;
@@ -2080,7 +2081,7 @@ function renderTodayQueue(today){
   const tomorrow=nextDay.toISOString().slice(0,10);
   const folderSelect=el('today-queue-filter');
   const suggestions=active.filter(lead=>lead.crm_last_message_direction==='saida'&&
-    !lead.next_contact_on&&now-Date.parse(lead.last_message_at)>=48*60*60*1000);
+    !lead.next_contact_on&&now-Date.parse(commercialMessageAt(lead))>=48*60*60*1000);
   const suggestedIds=new Set(suggestions.map(lead=>lead.id));
   const suggestionReason='Sem resposta registrada há pelo menos 48 horas e sem retorno agendado';
   const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
@@ -2141,9 +2142,10 @@ function renderTodayQueue(today){
     const reasons=[];
     if(lead.stage==='orcamento_a_elaborar')reasons.push(['orcamento','Orçamento a elaborar']);
     if(lead.crm_last_message_direction==='entrada'){
-      if(now-Date.parse(lead.last_message_at)>=RESPONSE_PRIORITY_MS)
+      const elapsedMs=now-Date.parse(commercialMessageAt(lead));
+      if(elapsedMs>=RESPONSE_PRIORITY_MS)
         reasons.push(['prioridade-resposta','Prioridade · mensagem do cliente há 15 min ou mais']);
-      const minutes=Math.floor((now-Date.parse(lead.last_message_at))/60000);
+      const minutes=Math.floor(elapsedMs/60000);
       let elapsed='';
       if(Number.isFinite(minutes)&&minutes>=0){
         const age=minutes<1?'menos de 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' h':Math.floor(minutes/1440)+' d';
@@ -2187,7 +2189,7 @@ function renderTodayQueue(today){
   const isPriority=({reasons})=>reasons.some(([category])=>category==='prioridade-resposta');
   const visible=[...items.values()].filter(({reasons})=>!filter||reasons.some(([category])=>category===filter))
     .sort((a,b)=>Number(isPriority(b))-Number(isPriority(a))||
-      (isPriority(a)?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
+      (isPriority(a)?Date.parse(commercialMessageAt(a.lead))-Date.parse(commercialMessageAt(b.lead)):0));
   const signature=JSON.stringify([filter,items.size,visible.map(({lead,reasons})=>
     [lead.id,clientName(lead),lead.stage,lead.next_contact_action,reasons])]);
   if(signature===todayQueueSignature)return;
@@ -4383,14 +4385,24 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
+      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,proposal_value,sale_value,value_source,external_order_ref,commercial_message:crm_pilot_messages(direction,event_at)')
       .eq('owner_consultant_id',owner)
+      .eq('commercial_message.source','zapi')
+      .not('commercial_message.kind','in','(protocol,reaction,unknown)')
+      .order('event_at',{ascending:false,referencedTable:'commercial_message'})
+      .order('created_at',{ascending:false,referencedTable:'commercial_message'})
+      .order('id',{ascending:false,referencedTable:'commercial_message'})
+      .limit(1,{referencedTable:'commercial_message'})
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
     const {data,error}=await (offset?query.range(offset,offset+pageSize-1):query.limit(pageSize));
     if(error)throw error;
     const rows=data||[];
-    for(const row of rows)contacts.set(row.id,row);
+    for(const {commercial_message,...row} of rows){
+      const latest=commercial_message?.[0];
+      contacts.set(row.id,{...row,crm_last_message_direction:latest?.direction??null,
+        crm_last_commercial_message_at:latest?.event_at??null});
+    }
     if(rows.length<pageSize)return [...contacts.values()];
   }
 }

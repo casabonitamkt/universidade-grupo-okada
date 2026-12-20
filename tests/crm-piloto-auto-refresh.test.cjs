@@ -117,14 +117,22 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
           }};
         }
       };
-      const q={filter:null,
+      const q={filter:null,commercialFilters:[],commercialOrders:[],commercialLimit:null,
         updated:null,
-        select(){return this},
+        select(columns){this.columns=columns;return this},
         in(column,values){this.productLeadIds=values;return this},
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
         lt(column,value){this.toDate=value;return this},
-        eq(column,value){this.filter={column,value};return this},
+        eq(column,value){
+          if(column.startsWith('commercial_message.'))this.commercialFilters.push([column,'eq',value]);
+          else this.filter={column,value};
+          return this;
+        },
+        not(column,operator,value){
+          this.commercialFilters.push([column,'not.'+operator,value]);
+          return this;
+        },
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
         async single(){
@@ -134,9 +142,20 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
           Object.assign(lead,this.updated);
           return {data:{...lead},error:null};
         },
-        order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
-        limit(max){requests.push({table,filter:this.filter});
-          if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+        order(column,options){
+          if(options?.referencedTable==='commercial_message')this.commercialOrders.push([column,options.ascending]);
+          else{this.orderColumn=column;this.ascending=options?.ascending!==false;}
+          return this;
+        },
+        limit(max,options){
+          if(options?.referencedTable==='commercial_message'){this.commercialLimit=max;return this;}
+          requests.push({table,filter:this.filter});
+          if(table==='crm_pilot_leads'){
+            if(!this.columns?.includes('commercial_message:'))return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+            requests.push({portfolio:{columns:this.columns,filters:this.commercialFilters,order:this.commercialOrders,limit:this.commercialLimit}});
+            return Promise.resolve({data:leads.map(l=>({...l,commercial_message:l.commercial_message??
+              (l.crm_last_message_direction?[{direction:l.crm_last_message_direction,event_at:l.last_message_at}]:[])})),error:null});
+          }
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
               const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
@@ -1128,6 +1147,41 @@ test('alerta prioriza a última mensagem do cliente após 15 minutos e sai após
   h.intervals[0].cb();
   await settle();
   assert.match(queue.textContent,/Nenhuma pendência neste filtro/);
+});
+
+test('fila da consultora mede a espera pela mensagem comercial e ignora o eco técnico posterior',async()=>{
+  const h=harness();
+  const before=minutes=>new Date(Date.now()-minutes*60000).toISOString();
+  const lead=(id,name,minutes)=>({id,display_name:name,stage:'em_atendimento',last_message_at:before(2),
+    crm_last_message_direction:'entrada',commercial_message:[{direction:'entrada',event_at:before(minutes)}]});
+  h.leads.push(lead('second','Segundo contato',22),lead('first','Primeiro contato',28),lead('recent','Contato recente',5),
+    {...lead('technical','Somente evento técnico',40),commercial_message:[]},
+    {...lead('quote','Proposta sem resposta',49*60),stage:'proposta',crm_last_message_direction:'saida',
+      commercial_message:[{direction:'saida',event_at:before(49*60)}]});
+  await settle();
+
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='prioridade-resposta';
+  filter.listeners.change();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,2);
+  assert.match(queue.children[0].textContent,/Primeiro contato.*28 min/);
+  assert.match(queue.children[1].textContent,/Segundo contato.*22 min/);
+  assert.doesNotMatch(queue.textContent,/Contato recente|Somente evento técnico/);
+  filter.value='resposta';
+  filter.listeners.change();
+  assert.match(queue.textContent,/Contato recente.*5 min/);
+  assert.doesNotMatch(queue.textContent,/Somente evento técnico/);
+  filter.value='proposta-sem-resposta';
+  filter.listeners.change();
+  assert.match(queue.textContent,/Proposta sem resposta.*48 horas/);
+
+  const query=h.requests.find(request=>request.portfolio)?.portfolio;
+  assert.match(query?.columns||'',/commercial_message:crm_pilot_messages\(direction,event_at\)/);
+  assert.deepEqual(query.filters,[['commercial_message.source','eq','zapi'],
+    ['commercial_message.kind','not.in','(protocol,reaction,unknown)']]);
+  assert.deepEqual(query.order,[['event_at',false],['created_at',false],['id',false]]);
+  assert.equal(query.limit,1);
 });
 
 test('busca digitada por produto respeita período e exclui venda concluída',async()=>{
