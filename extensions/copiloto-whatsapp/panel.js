@@ -119,6 +119,14 @@ function redact(value){
     .replace(/\b\d{13,19}\b/g,'[sequência numérica omitida]');
 }
 
+function commercialMessageText(message){
+  if(message.kind==='text')return redact(message.body);
+  const media='[Mídia: '+redact(message.kind).slice(0,32)+']';
+  if(!['image','video','document'].includes(message.kind))return media;
+  const caption=redact(message.body).trim();
+  return caption?(media+' '+caption).slice(0,180):media;
+}
+
 function buildBriefing(contact,messages,{purpose='resposta',question=''}={}){
   const lastCustomerText=messages.find(message=>message.direction==='entrada'&&message.kind==='text');
   const hasCustomerImage=messages.some(message=>message.direction==='entrada'&&message.kind==='image');
@@ -135,7 +143,7 @@ function buildBriefing(contact,messages,{purpose='resposta',question=''}={}){
     messages.length?'Trechos recentes do histórico em ordem cronológica:':'Histórico indisponível. Confirme o contexto com o consultor antes de presumir detalhes.'
   ].join('\n');
   const excerpts=messages.map(message=>{
-    const text=message.kind==='text'?redact(message.body):'[Mídia: '+redact(message.kind).slice(0,32)+']';
+    const text=commercialMessageText(message);
     const excerpt=message===lastCustomerText&&text.length>360
       ? text.slice(0,130)+' … '+text.slice(-210)
       : text.slice(0,message===lastCustomerText?360:180);
@@ -192,7 +200,7 @@ function readCommercialHistory(active,contactId,signal,limit=20){
 }
 function commercialHistoryKey(contact,messages){
   return JSON.stringify([contact?.stage,contact?.next_contact_on,contact?.next_contact_action,
-    messages.map(message=>[message.id,message.direction,message.kind,message.kind==='text'?redact(message.body):null])]);
+    messages.map(message=>[message.id,message.direction,message.kind,commercialMessageText(message)])]);
 }
 
 function clearLiveAdvice(){

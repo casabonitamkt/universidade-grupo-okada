@@ -98,6 +98,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let reactionArrived=false;
   let unknownArrived=false;
   let latestCustomerMessage='';
+  let videoCaption=null;
   let brunoStage='novo';
   let briefingCalls=0;
   let lastBriefing;
@@ -209,6 +210,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
             ...(reactionArrived?[{id:'reaction-event',direction:'entrada',kind:'reaction',body:null}]:[]),
             ...(unknownArrived?[{id:'unknown-event',direction:'entrada',kind:'unknown',body:null}]:[]),
             ...(latestCustomerMessage?[{id:'latest-commercial-message',direction:'entrada',kind:'text',body:latestCustomerMessage}]:[]),
+            ...(videoCaption!==null?[{id:'fixture-video-caption',direction:'entrada',kind:'video',body:videoCaption}]:[]),
             ...(priceObjection&&url.includes('eq.bruno')?[{id:'price-objection',direction:'entrada',kind:'text',body:'Achei caro e queria entender o que está incluído.'}]:[]),
             {id:url,kind:'text',body:'Teste interno'}
           ].filter(row=>!excluded.includes(row.kind));
@@ -507,6 +509,19 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await timers[30000]();
   assert.match(lastBriefing,/Prefiro a opção em tom escuro/,'Uma correção com o mesmo identificador também renova a orientação.');
   latestCustomerMessage='';
+
+  videoCaption='';
+  await timers[30000]();
+  assert.match(lastBriefing,/Cliente: \[Mídia: video\]/);
+  const briefingsBeforeCaption=briefingCalls;
+  videoCaption='Medidas da sala no vídeo. Meu e-mail é teste@example.test.';
+  await timers[30000]();
+  assert.equal(briefingCalls,briefingsBeforeCaption+1,'A legenda confirmada no mesmo vídeo muda o contexto.');
+  assert.match(lastBriefing,/Cliente: \[Mídia: video\].*Medidas da sala/);
+  assert.doesNotMatch(lastBriefing,/teste@example\.test/);
+  await timers[30000]();
+  assert.equal(briefingCalls,briefingsBeforeCaption+1,'Uma legenda idêntica não renova a sugestão.');
+  videoCaption=null;
 
   latestCustomerMessage='Qual o prazo para o tecido claro?';
   holdAdvice=true;
