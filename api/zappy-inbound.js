@@ -106,9 +106,12 @@ function normalizeEvent(event, expectedInstance) {
   const useConfirmedMedia = sent && m.type === 'unknown' && MEDIA_KINDS.has(p.type) && hasMediaDownload;
   const rawKind = useConfirmedText || useConfirmedMedia ? p.type : m.type || p.type;
   const kind = typeof rawKind === 'string' ? rawKind.slice(0, 32) : 'unknown';
+  // A confirmação pode trazer a legenda no evento mesmo com a mensagem interna vazia.
+  const nestedCaption = typeof m.caption === 'string' ? m.caption : null;
+  const caption = sent && !nestedCaption?.trim() ? p.caption : nestedCaption ?? p.caption;
   const rawBody = kind === 'text'
     ? (useConfirmedText ? p.content : nestedText ?? p.content)
-    : (typeof m.caption === 'string' ? m.caption : p.caption);
+    : caption;
   const body = typeof rawBody === 'string' ? rawBody.slice(0, kind === 'text' ? 10000 : 2000) : '';
   const rawName = m.filename || p.filename;
   const mediaName = typeof rawName === 'string' ? rawName.slice(0, 180) : null;

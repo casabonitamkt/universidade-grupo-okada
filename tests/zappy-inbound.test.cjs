@@ -649,7 +649,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(completions.filter(value => value === id).length, 1);
   });
 
-  await t.test('completa a legenda tardia de um vídeo já identificado sem regravar o anexo', async () => {
+  await t.test('completa a legenda tardia do vídeo mesmo com a legenda interna vazia', async () => {
     const id = 'fixture-video-legenda-tardia';
     const initialEcho = incompleteEcho(id);
     Object.assign(initialEcho.payload.message, {
@@ -661,9 +661,13 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     const attachment = structuredClone(media.get(initial.id));
     const confirmation = { event: 'message.sent', payload: {
       instance_id: instance, source: 'device', message_id: id, to: phone,
-      type: 'video', caption: 'Legenda fictícia confirmada', timestamp: '2026-12-12T18:16:00Z'
+      type: 'video', caption: 'Legenda fictícia confirmada', timestamp: '2026-12-12T18:16:00Z',
+      message: { id, type: 'video', caption: '  ' }
     } };
 
+    const nestedCaption = structuredClone(confirmation);
+    nestedCaption.payload.message.caption = 'Legenda da mensagem';
+    assert.equal(normalizeEvent(nestedCaption, instance).body, 'Legenda da mensagem');
     assert.equal((await deliver(confirmation)).body.status, 'enriched');
     assert.deepEqual(saved.get(id), { ...initial, body: 'Legenda fictícia confirmada' });
     assert.deepEqual(media.get(initial.id), attachment);
