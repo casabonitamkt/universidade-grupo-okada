@@ -174,6 +174,18 @@ async function loadContacts({accessToken,userId}){
     if(page.length<pageSize)return [...contacts.values()];
   }
 }
+async function showPortfolioStatus(active, availableMessage){
+  const portfolio=contacts;
+  const status=$('status');
+  const emptyMessage='Sua conta não tem contatos disponíveis para o Copiloto.';
+  status.textContent=portfolio.length?availableMessage:emptyMessage;
+  if(portfolio.length)return;
+  const query=new URLSearchParams({select:'role',id:'eq.'+active.userId,limit:'1'});
+  const rows=await request('/rest/v1/profiles?'+query,{accessToken:active.accessToken}).catch(()=>[]);
+  if(session===active&&contacts===portfolio&&status.textContent===emptyMessage&&rows?.[0]?.role==='arquiteto'){
+    status.textContent='Sua conta está no perfil Arquiteto. O Copiloto do WhatsApp acompanha a carteira comercial do perfil Consultor.';
+  }
+}
 async function verifyAssignedContact(active,contactId,isCurrent,signal){
   const query=new URLSearchParams({select:'id',id:'eq.'+contactId,owner_consultant_id:'eq.'+active.userId,source:copilotSourceFilter,limit:'1'});
   const rows=await request('/rest/v1/crm_pilot_leads?'+query,{accessToken:active.accessToken,signal});
@@ -582,7 +594,7 @@ async function openSession(credentials){
   $('search').disabled=false;
   filterContacts();
   void followWhatsApp();
-  $('status').textContent=contacts.length?'Selecione o contato aberto no WhatsApp.':'Sua conta não tem contatos disponíveis para o Copiloto.';
+  void showPortfolioStatus(session,'Selecione o contato aberto no WhatsApp.');
 }
 
 async function getStoredSession(expectedUserId){
@@ -667,7 +679,7 @@ $('refresh-contacts').addEventListener('click',async()=>{
     clearResult();
     const current=contacts.find(contact=>contact.id===$('contact').value);
     if(current&&current.id===selected&&commercialHistoryKey(previous,[])!==commercialHistoryKey(current,[]))resetLive();
-    $('status').textContent=contacts.length?'Carteira atualizada.':'Sua conta não tem contatos disponíveis para o Copiloto.';
+    void showPortfolioStatus(active,'Carteira atualizada.');
   }catch(error){
     if(session!==active)return;
     if(error.status===401){

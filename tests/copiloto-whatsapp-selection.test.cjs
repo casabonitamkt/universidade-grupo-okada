@@ -104,6 +104,8 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let lastBriefing;
   let includePhoneCollision = false;
   let emptyPortfolio = false;
+  let profileRole = 'consultant';
+  let roleReads = 0;
   let withdrawnContact = null;
   let whatsappReads = 0;
   let museHistoryReads = 0;
@@ -183,6 +185,13 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
       ok: true,
       json: async () => {
         if(url.endsWith('/auth/v1/user'))return {id:'pilot',email:'pilot@example.test'};
+        if(url.includes('/rest/v1/profiles?')){
+          roleReads++;
+          const query=new URL(url).searchParams;
+          assert.equal(query.get('id'),'eq.pilot');
+          assert.equal(query.get('select'),'role');
+          return profileRole?[{role:profileRole}]:[];
+        }
         if (url.includes('_leads')) {
           const query=new URL(url).searchParams;
           assert.equal(query.get('owner_consultant_id'), 'eq.pilot');
@@ -256,6 +265,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   vm.runInNewContext(source, context);
   const flush = () => new Promise(setImmediate);
   await flush();
+  assert.equal(roleReads,0,'Carteira disponível não precisa de consulta adicional ao perfil.');
   assert.equal(element('contact').value, '');
   assert.match(element('follow-status').textContent,/Possível contato pelo nome: Bruno/);
   activeChat = { privateId: '999@lid', label: 'Fora da carteira', reason: 'private-id' };
@@ -740,11 +750,27 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   const readsBeforeEmptyPortfolio = whatsappReads;
   await element('refresh-contacts').events.click();
   await timers[900]();
+  assert.match(element('status').textContent,/Sua conta não tem contatos disponíveis/);
   assert.equal(whatsappReads, readsBeforeEmptyPortfolio, 'Carteira vazia não precisa consultar a aba');
   assert.equal(element('contact').value, '');
   assert.match(element('follow-status').textContent, /Não há contatos disponíveis para acompanhar com esta conta/);
   assert.equal(element('confirm-chat').hidden, true);
   assert.equal(element('live-advice').hidden, true);
+
+  profileRole='arquiteto';
+  await element('refresh-contacts').events.click();
+  await flush();
+  assert.match(element('status').textContent,/perfil Arquiteto.*carteira comercial/);
+  assert.equal(element('generate').disabled,true);
+  assert.equal(whatsappReads,readsBeforeEmptyPortfolio);
+  assert.equal(briefingCalls,priorBriefings);
+  assert.equal(roleReads,2);
+
+  profileRole=null;
+  await element('refresh-contacts').events.click();
+  await flush();
+  assert.match(element('status').textContent,/Sua conta não tem contatos disponíveis/);
+  assert.equal(roleReads,3);
 });
 
 test('reads the selected CRM conversation after a change', () => {
