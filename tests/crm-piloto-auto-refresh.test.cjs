@@ -9,10 +9,11 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog}={}){
+function harness({send,generate,clipboard,userId='consultora-fixture',userRole='consultant',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog,goals=[],now}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
+  const redirects=[];
   const mediaCalls=[];
   const aiCalls=[];
   const copilotOutcomes=[];
@@ -51,7 +52,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     createElement:tag=>new Element(tag),
     addEventListener:(type,handler)=>{documentListeners[type]=handler}
   };
-  const window={location:{search:supervision?'?supervisao='+supervision.id:''},
+  const window={location:{search:supervision?'?supervisao='+supervision.id:'',replace:target=>redirects.push(target)},
     addEventListener:(type,handler)=>{windowListeners[type]=handler}};
   const navigator={onLine:true,clipboard};
   const localStorage={getItem:()=>null,removeItem:()=>{}};
@@ -68,18 +69,33 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     }},
     rpc:async name=>{
       assert.equal(name,'crm_thiago_builder_prospecting');
+      requests.push({rpc:name});
       return {data:builders,error:null};
     },
     from:table=>{
+      if(table==='profiles')return {
+        select(fields){assert.equal(fields,'role');return this;},
+        eq(column,id){assert.equal(column,'id');assert.equal(id,userId);return this;},
+        async single(){return {data:{role:userRole},error:null};},
+      };
       if(table==='architect_portfolio')return {
-        select(fields){assert.equal(fields,'id,architect_name,last_contact_at');return this;},
+        select(fields){this.fields=fields.split(',');return this;},
         eq(column,owner){assert.equal(column,'consultant_id');this.owner=owner;return this;},
-        async order(column){
+        order(column){
           assert.equal(column,'architect_name');
-          const owner=this.owner;
-          requests.push({table,owner});
-          await beforeArchitectRead?.();
-          return {data:architects[owner]||[],error:null};
+          const {owner,fields}=this;
+          let maximum=Infinity;
+          async function read(){
+            requests.push({table,owner});
+            await beforeArchitectRead?.();
+            const data=(architects[owner]||[]).slice(0,maximum).map(row=>
+              Object.fromEntries(fields.map(field=>[field,row[field]])));
+            return {data,error:null};
+          }
+          return {
+            limit(value){maximum=value;return this;},
+            then(resolve,reject){return read().then(resolve,reject);},
+          };
         },
         update(){assert.fail('A supervisão só pode consultar arquitetos');},
       };
@@ -101,9 +117,17 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           }};
         }
       };
+      if(table==='crm_monthly_goals')return {
+        select(){return this;},
+        async eq(column,month){
+          assert.equal(column,'reference_month');
+          requests.push({table,month});
+          return {data:goals.filter(goal=>goal.reference_month===month),error:null};
+        }
+      };
       const q={filter:null,
         updated:null,
-        select(){return this},
+        select(columns){this.columns=columns;return this},
         in(column,values){this.productLeadIds=values;return this},
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
@@ -119,8 +143,12 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           return {data:{...lead},error:null};
         },
         order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
-        limit(max){requests.push({table,filter:this.filter});
-          if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+        limit(max){requests.push({table,filter:this.filter,columns:this.columns});
+          if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(lead=>{
+            const row={...lead};
+            if(!this.columns?.includes(',is_test,'))delete row.is_test;
+            return row;
+          }),error:null});
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
               const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
@@ -159,11 +187,14 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       return {json:async()=>({enabled:Boolean(send)})};
     },
     setInterval:(cb,ms)=>{intervals.push({cb,ms});return 1},
-    console,Date,setTimeout:(cb)=>{cb();return 1}};
+    console,Date:now?class extends Date{
+      constructor(...args){super(...(args.length?args:[now]));}
+      static now(){return Date.parse(now);}
+    }:Date,setTimeout:(cb)=>{cb();return 1}};
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
   const museScript=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-muse.js'),'utf8');
   vm.runInNewContext(checklist+'\n'+museScript+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,museCalls,navigator,copilotOutcomes,
+  return {elements,leads,messages,requests,redirects,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,museCalls,navigator,copilotOutcomes,
     authChange:(event,session)=>{navigator.signedOut=!session;onAuthChange?.(event,session);}};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -278,33 +309,69 @@ test('abre caixa de entrada e registra atualização periódica de 15 segundos',
   assert.match(h.elements.get('sync').textContent,/Última checagem/);
 });
 
+test('metas do Piloto somam o valor das vendas da carteira em reais no dia e no mês',async()=>{
+  const reference_month='2027-01-01';
+  const h=harness({now:'2027-01-15T02:30:00Z',goals:[
+    {reference_month,scope:'consultora',consultant_id:'consultora-fixture',metric:'valor_vendas',monthly_target:500000,daily_target:200000},
+    {reference_month,scope:'loja',metric:'valor_vendas',monthly_target:1000000,daily_target:300000},
+    {reference_month,scope:'consultora',consultant_id:'consultora-fixture',metric:'vendas',monthly_target:10,daily_target:2},
+    {reference_month,scope:'consultora',consultant_id:'outra-consultora',metric:'valor_vendas',monthly_target:987654}
+  ]});
+  const sale=(id,created_at,sale_value,extra={})=>({id,created_at,sale_value,stage:'ganho',source:'zapi',...extra});
+  h.leads.push(
+    sale('hoje','2027-01-14T23:00:00Z','120000'),
+    sale('ontem','2027-01-14T02:59:00Z',30000),
+    sale('mes-anterior','2027-01-01T02:59:00Z',900000),
+    sale('proposta','2027-01-14T15:00:00Z',900000,{stage:'proposta'}),
+    sale('simulacao','2027-01-14T16:00:00Z',900000,{is_test:true}),
+    sale('teste-muse','2027-01-14T16:30:00Z',900000,{source:'muse',display_name:'[TESTE MUSE] Fictício'})
+  );
+  await settle();
+  assert.equal(h.elements.get('my-goals').hidden,false);
+  const text=h.elements.get('my-goals-list').textContent.replace(/\u00a0/g,' ');
+  assert.match(text,/Valor de vendas — mês: R\$ 150\.000 de R\$ 500\.000 · hoje: R\$ 120\.000 de R\$ 200\.000/);
+  assert.match(text,/Meta da loja · Valor de vendas — mês: meta de R\$ 1\.000\.000 \(você: R\$ 150\.000\) · hoje: você R\$ 120\.000 \(meta diária da loja: R\$ 300\.000\)/);
+  assert.match(text,/Vendas — mês: 2 de 10 · hoje: 1 de 2/);
+  assert.doesNotMatch(text,/undefined|987\.654/);
+  assert.equal(h.requests.find(request=>request.table==='crm_monthly_goals').month,reference_month);
+});
+
 test('Master consulta todos os arquitetos da carteira supervisionada sem oferecer edição',async()=>{
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const supervision={id:'carteira-a'};
   const h=harness({supervision,architects:{
-    'carteira-a':[{id:'a',architect_name:'Arquiteta pendente'},{id:'b',architect_name:'Arquiteta contatada',last_contact_at:today}],
-    'carteira-b':[{id:'c',architect_name:'Arquiteta da outra carteira'}],
+    'carteira-a':[
+      {id:'a',architect_name:'Arquiteta pendente',city:'Cidade da carteira A',phone:'00000000000',is_prospect:true},
+      {id:'b',architect_name:'Arquiteta contatada',last_contact_at:today},
+    ],
+    'carteira-b':[
+      {id:'c',architect_name:'Arquiteta da outra carteira',city:'Cidade da carteira B',phone:'11111111111'},
+    ],
   }});
   await settle();
   const nav=h.elements.get('prospecting-nav');
+  const portfolioReads=()=>h.requests.filter(request=>request.table==='architect_portfolio');
   assert.equal(nav.hidden,false);
-  assert.equal(nav.textContent,'Arquitetos');
-  assert.equal(h.requests.some(request=>request.table==='architect_portfolio'),false);
+  assert.match(nav.innerHTML,/Meus arquitetos/);
+  assert.ok(portfolioReads().length);
   nav.listeners.click();
   await settle();
   const list=h.elements.get('architect-list');
   assert.equal(list.children.length,2);
   assert.match(list.textContent,/Arquiteta pendente/);
   assert.match(list.textContent,/Arquiteta contatada/);
-  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Registrar contato/);
-  assert.deepEqual(h.requests.filter(request=>request.table==='architect_portfolio'),[{table:'architect_portfolio',owner:'carteira-a'}]);
+  assert.match(list.textContent,/Cidade da carteira A.*00000000000/);
+  assert.match(list.textContent,/NOVO · PROSPECTAR/);
+  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Cidade da carteira B|11111111111|Registrar contato/);
+  const readsBeforeDenial=portfolioReads().length;
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
 
   supervision.denied=true;
   await h.intervals[0].cb();
   await settle();
   assert.equal(nav.hidden,true);
   assert.equal(list.textContent,'');
-  assert.equal(h.requests.filter(request=>request.table==='architect_portfolio').length,1);
+  assert.equal(portfolioReads().length,readsBeforeDenial);
 });
 
 test('consulta de arquitetos em andamento é descartada ao encerrar a sessão Master',async()=>{
@@ -552,7 +619,7 @@ test('CRM premium oferece menu, visão geral, follow-up e resultados sem dados f
   assert.match(html,/CRM de Vendas/);
   assert.match(html,/CASA BONITA \| SIERRA/);
   assert.match(html,/Conversão por valor/);
-  assert.match(html,/Aguardando integração de propostas e vendas/);
+  assert.match(html,/id="result-value-conversion-note">Sem valores registrados ainda/);
   assert.match(html,/\.crm-sidebar\{position:fixed/);
 });
 test('indicadores premium derivam de contatos reais, não números de exemplo',async()=>{
@@ -882,19 +949,12 @@ test('conversa informa o retorno atrasado, de hoje e fechado',async()=>{
   assert.equal(status.hidden,true);
 });
 
-test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
-  const h=harness({userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}]});
+test('perfil arquiteto abre Minhas frentes sem consultar a carteira comercial',async()=>{
+  const h=harness({userRole:'arquiteto'});
   await settle();
-  assert.equal(h.elements.get('prospecting-nav').textContent,'Construtoras');
-  h.elements.get('prospecting-nav').listeners.click();
-  await settle();
-  assert.equal(h.elements.get('prospecting-panel').hidden,false);
-  assert.equal(h.elements.get('builder-prospecting').hidden,false);
-  assert.match(h.elements.get('builder-progress').textContent,/1 de 5 construtoras distintas/);
-  await h.elements.get('leads').children[0].onclick();
-  await h.elements.get('toggle-builder').listeners.click();
-  assert.equal(h.leads[0].is_builder,true);
-  assert.equal(h.elements.get('toggle-builder').attrs['aria-pressed'],'true');
+  assert.deepEqual(h.redirects,['/arquiteto-tarefas.html']);
+  assert.ok(!h.requests.some(request=>request.table?.startsWith('crm_pilot_')||request.table==='architect_portfolio'||request.rpc));
+  assert.equal(h.elements.get('leads').children.length,0);
 });
 
 test('fila de hoje combina motivos sem repetir contatos ou incluir vendas encerradas',async()=>{
