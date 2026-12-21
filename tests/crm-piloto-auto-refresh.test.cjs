@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='consultora-fixture',userRole='consultant',builders=[],beforeLeadRead,beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog,beforeGoalRead}={}){
+function harness({send,generate,clipboard,userId='consultora-fixture',userRole='consultant',profileLookup,builders=[],beforeLeadRead,beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog,beforeGoalRead}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -77,9 +77,12 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
     },
     from:table=>{
       if(table==='profiles')return {
-        select(fields){assert.equal(fields,'role');return this;},
+        select(fields){this.fields=fields.split(',');return this;},
         eq(column,id){assert.equal(column,'id');assert.equal(id,userId);return this;},
-        async single(){return {data:{role:userRole},error:null};},
+        async single(){
+          const profile=profileLookup?profileLookup():{role:userRole};
+          return {data:profile&&Object.fromEntries(this.fields.map(field=>[field,profile[field]])),error:null};
+        },
       };
       if(table==='architect_portfolio')return {
         select(fields){this.fields=fields.split(',');return this;},
@@ -143,7 +146,11 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
         lt(column,value){this.toDate=value;return this},
-        eq(column,value){this.filter={column,value};return this},
+        eq(column,value){
+          if(table==='crm_pilot_leads'&&column==='is_test')this.testOnly=value;
+          else this.filter={column,value};
+          return this;
+        },
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
         async single(){
@@ -156,7 +163,7 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
         order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
         limit(max){requests.push({table,filter:this.filter});
           if(table==='crm_pilot_leads'){
-            const data=leads.map(l=>({...l}));
+            const data=leads.filter(lead=>!this.testOnly||lead.is_test===true).map(lead=>({...lead}));
             return Promise.resolve(beforeLeadRead?.()).then(()=>({data,error:null}));
           }
           if(table==='crm_pilot_messages'){
@@ -206,6 +213,36 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
     authChange:(event,session)=>{navigator.signedOut=!session;onAuthChange?.(event,session);}};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('Piloto temporário do arquiteto exibe só os testes e limpa a carteira ao expirar',async()=>{
+  let profile={role:'arquiteto',pilot_test_until:new Date(Date.now()+3600000).toISOString()};
+  const h=harness({userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',profileLookup:()=>profile});
+  h.leads.splice(0,1,
+    {id:'teste',display_name:'Card de homologação fictício',stage:'novo',source:'muse',is_test:true},
+    {id:'construtora',display_name:'Construtora fictícia da frente de trabalho',stage:'novo',source:'zapi',is_builder:true,is_test:false}
+  );
+  await settle();
+  const inbox=h.elements.get('leads');
+  assert.match(inbox.textContent,/Card de homologação fictício/);
+  assert.doesNotMatch(inbox.textContent,/Construtora fictícia/);
+  assert.deepEqual(h.redirects,[]);
+  await inbox.children[0].onclick();
+  assert.match(h.elements.get('title').textContent,/homologação fictício/);
+
+  profile=null;
+  await h.intervals[0].cb();
+  await settle();
+  assert.doesNotMatch(inbox.textContent,/Construtora fictícia/);
+
+  profile={role:'arquiteto',pilot_test_until:new Date(Date.now()-1000).toISOString()};
+  const leadReads=h.requests.filter(request=>request.table==='crm_pilot_leads').length;
+  await h.intervals[0].cb();
+  await settle();
+  assert.deepEqual(h.redirects,['/arquiteto-tarefas.html']);
+  assert.equal(h.requests.filter(request=>request.table==='crm_pilot_leads').length,leadReads);
+  assert.equal(inbox.children.length,0);
+  assert.doesNotMatch(h.elements.get('title').textContent,/homologação fictício/);
+});
 
 test('um registro atrasado do Copiloto não toma o lugar da sugestão de outra conversa',async()=>{
   let releaseFirst;
