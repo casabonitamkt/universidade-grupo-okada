@@ -354,6 +354,7 @@ progress{accent-color:#486247}
 <button type="button" data-view="team-day"><span class="nav-icon" aria-hidden="true">☀ </span>Meu dia da equipe</button>
 <button type="button" data-view="daily-summaries"><span class="nav-icon" aria-hidden="true">▤ </span>Resumo diário consultoras</button>
 <button type="button" data-view="architect-visits"><span class="nav-icon" aria-hidden="true">⌂ </span>Visitas a arquitetos</button>
+<button type="button" data-view="thiago-builders"><span class="nav-icon" aria-hidden="true">⚒ </span>Thiago · Construtoras</button>
 <button type="button" data-view="metas"><span class="nav-icon" aria-hidden="true">◎ </span>Metas mensais</button>
 <button type="button" data-view="marketing"><span class="nav-icon" aria-hidden="true">⚑ </span>Marketing · Janeiro</button>
 <button type="button" data-view="copiloto"><span class="nav-icon" aria-hidden="true">✎ </span>Copiloto · Temas e argumentos</button>
@@ -460,7 +461,20 @@ progress{accent-color:#486247}
 </div><article class="panel">
 <h3>Prospecção do Thiago · Construtoras</h3>
 <p id="master-builder-progress" role="status">Aguardando consulta.</p>
-<div id="master-builder-list" class="follow-list"></div>
+<button type="button" class="refresh" id="master-builder-open">Abrir Thiago · Construtoras</button>
+</article>
+</section>
+<section id="thiago-builders" class="section" hidden>
+<h2>Thiago · Construtoras</h2>
+<p class="note">Frente corporativa do Thiago, somente leitura: o progresso da prospecção semanal e a lista completa das construtoras da frente — os mesmos dados do resumo no Follow-up. A lista segue a ordem de ataque: quem tem posição aparece primeiro, numerado; quem não tem vai para o fim, em ordem alfabética.</p>
+<article class="panel">
+<h3>Prospecção da semana</h3>
+<p id="thiago-builder-progress" role="status">Aguardando consulta.</p>
+<div id="thiago-builder-list" class="follow-list"></div>
+</article>
+<article class="panel">
+<h3>Todas as construtoras da frente · ordem de ataque <span id="thiago-builder-all-count" class="badge">0</span></h3>
+<div id="thiago-builder-all" class="follow-list"></div>
 </article>
 </section>
 <section id="metas" class="section" hidden>
@@ -700,7 +714,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras','architect-visits':'Visitas mensais a arquitetos',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras','architect-visits':'Visitas mensais a arquitetos','thiago-builders':'Thiago · Construtoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -715,6 +729,7 @@ function setView(next){
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
   if(next==='daily-summaries')void loadDailySummaries();
   if(next==='architect-visits')void loadArchitectVisitsMaster();
+  if(next==='thiago-builders')void loadBuilderProspecting();
   if(next==='metas')void loadMonthlyGoals();
   if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
@@ -847,20 +862,48 @@ async function loadGlobalActivity(older=false){
     }
   }finally{if(request===globalRequest)$('global-more').disabled=false}
 }
+let builderOpenWired=false;
+function renderThiagoBuilderAll(){
+  const box=$('thiago-builder-all');if(!box)return;
+  const builders=leads.filter(item=>item.is_builder).slice().sort((a,b)=>{
+    const pa=Number.isInteger(a.attack_position)?a.attack_position:null;
+    const pb=Number.isInteger(b.attack_position)?b.attack_position:null;
+    if(pa!==null&&pb!==null&&pa!==pb)return pa-pb;
+    if(pa!==null&&pb===null)return -1;
+    if(pa===null&&pb!==null)return 1;
+    return (a.display_name||'').localeCompare(b.display_name||'','pt-BR');
+  });
+  $('thiago-builder-all-count').textContent=builders.length;
+  box.replaceChildren(...builders.map(lead=>{
+    const entry=node('button',null,'follow-button');entry.type='button';
+    entry.append(node('strong',(Number.isInteger(lead.attack_position)?(lead.attack_position+'º · '):'')+(lead.display_name||'Construtora')));
+    entry.append(node('small',(labels[lead.stage]||'Novo contato')+(lead.next_contact_on?(' · Retorno: '+lead.next_contact_on.split('-').reverse().join('/')):'')));
+    entry.onclick=()=>selectLead(lead);
+    return entry;
+  }));
+}
 async function loadBuilderProspecting(){
+  if(!builderOpenWired){builderOpenWired=true;$('master-builder-open')?.addEventListener('click',()=>setView('thiago-builders'));}
+  renderThiagoBuilderAll();
   const status=$('master-builder-progress');
+  const viewStatus=$('thiago-builder-progress');
   status.textContent='Carregando…';
+  if(viewStatus)viewStatus.textContent='Carregando…';
   try{
     const result=await api('/api/crm-master?view=builders');
     const contacts=result.contacts||[];
-    status.textContent=contacts.length+' de 5 construtoras distintas · Semana de segunda a domingo, horário de Umuarama.';
-    $('master-builder-list').replaceChildren(...contacts.map(row=>{
+    const progress=contacts.length+' de 5 construtoras distintas · Semana de segunda a domingo, horário de Umuarama.';
+    status.textContent=progress;
+    if(viewStatus)viewStatus.textContent=progress;
+    $('thiago-builder-list')?.replaceChildren(...contacts.map(row=>{
       const lead=leads.find(item=>item.id===row.lead_id);
-      const entry=node(lead?'button':'p',row.display_name||'Construtora','follow-button');
+      const entry=node(lead?'button':'p',null,'follow-button');
+      entry.append(node('strong',row.display_name||'Construtora'));
+      if(row.last_contact_at)entry.append(node('small','Último contato: '+new Date(row.last_contact_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})));
       if(lead){entry.type='button';entry.onclick=()=>selectLead(lead);}
       return entry;
     }));
-  }catch(error){status.textContent=error.message;}
+  }catch(error){status.textContent=error.message;if(viewStatus)viewStatus.textContent=error.message;}
 }
 function fillTable(id,rows){$(''+id).replaceChildren(...rows)}
 function td(text){return node('td',text)}
