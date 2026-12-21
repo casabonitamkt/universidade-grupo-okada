@@ -1,6 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
 const handler=require('../api/crm-media.js');
 const owner='ff819b24-a03e-4e24-a37b-8369db465fd9';
 const other='8f819b24-a03e-4e24-a37b-8369db465fd9';
@@ -47,8 +49,10 @@ function setup(options={}){
    if(options.failFirst&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
    if(options.failFirst){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
    else {assert.equal(request.mimetype,options.mime||'image/png');assert.equal(Object.hasOwn(request,'mime_type'),false)}
+   if(options.downloadResponse)return options.downloadResponse;
    const bytes=options.bytes||Buffer.from('image-binary');
-   return json(200,{data:bytes.toString('base64')});
+   const data=bytes.toString('base64');
+   return json(200,options.dataUrl?{media:{base64:'data:'+options.mime+';base64,'+data}}:{data});
   }
   throw Error('unexpected endpoint '+u);
  };
@@ -87,8 +91,21 @@ test('devolve imagem sem expor chave de mídia ao navegador',async()=>{
  assert.equal(JSON.stringify(x.headers).includes('private-unit-key'),false);
  }finally{h.restore()}
 });
-test('rejeita mídia maior do que o limite de segurança',()=>{
- assert.equal(handler.decodeMediaAnswer({data:Buffer.alloc(12*1024*1024+1).toString('base64')}),null);
+test('resposta JSON com base64 inválido mantém o erro de formato do provedor',()=>{
+ assert.equal(handler.decodeMediaAnswer({data:'inválido!'}),null);
+});
+test('vídeo no limite de 12 MiB é transmitido em partes a partir de um data URL',async()=>{
+ const bytes=Buffer.alloc(12*1024*1024,0x5a);
+ const h=setup({kind:'video',mime:'video/mp4',fileLength:bytes.length,bytes,dataUrl:true});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,200);
+  assert.equal(x.headers['Content-Type'],'video/mp4');
+  assert.equal(x.headers['Content-Length'],undefined);
+  assert.ok(x.chunks.length>1);
+  assert.deepEqual(x.body,bytes);
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
 });
 test('aceita somente formatos seguros para pré-visualização',()=>{
  assert.equal(handler.safeType('image','image/svg+xml'),null);
@@ -128,6 +145,53 @@ test('falha no download registra categoria fixa sem expor detalhes da exceção'
  }finally{console.error=original;h.restore()}
 });
 
+test('tamanho registrado acima de 12 MiB é verificado depois da autorização e antes do download',async()=>{
+ const options={kind:'video',mime:'video/mp4',fileLength:12*1024*1024+1};
+ const authorized=setup(options);
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,413);
+  assert.deepEqual(x.body,{error:'media_too_large'});
+  assert.equal(authorized.downloads,0);
+ }finally{authorized.restore()}
+ const otherConsultant=setup({...options,user:other});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,404);
+  assert.deepEqual(x.body,{error:'media_not_found'});
+  assert.equal(otherConsultant.downloads,0);
+ }finally{otherConsultant.restore()}
+});
+
+test('vídeo JSON acima do limite com tamanho subestimado recebe erro de tamanho',async()=>{
+ const h=setup({kind:'video',mime:'video/mp4',bytes:Buffer.alloc(12*1024*1024+1),dataUrl:true});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,413);
+  assert.deepEqual(x.body,{error:'media_too_large'});
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
+
+test('vídeo binário acima do limite anunciado é recusado antes de ler o corpo',async()=>{
+ let reads=0,cancellations=0;
+ const downloadResponse={
+  ok:true,status:200,headers:new Headers({
+   'content-type':'video/mp4','content-length':String(12*1024*1024+1)
+  }),
+  body:{async cancel(){cancellations++}},
+  async arrayBuffer(){reads++;throw new Error('Demora simulada na leitura')}
+ };
+ const h=setup({kind:'video',mime:'video/mp4',fileLength:8*1024*1024,downloadResponse});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,413);
+  assert.deepEqual(x.body,{error:'media_too_large'});
+  assert.equal(reads,0);
+  assert.equal(cancellations,1);
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
 
 const mediaViewers=[
  {file:'crm-piloto.html',name:'viewMedia',end:'function createMediaElement',user:owner,scope:[1,lead],help:/Abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Abra o arquivo no WhatsApp/,
@@ -137,6 +201,13 @@ const mediaViewers=[
 ];
 const mediaScenarios=[
  {name:'orienta ao abrir ZIP incompatível',mime:'application/zip',status:415,error:'media_format_not_supported',downloads:0,hideRetry:true},
+ {name:'orienta ao abrir vídeo acima do limite anunciado',kind:'video',mime:'video/mp4',status:413,error:'media_too_large',
+  downloads:1,hideRetry:true,downloadResponse:{
+   ok:true,status:200,headers:new Headers({'content-type':'video/mp4','content-length':String(12*1024*1024+1)}),
+   async arrayBuffer(){assert.fail('O corpo do vídeo acima do limite não deve ser lido');}
+  }},
+ {name:'orienta ao abrir vídeo JSON acima do limite',kind:'video',mime:'video/mp4',status:413,error:'media_too_large',
+  downloads:1,hideRetry:true,bytes:Buffer.alloc(12*1024*1024+1)},
  {name:'distingue mídia sem configuração',status:503,error:'media_not_configured',downloads:0,hideRetry:true},
  {name:'orienta o acesso a vídeo fora da instância de download',kind:'video',mime:'video/mp4',
   messageInstance:'instancia-ficticia-separada',status:404,error:'media_not_found',downloads:0,hideRetry:true},
@@ -147,7 +218,8 @@ for(const viewer of mediaViewers){
   test(`${viewer.file} ${scenario.name}`,async()=>{
    const kind=scenario.kind||'document';
    const h=setup({user:viewer.user,kind,mime:scenario.mime||'application/pdf',messageInstance:scenario.messageInstance,
-    downloadError:scenario.retry?new Error('falha simulada'):undefined,recoverDownload:scenario.retry});
+    downloadError:scenario.retry?new Error('falha simulada'):undefined,recoverDownload:scenario.retry,
+    downloadResponse:scenario.downloadResponse,bytes:scenario.bytes});
    const token='unit-user-token-very-long';
    const button={isConnected:true,hidden:false};
    const notices=[];
@@ -196,6 +268,7 @@ for(const viewer of mediaViewers){
      media_not_configured:viewer.missingConfig,
      media_not_found:viewer.missingMedia,
      media_format_not_supported:viewer.help,
+     media_too_large:/grande demais para a prévia.*WhatsApp/,
      media_temporarily_unavailable:/código 503/
     }[scenario.error];
     assert.match(notices[0].message,expected,viewer.file);
@@ -212,3 +285,8 @@ for(const viewer of mediaViewers){
   });
  }
 }
+
+test('Master aplica estado oculto ao botão de mídia apesar do estilo de exibição',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
+ assert.match(html,/\.media-open\[hidden\]\s*\{\s*display\s*:\s*none\b/);
+});
