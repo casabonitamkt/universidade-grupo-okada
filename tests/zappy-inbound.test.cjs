@@ -672,6 +672,35 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.deepEqual(saved.get(id), { ...initial, body: 'Legenda fictícia confirmada' });
     assert.equal(writes.filter(value => value === id).length, 1);
   });
+
+  await t.test('aceita o tipo confirmado do vídeo quando a mensagem aninhada ainda traz unknown', async () => {
+    const id = 'fixture-video-tipo-no-evento';
+    assert.equal((await deliver(incompleteEcho(id))).body.status, 'stored');
+    const initial = { ...saved.get(id) };
+    const confirmation = { event: 'message.sent', payload: {
+      instance_id: instance, source: 'device', message_id: id, to: phone,
+      type: 'video', filename: 'exemplo.mp4', caption: 'Legenda fictícia',
+      mime_type: 'video/mp4', timestamp: '2026-12-12T18:16:00Z',
+      message: { id, type: 'unknown', direct_path: '/video-ficticio', media_key: 'fixture-media-key', file_length: 1024 }
+    } };
+
+    const partial = structuredClone(confirmation);
+    partial.payload.message.media_key = '';
+    assert.equal((await deliver(partial)).body.status, 'duplicate');
+    assert.deepEqual(saved.get(id), initial);
+    assert.equal(media.has(initial.id), false);
+
+    assert.equal((await deliver(confirmation)).body.status, 'enriched');
+    assert.deepEqual(saved.get(id), {
+      ...initial, kind: 'video', body: 'Legenda fictícia', media_name: 'exemplo.mp4'
+    });
+    assert.equal(media.get(initial.id).media_type, 'video');
+    assert.equal(media.get(initial.id).mime_type, 'video/mp4');
+    assert.equal(media.get(initial.id).file_length, 1024);
+    assert.equal((await deliver(confirmation)).body.status, 'duplicate');
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 1);
+  });
 });
 
 // ---------------------------------------------------------------------------

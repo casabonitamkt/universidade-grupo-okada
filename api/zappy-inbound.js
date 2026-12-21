@@ -101,7 +101,10 @@ function normalizeEvent(event, expectedInstance) {
   // A confirmação pode trazer texto mesmo quando o espelho vem incompleto.
   const useConfirmedText = sent && p.type === 'text' && typeof p.content === 'string' && p.content.trim() &&
     (!m.type || m.type === 'unknown' || (m.type === 'text' && !nestedText?.trim()));
-  const rawKind = useConfirmedText ? 'text' : m.type || p.type;
+  const hasMediaDownload = typeof m.direct_path === 'string' && m.direct_path.startsWith('/') && m.direct_path.length <= 4096 &&
+    typeof m.media_key === 'string' && m.media_key.trim() && m.media_key.length <= 1024;
+  const useConfirmedMedia = sent && m.type === 'unknown' && MEDIA_KINDS.has(p.type) && hasMediaDownload;
+  const rawKind = useConfirmedText || useConfirmedMedia ? p.type : m.type || p.type;
   const kind = typeof rawKind === 'string' ? rawKind.slice(0, 32) : 'unknown';
   const rawBody = kind === 'text'
     ? (useConfirmedText ? p.content : nestedText ?? p.content)
@@ -110,9 +113,7 @@ function normalizeEvent(event, expectedInstance) {
   const rawName = m.filename || p.filename;
   const mediaName = typeof rawName === 'string' ? rawName.slice(0, 180) : null;
   let mediaDownload = null;
-  if (MEDIA_KINDS.has(kind) &&
-      typeof m.direct_path === 'string' && m.direct_path.startsWith('/') && m.direct_path.length <= 4096 &&
-      typeof m.media_key === 'string' && m.media_key.trim() && m.media_key.length <= 1024) {
+  if (MEDIA_KINDS.has(kind) && hasMediaDownload) {
     mediaDownload = {
       direct_path:m.direct_path,media_key:m.media_key,
       file_sha256:typeof m.file_sha256 === 'string' ? m.file_sha256.slice(0,512) : null,
