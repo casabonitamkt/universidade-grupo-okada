@@ -4716,9 +4716,16 @@ async function load(){
     }
     // Arquiteto orçamentista (Thiago, desde 19/12/2026) não tem mais acesso
     // a clientes: a área dele é a página de frentes (construtoras/licitações).
+    // Exceção temporária (Bruno, 21/12/2026): enquanto profiles.pilot_test_until
+    // estiver no futuro, ele entra no piloto SÓ para a sessão do teste do
+    // Copiloto — e a RLS o limita aos leads de teste dele (is_test = true).
+    // Vencido o prazo, o redirecionamento volta sozinho.
     try{
-      const {data:profile}=await sb.from('profiles').select('role').eq('id',user.id).single();
-      if(profile?.role==='arquiteto'){window.location.replace('/arquiteto-tarefas.html');return;}
+      const {data:profile}=await sb.from('profiles').select('role,pilot_test_until').eq('id',user.id).single();
+      if(profile?.role==='arquiteto'){
+        const testUntil=profile.pilot_test_until?Date.parse(profile.pilot_test_until):NaN;
+        if(!(testUntil>Date.now())){window.location.replace('/arquiteto-tarefas.html');return;}
+      }
     }catch{/* se a leitura do perfil falhar, segue o fluxo normal */}
     renderLeads(await loadConsultantLeads(user.id));
     void loadMyGoals(user.id);
