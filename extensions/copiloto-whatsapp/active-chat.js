@@ -270,11 +270,70 @@ function readChatDiagnostic(){
     selectedRows:signals(document,'#pane-side [aria-selected="true"]'),
   };
 }
+// Top-level message wrappers of the open conversation. Quoted messages keep
+// their own data-id inside a bubble and are not separate conversation turns.
+function messageNodes(){
+  const main=document.querySelector('#main');
+  if(!main)return [];
+  const nodes=[];
+  for(const node of main.querySelectorAll('[data-id]')){
+    const id=node.getAttribute('data-id')||'';
+    if(!/^(true|false)_/.test(id))continue;
+    if(node.parentElement?.closest?.('[data-id]'))continue;
+    nodes.push(node);
+  }
+  return nodes;
+}
+
+// Fingerprint of the rendered conversation, built only from message
+// identifiers and directions. A new incoming message changes the tail.
+function readConversationActivity(){
+  const nodes=messageNodes();
+  if(!nodes.length)return null;
+  let incoming=0,lastIncomingId=null;
+  for(const node of nodes){
+    const id=node.getAttribute('data-id');
+    if(id.startsWith('false_')){incoming++;lastIncomingId=id;}
+  }
+  return {incoming,lastIncomingId,total:nodes.length,
+    lastId:nodes[nodes.length-1].getAttribute('data-id')};
+}
+
+// Visible messages of the open conversation, oldest first. The panel uses
+// them only when the CRM has no synchronized history for the contact yet,
+// so a substantive first message from the client is never answered with a
+// generic opening.
+function readConversationMessages(limit=20){
+  const messages=[];
+  for(const node of messageNodes()){
+    const id=node.getAttribute('data-id');
+    const direction=id.startsWith('false_')?'entrada':'saida';
+    const parts=[...(node.querySelectorAll?.('span.selectable-text')||[])].map(part=>part.textContent||'');
+    let body=parts.join('').trim();
+    if(!body)body=(node.querySelector?.('[data-testid="msg-text"]')?.textContent||'').trim();
+    let kind='text';
+    if(node.querySelector?.('video'))kind='video';
+    else if(node.querySelector?.('audio, [data-testid="audio-play"]'))kind='audio';
+    else if(node.querySelector?.('img'))kind='image';
+    else if(node.querySelector?.('[data-testid="document-thumb"], [data-testid="doc-thumb"]'))kind='document';
+    if(!body&&kind==='text')continue;
+    messages.push({id,direction,kind,body:body.slice(0,1000)});
+  }
+  return messages.slice(-limit);
+}
+
+function withActivity(chat){
+  if(!chat||typeof chat!=='object')return chat;
+  const activity=readConversationActivity();
+  return activity?{...chat,activity}:chat;
+}
+
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return;
-  if(message?.type==='okada-follow-chat')reply(scopeNameConfirmation(followActiveChat()));
-  if(message?.type==='okada-verify-chat')reply(scopeNameConfirmation(followActiveChat(false)));
-  if(message?.type==='okada-active-chat')reply(scopeNameConfirmation(readActiveChat()));
+  if(message?.type==='okada-follow-chat')reply(withActivity(scopeNameConfirmation(followActiveChat())));
+  if(message?.type==='okada-verify-chat')reply(withActivity(scopeNameConfirmation(followActiveChat(false))));
+  if(message?.type==='okada-active-chat')reply(withActivity(scopeNameConfirmation(readActiveChat())));
+  if(message?.type==='okada-conversation-messages')reply({messages:readConversationMessages()});
   if(message?.type==='okada-chat-diagnostic')reply(readChatDiagnostic());
 });
 function notifyChatChange(){
@@ -289,6 +348,26 @@ document.addEventListener('click',event=>{
   const row=event.target?.closest?.(chatRowSelector);
   if(row&&!isSelectedRow(row))notifyChatChange();
 },true);
+// Notify the panel as soon as a new incoming message is rendered, so a
+// stale draft is dropped even before the consultant tries to copy it.
+let lastNotifiedActivity=null,activityCheckTimer=null;
+function checkIncomingNotification(){
+  activityCheckTimer=null;
+  const activity=readConversationActivity();
+  if(!activity)return;
+  const previous=lastNotifiedActivity;
+  lastNotifiedActivity=activity;
+  if(previous&&activity.lastIncomingId&&activity.lastIncomingId!==previous.lastIncomingId&&
+    activity.incoming>=previous.incoming){
+    chrome.runtime.sendMessage?.({type:'okada-incoming-message'})?.catch(()=>{});
+  }
+}
+if(typeof MutationObserver==='function'){
+  new MutationObserver(()=>{
+    if(activityCheckTimer)return;
+    activityCheckTimer=setTimeout(checkIncomingNotification,250);
+  }).observe(document.documentElement,{subtree:true,childList:true});
+}
 if(typeof MutationObserver==='function'){
   new MutationObserver(records=>{
     if(records.some(({target,attributeName,oldValue})=>{
