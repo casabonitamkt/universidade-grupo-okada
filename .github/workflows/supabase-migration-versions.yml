@@ -10,6 +10,7 @@ on:
       - 'tests/crm-homologation-role.sql'
       - 'tests/fixtures/20261026194408_crm_zapi_piloto.sql'
       - 'tests/fixtures/20261030121800_crm_pilot_consultant_workflow.sql'
+      - 'tests/fixtures/20261030122150_crm_pilot_secure_outbound_outbox.sql'
       - 'tests/fixtures/20261030122659_crm_pilot_media_private_metadata.sql'
       - 'migrations/2026-11-25-crm-agenda-retornos.sql'
       - 'migrations/2026-12-01-crm-execucao-retornos.sql'
@@ -44,7 +45,7 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - name: Replay the CRM foundation, private media and Muse intake in a disposable database
+      - name: Replay the CRM foundation, outbox, private media and Muse intake in a disposable database
         env:
           PGURL: postgresql://postgres:fixture@127.0.0.1:5432/postgres
         run: |
