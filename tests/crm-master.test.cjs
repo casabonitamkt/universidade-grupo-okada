@@ -91,7 +91,11 @@ function harness(userId,view='summary',leadId,globalRows=[],portfolioRows){
     }
     else if(['/rest/v1/gdv_contact_activity','/rest/v1/gdv_listings'].includes(u.pathname))data=globalRows;
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
-    else if(u.pathname==='/rest/v1/crm_pilot_leads')data=portfolioRows??[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
+    else if(u.pathname==='/rest/v1/crm_pilot_leads'){
+      const rows=portfolioRows??[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
+      const columns=new Set(u.searchParams.get('select').split(',').map(column=>column.split(':',1)[0]));
+      data=rows.map(row=>Object.fromEntries(Object.entries(row).filter(([column])=>columns.has(column))));
+    }
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
     else if(u.pathname==='/rest/v1/crm_pilot_messages')data=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}];
     return {ok:true,json:async()=>data};
@@ -111,22 +115,22 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
 });
 test('Master lê a marca de teste da carteira e a aplica aos indicadores',async()=>{
-  const h=harness(BRUNO);
-  try{
-    await handler(h.request,mockRes());
-    const portfolio=new URL(h.calls.find(call=>call.url.includes('/crm_pilot_leads?')).url);
-    assert.ok(portfolio.searchParams.get('select').split(',').includes('is_test'));
-  }finally{h.restore()}
   const definitions=html.split('\n').filter(line=>
     /^(const isMuseTest=|const isTestLead=|const businessLeads=)/.test(line)).join('\n');
-  const leads=[
+  const portfolio=[
     {id:'regular',source:'zapi'},
     {id:'flagged',source:'muse',is_test:true,display_name:'Contato sem prefixo'},
-    {id:'simulation',source:'simulador',is_test:true},
-    {id:'legacy-test',source:'muse',display_name:'[TESTE MUSE] Contato antigo'}
+    {id:'legacy-test',source:'muse',display_name:'[TESTE MUSE] Contato antigo'},
+    {id:'simulation',source:'simulador',is_test:true}
   ];
-  const filtered=new Function('leads',definitions+';return businessLeads();')(leads);
-  assert.deepEqual(filtered.map(lead=>lead.id),['regular']);
+  const h=harness(BRUNO,'summary',undefined,[],portfolio),res=mockRes();
+  try{
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    assert.equal(res.data.leads.length,portfolio.length);
+    const filtered=new Function('leads',definitions+';return businessLeads();')(res.data.leads);
+    assert.deepEqual(filtered.map(lead=>lead.id),['regular']);
+  }finally{h.restore()}
 });
 test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
