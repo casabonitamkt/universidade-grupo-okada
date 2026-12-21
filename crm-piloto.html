@@ -3488,14 +3488,14 @@ async function sendMessage(){
       ?'Limite de envio da Zappy. Tente novamente depois.'
       :'Não foi possível confirmar o envio. Confira a conexão da Zappy.');
     }
-    const accepted=['sent','already_sent','sent_unconfirmed_in_crm'].includes(result.status);
-    if(accepted)unresolvedSends.delete(leadId);
+    const confirmed=['sent','already_sent'].includes(result.status);
+    const pendingHistory=result.status==='sent_unconfirmed_in_crm';
+    if(confirmed)unresolvedSends.delete(leadId);
     if(selected===leadId){
-      const pendingHistory=result.status==='sent_unconfirmed_in_crm';
-      if(accepted){
-        if(field.value===submittedDraft)field.value='';
+      if(confirmed||pendingHistory){
+        if(confirmed&&field.value===submittedDraft)field.value='';
         el('send-status').textContent=pendingHistory
-          ?'Envio aceito pelo WhatsApp. Aguardando atualização do histórico.'
+          ?'Envio aceito pelo WhatsApp. Aguardando atualização do histórico. Clique em Enviar com o mesmo texto para consultar o envio.'
           :'Mensagem enviada com sucesso.';
         const lead=leads.find(l=>l.id===leadId);
         if(lead)await refreshMessages(lead);

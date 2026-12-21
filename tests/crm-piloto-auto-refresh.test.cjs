@@ -691,6 +691,42 @@ test('nova tentativa explícita após falha de rede conserva a identidade do env
   assert.equal(field.value,'');
 });
 
+test('envio aceito sem histórico preserva a identidade até a confirmação da Zappy',async()=>{
+  const requests=[];
+  const h=harness({send:async request=>{
+    requests.push(request);
+    return requests.length<3
+      ? {ok:true,status:202,json:async()=>({status:'sent_unconfirmed_in_crm'})}
+      : {ok:true,status:200,json:async()=>({status:'already_sent'})};
+  }});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const field=h.elements.get('send-content');
+  const status=h.elements.get('send-status');
+  const submit=()=>h.elements.get('send-button').listeners.click();
+  const content='Confirmação fictícia de uma medida.';
+  field.value=content;
+
+  await submit();
+  assert.equal(field.value,content,'é possível reconsultar sem digitar de novo');
+  assert.match(status.textContent,/Aguardando atualização do histórico/);
+
+  field.value='Outro rascunho fictício.';
+  await submit();
+  assert.equal(requests.length,1);
+  field.value=content;
+  await submit();
+  assert.equal(field.value,content);
+  assert.equal(requests.length,2);
+  assert.equal(requests[1].request_id,requests[0].request_id);
+
+  await submit();
+  assert.equal(requests.length,3);
+  assert.equal(requests[2].request_id,requests[0].request_id);
+  assert.equal(field.value,'');
+  assert.match(status.textContent,/Mensagem enviada com sucesso/);
+});
+
 test('consulta de envio recusado mantém o rascunho e encerra a espera por confirmação',async()=>{
   const requests=[];
   const h=harness({send:async request=>{
