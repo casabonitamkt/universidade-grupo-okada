@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='consultora-fixture',userRole='consultant',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog}={}){
+function harness({send,generate,clipboard,userId='consultora-fixture',userRole='consultant',builders=[],beforeLeadRead,beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog,beforeGoalRead}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -111,6 +111,13 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
           return {data:[],error:null};
         }
       };
+      if(table==='crm_monthly_goals'&&beforeGoalRead)return {
+        select(){return this;},
+        async eq(column,month){
+          assert.equal(column,'reference_month');
+          return {data:await beforeGoalRead(month),error:null};
+        }
+      };
       if(table==='crm_copilot_generations')return {
         insert(data){
           return {
@@ -148,7 +155,10 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
         },
         order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
         limit(max){requests.push({table,filter:this.filter});
-          if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+          if(table==='crm_pilot_leads'){
+            const data=leads.map(l=>({...l}));
+            return Promise.resolve(beforeLeadRead?.()).then(()=>({data,error:null}));
+          }
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
               const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
@@ -305,6 +315,54 @@ test('abre caixa de entrada e registra atualização periódica de 15 segundos',
   assert.match(h.elements.get('status').textContent,/1 contato/);
   assert.equal(h.elements.get('leads').children.length,1);
   assert.match(h.elements.get('sync').textContent,/Última checagem/);
+});
+
+test('encerra a sessão do consultor e descarta a atualização pendente da carteira',async()=>{
+  let pending,finish;
+  const h=harness({beforeLeadRead:()=>pending});
+  const session={user:{id:'consultora-fixture'}};
+  h.authChange('INITIAL_SESSION',session);
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+  h.authChange('TOKEN_REFRESHED',session);
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+
+  pending=new Promise(resolve=>{finish=resolve;});
+  const refresh=h.intervals[0].cb();
+  await settle();
+  h.authChange('SIGNED_OUT',null);
+  const immediate={
+    leads:h.elements.get('leads').children.length,
+    text:h.elements.get('messages').textContent
+  };
+  finish();
+  await refresh;
+  await settle();
+  assert.deepEqual(immediate,{leads:0,text:'Selecione um contato.'});
+  assert.equal(h.elements.get('leads').children.length,0);
+  assert.equal(h.elements.get('messages').textContent,'Selecione um contato.');
+  assert.match(h.elements.get('status').textContent,/Entre na Universidade/);
+  pending=null;
+  h.authChange('SIGNED_IN',session);
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(h.elements.get('leads').children.length,1);
+  assert.equal(h.elements.get('messages').textContent,'Selecione um contato.');
+});
+
+test('encerra a sessão do consultor e descarta a consulta de metas em andamento',async()=>{
+  let finish,requested=false;
+  const pending=new Promise(resolve=>{finish=resolve;});
+  const h=harness({beforeGoalRead:()=>{requested=true;return pending;}});
+  h.authChange('INITIAL_SESSION',{user:{id:'consultora-fixture'}});
+  await settle();
+  assert.equal(requested,true);
+  h.authChange('SIGNED_OUT',null);
+  finish([{scope:'loja',metric:'vendas',monthly_target:12}]);
+  await settle();
+  assert.equal(h.elements.get('my-goals').hidden,true);
+  assert.equal(h.elements.get('my-goals-list').textContent,'');
 });
 
 test('Master consulta todos os arquitetos da carteira supervisionada sem oferecer edição',async()=>{
