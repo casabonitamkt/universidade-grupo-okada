@@ -5,7 +5,9 @@
       e ramo 'arquiteto' da staff_agenda só com tarefas genéricas;
    2) página nova arquiteto-tarefas.html: portão por papel, frentes
       separadas pelo prefixo do título e concluir/reabrir pelas RPCs de
-      staff tasks — sem nenhuma leitura de tabela de clientes;
+      staff tasks — sem nenhuma leitura de tabela de clientes (a frente
+      de construtoras chegou depois, por aprovação de 21/12/2026, e só
+      lê leads com is_builder = true — ver crm-thiago-builder-access);
    3) roteamento: index manda o arquiteto para a página de frentes (e
       nunca para o crm-piloto), crm-piloto redireciona o arquiteto e a
       página de acesso aponta a carteira para a página nova;
@@ -41,8 +43,13 @@ test('página do arquiteto: portão por papel e só tarefas genéricas', () => {
   assert.ok(page.includes("from('crm_staff_tasks')"));
   assert.ok(page.includes('crm_complete_staff_task'));
   assert.ok(page.includes('crm_reopen_staff_task'));
-  for (const forbidden of ['crm_pilot_leads', 'crm_pilot_messages', 'crm_return_tasks'])
+  // Mensagens e retornos de cliente seguem proibidos na página dele.
+  // crm_pilot_leads só entra pela frente de construtoras (is_builder),
+  // liberada pelo Bruno em 21/12/2026 e travada pela RLS.
+  for (const forbidden of ['crm_pilot_messages', 'crm_return_tasks'])
     assert.ok(!page.includes(forbidden), 'página do arquiteto não pode tocar em ' + forbidden);
+  assert.ok(page.includes("from('crm_pilot_leads')"), 'a frente de construtoras lê os leads de construtora');
+  assert.ok(page.includes(".eq('is_builder',true)"), 'a leitura da frente é sempre filtrada por is_builder');
 });
 
 test('página do arquiteto: frentes separadas pelo prefixo do título', () => {
@@ -54,7 +61,11 @@ test('página do arquiteto: frentes separadas pelo prefixo do título', () => {
 
 test('roteamento: arquiteto nunca cai na caixa de clientes', () => {
   assert.ok(index.includes("id==='crmarq'"));
-  assert.ok(index.includes("profile?.role==='arquiteto'?'/arquiteto-tarefas.html'"));
+  // Regra atualizada pela decisão do Bruno de 21/12/2026: o arquiteto vai
+  // para a página de frentes, EXCETO durante a liberação temporária do
+  // teste do Copiloto (profiles.pilot_test_until no futuro) — e mesmo nela
+  // a RLS só mostra os leads de teste dele, nunca os de cliente.
+  assert.ok(index.includes("profile?.role==='arquiteto'&&!(Date.parse(profile?.pilot_test_until||'')>Date.now())?'/arquiteto-tarefas.html'"));
   assert.ok(piloto.includes("profile?.role==='arquiteto'"));
   assert.ok(piloto.includes("window.location.replace('/arquiteto-tarefas.html')"));
   assert.ok(access.includes("profile.role==='arquiteto'"));
