@@ -41,6 +41,11 @@
   .btn.secondary{background:var(--surface);color:var(--brand)}
   .btn[disabled]{opacity:.55;cursor:default}
   .done-tag{color:var(--brand);font-weight:650;font-size:14px}
+  .builder-form{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .builder-form label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+  .builder-form input,.builder-form select,.builder-form textarea{font:inherit;font-size:14.5px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text)}
+  .builder-form .wide{grid-column:1/-1}
+  .builder-form .save{align-self:end;justify-self:start}
   .empty{color:var(--muted);background:var(--surface-2);border-radius:12px;padding:14px 16px}
   .access-card{max-width:560px;margin:60px auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:26px}
   .access-button{display:inline-block;background:var(--brand);color:#fff;text-decoration:none;border-radius:10px;padding:10px 18px;margin-right:8px}
@@ -70,9 +75,10 @@
     <div class="supbar" id="supbar" hidden><span>👁 <b>Supervisão · somente leitura</b> — você está vendo a tela de <b id="sup-name">arquiteto orçamentista</b> exatamente como a pessoa vê. Nada pode ser alterado nesta visão.</span> <a href="/crm-master.html">← Voltar ao CRM Master</a></div>
     <div class="intro">
       <p><b>Suas duas frentes:</b> <b>Construtoras</b> (prospecção corporativa) e <b>Licitações</b> (orçamento/precificação dos editais analisados pela Muse).</p>
-      <p class="small">Você não recebe mais clientes — atendimento a cliente final não passa mais por aqui. Novas tarefas das duas frentes chegam nesta página, já separadas por frente.</p>
+      <p class="small">Você não recebe mais clientes — atendimento a cliente final não passa mais por aqui. Novas tarefas das duas frentes chegam nesta página, já separadas por frente. A lista das empresas da sua frente corporativa fica logo abaixo: em cada cartão você ajusta a posição na ordem de ataque, a etapa e o próximo contato.</p>
     </div>
     <p id="status" role="status"></p>
+    <div id="builders"></div>
     <div id="fronts"></div>
     <p class="foot">Grupo Okada · CRM — área do arquiteto orçamentista</p>
   </main>
@@ -112,6 +118,21 @@ const FRONTS=[
   {key:'geral',label:'📌 Geral'}
 ];
 let me=null,tasks=[],readOnly=false;
+/* Frente corporativa (aprovação do Bruno, 21/12/2026): o arquiteto vê
+   e edita SOMENTE os leads de construtora dele (is_builder = true) —
+   a RLS de crm_pilot_leads garante que nenhum lead de cliente aparece
+   aqui. Rótulos de etapa idênticos aos do crm-piloto. */
+const BUILDER_STAGES={novo:'Novo lead',em_atendimento:'Em atendimento',levantamento:'Levantamento de necessidades',orcamento_a_elaborar:'Orçamento a elaborar',proposta:'Orçamento enviado',followup:'Follow-up',negociacao:'Em negociação',ganho:'Venda concluída',perdido:'Venda perdida'};
+let builders=[];
+function sortBuilders(rows){
+  return [...rows].sort((a,b)=>{
+    const pa=a.attack_position,pb=b.attack_position;
+    if(pa!=null&&pb!=null&&pa!==pb)return pa-pb;
+    if(pa!=null&&pb==null)return -1;
+    if(pa==null&&pb!=null)return 1;
+    return String(a.display_name||'').localeCompare(String(b.display_name||''),'pt-BR');
+  });
+}
 
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
 function status(msg,error=false){const s=$('status');s.textContent=msg||'';s.classList.toggle('error',error);}
@@ -176,6 +197,102 @@ function render(){
     wrap.append(sec);
   }
 }
+async function saveBuilder(lead,fields,btn){
+  const raw=fields.position.value.trim();
+  const position=raw===''?null:Number(raw);
+  if(position!==null&&(!Number.isInteger(position)||position<1)){
+    status('A posição precisa ser um número inteiro a partir de 1 — ou deixe vazio para tirar a posição.',true);return;
+  }
+  const on=fields.date.value||null;
+  const action=fields.action.value.trim();
+  if((on===null)!==(action==='')){
+    status('Preencha a data e a ação do próximo contato juntas, ou deixe as duas vazias.',true);return;
+  }
+  btn.disabled=true;status('Salvando…');
+  const {error}=await client.from('crm_pilot_leads').update({
+    attack_position:position,
+    stage:fields.stage.value,
+    next_contact_on:on,
+    next_contact_action:action===''?null:action,
+    notes:fields.notes.value
+  }).eq('id',lead.id);
+  if(error){status('Não foi possível salvar agora. Tente de novo.',true);btn.disabled=false;return;}
+  await loadBuilders();
+  status('Empresa atualizada.');
+}
+function builderCard(lead){
+  const card=el('article','task');
+  const top=el('div','task-top');
+  top.append(el('p','task-title',(lead.attack_position?lead.attack_position+'º · ':'')+lead.display_name));
+  card.append(top);
+  const meta=[];
+  if(lead.phone)meta.push('Tel.: '+lead.phone);
+  meta.push('Etapa: '+(BUILDER_STAGES[lead.stage]||lead.stage));
+  if(lead.next_contact_on)meta.push('Retorno: '+fmtDate(lead.next_contact_on)+(lead.next_contact_action?' · '+lead.next_contact_action:''));
+  card.append(el('p','task-details',meta.join(' · ')));
+  if(lead.notes)card.append(el('p','task-details',lead.notes));
+  if(!readOnly){
+    const form=el('div','builder-form');
+    const mk=(labelText,control,wide)=>{
+      const lab=el('label','',labelText);lab.append(control);
+      if(wide)lab.classList.add('wide');
+      return lab;
+    };
+    const position=document.createElement('input');
+    position.type='number';position.min='1';position.step='1';
+    position.value=lead.attack_position??'';
+    position.placeholder='Sem posição';
+    const stage=document.createElement('select');
+    for(const [key,label] of Object.entries(BUILDER_STAGES)){
+      const opt=document.createElement('option');opt.value=key;opt.textContent=label;
+      if(key===lead.stage)opt.selected=true;
+      stage.append(opt);
+    }
+    const date=document.createElement('input');
+    date.type='date';date.value=lead.next_contact_on||'';
+    const action=document.createElement('input');
+    action.type='text';action.maxLength=300;action.value=lead.next_contact_action||'';
+    action.placeholder='Ex.: ligar para o stand';
+    const notes=document.createElement('textarea');
+    notes.rows=3;notes.maxLength=2000;notes.value=lead.notes||'';
+    const save=el('button','btn save','Salvar');save.type='button';
+    const fields={position,stage,date,action,notes};
+    save.addEventListener('click',()=>{void saveBuilder(lead,fields,save);});
+    form.append(
+      mk('Posição na ordem de ataque',position),
+      mk('Etapa',stage),
+      mk('Próximo contato (data)',date),
+      mk('Próximo contato (ação)',action),
+      mk('Notas',notes,true),
+      save
+    );
+    card.append(form);
+  }
+  return card;
+}
+function renderBuilders(){
+  const wrap=$('builders');wrap.replaceChildren();
+  const sec=el('section','front');
+  const head=el('div','front-head');
+  head.append(el('h2','','🏗️ Construtoras — empresas da minha frente'),
+    el('span','count',builders.length?builders.length+' empresas':'sem empresas'));
+  sec.append(head);
+  if(!builders.length){
+    sec.append(el('p','empty','Nenhuma empresa carregada nesta frente por enquanto.'));
+  }
+  for(const lead of sortBuilders(builders))sec.append(builderCard(lead));
+  wrap.append(sec);
+}
+async function loadBuilders(){
+  const targetId=readOnly?SUP_PARAM:me.id;
+  const {data,error}=await client.from('crm_pilot_leads')
+    .select('id,display_name,phone,stage,notes,attack_position,next_contact_on,next_contact_action')
+    .eq('owner_consultant_id',targetId)
+    .eq('is_builder',true);
+  if(error){status('Não foi possível carregar as empresas da sua frente. Recarregue a página.',true);return;}
+  builders=data||[];
+  renderBuilders();
+}
 async function loadTasks(){
   const targetId=readOnly?SUP_PARAM:me.id;
   const {data,error}=await client.from('crm_staff_tasks')
@@ -207,6 +324,7 @@ async function load(){
   $('name').textContent=me.full_name;
   $('role-line').textContent='Arquiteto orçamentista'+(me.store?' · '+me.store:'');
   $('loading').hidden=true;$('denied').hidden=true;$('app').hidden=false;
+  await loadBuilders();
   await loadTasks();
 }
 $('signout').addEventListener('click',async()=>{try{await client.auth.signOut({scope:'local'});}catch{}window.location.assign('/crm-acesso.html');});
