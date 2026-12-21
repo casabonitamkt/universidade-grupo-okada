@@ -61,7 +61,11 @@ test('página do arquiteto: frentes separadas pelo prefixo do título', () => {
 
 test('roteamento: arquiteto nunca cai na caixa de clientes', () => {
   assert.ok(index.includes("id==='crmarq'"));
-  assert.ok(index.includes("profile?.role==='arquiteto'?'/arquiteto-tarefas.html'"));
+  // Regra atualizada pela decisão do Bruno de 21/12/2026: o arquiteto vai
+  // para a página de frentes, EXCETO durante a liberação temporária do
+  // teste do Copiloto (profiles.pilot_test_until no futuro) — e mesmo nela
+  // a RLS só mostra os leads de teste dele, nunca os de cliente.
+  assert.ok(index.includes("profile?.role==='arquiteto'&&!(Date.parse(profile?.pilot_test_until||'')>Date.now())?'/arquiteto-tarefas.html'"));
   assert.ok(piloto.includes("profile?.role==='arquiteto'"));
   assert.ok(piloto.includes("window.location.replace('/arquiteto-tarefas.html')"));
   assert.ok(access.includes("profile.role==='arquiteto'"));
