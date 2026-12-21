@@ -891,6 +891,34 @@ test('confirma o eco na carteira da consultora mesmo com o mesmo identificador n
   assert.ok(calls.every(url=>url.startsWith('https://unit-test.invalid/')));
 });
 
+test('completa o eco da rota adicional sem alterar o eco de outra carteira', async t => {
+  const extraInstance='instancia-adicional-ficticia';
+  const extraOwner='11111111-1111-4111-8111-111111111111';
+  const extraSecret='fictitious-extra-route-secret';
+  const lead={id:'lead-adicional',owner_consultant_id:extraOwner,phone:'5500000000001'};
+  const externalId='eco-ficticio-rota-adicional';
+  const incomplete={direction:'saida',kind:'unknown',body:'',event_at:'2026-12-21T12:00:00.000Z',external_message_id:externalId};
+  const added={...incomplete,id:'mensagem-adicional',lead_id:lead.id,instance_id:extraInstance};
+  const other={...incomplete,id:'mensagem-outra-carteira',lead_id:'lead-juliana',instance_id:JULIANA_INSTANCE};
+  const originalOther={...other};
+  const content='Texto fictício confirmado pelo aplicativo';
+  const event={event:'message.sent',payload:{
+    instance_id:extraInstance,source:'device',message_id:externalId,to:lead.phone,
+    type:'text',content,message:{id:externalId,type:'unknown',text:''}
+  }};
+  const {res,calls,leadInserts,messageInserts}=await runHandler(t,{
+    env:multiEnv({ZAPPY_INSTANCE_ROUTES_EXTRA:JSON.stringify({[extraInstance]:{owner:extraOwner,secret:extraSecret}})}),
+    secret:extraSecret,event,existingLeads:[lead],existingMessages:[other,added]
+  });
+  assert.equal(res.code,200);
+  assert.deepEqual(res.body,{received:true,status:'enriched'});
+  assert.deepEqual(added,{...incomplete,id:added.id,lead_id:lead.id,instance_id:extraInstance,kind:'text',body:content});
+  assert.deepEqual(other,originalOther);
+  assert.deepEqual(leadInserts,[]);
+  assert.deepEqual(messageInserts,[]);
+  assert.ok(calls.every(url=>url.startsWith('https://unit-test.invalid/')));
+});
+
 test('evento da Juliana assinado com o segredo do Thiago é rejeitado (401)', async t => {
   const { res, leadInserts } = await runHandler(t, {
     env: multiEnv(), event: julianaEvent(), secret: THIAGO_SECRET
