@@ -867,6 +867,13 @@ test('reads the visible contact details phone when that panel replaces the conve
   assert.equal(read().phone, undefined);
   fields[1] = leaf('+55 44 99999-3333');
   assert.equal(read().phone, '5544999993333');
+  rowId = '1111111111111@lid';
+  assert.equal(read().phone, '5544999993333');
+  rowId = '2222222222222@lid';
+  assert.equal(read().reason, 'changing');
+  assert.equal(read().phone, undefined);
+  fields[1] = leaf('+55 44 99999-4444');
+  assert.equal(read().phone, '5544999994444');
   rowId = null;
   fields[1] = leaf('+55 44 99999-2222');
   detailsOpen = false;

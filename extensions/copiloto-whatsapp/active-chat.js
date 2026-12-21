@@ -1,6 +1,7 @@
 (() => {
   if (globalThis.okadaCopilotListenerInstalled) return;
 let matchedHistory;
+let matchedContactDetails;
 const chatIdPattern=/^\d+(?:-\d+)?@(?:c\.us|s\.whatsapp\.net|lid|g\.us|broadcast|newsletter)$/;
 const canonicalChatId=id=>id.replace(/@s\.whatsapp\.net$/,'@c.us');
 const phoneFromChatId=id=>id.match(/^(\d{10,15})@(?:c\.us|s\.whatsapp\.net)$/)?.[1];
@@ -54,6 +55,15 @@ function readActiveChat(){
   if(!label){
     if(!detailsPhone)return {reason:'no-chat'};
     if(selectedIds.map(phoneFromChatId).some(phone=>phone&&phone!==detailsPhone))return {reason:'changing'};
+    const privateIds=[...new Set(selectedIds.filter(id=>/^\d+@lid$/.test(id)))];
+    if(privateIds.length>1)return {reason:'changing'};
+    const [privateId]=privateIds;
+    // The same details panel can still show the previous contact after the row changes.
+    if(privateId&&matchedContactDetails?.panel===details.panel&&
+      matchedContactDetails.phone===detailsPhone&&matchedContactDetails.privateId!==privateId){
+      return {reason:'changing'};
+    }
+    matchedContactDetails=privateId?{panel:details.panel,phone:detailsPhone,privateId}:null;
     return {phone:detailsPhone,label:details.label};
   }
   const rowTitles=row?[...row.querySelectorAll('[title]')].map(node=>node.getAttribute('title')).filter(Boolean):[];
