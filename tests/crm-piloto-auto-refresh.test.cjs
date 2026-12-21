@@ -718,6 +718,58 @@ test('seleção de contato varre a conversa e gera a sugestão uma vez, sem envi
   assert.equal(h.aiCalls.length,1);
   assert.equal(h.elements.get('suggestion-text').textContent,'Você consegue enviar a referência do sofá?');
 });
+test('Copiloto da Zappy aguarda histórico comercial antes de gerar automaticamente',async()=>{
+  const h=harness();
+  h.leads[0].source='zapi';
+  h.messages['lead-1']=[];
+  await settle();
+  const openConversation=()=>h.elements.get('leads').children[0].onclick();
+
+  await openConversation();
+  await settle();
+  assert.equal(h.aiCalls.length,0,'a abertura sem histórico não deve consultar a IA');
+  assert.match(h.elements.get('ai-status').textContent,/Aguardando mensagens sincronizadas/);
+
+  h.messages['lead-1'].push({id:'protocol-1',direction:'entrada',kind:'protocol',event_at:'2026-10-30T12:00:00Z'});
+  await openConversation();
+  await settle();
+  assert.equal(h.aiCalls.length,0,'eventos técnicos não bastam para gerar a sugestão');
+
+  h.messages['lead-1'].push({id:'msg-1',direction:'entrada',kind:'text',body:'Gostaria de um sofá para a sala.',event_at:'2026-10-30T12:02:00Z'});
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(h.aiCalls.length,0,'a sincronização em segundo plano não deve consultar a IA');
+
+  await openConversation();
+  await settle();
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/Gostaria de um sofá para a sala/);
+  assert.match(h.elements.get('ai-status').textContent,/gerada automaticamente/);
+
+  await openConversation();
+  await settle();
+  assert.equal(h.aiCalls.length,1,'a reabertura reaproveita a sugestão já gerada');
+});
+
+test('Copiloto da Zappy aceita contexto fornecido manualmente sem histórico sincronizado',async()=>{
+  const h=harness();
+  h.leads[0].source='zapi';
+  h.messages['lead-1']=[];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  assert.equal(h.aiCalls.length,0);
+
+  const briefing=h.elements.get('ai-briefing');
+  briefing.value='Atendi o cliente na loja e combinamos de revisar as medidas do sofá.';
+  briefing.listeners.input();
+  await h.elements.get('ai-generate').listeners.click();
+  await settle();
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/combinamos de revisar as medidas do sofá/);
+  assert.match(h.elements.get('ai-status').textContent,/Sugestão gerada\./);
+});
+
 test('clique explícito gera nova sugestão e separa mensagem do diagnóstico para revisão',async()=>{
   const h=harness();await settle();
   h.elements.get('leads').children[0].onclick();await settle();

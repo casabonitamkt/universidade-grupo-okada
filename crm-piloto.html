@@ -3029,6 +3029,10 @@ function maybeAutoGenerateCopilot(lead){
     }
     return;
   }
+  if(lead.source==='zapi'&&!renderedMessages.some(row=>!COPILOT_TECHNICAL_MESSAGE_KINDS.has(row.kind))){
+    el('ai-status').textContent='Aguardando mensagens sincronizadas. Reabra a conversa para preparar a sugestão automática.';
+    return;
+  }
   void generateCopilotSuggestion('auto');
 }
 
@@ -3114,11 +3118,12 @@ async function onConversationSettled(lead,manual){
    grava a análise em crm_copilot_analyses, executa as ações supervisionadas
    (etapa/retorno) e as registra em crm_copilot_generations para a faixa
    "O Copiloto organizou" exibir com Desfazer. */
+const COPILOT_TECHNICAL_MESSAGE_KINDS=new Set(['protocol','reaction','unknown']);
 function copilotResponseTiming(){
   const gaps=[];
   let pendingSince=null;
   for(const row of renderedMessages){
-    if(['protocol','reaction','unknown'].includes(row.kind))continue;
+    if(COPILOT_TECHNICAL_MESSAGE_KINDS.has(row.kind))continue;
     const at=Date.parse(row.eventAt);
     if(!Number.isFinite(at))continue;
     if(row.direction==='entrada'){if(pendingSince===null)pendingSince=at;}
