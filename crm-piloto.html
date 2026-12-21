@@ -103,6 +103,12 @@
     .lead-preview{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4C594D}.lead-stage{font-size:12.5px;color:#486247}
     .lead-new{font-size:11.5px;display:inline-flex;border-radius:10px;background:#DCE7D8;color:#273328;padding:1px 7px;white-space:nowrap}
     .architect-new-badge{font-size:11.5px;font-weight:700;letter-spacing:.05em;display:inline-flex;border-radius:10px;background:#486247;color:#FFFFFF;padding:2px 8px;white-space:nowrap;text-transform:uppercase;vertical-align:middle}
+    .architect-visits-warning{background:#FDF3D7;border:1px solid #D9B84A;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14.5px}
+    .architect-visits-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:10px 0}
+    .architect-visits-form label{display:grid;gap:4px;font-size:13.5px;font-weight:600}
+    #architect-visits fieldset{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:8px 12px}
+    #architect-visits legend{font-weight:700;padding:0 6px}
+    #architect-visits .architect-visit-option{display:flex;gap:8px;align-items:flex-start;padding:3px 0;font-size:14.5px;font-weight:400}
     .contact-summary{display:grid;gap:5px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px;font-size:14.5px;color:var(--muted);overflow-wrap:anywhere}.contact-summary strong{font-size:18px;color:#273328}
     .details-box .contact-tools{display:block;border-top:0;margin:0;padding:0;overflow-y:auto}.details-box .field textarea{min-height:100px}
     .composer{margin-top:8px;padding-top:10px;flex-shrink:0}.composer textarea{min-height:62px;max-height:130px}.composer button{margin:5px 0}.conversation-box .box-head{flex-shrink:0}
@@ -890,6 +896,12 @@
           <div class="field">
             <button id="toggle-builder" type="button" class="panel-button" aria-pressed="false">Marcar como construtora</button>
           </div>
+          <div class="field" id="attack-position-field" hidden>
+            <label for="lead-attack-position">Posição na ordem de ataque (só construtoras)</label>
+            <input id="lead-attack-position" type="number" min="1" step="1" inputmode="numeric" placeholder="Ex.: 1 = próxima da fila">
+            <p class="small-note">Define a ordem desta construtora na lista “Thiago · Construtoras” do Master. Deixe vazio para ficar sem posição: ela vai para o fim da lista, em ordem alfabética.</p>
+            <button id="save-attack-position" type="button" class="panel-button">Salvar posição de ataque</button>
+          </div>
           <p class="small-note" id="action-status" role="status"></p>
           <p class="small-note">Use o campo “Enviar mensagem” para registrar o envio no histórico. A sincronização de envios pelo aplicativo está em validação.</p>
         </section>
@@ -1025,6 +1037,43 @@
           <p id="architect-feedback" role="status"></p>
           <ul id="architect-list"></ul>
         </section>
+      <section id="architect-visits" aria-label="Visitas a arquitetos do mês" hidden>
+        <h3>Visitas a arquitetos do mês</h3>
+        <p class="small-note">Uma vez por mês você sai para visitar e prospectar arquitetos presencialmente. Preencha o planejamento <strong>até o dia 05</strong> de cada mês: a cidade e os arquitetos da sua carteira que vai visitar. <strong>Sempre inclua arquiteto novo (prospecção)</strong> — plano só com relacionamento fica incompleto. Depois da visita, volte aqui e registre o resultado.</p>
+        <p id="architect-visits-status" role="status">Carregando planejamento…</p>
+        <div class="architect-visits-form">
+          <label>Mês
+            <input type="month" id="architect-visits-month">
+          </label>
+          <label>Cidade da visita
+            <select id="architect-visits-city"><option value="">Selecione a cidade…</option></select>
+          </label>
+          <label>Data prevista da visita
+            <input type="date" id="architect-visits-date">
+          </label>
+        </div>
+        <p id="architect-visits-counts" class="small-note" role="status"></p>
+        <div id="architect-visits-warning" class="architect-visits-warning" role="alert" hidden>
+          ⚠ <strong>Falta arquiteto novo:</strong> este plano está só com arquitetos de relacionamento. Inclua pelo menos 1 arquiteto de <strong>prospecção</strong> — sem ele, o plano aparece como <strong>incompleto</strong> para a direção.
+        </div>
+        <div id="architect-visits-groups"></div>
+        <div class="architect-visits-form">
+          <label>Status da visita
+            <select id="architect-visits-visit-status">
+              <option value="planejado">Planejado</option>
+              <option value="realizado">Realizado</option>
+              <option value="nao_realizado">Não realizado</option>
+            </select>
+          </label>
+          <label>Resultado / observações (depois da visita)
+            <textarea id="architect-visits-result" rows="3" maxlength="2000" placeholder="O que aconteceu na visita, quem recebeu você, próximos passos…"></textarea>
+          </label>
+        </div>
+        <button type="button" class="workspace-button" id="architect-visits-save">Salvar planejamento</button>
+        <p id="architect-visits-feedback" role="status"></p>
+        <h4>Meus meses anteriores</h4>
+        <ul id="architect-visits-history"></ul>
+      </section>
     </section>
     <section id="followup-panel" class="crm-workspace" hidden aria-label="Acompanhamento de follow-ups">
       <div class="workspace-heading"><div><span class="eyebrow">GESTÃO DE CARTEIRA</span><h2>Follow-up e recuperação</h2><p>Contatos sem movimentação recente. Confirme no histórico se o próximo contato é necessário.</p></div><button type="button" class="workspace-button" data-open-conversations>Ir às conversas ↗</button></div>
@@ -3975,6 +4024,11 @@ function showBuilderLabel(lead){
   const toggle=el('toggle-builder');
   toggle.textContent=lead.is_builder?'Remover marcação de construtora':'Marcar como construtora';
   toggle.setAttribute('aria-pressed',String(Boolean(lead.is_builder)));
+  const field=el('attack-position-field');
+  if(field){
+    field.hidden=!lead.is_builder;
+    el('lead-attack-position').value=lead.attack_position??'';
+  }
 }
 async function refreshBuilderReport(){
   const request=++builderReportRequest;
@@ -4093,12 +4147,12 @@ async function updateLeadFields(changes){
   const id=selected;
   const savingReturn=Object.hasOwn(changes,'next_contact_on');
   const status=el(savingReturn?'return-editor-status':'action-status');
-  const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder'),el('save-loss')];
+  const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder'),el('save-attack-position'),el('save-loss')];
   buttons.forEach(b=>b.disabled=true);
   status.textContent='Salvando...';
   try{
     const {data,error}=await sb.from('crm_pilot_leads').update(changes)
-      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,proposal_value,sale_value,value_source,external_order_ref').single();
+      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder,attack_position,loss_reason,loss_note,proposal_value,sale_value,value_source,external_order_ref').single();
     if(error)throw error;
     if(!data || selected!==id)return;
     const current=leads.find(l=>l.id===id);
@@ -4225,7 +4279,7 @@ async function loadSupervision(){
     el('prospecting-nav').innerHTML='<span>⌂</span> Meus arquitetos';
     el('prospecting-nav').hidden=false;
     el('architect-portfolio').hidden=false;
-    if(crmView==='prospeccao')await refreshArchitectPortfolio(consultant.id);
+    if(crmView==='prospeccao'){await refreshArchitectPortfolio(consultant.id);await loadArchitectVisits(consultant.id);}
   }
   if(portfolioVersion!==architectPortfolioVersion)return;
   const current=leads.find(lead=>lead.id===selected);
@@ -4251,8 +4305,10 @@ function newProspectArchitectBadge(){
 }
 function clearArchitectPortfolio(){
   architectPortfolioVersion++;
+  architectVisitsVersion++;
   el('prospecting-nav').hidden=true;
   el('architect-portfolio').hidden=true;
+  el('architect-visits').hidden=true;
   el('architect-list').replaceChildren();
   el('architect-status').textContent='Carregando carteira…';
   el('architect-feedback').textContent='';
@@ -4336,11 +4392,193 @@ async function refreshArchitectPortfolio(owner){
     status.textContent='Não foi possível carregar a carteira. Tente novamente.';
   }
 }
+/* Visitas mensais a arquitetos (pedido do Bruno, 20/12/2026): planejamento
+   do mês da consultora em crm_architect_visit_plans + itens. Preencheu =
+   cidade + pelo menos 1 arquiteto; plano sem arquiteto novo (prospecção)
+   é INCOMPLETO — a tela avisa, mas não trava o salvamento. */
+let architectVisitsVersion=0,architectVisitsOwner=null,architectVisitsRows=[],architectVisitsPlans=[],architectVisitsItems=new Map(),architectVisitsSelected=new Set(),architectVisitsSaving=false;
+const ARCHITECT_VISIT_SLUGS={Aline:'aline',Juliana:'juliana',Grasiele:'grasiele'};
+const ARCHITECT_VISIT_MONTHS=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function architectVisitMonthLabel(monthStart){
+  const parts=String(monthStart||'').split('-');
+  return (ARCHITECT_VISIT_MONTHS[Number(parts[1])-1]||'')+'/'+parts[0];
+}
+function architectVisitsMonthRange(){
+  const today=architectCalendar.format(new Date());
+  const base=new Date(today+'T12:00:00');
+  const shift=n=>{const d=new Date(base);d.setMonth(d.getMonth()+n);return architectCalendar.format(d).slice(0,7);};
+  return {min:shift(-1),current:shift(0),max:shift(1)};
+}
+function architectVisitsPlanFor(month){
+  return architectVisitsPlans.find(p=>String(p.month_start).slice(0,7)===month)||null;
+}
+async function loadArchitectVisits(owner){
+  const section=el('architect-visits');
+  if(owner===THIAGO_PROSPECTING_ID||demoMode||crmView!=='prospeccao'){section.hidden=true;return;}
+  section.hidden=false;
+  const version=++architectVisitsVersion;
+  architectVisitsOwner=owner;
+  const status=el('architect-visits-status');
+  status.textContent='Carregando planejamento…';
+  try{
+    const [portfolio,plans]=await Promise.all([
+      sb.from('architect_portfolio').select('id,architect_name,phone,city,is_prospect').eq('consultant_id',owner).order('architect_name'),
+      sb.from('crm_architect_visit_plans').select('id,month_start,city,planned_date,status,result_notes').eq('consultant_id',owner).order('month_start',{ascending:false})
+    ]);
+    if(version!==architectVisitsVersion)return;
+    if(portfolio.error)throw portfolio.error;
+    if(plans.error)throw plans.error;
+    architectVisitsRows=portfolio.data||[];
+    architectVisitsPlans=plans.data||[];
+    architectVisitsItems=new Map(architectVisitsPlans.map(p=>[p.id,new Set()]));
+    if(architectVisitsPlans.length){
+      const {data:items,error:itemsError}=await sb.from('crm_architect_visit_plan_items')
+        .select('plan_id,architect_id').in('plan_id',architectVisitsPlans.map(p=>p.id));
+      if(version!==architectVisitsVersion)return;
+      if(itemsError)throw itemsError;
+      for(const item of items||[])architectVisitsItems.get(item.plan_id)?.add(item.architect_id);
+    }
+    const range=architectVisitsMonthRange();
+    const monthInput=el('architect-visits-month');
+    monthInput.min=range.min;monthInput.max=range.max;
+    if(!monthInput.value||monthInput.value<range.min||monthInput.value>range.max)monthInput.value=range.current;
+    for(const id of ['architect-visits-month','architect-visits-city','architect-visits-date','architect-visits-visit-status','architect-visits-result'])el(id).disabled=isSupervision;
+    el('architect-visits-save').hidden=isSupervision;
+    status.textContent=isSupervision?'Supervisão: somente leitura.':'';
+    renderArchitectVisitsForm();
+  }catch{
+    if(version!==architectVisitsVersion)return;
+    status.textContent='Não foi possível carregar o planejamento de visitas. Tente novamente.';
+  }
+}
+function renderArchitectVisitsForm(){
+  const month=el('architect-visits-month').value;
+  const plan=architectVisitsPlanFor(month);
+  architectVisitsSelected=new Set(plan?[...(architectVisitsItems.get(plan.id)||[])]:[]);
+  const citySelect=el('architect-visits-city');
+  const cities=[...new Set(architectVisitsRows.map(r=>String(r.city||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  citySelect.replaceChildren(new Option('Selecione a cidade…',''),...cities.map(c=>new Option(c,c)));
+  citySelect.value=plan?.city||'';
+  el('architect-visits-date').value=plan?.planned_date||'';
+  el('architect-visits-visit-status').value=plan?.status||'planejado';
+  el('architect-visits-result').value=plan?.result_notes||'';
+  el('architect-visits-feedback').textContent='';
+  renderArchitectVisitsGroups();
+  renderArchitectVisitsHistory(month);
+}
+function architectVisitGroup(title,rows){
+  const fieldset=node('fieldset','');
+  fieldset.append(node('legend',title));
+  if(!rows.length){
+    const empty=node('p','Nenhum arquiteto neste grupo para a cidade selecionada.');
+    empty.className='small-note';
+    fieldset.append(empty);
+  }
+  for(const row of rows){
+    const label=node('label','');
+    label.className='architect-visit-option';
+    const checkbox=document.createElement('input');
+    checkbox.type='checkbox';
+    checkbox.checked=architectVisitsSelected.has(row.id);
+    checkbox.disabled=isSupervision;
+    checkbox.addEventListener('change',()=>{
+      if(checkbox.checked)architectVisitsSelected.add(row.id);
+      else architectVisitsSelected.delete(row.id);
+      updateArchitectVisitsCounts();
+    });
+    label.append(checkbox,node('span',row.architect_name+' · '+(row.city||'Sem cidade')+(row.phone?' · '+row.phone:'')));
+    fieldset.append(label);
+  }
+  return fieldset;
+}
+function renderArchitectVisitsGroups(){
+  const city=el('architect-visits-city').value;
+  // Arquiteto já marcado continua visível mesmo fora da cidade filtrada,
+  // para a consultora poder desmarcar; os demais seguem o filtro da cidade.
+  const visible=architectVisitsRows.filter(r=>!city||String(r.city||'').trim()===city||architectVisitsSelected.has(r.id));
+  el('architect-visits-groups').replaceChildren(
+    architectVisitGroup('Prospecção (novos)',visible.filter(r=>r.is_prospect)),
+    architectVisitGroup('Relacionamento',visible.filter(r=>!r.is_prospect))
+  );
+  updateArchitectVisitsCounts();
+}
+function updateArchitectVisitsCounts(){
+  const byId=new Map(architectVisitsRows.map(r=>[r.id,r]));
+  let prospects=0;
+  for(const id of architectVisitsSelected)if(byId.get(id)?.is_prospect)prospects++;
+  const total=architectVisitsSelected.size;
+  el('architect-visits-counts').textContent='Selecionados: '+prospects+' de prospecção · '+(total-prospects)+' de relacionamento · '+total+' no total';
+  el('architect-visits-warning').hidden=!(total>0&&prospects===0);
+}
+function renderArchitectVisitsHistory(selectedMonth){
+  const byId=new Map(architectVisitsRows.map(r=>[r.id,r]));
+  const statusLabels={planejado:'Planejado',realizado:'Realizado',nao_realizado:'Não realizado'};
+  const items=architectVisitsPlans
+    .filter(p=>String(p.month_start).slice(0,7)!==selectedMonth)
+    .map(plan=>{
+      const rows=[...(architectVisitsItems.get(plan.id)||[])].map(id=>byId.get(id)).filter(Boolean);
+      const prospects=rows.filter(r=>r.is_prospect).length;
+      let text=architectVisitMonthLabel(plan.month_start);
+      if(plan.city&&rows.length){
+        text+=' · '+plan.city;
+        if(plan.planned_date)text+=' · visita em '+plan.planned_date.slice(8,10)+'/'+plan.planned_date.slice(5,7);
+        text+=' · '+rows.length+' arquiteto(s) ('+prospects+' prospecção · '+(rows.length-prospects)+' relacionamento) · '+(statusLabels[plan.status]||plan.status);
+        if(prospects===0)text+=' · Incompleto — sem arquiteto novo';
+        if(plan.result_notes)text+=' — '+plan.result_notes;
+      }else{
+        text+=' · Não preencheu';
+      }
+      return node('li',text);
+    });
+  el('architect-visits-history').replaceChildren(...(items.length?items:[node('li','Nenhum outro mês registrado.')]));
+}
+async function saveArchitectVisits(){
+  if(isSupervision||architectVisitsSaving)return;
+  const feedback=el('architect-visits-feedback');
+  const month=el('architect-visits-month').value;
+  const city=el('architect-visits-city').value;
+  if(!month){feedback.textContent='Selecione o mês do planejamento.';return;}
+  if(!city){feedback.textContent='Selecione a cidade da visita para salvar.';return;}
+  if(!architectVisitsSelected.size){feedback.textContent='Marque pelo menos 1 arquiteto para salvar.';return;}
+  const slug=ARCHITECT_VISIT_SLUGS[String(dayConsultantName||'').trim()];
+  if(!slug){feedback.textContent='Não foi possível identificar a consultora para salvar o planejamento.';return;}
+  const button=el('architect-visits-save');
+  architectVisitsSaving=true;button.disabled=true;
+  feedback.textContent='Salvando planejamento…';
+  try{
+    const {data:plan,error}=await sb.from('crm_architect_visit_plans').upsert({
+      month_start:month+'-01',consultant_id:architectVisitsOwner,consultant_slug:slug,
+      city,planned_date:el('architect-visits-date').value||null,
+      status:el('architect-visits-visit-status').value,
+      result_notes:el('architect-visits-result').value.trim()||null,
+      updated_at:new Date().toISOString()
+    },{onConflict:'month_start,consultant_id'}).select('id').single();
+    if(error)throw error;
+    const {error:deleteError}=await sb.from('crm_architect_visit_plan_items').delete().eq('plan_id',plan.id);
+    if(deleteError)throw deleteError;
+    const {error:insertError}=await sb.from('crm_architect_visit_plan_items')
+      .insert([...architectVisitsSelected].map(architect_id=>({plan_id:plan.id,architect_id})));
+    if(insertError)throw insertError;
+    const byId=new Map(architectVisitsRows.map(r=>[r.id,r]));
+    const prospects=[...architectVisitsSelected].filter(id=>byId.get(id)?.is_prospect).length;
+    const savedMessage='Planejamento de '+architectVisitMonthLabel(month+'-01')+' salvo.'+(prospects===0?' — incompleto: falta arquiteto novo.':'');
+    await loadArchitectVisits(architectVisitsOwner);
+    el('architect-visits-feedback').textContent=savedMessage;
+  }catch{
+    feedback.textContent='Não foi possível salvar o planejamento. Tente novamente.';
+  }finally{
+    architectVisitsSaving=false;button.disabled=false;
+  }
+}
+el('architect-visits-save').addEventListener('click',()=>void saveArchitectVisits());
+el('architect-visits-month').addEventListener('change',renderArchitectVisitsForm);
+el('architect-visits-city').addEventListener('change',renderArchitectVisitsGroups);
 /* Demonstração: carteira fictícia de arquitetos da visão "Meus arquitetos".
    Somente leitura e sem consulta ao banco — os dados são exemplos, como os
    leads fictícios da demonstração. */
 function renderDemoArchitectPortfolio(){
   el('builder-prospecting').hidden=true;
+  el('architect-visits').hidden=true;
   el('architect-portfolio').hidden=false;
   el('architect-status').textContent='Carteira completa: 4 arquitetos de exemplo · Demonstração: somente leitura.';
   el('architect-feedback').textContent='';
@@ -4397,7 +4635,7 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
+      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,attack_position,loss_reason,loss_note,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
       .eq('owner_consultant_id',owner)
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
@@ -4492,9 +4730,16 @@ async function load(){
     }
     // Arquiteto orçamentista (Thiago, desde 19/12/2026) não tem mais acesso
     // a clientes: a área dele é a página de frentes (construtoras/licitações).
+    // Exceção temporária (Bruno, 21/12/2026): enquanto profiles.pilot_test_until
+    // estiver no futuro, ele entra no piloto SÓ para a sessão do teste do
+    // Copiloto — e a RLS o limita aos leads de teste dele (is_test = true).
+    // Vencido o prazo, o redirecionamento volta sozinho.
     try{
-      const {data:profile}=await sb.from('profiles').select('role').eq('id',user.id).single();
-      if(profile?.role==='arquiteto'){window.location.replace('/arquiteto-tarefas.html');return;}
+      const {data:profile}=await sb.from('profiles').select('role,pilot_test_until').eq('id',user.id).single();
+      if(profile?.role==='arquiteto'){
+        const testUntil=profile.pilot_test_until?Date.parse(profile.pilot_test_until):NaN;
+        if(!(testUntil>Date.now())){window.location.replace('/arquiteto-tarefas.html');return;}
+      }
     }catch{/* se a leitura do perfil falhar, segue o fluxo normal */}
     renderLeads(await loadConsultantLeads(user.id));
     void loadMyGoals(user.id);
@@ -4507,7 +4752,7 @@ async function load(){
     el('architect-portfolio').hidden=builderPortfolio;
     if(crmView==='prospeccao'){
       if(builderPortfolio)await refreshBuilderReport();
-      else await refreshArchitectPortfolio(user.id);
+      else{await refreshArchitectPortfolio(user.id);await loadArchitectVisits(user.id);}
     }
     renderBusinessPanels();
     el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.'+(user.email?' Conta do CRM · '+user.email:'');
@@ -4633,6 +4878,15 @@ el('save-notes').addEventListener('click',()=>updateLeadFields({notes:el('lead-n
 el('toggle-builder').addEventListener('click',()=>{
   const lead=leads.find(item=>item.id===selected);
   if(lead)return updateLeadFields({is_builder:!lead.is_builder});
+});
+el('save-attack-position').addEventListener('click',()=>{
+  const raw=el('lead-attack-position').value.trim();
+  const position=raw===''?null:Number(raw);
+  if(position!==null&&(!Number.isInteger(position)||position<1)){
+    el('action-status').textContent='Posição inválida: use um número inteiro a partir de 1, ou deixe o campo vazio para tirar a posição.';
+    return;
+  }
+  return updateLeadFields({attack_position:position});
 });
 el('save-next-contact').addEventListener('click',()=>{
   const date=el('next-contact-on').value;
