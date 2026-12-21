@@ -4011,7 +4011,8 @@ async function refreshMessages(lead,manual=false){
   }catch(error){
     if(request!==messageRequest||selected!==lead.id)return;
     if(manual){
-      pauseConversationMedia();
+      disposeMedia();
+      renderedMessages=[];
       el('messages').textContent='Falha ao carregar mensagens: '+error.message;
     }
     setSync('Falha ao consultar a conversa. A próxima atualização tentará novamente.');

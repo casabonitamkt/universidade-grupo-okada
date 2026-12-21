@@ -733,6 +733,36 @@ test('consultor pausa a mídia removida quando o histórico muda e mantém o pla
   assert.match(thread.textContent,/Mensagem nova/);
 });
 
+test('atualização restaura a mídia quando a consulta volta com o mesmo histórico',async()=>{
+  let historyUnavailable=false;
+  const h=harness({beforeMessageRead:()=>{
+    if(historyUnavailable)throw Error('Histórico fictício indisponível');
+  }});
+  h.messages['lead-1']=[{id:'video-1',direction:'entrada',kind:'video',event_at:'2026-10-30T12:01:00Z'}];
+  await settle();
+  const open=()=>h.elements.get('leads').children[0].onclick();
+  const thread=h.elements.get('messages');
+  const sync=h.elements.get('sync');
+
+  await open();
+  await settle();
+  const player=thread.querySelector('video');
+  assert.ok(player);
+
+  historyUnavailable=true;
+  await open();
+  assert.match(sync.textContent,/Falha ao consultar a conversa/);
+  assert.match(thread.textContent,/Falha ao carregar mensagens/);
+  assert.equal(thread.querySelector('video'),null);
+
+  historyUnavailable=false;
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(thread.querySelectorAll('video').length,1,'a atualização deve restaurar o vídeo');
+  assert.notEqual(thread.querySelector('video'),player);
+  assert.match(sync.textContent,/Atualização automática/);
+});
+
 test('imagem e áudio aparecem automaticamente ao chegar, sem clicar em abrir',async()=>{
   const h=harness();await settle();
   h.elements.get('leads').children[0].onclick();await settle();
