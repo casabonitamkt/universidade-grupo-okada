@@ -22,6 +22,7 @@ const salesPlaybook=[
 ].join('\n');
 
 let session=null, contacts=[], generation=0, manualRequest=null, manualSuggestion=null;
+let draftActivity=null, liveActivity=null, attendantName='';
 const sessionKey='okadaCopilotSession';
 const rememberedSessionKey='okadaCopilotRememberedSession';
 const commercialHistoryFilter='not.in.(protocol,reaction,unknown)';
@@ -55,6 +56,7 @@ async function request(path,{body,accessToken,signal}={}){
 function clearResult(){
   generation++;
   manualSuggestion=null;
+  draftActivity=null;
   if(manualRequest){
     manualRequest.abort();
     manualRequest=null;
@@ -68,6 +70,7 @@ function clearResult(){
 
 function endSession(){
   session=null;contacts=[];
+  attendantName='';
   followRequest++;
   $('panel-account').textContent='';
   $('panel-account').hidden=true;
@@ -127,12 +130,47 @@ function commercialMessageText(message){
   return caption?(media+' '+caption).slice(0,180):media;
 }
 
-function buildBriefing(contact,messages,{purpose='resposta',question=''}={}){
+// A new incoming message in the followed conversation invalidates any
+// draft generated before it. A smaller rendered window (the consultant
+// scrolled up) is not a new message: the incoming tail must have changed
+// without the rendered incoming count shrinking.
+function activityHasNewIncoming(base,current){
+  if(!base||!current)return false;
+  return current.incoming>=base.incoming&&Boolean(current.lastIncomingId)&&
+    current.lastIncomingId!==base.lastIncomingId;
+}
+
+function firstNameOf(displayName){
+  const first=String(displayName||'').trim().split(/\s+/)[0]||'';
+  return /\p{L}/u.test(first)&&first.toLocaleLowerCase('pt-BR')!=='cliente'?first:'';
+}
+
+// A suggestion never reaches the consultant with raw [nome]/[seu nome]
+// markers: fill them with the real names or drop them cleanly.
+function sanitizePlaceholders(text,{contactName='',attendantName=''}={}){
+  if(typeof text!=='string'||!text)return '';
+  const client=firstNameOf(contactName);
+  const attendant=firstNameOf(attendantName);
+  return text
+    .replace(/\[\s*seu nome\s*\]/gi,attendant)
+    .replace(/\[\s*nome\s*\]/gi,client)
+    .replace(/\[[^\]\n]{1,40}\]/g,'')
+    .replace(/[ \t]+([,.;:!?])/g,'$1')
+    .replace(/[ \t]{2,}/g,' ')
+    .replace(/ +$/gm,'')
+    .trim();
+}
+
+function buildBriefing(contact,messages,{purpose='resposta',question='',attendantName=''}={}){
   const lastCustomerText=messages.find(message=>message.direction==='entrada'&&message.kind==='text');
   const hasCustomerImage=messages.some(message=>message.direction==='entrada'&&message.kind==='image');
   const context=[
     'Objetivo: '+(instruction[purpose]||instruction.resposta),
     'Em português, proponha um próximo passo e uma única mensagem curta para revisão. Identifique o rascunho com Mensagem para WhatsApp: e separe a orientação com Cuidado:.',
+    'Cliente: '+redact(contact?.display_name||'Cliente').slice(0,100),
+    ...(attendantName?['Consultor que está atendendo: '+redact(attendantName).slice(0,100)]:[]),
+    'Nunca escreva marcadores entre colchetes como [nome] ou [seu nome]. Use os nomes informados acima; se o nome do consultor não estiver informado, não invente um nome para ele e escreva a apresentação sem nome pessoal.',
+    ...(lastCustomerText?['O cliente já escreveu nesta conversa: responda primeiro ao que ele pediu e avance a partir do que ele já informou. Não recomece com uma apresentação genérica nem pergunte de novo o que ele já respondeu.']:[]),
     'Etapa no CRM: '+redact(contact?.stage).slice(0,80),
     contact?.next_contact_on&&contact.next_contact_action
       ? 'Retorno registrado: '+contact.next_contact_on+' · '+redact(contact.next_contact_action).slice(0,300)+'. Confira se a conversa alterou o combinado.'
@@ -221,6 +259,7 @@ function commercialHistoryKey(contact,messages){
 
 function clearLiveAdvice(){
   lastHistory='';
+  liveActivity=null;
   $('live-advice').textContent='';
   $('live-advice').hidden=true;
   $('live-copy').hidden=true;
@@ -259,7 +298,7 @@ async function checkLive(){
     clearLiveAdvice();
     $('live-status').textContent='Preparando sugestão para este contato…';
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
-    const briefing=buildBriefing(contact,messages);
+    const briefing=buildBriefing(contact,messages,{attendantName});
     const result=await request('/functions/v1/crm-copiloto',{accessToken:active.accessToken,body:{briefing},signal});
     if(!isCurrent())return;
     const currentMessages=await readCommercialHistory(active,contactId,signal);
@@ -269,9 +308,13 @@ async function checkLive(){
       $('live-status').textContent='O histórico mudou enquanto a sugestão era preparada. Aguarde a atualização.';
       return;
     }
-    const advice=typeof result.analysis==='string'?result.analysis.trim():'';
-    if(!advice)throw Error('Sugestão indisponível.');
+    const rawAdvice=typeof result.analysis==='string'?result.analysis.trim():'';
+    if(!rawAdvice)throw Error('Sugestão indisponível.');
+    const advice=sanitizePlaceholders(rawAdvice,{contactName:contact?.display_name,attendantName});
     lastHistory=history;
+    const activity=await readFollowedActivity(contactId);
+    if(!isCurrent())return;
+    liveActivity=activity?{contactId,activity}:null;
     const draft=extractDraft(advice);
     $('live-copy').dataset.draft=draft;
     $('live-copy').hidden=!draft;
@@ -309,8 +352,9 @@ function hidePreviousConversation(){
   $('follow-status').textContent='Identificando a conversa aberta…';
 }
 chrome.runtime?.onMessage?.addListener((message,sender)=>{
-  if(message?.type==='okada-selection-changing'&&sender.id===chrome.runtime.id&&sender.tab?.id===followTabId)
-    hidePreviousConversation();
+  if(sender.id!==chrome.runtime.id||sender.tab?.id!==followTabId)return;
+  if(message?.type==='okada-selection-changing')hidePreviousConversation();
+  if(message?.type==='okada-incoming-message')void invalidateStaleDrafts();
 });
 chrome.tabs.onActivated?.addListener(({tabId,windowId})=>{
   if(windowId===panelWindowId&&tabId!==followTabId)hidePreviousConversation();
@@ -423,6 +467,59 @@ async function verifyFollowedContact(isCurrent,failureMessage){
   return false;
 }
 
+// Activity fingerprint of the followed conversation when it is confirmed to
+// be the selected contact's. Returns undefined when following is off (the
+// panel cannot observe the conversation) and null when it cannot confirm.
+async function readFollowedActivity(contactId){
+  if(!$('follow-whatsapp').checked)return undefined;
+  const active=session;
+  if(!active)return null;
+  const chat=await readWhatsApp('okada-verify-chat');
+  if(!chat||session!==active)return null;
+  const linkedId=await linkedContactId(chat,active.userId);
+  if(session!==active)return null;
+  const confirmedId=chat?.contextKey===activeConfirmation?.key?activeConfirmation?.id:null;
+  const {contact}=matchFollowedContact(chat,contacts,linkedId,confirmedId);
+  if(!contact||contact.id!==contactId)return null;
+  return chat.activity||null;
+}
+
+// Visible messages of the followed conversation, newest first, in the same
+// shape as the synchronized CRM history. Used only when the CRM has no
+// history for the contact yet.
+async function readWhatsAppMessages(contactId){
+  if(!$('follow-whatsapp').checked)return null;
+  const activity=await readFollowedActivity(contactId);
+  if(!activity)return null;
+  const result=await readWhatsApp('okada-conversation-messages');
+  const messages=Array.isArray(result?.messages)?result.messages:[];
+  return messages.slice().reverse().map(message=>({
+    id:String(message.id||''),direction:message.direction,kind:message.kind,body:message.body||'',
+  })).filter(message=>message.id);
+}
+
+// A draft generated before the client's newest message must never be
+// copied: drop it as soon as the followed conversation shows a new
+// incoming message, without waiting for the CRM history to synchronize.
+async function invalidateStaleDrafts(){
+  const contactId=$('contact').value;
+  if(!session||!contactId)return;
+  if(draftActivity?.contactId===contactId){
+    const current=await readFollowedActivity(contactId);
+    if(current&&activityHasNewIncoming(draftActivity.activity,current)){
+      clearResult();
+      $('status').textContent='Rascunho descartado: chegou uma mensagem nova nesta conversa. Gere uma nova orientação.';
+    }
+  }
+  if(liveActivity?.contactId===contactId){
+    const current=await readFollowedActivity(contactId);
+    if(current&&activityHasNewIncoming(liveActivity.activity,current)){
+      clearLiveAdvice();
+      $('live-status').textContent='Sugestão descartada: chegou uma mensagem nova nesta conversa. Aguarde a sugestão atualizada.';
+    }
+  }
+}
+
 async function followWhatsApp(){
   const active=session;
   if(!active||!$('follow-whatsapp').checked)return;
@@ -476,6 +573,7 @@ async function followWhatsApp(){
       resetLive();
     }
     showWhatsAppName(chat,contact);
+    void invalidateStaleDrafts();
   }finally{
     if(pendingFollowRequest===requestId)pendingFollowRequest=null;
   }
@@ -590,6 +688,10 @@ async function openSession(credentials){
     if(user?.id===credentials.userId)credentials.email=user.email;
   }
   session=credentials;
+  // The attendant's name comes from the sign-in response metadata only:
+  // no extra profile query is made for it. Without it, suggestions simply
+  // omit the personal name instead of showing a placeholder.
+  attendantName=typeof credentials.displayName==='string'?credentials.displayName.trim().slice(0,100):'';
   $('panel-account').textContent=credentials.email?'Conta do Copiloto · '+credentials.email:'';
   $('panel-account').hidden=!credentials.email;
   $('login').hidden=true;
@@ -615,7 +717,7 @@ async function getStoredSession(expectedUserId){
     if(!data.access_token||!data.refresh_token||!Number.isFinite(data.expires_in)||data.expires_in<=0||data.user?.id!==remembered.userId){
       throw Object.assign(new Error('Sessão inválida.'),{status:401});
     }
-    const credentials={accessToken:data.access_token,userId:data.user.id,email:data.user.email||remembered.email,expiresAt:Date.now()+data.expires_in*1000};
+    const credentials={accessToken:data.access_token,userId:data.user.id,email:data.user.email||remembered.email,displayName:data.user?.user_metadata?.full_name||data.user?.user_metadata?.name||remembered.displayName||'',expiresAt:Date.now()+data.expires_in*1000};
     await chrome.storage.local.set({[rememberedSessionKey]:{...remembered,refreshToken:data.refresh_token}});
     await chrome.storage.session.set({[sessionKey]:credentials});
     return credentials;
@@ -647,12 +749,12 @@ $('login').addEventListener('submit',async event=>{
     const email=$('email').value.trim();
     const data=await request('/auth/v1/token?grant_type=password',{body:{email,password}});
     if(!data.access_token||!data.user?.id)throw Error('Sessão indisponível.');
-    const credentials={accessToken:data.access_token,userId:data.user.id,email:data.user.email||email,expiresAt:Date.now()+data.expires_in*1000};
+    const credentials={accessToken:data.access_token,userId:data.user.id,email:data.user.email||email,displayName:data.user?.user_metadata?.full_name||data.user?.user_metadata?.name||'',expiresAt:Date.now()+data.expires_in*1000};
     await navigator.locks.request(rememberedSessionKey,async()=>{
       if(Number.isFinite(credentials.expiresAt))await chrome.storage.session.set({[sessionKey]:credentials});
       if($('keep-session').checked&&data.refresh_token){
         await chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
-        await chrome.storage.local.set({[rememberedSessionKey]:{email,userId:credentials.userId,refreshToken:data.refresh_token}});
+        await chrome.storage.local.set({[rememberedSessionKey]:{email,userId:credentials.userId,displayName:credentials.displayName,refreshToken:data.refresh_token}});
       }else await chrome.storage.local.remove(rememberedSessionKey);
     });
     await openSession(credentials);
@@ -723,28 +825,41 @@ $('generate').addEventListener('click',async()=>{
   $('status').textContent='Lendo o histórico sincronizado…';
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
-    const messages=await readCommercialHistory(active,contact.id,signal,manualHistoryLimit);
+    let messages=await readCommercialHistory(active,contact.id,signal,manualHistoryLimit);
+    let messagesFromWhatsApp=false;
     if(!isCurrent())return;
     if(!messages.length){
       const assigned=await verifyAssignedContact(active,contact.id,isCurrent,signal);
       if(!assigned)return;
+      // Sem histórico sincronizado, a conversa aberta no WhatsApp é a fonte:
+      // uma primeira mensagem substantiva do cliente não pode ser respondida
+      // com a abertura genérica por falta de contexto.
+      const visible=await readWhatsAppMessages(contact.id);
+      if(!isCurrent())return;
+      if(visible?.length){messages=visible;messagesFromWhatsApp=true;}
     }
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
-    const context=buildBriefing(contact,messages,{purpose:$('purpose').value,question:$('question').value});
+    const context=buildBriefing(contact,messages,{purpose:$('purpose').value,question:$('question').value,attendantName});
     const result=await request('/functions/v1/crm-copiloto',{accessToken:active.accessToken,body:{briefing:context},signal});
     if(!isCurrent())return;
-    const currentMessages=await readCommercialHistory(active,contact.id,signal,manualHistoryLimit);
+    const currentMessages=messagesFromWhatsApp
+      ? await readWhatsAppMessages(contact.id)
+      : await readCommercialHistory(active,contact.id,signal,manualHistoryLimit);
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const currentContact=contacts.find(entry=>entry.id===contact.id);
     const history=commercialHistoryKey(contact,messages);
-    if(history!==commercialHistoryKey(currentContact,currentMessages)){
+    if(currentMessages&&history!==commercialHistoryKey(currentContact,currentMessages)){
       $('status').textContent='O histórico mudou durante a geração. Gere uma nova orientação.';
       return;
     }
-    const analysis=typeof result.analysis==='string'?result.analysis.trim():'';
-    if(!analysis)throw Error('Sugestão indisponível.');
+    const rawAnalysis=typeof result.analysis==='string'?result.analysis.trim():'';
+    if(!rawAnalysis)throw Error('Sugestão indisponível.');
+    const analysis=sanitizePlaceholders(rawAnalysis,{contactName:contact.display_name,attendantName});
     const draft=extractDraft(analysis);
-    manualSuggestion={draft,history};
+    manualSuggestion={draft,history,fromWhatsApp:messagesFromWhatsApp};
+    const activity=await readFollowedActivity(contact.id);
+    if(!isCurrent())return;
+    draftActivity=activity?{contactId:contact.id,activity}:null;
     $('analysis').textContent=analysis;
     $('draft').value=draft;
     $('copy').disabled=!draft;
@@ -779,14 +894,28 @@ $('copy').addEventListener('click',async()=>{
   const text=draft.value,run=generation,active=session,contactId=$('contact').value;
   const isCurrent=()=>session===active&&$('contact').value===contactId&&run===generation&&draft.value===text;
   if(!text.trim()||!await verifyCopyAccess(isCurrent))return;
+  // The WhatsApp conversation itself is the authority for staleness: a new
+  // incoming message there invalidates the draft even if the CRM history
+  // has not synchronized it yet.
+  if(draftActivity?.contactId===contactId){
+    const currentActivity=await readFollowedActivity(contactId);
+    if(!isCurrent())return;
+    if(currentActivity&&activityHasNewIncoming(draftActivity.activity,currentActivity)){
+      clearResult();
+      $('status').textContent='Chegou uma mensagem nova nesta conversa depois que a orientação foi gerada. Gere uma nova orientação antes de copiar.';
+      return;
+    }
+  }
   // Edits by the consultant remain available while the generated draft is checked against its history.
   if(manualSuggestion?.draft===text){
-    const {history}=manualSuggestion;
+    const {history,fromWhatsApp}=manualSuggestion;
     try{
-      const messages=await readCommercialHistory(active,contactId,undefined,manualHistoryLimit);
+      const messages=fromWhatsApp
+        ? await readWhatsAppMessages(contactId)
+        : await readCommercialHistory(active,contactId,undefined,manualHistoryLimit);
       if(!isCurrent())return;
       const contact=contacts.find(entry=>entry.id===contactId);
-      if(commercialHistoryKey(contact,messages)!==history){
+      if(messages&&commercialHistoryKey(contact,messages)!==history){
         clearResult();
         $('status').textContent='O histórico mudou. Gere uma nova orientação antes de copiar.';
         return;
@@ -819,6 +948,15 @@ $('live-copy').addEventListener('click',async()=>{
   const active=session,contactId=$('contact').value;
   const isCurrent=()=>session===active&&$('contact').value===contactId&&run===liveRun&&button.dataset.draft===draft&&lastHistory===history;
   if(!active||!draft||!await verifyCopyAccess(isCurrent))return;
+  if(liveActivity?.contactId===contactId){
+    const currentActivity=await readFollowedActivity(contactId);
+    if(!isCurrent())return;
+    if(currentActivity&&activityHasNewIncoming(liveActivity.activity,currentActivity)){
+      clearLiveAdvice();
+      $('live-status').textContent='Chegou uma mensagem nova nesta conversa. Aguarde a sugestão atualizada.';
+      return;
+    }
+  }
   try{
     const messages=await readCommercialHistory(active,contactId);
     if(!isCurrent())return;
