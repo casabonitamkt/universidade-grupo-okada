@@ -271,6 +271,11 @@ video.media-preview{width:min(100%,580px)}
 .dsm-list{margin:0;padding-left:17px;font-size:12.5px;line-height:1.5}
 .dsm-none{font-size:13px;color:var(--muted,#5C665C);font-style:italic;margin:5px 0}
 .dsm-note{font-size:12.5px;color:#526157;line-height:1.5;margin-top:10px;border-top:1px dashed var(--line);padding-top:9px}
+.avt-badge{display:inline-flex;font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:10px;padding:2px 9px;white-space:nowrap}
+.avt-badge-ok{background:#486247;color:#FFFFFF}
+.avt-badge-missing{background:#E4E7E0;color:#526157}
+.avt-badge-incomplete{background:#F3DFA7;color:#6B5310}
+.avt-new{font-size:10.5px;font-weight:700;letter-spacing:.05em;color:#486247;text-transform:uppercase}
 
 /* ---------- Metas (formulário) ---------- */
 #goal-form label{display:grid;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -347,6 +352,7 @@ progress{accent-color:#486247}
 <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
 <button type="button" data-view="team-day"><span class="nav-icon" aria-hidden="true">☀ </span>Meu dia da equipe</button>
 <button type="button" data-view="daily-summaries"><span class="nav-icon" aria-hidden="true">▤ </span>Resumo diário consultoras</button>
+<button type="button" data-view="architect-visits"><span class="nav-icon" aria-hidden="true">⌂ </span>Visitas a arquitetos</button>
 <button type="button" data-view="metas"><span class="nav-icon" aria-hidden="true">◎ </span>Metas mensais</button>
 <button type="button" data-view="marketing"><span class="nav-icon" aria-hidden="true">⚑ </span>Marketing · Janeiro</button>
 <button type="button" data-view="copiloto"><span class="nav-icon" aria-hidden="true">✎ </span>Copiloto · Temas e argumentos</button>
@@ -424,6 +430,13 @@ progress{accent-color:#486247}
 <div id="csm-list"></div>
 </article>
 <div id="dsm-days"></div>
+</section>
+<section id="architect-visits" class="section" hidden>
+<h2>Visitas mensais a arquitetos</h2>
+<p class="note">Planejamento do mês de cada consultora (preencher até o dia 05): cidade, arquitetos e data prevista. Plano sem arquiteto novo (prospecção) aparece como <strong>incompleto</strong>.</p>
+<div class="toolbar"><label for="avt-month">Mês</label><input type="month" id="avt-month"><button type="button" id="avt-refresh">Atualizar</button></div>
+<p class="note" id="avt-status" role="status">Consultando os planejamentos…</p>
+<div id="avt-grid" class="dsm-grid"></div>
 </section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
 <h3 class="group-title">Agenda da equipe</h3>
@@ -683,7 +696,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras','architect-visits':'Visitas mensais a arquitetos',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
   $('status').hidden=globalView;
@@ -697,6 +710,7 @@ function setView(next){
   if(next==='copiloto')void copilotAdminPanel?.load();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
   if(next==='daily-summaries')void loadDailySummaries();
+  if(next==='architect-visits')void loadArchitectVisitsMaster();
   if(next==='metas')void loadMonthlyGoals();
   if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
@@ -1082,6 +1096,68 @@ function renderDailySummaries(result){
     for(const item of items)grid.append(dsmCard(item));
     wrap.append(grid);
     box.append(wrap);
+  }
+}
+let architectVisitsRequest=0,architectVisitsWired=false;
+function avtStatusLabel(status){
+  return {planejado:'Planejado',realizado:'Realizado',nao_realizado:'Não realizado'}[status]||'Planejado';
+}
+function avtShortDate(day){
+  const parts=String(day||'').split('-');
+  return parts.length===3?parts[2]+'/'+parts[1]+'/'+parts[0]:'';
+}
+function avtCard(item){
+  const card=node('article',null,'dsm-card');
+  card.append(node('h4',item.consultant_name||item.consultant_slug||'Consultora'));
+  const badge=node('span',item.incomplete_no_prospect?'Incompleto — sem arquiteto novo':item.filled?'Preencheu':'Não preencheu','avt-badge '+(item.incomplete_no_prospect?'avt-badge-incomplete':item.filled?'avt-badge-ok':'avt-badge-missing'));
+  card.append(badge);
+  const plan=item.plan;
+  if(plan){
+    if(plan.city)card.append(node('p','Cidade: '+plan.city,'dsm-line'));
+    if(plan.planned_date)card.append(node('p','Data prevista: '+avtShortDate(plan.planned_date),'dsm-line'));
+    card.append(node('p','Status: '+avtStatusLabel(plan.status),'dsm-line'));
+  }
+  const counts=item.counts||{total:0,prospects:0,relationships:0};
+  card.append(node('p',counts.prospects+' de prospecção · '+counts.relationships+' de relacionamento · '+counts.total+' no total','dsm-line'));
+  const architects=Array.isArray(item.architects)?item.architects:[];
+  if(architects.length){
+    const ordered=[...architects].sort((a,b)=>Number(b.is_prospect)-Number(a.is_prospect)||String(a.name).localeCompare(String(b.name)));
+    const list=node('ul',null,'dsm-list');
+    for(const a of ordered){
+      const li=node('li',a.name+(a.city?' · '+a.city:''));
+      if(a.is_prospect){li.append(document.createTextNode(' '));li.append(node('span','Novo','avt-new'));}
+      list.append(li);
+    }
+    card.append(list);
+  }else{
+    card.append(node('p','Nenhum arquiteto marcado para este mês.','dsm-none'));
+  }
+  if(plan&&plan.result_notes)card.append(node('p','Resultado: '+plan.result_notes,'dsm-note'));
+  return card;
+}
+async function loadArchitectVisitsMaster(){
+  const request=++architectVisitsRequest;
+  if(!architectVisitsWired){
+    architectVisitsWired=true;
+    $('avt-refresh')?.addEventListener('click',()=>void loadArchitectVisitsMaster());
+    $('avt-month')?.addEventListener('change',()=>void loadArchitectVisitsMaster());
+  }
+  const input=$('avt-month');
+  if(!input.value){
+    input.value=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date()).slice(0,7);
+  }
+  const month=input.value;
+  $('avt-status').textContent='Consultando os planejamentos…';
+  try{
+    const result=await api('/api/crm-master?view=architect-visits&month='+encodeURIComponent(month));
+    if(request!==architectVisitsRequest)return;
+    const grid=$('avt-grid');grid.innerHTML='';
+    const plans=Array.isArray(result?.plans)?result.plans:[];
+    for(const item of plans)grid.append(avtCard(item));
+    $('avt-status').textContent=plans.length?'Planejamento de '+month.split('-').reverse().join('/')+' por consultora.':'Nenhuma consultora encontrada para este mês.';
+  }catch{
+    if(request!==architectVisitsRequest)return;
+    $('avt-status').textContent='Falha ao consultar os planejamentos. Clique em Atualizar para tentar novamente.';
   }
 }
 function mktStoreKey(task){

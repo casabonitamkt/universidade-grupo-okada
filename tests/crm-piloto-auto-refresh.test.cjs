@@ -44,6 +44,9 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
   const architectPortfolio=new Element('section');
   architectPortfolio.hidden=true;
   elements.set('architect-portfolio',architectPortfolio);
+  const architectVisits=new Element('section');
+  architectVisits.hidden=true;
+  elements.set('architect-visits',architectVisits);
   const document={
     hidden:false,
     getElementById:id=>{if(!elements.has(id))elements.set(id,new Element('div'));return elements.get(id)},
@@ -98,6 +101,15 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
           };
         },
         update(){assert.fail('A supervisão só pode consultar arquitetos');},
+      };
+      if(table==='crm_architect_visit_plans')return {
+        select(){return this;},
+        eq(column,owner){assert.equal(column,'consultant_id');this.owner=owner;return this;},
+        async order(column){
+          assert.equal(column,'month_start');
+          requests.push({table,owner:this.owner});
+          return {data:[],error:null};
+        }
       };
       if(table==='crm_copilot_generations')return {
         insert(data){
@@ -154,6 +166,7 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
     }
   })};
   const context={supabase,document,window,navigator,localStorage,sessionStorage,AbortController,
+    Option:function(label,value){this.textContent=label;this.value=value;},
     URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:()=>{}},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
     fetch:async(path,options)=>{if(String(path).startsWith('/api/crm-media?')){
@@ -321,6 +334,10 @@ test('Master consulta todos os arquitetos da carteira supervisionada sem oferece
   assert.match(list.textContent,/Cidade da carteira A.*00000000000/);
   assert.match(list.textContent,/NOVO · PROSPECTAR/);
   assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Cidade da carteira B|11111111111|Registrar contato/);
+  assert.deepEqual(h.requests.filter(request=>request.table==='crm_architect_visit_plans'),
+    [{table:'crm_architect_visit_plans',owner:'carteira-a'}]);
+  assert.equal(h.elements.get('architect-visits').hidden,false);
+  assert.equal(h.elements.get('architect-visits-save').hidden,true);
   const readsBeforeDenial=portfolioReads().length;
   assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
 
@@ -342,11 +359,15 @@ test('consulta de arquitetos em andamento é descartada ao encerrar a sessão Ma
   h.elements.get('prospecting-nav').listeners.click();
   await settle();
   assert.ok(h.requests.some(request=>request.table==='architect_portfolio'));
+  const readCount=h.requests.filter(request=>request.table==='architect_portfolio').length;
   h.authChange('SIGNED_OUT',null);
   release();
   await settle();
   assert.equal(h.elements.get('prospecting-nav').hidden,true);
   assert.equal(h.elements.get('architect-list').textContent,'');
+  assert.equal(h.elements.get('architect-visits').hidden,true);
+  assert.equal(h.requests.filter(request=>request.table==='architect_portfolio').length,readCount);
+  assert.ok(!h.requests.some(request=>request.table==='crm_architect_visit_plans'));
 });
 
 test('adiciona novas mensagens automaticamente mantendo o contato selecionado e as mensagens anteriores',async()=>{
