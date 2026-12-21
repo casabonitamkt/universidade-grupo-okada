@@ -887,7 +887,14 @@ test('reads the visible contact details phone when that panel replaces the conve
   rowId = '2222222222222@lid';
   assert.equal(read().reason, 'changing');
   assert.equal(read().phone, undefined);
+  rowId = null;
+  assert.equal(read().reason, 'changing', 'A ficha antiga não deve ser confirmada durante a ausência do identificador');
+  assert.equal(read().phone, undefined);
+  rowId = '2222222222222@lid';
+  assert.equal(read().reason, 'changing');
   fields[1] = leaf('+55 44 99999-4444');
+  assert.equal(read().phone, '5544999994444');
+  rowId = '5544999994444@c.us';
   assert.equal(read().phone, '5544999994444');
   rowId = null;
   fields[1] = leaf('+55 44 99999-2222');

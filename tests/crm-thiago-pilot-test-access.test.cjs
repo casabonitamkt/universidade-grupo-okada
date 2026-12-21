@@ -76,3 +76,17 @@ test('crm-piloto: o redirecionamento do arquiteto honra a expiração',()=>{
 test('index: o botão CRM do arquiteto honra a mesma expiração',()=>{
   assert.match(index,/role==='arquiteto'&&!\(Date\.parse\(profile\?\.pilot_test_until\|\|''\)>Date\.now\(\)\)\?'\/arquiteto-tarefas\.html'/);
 });
+
+test('index: o MENU do arquiteto ganha o item CRM · Atendimentos durante a liberação',()=>{
+  // Regressão do vídeo de 21/12/2026: o menu do arquiteto só tinha o item
+  // 'crmarq' (Minhas frentes → arquiteto-tarefas), que ignora a expiração;
+  // o ramo 'crm' corrigido era inalcançável pelo menu e ele nunca chegava
+  // ao piloto. Durante a liberação, o item 'crm' entra no menu dele.
+  const nav=index.slice(index.indexOf("if(profile.role==='arquiteto'){items.splice"),
+    index.indexOf("if(profile.role==='marketing')"));
+  assert.match(nav,/id:'crmarq',icon:'▦',label:'CRM · Minhas frentes'/,'o item das frentes continua no menu');
+  assert.match(nav,/if\(Date\.parse\(profile\.pilot_test_until\|\|''\)>Date\.now\(\)\)items\.splice\(1,0,\{id:'crm',icon:'▣',label:'CRM · Atendimentos'\}\)/,
+    'com a liberação válida, o item do piloto entra no menu do arquiteto');
+  assert.match(index,/if\(id==='crmarq'\)\{window\.location\.assign\('\/arquiteto-tarefas\.html'\);return\}/,
+    'o item das frentes segue indo para a página de frentes');
+});

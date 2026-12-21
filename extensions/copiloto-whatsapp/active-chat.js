@@ -54,12 +54,13 @@ function readActiveChat(){
   const selectedIds=row?conversationRowIds(row).filter(id=>chatIdPattern.test(id||'')):[];
   if(!label){
     if(!detailsPhone)return {reason:'no-chat'};
-    if(selectedIds.map(phoneFromChatId).some(phone=>phone&&phone!==detailsPhone))return {reason:'changing'};
+    const rowPhones=selectedIds.map(phoneFromChatId).filter(Boolean);
+    if(rowPhones.some(phone=>phone!==detailsPhone))return {reason:'changing'};
     const privateIds=[...new Set(selectedIds.filter(id=>/^\d+@lid$/.test(id)))];
     if(privateIds.length>1)return {reason:'changing'};
     const [privateId]=privateIds;
-    // The same details panel can still show the previous contact after the row changes.
-    if(privateId&&matchedContactDetails?.panel===details.panel&&
+    // The old details can remain visible while the row changes or loses its private ID.
+    if((privateId||!rowPhones.length)&&matchedContactDetails?.panel===details.panel&&
       matchedContactDetails.phone===detailsPhone&&matchedContactDetails.privateId!==privateId){
       return {reason:'changing'};
     }
