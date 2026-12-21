@@ -6,6 +6,8 @@
 // envs ZAPPY_INSTANCE_ID/CRM_THIAGO_USER_ID/ZAPPY_WEBHOOK_SECRET, store
 // 'Casa Bonita - piloto'), o receptor aceita rotas de consultoras via env
 // ZAPPY_INSTANCE_ROUTES (JSON: instance_id -> { owner, store, secret? }).
+// Rotas adicionais podem vir de ZAPPY_INSTANCE_ROUTES_EXTRA (mesmo formato);
+// em conflito, a principal prevalece.
 // Rota de consultora é INGESTÃO PURA: grava lead/mensagens com o owner e a
 // store da rota e NUNCA chama a ponte (maybeBridgeReply) — quem responde a
 // cliente é a própria consultora, no app dela. A rota legada mantém o
@@ -24,7 +26,10 @@ const DEFAULT_CONSULTANT_STORE = 'Casa Bonita';
 // duas configurações, vale o comportamento legado (piloto intacto).
 function parseInstanceRoutes(env = process.env) {
   const routes = new Map();
-  const rawRoutes = env.ZAPPY_INSTANCE_ROUTES;
+  // EXTRA entra primeiro: em conflito de instance_id, vale a rota principal
+  // (ZAPPY_INSTANCE_ROUTES). O EXTRA permite adicionar rotas novas sem
+  // reler/reescrever o valor sensivel da env principal (21/12/2026).
+  for (const rawRoutes of [env.ZAPPY_INSTANCE_ROUTES_EXTRA, env.ZAPPY_INSTANCE_ROUTES]) {
   if (typeof rawRoutes === 'string' && rawRoutes.trim()) {
     let parsed = null;
     try { parsed = JSON.parse(rawRoutes); } catch { console.warn('zappy_routes_invalid_json'); }
@@ -54,6 +59,7 @@ function parseInstanceRoutes(env = process.env) {
         });
       }
     }
+  }
   }
   if (env.ZAPPY_INSTANCE_ID && UUID.test(env.CRM_THIAGO_USER_ID || '') && env.ZAPPY_WEBHOOK_SECRET) {
     routes.set(env.ZAPPY_INSTANCE_ID, {
