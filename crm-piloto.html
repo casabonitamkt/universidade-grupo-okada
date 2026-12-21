@@ -3887,7 +3887,7 @@ function renderThreadIdentity(lead){
 }
 function renderLeads(next){
   next=next.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));
-  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.source,leadActivity(l),l.last_read_at]));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.source,leadActivity(l),l.last_read_at,isTestLead(l)]));
   leads=next;
   renderBusinessPanels();updateSuggestion();
   const total=el('conversation-count');if(total)total.textContent=next.length+' conversas';

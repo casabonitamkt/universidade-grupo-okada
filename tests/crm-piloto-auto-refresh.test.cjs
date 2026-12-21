@@ -74,9 +74,9 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
     },
     from:table=>{
       if(table==='profiles')return {
-        select(fields){assert.equal(fields,'role');return this;},
+        select(fields){assert.equal(fields,'role,pilot_test_until');return this;},
         eq(column,id){assert.equal(column,'id');assert.equal(id,userId);return this;},
-        async single(){return {data:{role:userRole},error:null};},
+        async single(){return {data:{role:userRole,pilot_test_until:null},error:null};},
       };
       if(table==='architect_portfolio')return {
         select(fields){this.fields=fields.split(',');return this;},
@@ -622,6 +622,7 @@ test('testes marcados ficam visíveis e fora dos indicadores comerciais da consu
   h.leads.push(
     {id:'test-muse-no-prefix',source:'muse',display_name:'Contato marcado para teste',is_test:true,stage:'novo'},
     {id:'test-simulator',source:'simulador',display_name:'Contato do simulador',is_test:true,stage:'novo'},
+    {id:'test-zappy',source:'zapi',display_name:'Contato da Zappy',is_test:true,stage:'novo'},
     {id:'legacy-test',source:'muse',display_name:'[TESTE MUSE] Contato de teste antigo',stage:'novo'}
   );
   await settle();
@@ -629,7 +630,33 @@ test('testes marcados ficam visíveis e fora dos indicadores comerciais da consu
   const conversations=h.elements.get('leads').textContent;
   assert.match(conversations,/Contato marcado para teste.*TESTE FICTÍCIO/);
   assert.match(conversations,/Contato do simulador.*TESTE FICTÍCIO/);
+  assert.match(conversations,/Contato da Zappy.*TESTE FICTÍCIO/);
   assert.match(conversations,/Contato de teste antigo.*TESTE FICTÍCIO/);
+});
+test('atualização do Piloto reflete a marca de teste da Zappy nos indicadores e na conversa',async()=>{
+  const h=harness();
+  const lead=h.leads[0];
+  Object.assign(lead,{source:'zapi',is_test:false});
+  const conversation=()=>h.elements.get('leads').children.find(button=>button.dataset.leadId===lead.id);
+  await settle();
+  assert.equal(h.elements.get('result-total').textContent,'1');
+  assert.doesNotMatch(conversation().textContent,/TESTE FICTÍCIO/);
+
+  lead.is_test=true;
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(h.elements.get('result-total').textContent,'0');
+  assert.equal(h.elements.get('kpi-active').textContent,'0');
+  assert.match(conversation().textContent,/TESTE FICTÍCIO/);
+  await conversation().onclick();
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+
+  lead.is_test=false;
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(h.elements.get('result-total').textContent,'1');
+  assert.equal(h.elements.get('kpi-active').textContent,'1');
+  assert.doesNotMatch(conversation().textContent,/TESTE FICTÍCIO/);
 });
 test('meta do mês da consultora ignora testes marcados e o prefixo legado',()=>{
   const definitions=js.split('\n').filter(line=>
