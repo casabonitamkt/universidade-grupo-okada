@@ -104,6 +104,46 @@ test('Master limpa o aviso anterior quando a nova tentativa carrega o vídeo',as
   assert.equal(responses.length,0);
 });
 
+test('Master preserva o vídeo atual quando termina o download de um cartão removido',async()=>{
+  const source=html.slice(html.indexOf('async function openMasterMedia('),html.indexOf('function setView(next)'));
+  let finishOldBlob,oldReading;
+  const oldBlob=new Promise(resolve=>{finishOldBlob=resolve});
+  const oldResponseStarted=new Promise(resolve=>{oldReading=resolve});
+  const oldFile={size:64,type:'video/mp4',url:'blob:video-antigo'};
+  const currentFile={size:64,type:'video/mp4',url:'blob:video-atual'};
+  const responses=[
+    {ok:true,blob(){oldReading();return oldBlob}},
+    {ok:true,blob:async()=>currentFile}
+  ];
+  const mediaUrls=new Map(),revoked=[],discardedChildren=[],currentChildren=[];
+  const oldButton={isConnected:true},currentButton={isConnected:true};
+  const oldCard={querySelector:()=>null,append:media=>discardedChildren.push(media)};
+  const currentCard={querySelector:()=>null,append:media=>currentChildren.push(media)};
+  const openMasterMedia=new Function('responses','mediaUrls','revoked','leadId',`
+    const selectedLead=leadId,requestCounter=1;
+    const mediaDownloadController=new AbortController();
+    const sessionToken=async()=> 'sessao-ficticia';
+    const fetch=async()=>responses.shift();
+    const masterMediaElement=(kind,url)=>({kind,url});
+    const URL={createObjectURL:file=>file.url,revokeObjectURL:url=>revoked.push(url)};
+    ${source}
+    return openMasterMedia;
+  `)(responses,mediaUrls,revoked,LEAD);
+
+  const pending=openMasterMedia('video','video',oldButton,oldCard,LEAD,1);
+  await oldResponseStarted;
+  oldButton.isConnected=false;
+  try{
+    await openMasterMedia('video','video',currentButton,currentCard,LEAD,1);
+  }finally{finishOldBlob(oldFile);}
+  await pending;
+
+  assert.deepEqual(currentChildren,[{kind:'video',url:currentFile.url}]);
+  assert.deepEqual(revoked,[]);
+  assert.deepEqual(discardedChildren,[]);
+  assert.equal(mediaUrls.get('video'),currentFile.url);
+});
+
 test('Master pausa a conversa antes de abrir outra seção e mantém o histórico',()=>{
   const start=html.indexOf('function setView(next)');
   const source=html.slice(start,html.indexOf('let globalRequest=',start));
