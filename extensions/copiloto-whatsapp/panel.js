@@ -180,10 +180,14 @@ async function showPortfolioStatus(active, availableMessage){
   const emptyMessage='Sua conta não tem contatos disponíveis para o Copiloto.';
   status.textContent=portfolio.length?availableMessage:emptyMessage;
   if(portfolio.length)return;
-  const query=new URLSearchParams({select:'role',id:'eq.'+active.userId,limit:'1'});
+  const query=new URLSearchParams({select:'role,pilot_test_until',id:'eq.'+active.userId,limit:'1'});
   const rows=await request('/rest/v1/profiles?'+query,{accessToken:active.accessToken}).catch(()=>[]);
-  if(session===active&&contacts===portfolio&&status.textContent===emptyMessage&&rows?.[0]?.role==='arquiteto'){
-    status.textContent='Sua conta está no perfil Arquiteto. O Copiloto do WhatsApp acompanha a carteira comercial do perfil Consultor.';
+  const profile=rows?.[0];
+  if(session===active&&contacts===portfolio&&status.textContent===emptyMessage&&profile?.role==='arquiteto'){
+    const testAccessActive=Date.parse(profile.pilot_test_until)>Date.now();
+    status.textContent=testAccessActive
+      ?'A homologação temporária no CRM Piloto está ativa. Nenhum contato de teste desta carteira está disponível para acompanhar no WhatsApp.'
+      :'Sua conta está no perfil Arquiteto. O Copiloto do WhatsApp acompanha a carteira comercial do perfil Consultor.';
   }
 }
 async function verifyAssignedContact(active,contactId,isCurrent,signal){

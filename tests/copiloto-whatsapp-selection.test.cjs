@@ -105,6 +105,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let includePhoneCollision = false;
   let emptyPortfolio = false;
   let profileRole = 'consultant';
+  let pilotTestUntil = null;
   let roleReads = 0;
   let withdrawnContact = null;
   let whatsappReads = 0;
@@ -189,8 +190,9 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           roleReads++;
           const query=new URL(url).searchParams;
           assert.equal(query.get('id'),'eq.pilot');
-          assert.equal(query.get('select'),'role');
-          return profileRole?[{role:profileRole}]:[];
+          const profile={role:profileRole,pilot_test_until:pilotTestUntil};
+          const fields=query.get('select').split(',');
+          return profileRole?[Object.fromEntries(fields.map(field=>[field,profile[field]]))]:[];
         }
         if (url.includes('_leads')) {
           const query=new URL(url).searchParams;
@@ -766,11 +768,24 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(briefingCalls,priorBriefings);
   assert.equal(roleReads,2);
 
+  pilotTestUntil=new Date(Date.now()+3600000).toISOString();
+  await element('refresh-contacts').events.click();
+  await flush();
+  assert.match(element('status').textContent,/homologação temporária.*ativa.*Nenhum contato de teste.*WhatsApp/);
+  assert.equal(element('generate').disabled,true);
+  assert.equal(whatsappReads,readsBeforeEmptyPortfolio);
+  assert.equal(briefingCalls,priorBriefings);
+
+  pilotTestUntil=new Date(Date.now()-1000).toISOString();
+  await element('refresh-contacts').events.click();
+  await flush();
+  assert.match(element('status').textContent,/perfil Arquiteto.*carteira comercial/);
+
   profileRole=null;
   await element('refresh-contacts').events.click();
   await flush();
   assert.match(element('status').textContent,/Sua conta não tem contatos disponíveis/);
-  assert.equal(roleReads,3);
+  assert.equal(roleReads,5);
 });
 
 test('reads the selected CRM conversation after a change', () => {

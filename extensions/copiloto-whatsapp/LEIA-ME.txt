@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.57 para homologação no Chrome
+Versão 0.3.58 para homologação no Chrome
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
@@ -24,6 +24,10 @@ conversa está selecionada. Se o nome exibido no WhatsApp diferir do cadastro,
 o painel mostra os dois nomes. Se você abrir a ficha, pode fechá-la e continuar
 o atendimento. Em caso de divergência entre carteiras, confira a conta exibida
 no painel e a conta conectada na Universidade.
+
+Os cards da Muse podem ser testados no CRM Piloto durante a liberação
+temporária. Para verificar a troca de conversas na extensão, use dois
+contatos de teste da carteira com histórico já disponível no CRM.
 
 Um telefone verificável seleciona um único contato da carteira, incluindo
 celulares brasileiros cadastrados com ou sem o nono dígito. Se dois cadastros
@@ -77,4 +81,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.57, reative a versão anterior e recarregue a aba.
+Para voltar, desative a 0.3.58, reative a versão anterior e recarregue a aba.
