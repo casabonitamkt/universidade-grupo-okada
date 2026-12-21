@@ -123,6 +123,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   const tabQueries = [];
   const followReads = [];
   const generationRequests = [];
+  const generationRecords = [];
   const clipboard = [];
   let activeChat = { privateId: '123456789@lid', label: 'Bruno', reason: 'private-id' };
   const element = id => elements[id] ??= {
@@ -233,6 +234,12 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
             });
           }
           return history;
+        }
+        if (url.includes('/rest/v1/crm_copilot_generations')) {
+          // Registro de auditoria da geração (0.3.62): não é uma geração
+          // de IA; o banco confirma a linha gravada.
+          generationRecords.push(JSON.parse(options.body));
+          return [{ id: 'registro-fixture' }];
         }
         const { briefing } = JSON.parse(options.body);
         generationRequests.push({ path: new URL(url).pathname, briefing });

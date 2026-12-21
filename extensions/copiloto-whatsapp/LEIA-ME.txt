@@ -1,5 +1,18 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.60 para homologação no Chrome
+Versão 0.3.62 para homologação no Chrome
+
+Novidades desta versão (correções da homologação de 21/12/2026):
+- Conversa vinculada manualmente (botão Vincular conversa aberta) agora
+  alimenta a geração com as mensagens visíveis da conversa, mesmo quando
+  o telefone da conversa é diferente do telefone cadastrado no contato.
+  Antes, esse caminho caía em silêncio no roteiro de abertura genérico.
+- Toda orientação gerada (manual ou ao vivo) é registrada no CRM, com o
+  texto da sugestão, a fonte do contexto (histórico do CRM ou mensagens
+  visíveis da conversa) e a conversa de origem. Se o registro falhar, o
+  painel avisa na tela.
+- Se a conversa aberta não tiver nenhuma mensagem do cliente (ex.: a
+  conversa com você mesmo), o painel avisa "Conversa sem mensagem de
+  cliente" e não gera uma sugestão como se houvesse um cliente falando.
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
@@ -91,4 +104,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.60, reative a versão anterior e recarregue a aba.
+Para voltar, desative a 0.3.62, reative a versão anterior e recarregue a aba.

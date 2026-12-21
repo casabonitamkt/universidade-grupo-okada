@@ -30,7 +30,7 @@ const manualHistoryLimit=10;
 // A Muse ainda não sincroniza o histórico do canal com o Copiloto do WhatsApp.
 const copilotSourceFilter='neq.muse';
 
-async function request(path,{body,accessToken,signal}={}){
+async function request(path,{body,accessToken,signal,headers:extraHeaders}={}){
   const active=session;
   if(accessToken&&active?.accessToken===accessToken&&active.expiresAt&&active.expiresAt<=Date.now()+30000){
     const renewed=await getStoredSession(active.userId);
@@ -38,7 +38,7 @@ async function request(path,{body,accessToken,signal}={}){
     if(renewed)Object.assign(active,renewed);
     accessToken=active.accessToken;
   }
-  const headers={apikey:publicKey};
+  const headers={apikey:publicKey,...extraHeaders};
   const timeout=AbortSignal.timeout(30000);
   if(accessToken)headers.Authorization='Bearer '+accessToken;
   if(body!==undefined)headers['Content-Type']='application/json';
@@ -70,6 +70,7 @@ function clearResult(){
 
 function endSession(){
   session=null;contacts=[];
+  manualChatLink=null;
   attendantName='';
   followRequest++;
   $('panel-account').textContent='';
@@ -159,6 +160,46 @@ function sanitizePlaceholders(text,{contactName='',attendantName=''}={}){
     .replace(/[ \t]{2,}/g,' ')
     .replace(/ +$/gm,'')
     .trim();
+}
+
+const noClientMessageWarning='Conversa sem mensagem de cliente: todas as mensagens desta conversa são suas (ex.: a conversa com você mesmo). Abra a conversa que chegou do cliente para gerar a orientação.';
+
+function contextHasIncoming(messages){
+  return Array.isArray(messages)&&messages.some(message=>message?.direction==='entrada');
+}
+
+// Trava contra resultado falso: uma conversa em que TODAS as mensagens são
+// de saída (nenhuma fala do cliente — ex.: a conversa "(Eu)", em que a
+// pessoa fala consigo mesma) não pode produzir uma "sugestão" silenciosa a
+// partir do roteiro de abertura. Mensagem sem direção conhecida não prova
+// ausência do cliente e não bloqueia. Sem nenhuma mensagem (histórico
+// vazio), a geração segue o caminho atual, que declara o histórico
+// indisponível no briefing.
+function assessGenerationContext(messages){
+  const list=Array.isArray(messages)?messages:[];
+  if(list.length&&list.every(message=>message?.direction==='saida'))
+    return {blocked:true,reason:'sem-mensagem-de-cliente'};
+  return {blocked:false,reason:null};
+}
+
+// Linha de auditoria de uma geração em crm_copilot_generations. O texto da
+// sugestão e a fonte do contexto vão no action_payload (a tabela já tinha as
+// colunas; a extensão simplesmente nunca gravava a geração do painel).
+function buildGenerationRecord({consultantId,contact,purpose,kind,suggestion,contextSource,conversationKey}={}){
+  return {
+    consultant_id:consultantId,
+    lead_id:contact?.id||null,
+    event_type:'geracao',
+    purpose:purpose||'resposta',
+    outcome:'gerada',
+    action_type:kind||'orientacao_manual',
+    action_payload:{
+      suggestion:String(suggestion||'').slice(0,2000),
+      context_source:contextSource==='mensagens_visiveis'?'mensagens_visiveis':'historico_crm',
+      conversation_key:conversationKey?String(conversationKey).slice(0,200):null,
+      contact_phone:contact?.phone?String(contact.phone).slice(0,32):null,
+    },
+  };
 }
 
 function buildBriefing(contact,messages,{purpose='resposta',question='',attendantName=''}={}){
@@ -295,6 +336,12 @@ async function checkLive(){
     const contact=contacts.find(entry=>entry.id===contactId);
     const history=commercialHistoryKey(contact,messages);
     if(history===lastHistory)return;
+    if(assessGenerationContext(messages).blocked){
+      lastHistory=history;
+      clearLiveAdvice();
+      $('live-status').textContent=noClientMessageWarning;
+      return;
+    }
     clearLiveAdvice();
     $('live-status').textContent='Preparando sugestão para este contato…';
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
@@ -320,7 +367,16 @@ async function checkLive(){
     $('live-copy').hidden=!draft;
     $('live-advice').textContent=advice;
     $('live-advice').hidden=false;
-    $('live-status').textContent='Sugestão atualizada com o histórico sincronizado.';
+    const conversationKey=await readFollowedConversationKey(contactId);
+    if(!isCurrent())return;
+    const recorded=await recordGeneration(active,buildGenerationRecord({
+      consultantId:active.userId,contact,kind:'sugestao_ao_vivo',suggestion:advice,
+      contextSource:'historico_crm',conversationKey,
+    }));
+    if(!isCurrent())return;
+    $('live-status').textContent=recorded
+      ?'Sugestão atualizada com o histórico sincronizado.'
+      :'Atenção: a sugestão foi exibida, mas o registro no CRM falhou. Avise a equipe do CRM.';
   }catch(error){
     if(run!==liveRun)return;
     if(error.status===401){
@@ -367,6 +423,11 @@ chrome.tabs.onRemoved?.addListener(tabId=>{
   if(tabId===followTabId)hidePreviousConversation();
 });
 let nameCandidate=null,confirmedConversation=null,activeConfirmation=null;
+// Vínculo manual de sessão (botão Vincular) para conversas com telefone:
+// o casamento automático é pelo telefone do cadastro e o vínculo por
+// privateId/contexto não existe nesse caso, então o painel guarda o
+// telefone da conversa vinculada e o reverifica a cada leitura.
+let manualChatLink=null;
 const reconnectAttempts=new Map();
 
 function clearNameConfirmation(){
@@ -436,6 +497,13 @@ function contactPhoneKey(value){
   return digits.replace(/^55([1-9][1-9])([6-9]\d{7})$/,(_match,ddd,number)=>`55${ddd}9${number}`);
 }
 
+// O vínculo manual só vale para o contato escolhido e enquanto a conversa
+// aberta continuar sendo a conversa vinculada (mesmo telefone).
+function manualLinkMatches(link,contactId,chatPhone){
+  return Boolean(link&&link.contactId===contactId&&Boolean(link.phone)&&
+    contactPhoneKey(chatPhone)===link.phone);
+}
+
 async function linkedContactId(chat,userId){
   if(!chat?.privateId)return null;
   const key=linkKey(userId,chat.privateId);
@@ -484,18 +552,66 @@ async function readFollowedActivity(contactId){
   return chat.activity||null;
 }
 
-// Visible messages of the followed conversation, newest first, in the same
-// shape as the synchronized CRM history. Used only when the CRM has no
-// history for the contact yet.
-async function readWhatsAppMessages(contactId){
+// Identifier of the followed conversation (context key, or the private id
+// when the chat only exposes one) when it is confirmed to be the selected
+// contact's. Recorded with each generation so the audit log can tie the
+// suggestion to the exact conversation it came from.
+async function readFollowedConversationKey(contactId){
   if(!$('follow-whatsapp').checked)return null;
-  const activity=await readFollowedActivity(contactId);
-  if(!activity)return null;
-  const result=await readWhatsApp('okada-conversation-messages');
+  const active=session;
+  if(!active)return null;
+  const chat=await readWhatsApp('okada-verify-chat');
+  if(!chat||session!==active)return null;
+  const linkedId=await linkedContactId(chat,active.userId);
+  if(session!==active)return null;
+  const confirmedId=chat?.contextKey===activeConfirmation?.key?activeConfirmation?.id:null;
+  const {contact}=matchFollowedContact(chat,contacts,linkedId,confirmedId);
+  if(contact&&contact.id===contactId)return chat.contextKey||chat.privateId||null;
+  if(manualLinkMatches(manualChatLink,contactId,chat?.phone))return 'manual:'+manualChatLink.phone;
+  return null;
+}
+
+function shapeVisibleMessages(result){
   const messages=Array.isArray(result?.messages)?result.messages:[];
   return messages.slice().reverse().map(message=>({
     id:String(message.id||''),direction:message.direction,kind:message.kind,body:message.body||'',
   })).filter(message=>message.id);
+}
+
+// Visible messages of the manually linked conversation, when the link is
+// still the open conversation. The automatic follow match is by the phone
+// registered in the CRM, so a conversation linked by hand to a contact
+// whose registered phone is another number never matched — and the
+// generation silently fell back to the empty-history opening playbook.
+async function readManuallyLinkedMessages(contactId){
+  if(!manualChatLink||manualChatLink.contactId!==contactId||!manualChatLink.phone)return null;
+  const chat=await readWhatsApp('okada-verify-chat');
+  if(!manualLinkMatches(manualChatLink,contactId,chat?.phone))return null;
+  const result=await readWhatsApp('okada-conversation-messages');
+  return shapeVisibleMessages(result);
+}
+
+async function readManuallyLinkedActivity(contactId){
+  if(!manualChatLink||manualChatLink.contactId!==contactId||!manualChatLink.phone)return null;
+  const chat=await readWhatsApp('okada-verify-chat');
+  if(!manualLinkMatches(manualChatLink,contactId,chat?.phone))return null;
+  return chat.activity||null;
+}
+
+// Visible messages of the followed conversation, newest first, in the same
+// shape as the synchronized CRM history. Used only when the CRM has no
+// history for the contact yet. When the follow match cannot attribute the
+// open conversation, the manual link (Vincular conversa aberta) is the
+// fallback — never a silent empty context.
+async function readWhatsAppMessages(contactId){
+  if($('follow-whatsapp').checked){
+    const activity=await readFollowedActivity(contactId);
+    if(activity){
+      const result=await readWhatsApp('okada-conversation-messages');
+      return shapeVisibleMessages(result);
+    }
+  }
+  return readManuallyLinkedMessages(contactId);
 }
 
 // A draft generated before the client's newest message must never be
@@ -505,7 +621,7 @@ async function invalidateStaleDrafts(){
   const contactId=$('contact').value;
   if(!session||!contactId)return;
   if(draftActivity?.contactId===contactId){
-    const current=await readFollowedActivity(contactId);
+    const current=await readFollowedActivity(contactId)??await readManuallyLinkedActivity(contactId);
     if(current&&activityHasNewIncoming(draftActivity.activity,current)){
       clearResult();
       $('status').textContent='Rascunho descartado: chegou uma mensagem nova nesta conversa. Gere uma nova orientação.';
@@ -517,6 +633,20 @@ async function invalidateStaleDrafts(){
       clearLiveAdvice();
       $('live-status').textContent='Sugestão descartada: chegou uma mensagem nova nesta conversa. Aguarde a sugestão atualizada.';
     }
+  }
+}
+
+// Grava a geração em crm_copilot_generations (auditoria). Retorna true só
+// quando o banco confirma a linha; quem chama mostra a falha no painel —
+// geração sem registro nunca passa em silêncio.
+async function recordGeneration(active,row){
+  try{
+    const saved=await request('/rest/v1/crm_copilot_generations',{
+      accessToken:active.accessToken,body:[row],headers:{Prefer:'return=representation'},
+    });
+    return Array.isArray(saved)&&saved.length===1;
+  }catch{
+    return false;
   }
 }
 
@@ -629,6 +759,19 @@ $('link-chat').addEventListener('click',async()=>{
     await confirmNameConversation(active,chat,contact);
     return;
   }
+  if(chat?.phone){
+    // Conversa comum com telefone: não há privateId nem contexto de nome
+    // para persistir o vínculo. O painel guarda o vínculo da sessão pelo
+    // telefone da conversa e o reverifica a cada leitura, para as
+    // mensagens visíveis alimentarem a geração mesmo quando o telefone
+    // da conversa é diferente do telefone cadastrado no contato.
+    if(!confirm('Vincular a conversa aberta “'+(chat.label||'conversa aberta')+'” ao contato “'+(contact.display_name||'Cliente')+'” do CRM?'))return;
+    const current=await readWhatsApp();
+    if(current?.phone!==chat.phone||session!==active||$('contact').value!==contact.id)return;
+    manualChatLink={contactId:contact.id,phone:contactPhoneKey(chat.phone)};
+    $('follow-status').textContent='Conversa vinculada manualmente a “'+(contact.display_name||'Cliente')+'”. Sem histórico sincronizado, a geração usa as mensagens visíveis desta conversa.';
+    return;
+  }
   if(!chat?.privateId){
     $('follow-status').textContent='Não foi possível confirmar o vínculo com a conversa aberta.';
     return;
@@ -664,6 +807,7 @@ $('unlink-chat').addEventListener('click',async()=>{
 
 $('follow-whatsapp').addEventListener('change',()=>{
   followRequest++;
+  manualChatLink=null;
   clearNameConfirmation();
   const enabled=$('follow-whatsapp').checked;
   $('unlink-chat').hidden=true;
@@ -798,6 +942,7 @@ $('refresh-contacts').addEventListener('click',async()=>{
 });
 $('search').addEventListener('input',filterContacts);
 $('contact').addEventListener('change',()=>{
+  manualChatLink=null;
   if($('follow-whatsapp').checked&&!$('contact').disabled){
     // Keep explicit manual mode until following is re-enabled.
     $('follow-whatsapp').checked=false;
@@ -817,6 +962,7 @@ $('generate').addEventListener('click',async()=>{
   if(!session||!contact||manualRequest)return;
   clearResult();
   const run=generation,active=session;
+  const purpose=$('purpose').value;
   const controller=new AbortController();
   const {signal}=controller;
   manualRequest=controller;
@@ -838,8 +984,12 @@ $('generate').addEventListener('click',async()=>{
       if(!isCurrent())return;
       if(visible?.length){messages=visible;messagesFromWhatsApp=true;}
     }
+    if(assessGenerationContext(messages).blocked){
+      $('status').textContent=noClientMessageWarning;
+      return;
+    }
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
-    const context=buildBriefing(contact,messages,{purpose:$('purpose').value,question:$('question').value,attendantName});
+    const context=buildBriefing(contact,messages,{purpose,question:$('question').value,attendantName});
     const result=await request('/functions/v1/crm-copiloto',{accessToken:active.accessToken,body:{briefing:context},signal});
     if(!isCurrent())return;
     const currentMessages=messagesFromWhatsApp
@@ -857,14 +1007,23 @@ $('generate').addEventListener('click',async()=>{
     const analysis=sanitizePlaceholders(rawAnalysis,{contactName:contact.display_name,attendantName});
     const draft=extractDraft(analysis);
     manualSuggestion={draft,history,fromWhatsApp:messagesFromWhatsApp};
-    const activity=await readFollowedActivity(contact.id);
+    const activity=await readFollowedActivity(contact.id)??await readManuallyLinkedActivity(contact.id);
     if(!isCurrent())return;
     draftActivity=activity?{contactId:contact.id,activity}:null;
     $('analysis').textContent=analysis;
     $('draft').value=draft;
     $('copy').disabled=!draft;
     $('result').hidden=false;
-    $('status').textContent=draft?'Revise a sugestão antes de colar no WhatsApp.':'Confira a orientação em Ver análise.';
+    const conversationKey=await readFollowedConversationKey(contact.id);
+    if(!isCurrent())return;
+    const recorded=await recordGeneration(active,buildGenerationRecord({
+      consultantId:active.userId,contact,purpose,kind:'orientacao_manual',suggestion:analysis,
+      contextSource:messagesFromWhatsApp?'mensagens_visiveis':'historico_crm',conversationKey,
+    }));
+    if(!isCurrent())return;
+    $('status').textContent=recorded
+      ?(draft?'Revise a sugestão antes de colar no WhatsApp.':'Confira a orientação em Ver análise.')
+      :'Atenção: a orientação foi gerada, mas o registro no CRM falhou. Avise a equipe do CRM.';
   }catch(error){
     if(!isCurrent())return;
     if(error.status===401){endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
@@ -898,7 +1057,7 @@ $('copy').addEventListener('click',async()=>{
   // incoming message there invalidates the draft even if the CRM history
   // has not synchronized it yet.
   if(draftActivity?.contactId===contactId){
-    const currentActivity=await readFollowedActivity(contactId);
+    const currentActivity=await readFollowedActivity(contactId)??await readManuallyLinkedActivity(contactId);
     if(!isCurrent())return;
     if(currentActivity&&activityHasNewIncoming(draftActivity.activity,currentActivity)){
       clearResult();
