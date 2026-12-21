@@ -171,7 +171,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     }
   })};
   const context={supabase,document,window,navigator,localStorage,sessionStorage,AbortController,
-    URL:{createObjectURL:()=> 'blob:media-test',revokeObjectURL:url=>revokedMedia.push(url)},
+    URL:{createObjectURL:blob=>blob.fixtureUrl??'blob:media-test',revokeObjectURL:url=>revokedMedia.push(url)},
     crypto:{randomUUID:()=>require('node:crypto').randomUUID()},
     fetch:async(path,options)=>{if(String(path).startsWith('/api/crm-media?')){
       mediaCalls.push(String(path));
@@ -582,6 +582,42 @@ test('nova tentativa de abrir vídeo substitui a falha anterior e limpa o aviso 
   assert.ok(message.querySelector('video'));
   assert.equal(button.hidden,true);
   assert.equal(h.mediaCalls.length,3);
+});
+
+test('resposta de um cartão de vídeo removido não toma o lugar do arquivo atual',async()=>{
+  let finishOldDownload;
+  const oldDownload=new Promise(resolve=>{finishOldDownload=resolve});
+  const videoResponse=fixtureUrl=>({ok:true,blob:async()=>({size:64,type:'video/mp4',fixtureUrl})});
+  const responses=[oldDownload,videoResponse('blob:video-atual')];
+  const h=harness({mediaDownload(){return responses.shift();}});
+  const video={id:'video-ficticio',direction:'saida',kind:'video',event_at:'2026-10-30T12:00:00Z'};
+  h.messages['lead-1']=[video];
+  h.leads.push({id:'lead-2',display_name:'Cliente Dois',stage:'novo'});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  assert.equal(h.mediaCalls.length,1);
+  const thread=h.elements.get('messages');
+  const previousButton=thread.querySelector('.media-open');
+  try{
+    video.body='Legenda recebida na atualização';
+    await h.intervals[0].cb();
+    previousButton.isConnected=false;
+    await settle();
+    assert.equal(h.mediaCalls.length,2);
+    assert.equal(thread.querySelector('video').src,'blob:video-atual');
+  }finally{
+    finishOldDownload(videoResponse('blob:video-antigo'));
+  }
+  await settle();
+
+  video.body='Legenda confirmada';
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(h.mediaCalls.length,2);
+  assert.equal(thread.querySelector('video').src,'blob:video-atual');
+  await h.elements.get('leads').children[1].onclick();
+  assert.deepEqual(h.revokedMedia,['blob:video-atual']);
 });
 
 test('foto ampliada fecha e libera a mídia quando o contato deixa a carteira',async()=>{
