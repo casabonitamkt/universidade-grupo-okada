@@ -1151,6 +1151,77 @@ test('dica ao vivo e roteiro rápido apoiam objeção de confiança por distânc
   assert.equal(h.aiCalls.length,1);
 });
 
+test('troca de conversa antes da autenticação cancela a sugestão automática anterior',async()=>{
+  let releaseSession;
+  const sessionPending=new Promise(resolve=>{releaseSession=resolve});
+  let delayNextSession=false;
+  let firstHistoryRead=true;
+  const h=harness({beforeMessageRead:()=>{
+    if(!firstHistoryRead)return;
+    firstHistoryRead=false;
+    delayNextSession=true;
+  },beforeSessionRead:()=>{
+    if(!delayNextSession)return;
+    delayNextSession=false;
+    return sessionPending;
+  }});
+  h.leads[0].source='zapi';
+  h.leads.push({id:'lead-2',display_name:'Segundo contato fictício',stage:'novo',source:'zapi'});
+  h.messages['lead-2']=[{...h.messages['lead-1'][0],id:'msg-2',body:'Estou pesquisando uma mesa de jantar.'}];
+  await settle();
+  const open=id=>h.elements.get('leads').children.find(button=>button.dataset.leadId===id).onclick();
+
+  await open('lead-1');
+  await settle();
+  assert.equal(delayNextSession,false);
+  assert.equal(h.aiCalls.length,0);
+  await open('lead-2');
+  await settle();
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/mesa de jantar/);
+
+  releaseSession();
+  await settle();
+  assert.equal(h.aiCalls.length,1,'a conversa anterior saiu da fila antes de chamar a IA');
+  assert.match(h.elements.get('ai-status').textContent,/gerada automaticamente/);
+  assert.equal(h.elements.get('ai-generate').disabled,false);
+  assert.equal(h.elements.get('send-content').value,'');
+});
+
+test('histórico atualizado antes da autenticação evita enviar contexto antigo à IA',async()=>{
+  let releaseSession;
+  const sessionPending=new Promise(resolve=>{releaseSession=resolve});
+  let delayNextSession=false;
+  let firstHistoryRead=true;
+  const h=harness({beforeMessageRead:()=>{
+    if(!firstHistoryRead)return;
+    firstHistoryRead=false;
+    delayNextSession=true;
+  },beforeSessionRead:()=>{
+    if(!delayNextSession)return;
+    delayNextSession=false;
+    return sessionPending;
+  }});
+  h.leads[0].source='zapi';
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  assert.equal(delayNextSession,false);
+  h.messages['lead-1'].push({id:'msg-2',direction:'entrada',kind:'text',body:'Prefiro uma medida menor.',event_at:'2026-10-30T12:02:00Z'});
+  h.intervals[0].cb();
+  await settle();
+
+  releaseSession();
+  await settle();
+  assert.equal(h.aiCalls.length,0,'o histórico mudou antes de chamar a IA');
+  assert.match(h.elements.get('ai-status').textContent,/contexto mudou/);
+  const button=h.elements.get('ai-generate');
+  assert.equal(button.disabled,false);
+  await button.listeners.click();
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/Prefiro uma medida menor/);
+});
+
 test('uma resposta pendente de outra conversa não bloqueia nem sobrescreve o Copiloto atual',async()=>{
   const pending=[];
   const h=harness({generate:()=>new Promise(resolve=>pending.push(resolve))});

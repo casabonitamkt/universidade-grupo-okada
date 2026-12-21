@@ -2960,6 +2960,12 @@ async function generateCopilotSuggestion(origin){
   const briefing=getCopilotContext();
   const lastMessage=renderedMessages.at(-1);
   const history=getCopilotHistory();
+  const checkSuggestionRequest=()=>{
+    if(request!==copilotGeneration||selected!==leadId)return false;
+    if(briefing===getCopilotContext()&&history===getCopilotHistory())return true;
+    discardOutdatedSuggestion();
+    return false;
+  };
   if(el('ai-briefing').value.trim().length<35){el('ai-status').textContent='Informe um contexto comercial com pelo menos 35 caracteres.';return}
   copilotBusy=true;el('ai-generate').disabled=true;
   el('ai-generate').textContent='Analisando…';
@@ -2968,6 +2974,7 @@ async function generateCopilotSuggestion(origin){
     :'Consultando a IA. Nenhuma mensagem será enviada ao cliente.';
   try{
     const {data:{session},error:sessionError}=await sb.auth.getSession();
+    if(!checkSuggestionRequest())return;
     if(sessionError||!session?.access_token)throw new Error('Sessão expirada. Entre novamente na Universidade.');
     // A função exige JWT. O texto foi preparado sem nome, telefone ou identificador do lead.
     const guidance=followUpGuidance(new Date(),lastMessage?.eventAt);
@@ -2976,11 +2983,7 @@ async function generateCopilotSuggestion(origin){
     });
     if(error)throw new Error('Não foi possível acessar a IA. Verifique a função e tente novamente.');
     if(data?.error)throw new Error('IA indisponível ('+String(data.error).slice(0,45)+').');
-    if(request!==copilotGeneration||selected!==leadId)return;
-    if(briefing!==getCopilotContext()||history!==getCopilotHistory()){
-      discardOutdatedSuggestion();
-      return;
-    }
+    if(!checkSuggestionRequest())return;
     const analysis=String(data?.analysis||'').trim();
     const match=analysis.match(/Mensagem para WhatsApp:\s*([\s\S]*?)(?=\n\s*Cuidado:|$)/i);
     const message=(match?.[1]||'').trim().replace(/^["'“”]+|["'“”]+$/g,'');
