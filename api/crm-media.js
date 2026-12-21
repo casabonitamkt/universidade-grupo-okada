@@ -132,10 +132,15 @@ module.exports=async function handler(req,res){
       console.error('crm_media_provider_failure',{status:z.status,kind:msg.kind,contract:'legacy_then_documented'});
       return response(res,502,{error:'provider_download_unavailable',provider_status:z.status});
     }
+    const isJson=z.headers.get('content-type')?.toLowerCase().startsWith('application/json');
+    const bodyLimit=isJson?Math.ceil(MAX_BYTES*4/3)+2048:MAX_BYTES;
     const len=Number(z.headers.get('content-length')||'0');
-    if(len>Math.ceil(MAX_BYTES*4/3)+2048)return response(res,413,{error:'media_too_large'});
+    if(len>bodyLimit){
+      void z.body?.cancel().catch(()=>{});
+      return response(res,413,{error:'media_too_large'});
+    }
     let content;
-    if(z.headers.get('content-type')?.toLowerCase().startsWith('application/json')){
+    if(isJson){
       const result=await z.json();
       content=decodeMediaAnswer(result);
       if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});

@@ -94,7 +94,7 @@ module.exports=async function handler(req,res){
   }
   if(!authorized)return reply(res,403,{error:'forbidden'});
   const view=typeof req.query?.view==='string'?req.query.view:'summary';
-  if(!['summary','messages','builders','return-execution','marketing','daily-summaries','copilot-scores','global','global-listings'].includes(view))return reply(res,400,{error:'invalid_view'});
+  if(!['summary','messages','builders','return-execution','marketing','daily-summaries','architect-visits','copilot-scores','global','global-listings'].includes(view))return reply(res,400,{error:'invalid_view'});
   try{
     if((view==='global'||view==='global-listings') && authorized!==GLOBAL_DIRECTOR_ID)
       return reply(res,403,{error:'forbidden'});
@@ -142,7 +142,7 @@ module.exports=async function handler(req,res){
         assignee_id:'in.('+peopleIds.join(',')+')',limit:'50'
       }):[];
       const tasks=peopleIds.length?await rest(cfg,'mkt_tasks',{
-        select:'id,assignee_id,scheduled_on,title,details,area,sort_order,post_url,completed_at',
+        select:'id,assignee_id,scheduled_on,scheduled_time,title,details,area,sort_order,post_url,completed_at',
         assignee_id:'in.('+peopleIds.join(',')+')',order:'scheduled_on.asc,sort_order.asc',limit:'2000'
       }):[];
       const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -180,6 +180,50 @@ module.exports=async function handler(req,res){
       const names=new Map(people.map(p=>[p.id,p.full_name]));
       const summaries=rows.map(r=>({...r,consultant_name:names.get(r.consultant_id)||r.consultant_slug}));
       return reply(res,200,{day,summaries});
+    }
+    if(view==='architect-visits'){
+      // Visitas mensais a arquitetos: planejamento do mês por consultora
+      // (crm_architect_visit_plans + itens), com contagem prospecção x
+      // relacionamento via architect_portfolio.is_prospect.
+      const monthRaw=req.query?.month;
+      const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+      const month=monthRaw===undefined?day.slice(0,7):monthRaw;
+      if(typeof month!=='string'||!/^\d{4}-\d{2}$/.test(month))return reply(res,400,{error:'invalid_month'});
+      const monthStart=month+'-01';
+      const people=await rest(cfg,'profiles',{select:'id,full_name,role',role:'eq.consultant',order:'full_name.asc',limit:'20'});
+      const targets=people.filter(p=>['Aline','Juliana','Grasiele'].includes(String(p.full_name||'').trim().split(/\s+/)[0]));
+      const plans=await rest(cfg,'crm_architect_visit_plans',{
+        select:'id,month_start,consultant_id,consultant_slug,city,planned_date,status,result_notes,updated_at',
+        month_start:'eq.'+monthStart,order:'consultant_slug.asc',limit:'10'
+      });
+      const planIds=plans.map(p=>p.id).filter(id=>UUID.test(id||''));
+      const items=planIds.length?await rest(cfg,'crm_architect_visit_plan_items',{
+        select:'plan_id,architect_id',plan_id:'in.('+planIds.join(',')+')',limit:'500'
+      }):[];
+      const archIds=[...new Set(items.map(i=>i.architect_id).filter(id=>UUID.test(id||'')))];
+      const architects=archIds.length?await rest(cfg,'architect_portfolio',{
+        select:'id,architect_name,city,is_prospect',id:'in.('+archIds.join(',')+')',limit:'500'
+      }):[];
+      const archById=new Map(architects.map(a=>[a.id,a]));
+      const byConsultant=new Map(plans.map(p=>[p.consultant_id,p]));
+      const result=targets.map(person=>{
+        const plan=byConsultant.get(person.id)||null;
+        const mine=plan?items.filter(i=>i.plan_id===plan.id):[];
+        const list=mine.map(i=>archById.get(i.architect_id)).filter(Boolean)
+          .map(a=>({id:a.id,name:a.architect_name,city:a.city,is_prospect:!!a.is_prospect}));
+        const prospects=list.filter(a=>a.is_prospect).length;
+        return {
+          consultant_id:person.id,
+          consultant_name:person.full_name,
+          consultant_slug:plan?plan.consultant_slug:null,
+          plan:plan?{id:plan.id,city:plan.city,planned_date:plan.planned_date,status:plan.status,result_notes:plan.result_notes}:null,
+          filled:!!(plan&&plan.city&&list.length>0),
+          incomplete_no_prospect:list.length>0&&prospects===0,
+          counts:{total:list.length,prospects,relationships:list.length-prospects},
+          architects:list
+        };
+      });
+      return reply(res,200,{month,plans:result});
     }
     if(view==='copilot-scores'){
       // M4: média da nota do atendimento (crm_copilot_analyses, Fase 2 do

@@ -49,6 +49,7 @@ function setup(options={}){
    if(options.failFirst&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
    if(options.failFirst){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
    else {assert.equal(request.mimetype,options.mime||'image/png');assert.equal(Object.hasOwn(request,'mime_type'),false)}
+   if(options.downloadResponse)return options.downloadResponse;
    const bytes=options.bytes||Buffer.from('image-binary');
    const data=bytes.toString('base64');
    return json(200,options.dataUrl?{media:{base64:'data:'+options.mime+';base64,'+data}}:{data});
@@ -168,6 +169,26 @@ test('vídeo JSON acima do limite com tamanho subestimado recebe erro de tamanho
   const x=res();await handler(req(),x);
   assert.equal(x.code,413);
   assert.deepEqual(x.body,{error:'media_too_large'});
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
+
+test('vídeo binário acima do limite anunciado é recusado antes de ler o corpo',async()=>{
+ let reads=0,cancellations=0;
+ const downloadResponse={
+  ok:true,status:200,headers:new Headers({
+   'content-type':'video/mp4','content-length':String(12*1024*1024+1)
+  }),
+  body:{async cancel(){cancellations++}},
+  async arrayBuffer(){reads++;throw new Error('Demora simulada na leitura')}
+ };
+ const h=setup({kind:'video',mime:'video/mp4',fileLength:8*1024*1024,downloadResponse});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,413);
+  assert.deepEqual(x.body,{error:'media_too_large'});
+  assert.equal(reads,0);
+  assert.equal(cancellations,1);
   assert.equal(h.downloads,1);
  }finally{h.restore()}
 });
