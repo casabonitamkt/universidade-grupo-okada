@@ -273,11 +273,13 @@ test('o cartão de retornos conserva os totais somente na data do relatório com
   const loader=script.slice(script.indexOf('async function loadDayExecution'),script.indexOf('function renderDayExecutionDetails'));
   const execution=script.slice(script.indexOf('function renderDayExecution(owner'),script.indexOf('function renderDayWorkload'));
   const team=script.slice(script.indexOf('function renderTeamDay()'),script.indexOf('const calendarToday='));
+  const calendarToday=script.split('\n').find(line=>line.startsWith('const calendarToday='));
   const days=['2026-12-17','2026-12-18'];
   const task={id:'fixture-return',owner_consultant_id:'fixture-owner',scheduled_on:days[0],completed_at:'2026-12-17T22:00:00Z'};
   const responses=[
     {day:days[0],partial:false,tasks:[task]},
     {day:days[0],partial:true,tasks:[]},
+    {day:days[0],partial:false,tasks:[task]},
     {day:days[1],partial:true,tasks:[]},
     {day:days[1],partial:false,tasks:[]}
   ];
@@ -298,7 +300,7 @@ test('o cartão de retornos conserva os totais somente na data do relatório com
     const node=()=>({setAttribute(){},append(){}});
     const getTeamDayTasks=()=>[], businessLeads=()=>[], isMuseTest=()=>false;
     const countPendingContacts=()=>new Map(), renderDayWorkload=()=>{}, renderDayExecutionDetails=()=>{};
-    ${state}${loader}${execution}${team}
+    ${state}${loader}${execution}${team}${calendarToday}
     return {loadDayExecution};
   `);
   const report=run(async()=>responses.shift(),consultants,()=>retries++,$,TestDate);
@@ -310,11 +312,17 @@ test('o cartão de retornos conserva os totais somente na data do relatório com
   assert.equal(total.textContent,'1 de 1 · 100%');
   assert.match(note.textContent,/Exibindo os últimos dados carregados/);
 
+  const lateReport=report.loadDayExecution();
   now='2026-12-18T03:00:00Z';
+  await lateReport;
+  assert.equal(total.textContent,'—');
+  assert.match(note.textContent,/Não foi possível consultar os retornos/);
+  assert.equal(retries,2,'resposta completa da data anterior também precisa de nova consulta');
+
   await report.loadDayExecution();
   assert.equal(total.textContent,'—');
   assert.match(note.textContent,/Não foi possível consultar os retornos/);
-  assert.equal(retries,2);
+  assert.equal(retries,3);
   await report.loadDayExecution();
   assert.equal(total.textContent,'0 de 0 · 0%');
   assert.equal(note.textContent,'Nenhum retorno marcado para hoje.');
