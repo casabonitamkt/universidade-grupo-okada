@@ -388,6 +388,49 @@ test('Master limpa o histórico apenas quando a conversa sai da carteira selecio
   assert.deepEqual(controller.state(),[null,null,9]);
 });
 
+test('Master mostra a conversa aberta pelo Meu Dia mesmo com filtros antigos incompatíveis',async()=>{
+  const filters=new Map();
+  const $=id=>{
+    if(!filters.has(id))filters.set(id,{value:'',replaceChildren(){}});
+    return filters.get(id);
+  };
+  const leadA={id:'a',display_name:'Contato Alfa',owner_consultant_id:'carteira-a',stage:'novo'};
+  const leadB={id:'b',display_name:'Contato Beta',owner_consultant_id:'carteira-b',stage:'proposta',phone:'5500000000002'};
+  $('conversation-filter').value=leadA.owner_consultant_id;
+  $('conversation-stage').value=leadA.stage;
+  $('search').value='Alfa';
+  const search=html.slice(html.indexOf('function normalizeContactSearch('),html.indexOf('async function sessionToken('));
+  const select=html.slice(html.indexOf('async function selectLead('),html.indexOf('async function refreshConversation('));
+  const rendered=[],opened=[];
+  const open=new Function('$','leads','rendered','opened',`
+    let selectedLead=null,activeConversation=null,requestCounter=0;
+    const musePanel=null,mediaUrls=new Map();
+    const pauseMasterMedia=()=>{},setView=()=>{},renderConversationDetails=()=>{},node=()=>({});
+    const renderConversations=()=>rendered.push(filtered().map(lead=>lead.id));
+    const refreshConversation=async conversation=>opened.push(conversation.lead.id);
+    ${search}
+    ${select}
+    return selectLead;
+  `)($,[leadA,leadB],rendered,opened);
+
+  await open(leadB);
+  assert.equal($('conversation-filter').value,leadB.owner_consultant_id);
+  assert.equal($('conversation-stage').value,'');
+  assert.equal($('search').value,'');
+  assert.deepEqual(rendered.at(-1),[leadB.id]);
+  assert.deepEqual(opened,[leadB.id]);
+
+  $('conversation-stage').value=leadA.stage;
+  $('search').value='+55 (00) 00000-0002';
+  await open(leadB);
+  assert.equal($('conversation-stage').value,'');
+  assert.equal($('search').value,'+55 (00) 00000-0002');
+  assert.deepEqual(rendered.at(-1),[leadB.id]);
+  $('conversation-stage').value=leadB.stage;
+  await open(leadB);
+  assert.equal($('conversation-stage').value,leadB.stage);
+});
+
 test('Master atualiza a carteira e a etapa da conversa aberta sem reconstruir o histórico',async()=>{
   const start=html.indexOf('function renderConversationTeam(');
   const end=html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",start);

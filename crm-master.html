@@ -1986,6 +1986,10 @@ async function selectLead(lead){
   for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
   const filter=$('conversation-filter');
   if(filter.value&&filter.value!==lead.owner_consultant_id)filter.value=lead.owner_consultant_id||'';
+  const stage=$('conversation-stage');
+  if(stage.value&&stage.value!==lead.stage)stage.value='';
+  const search=$('search');
+  if(search.value&&!filtered().some(contact=>contact.id===lead.id))search.value='';
   selectedLead=lead.id;setView('conversations');renderConversations();
   renderConversationDetails(lead);
   $('messages').replaceChildren(node('p','Carregando histórico...','empty'));
