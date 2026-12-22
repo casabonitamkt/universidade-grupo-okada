@@ -1911,6 +1911,14 @@ function renderConversations(){
   const owner=$('conversation-filter').value;
   const current=selectedLead&&leads.find(lead=>lead.id===selectedLead);
   if(selectedLead&&(!current||(owner&&current.owner_consultant_id!==owner)))clearMasterConversation();
+  else if(current&&activeConversation?.lead.id===current.id&&activeConversation.lead!==current){
+    const previous=activeConversation.lead;
+    activeConversation.lead=current;
+    renderConversationDetails(current);
+    if(activeConversation.history&&(current.stage!==previous.stage||current.source!==previous.source)){
+      renderConversationReview(current,activeConversation.history);
+    }
+  }
   renderConversationTeam();
   const matches=filtered();$('conversation-count').textContent=matches.length;
   const now=Date.now();
@@ -1949,6 +1957,15 @@ function clearMasterConversation(){
   $('conversation-next-contact').replaceChildren();
   $('conversation-live').hidden=true;
 }
+function renderConversationDetails(lead){
+  $('conversation-title').textContent=clientName(lead);
+  $('conversation-meta').textContent=consultantName(lead.owner_consultant_id)+' · '+(lead.phone||'Sem telefone')+' · '+(labels[lead.stage]||'Novo contato')+(lead.source==='muse'?' · Qualificado pela Muse':'')+(lead.is_builder?' · Construtora':'');
+  renderCrmReturnStatus($('conversation-next-contact'),lead);
+}
+function renderConversationReview(lead,history){
+  renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage,masterCopilotConfig||undefined);
+  $('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
+}
 async function selectLead(lead){
   musePanel?.reset();
   pauseMasterMedia();
@@ -1956,12 +1973,10 @@ async function selectLead(lead){
   const filter=$('conversation-filter');
   if(filter.value&&filter.value!==lead.owner_consultant_id)filter.value=lead.owner_consultant_id||'';
   selectedLead=lead.id;setView('conversations');renderConversations();
-  $('conversation-title').textContent=clientName(lead);
-  $('conversation-meta').textContent=consultantName(lead.owner_consultant_id)+' · '+(lead.phone||'Sem telefone')+' · '+(labels[lead.stage]||'Novo contato')+(lead.source==='muse'?' · Qualificado pela Muse':'')+(lead.is_builder?' · Construtora':'');
-  renderCrmReturnStatus($('conversation-next-contact'),lead);
+  renderConversationDetails(lead);
   $('messages').replaceChildren(node('p','Carregando histórico...','empty'));
   $('crm-checklist-panel').hidden=true;
-  const conversation={lead,req:++requestCounter,pending:false,historyKey:null,nodes:new Map()};
+  const conversation={lead,req:++requestCounter,pending:false,history:null,historyKey:null,nodes:new Map()};
   activeConversation=conversation;
   $('conversation-live').hidden=false;
   $('conversation-live').textContent='Consultando mensagens…';
@@ -1970,11 +1985,13 @@ async function selectLead(lead){
 async function refreshConversation(conversation){
   if(conversation.pending)return;
   conversation.pending=true;
-  const {lead,req}=conversation;
-  if(selectedLead===lead.id&&view==='conversations')void musePanel?.load(lead);
+  const {id}=conversation.lead;
+  const {req}=conversation;
+  if(selectedLead===id&&view==='conversations')void musePanel?.load(conversation.lead);
   try{
-    const result=await api('/api/crm-master?view=messages&lead_id='+encodeURIComponent(lead.id));
-    if(req!==requestCounter||selectedLead!==lead.id)return;
+    const result=await api('/api/crm-master?view=messages&lead_id='+encodeURIComponent(id));
+    if(req!==requestCounter||selectedLead!==id)return;
+    const {lead}=conversation;
     const history=result.messages||[];
     $('conversation-live').textContent='Atualização automática a cada 15 s · última consulta às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'});
     const historyKey=JSON.stringify(history);
@@ -1991,8 +2008,7 @@ async function refreshConversation(conversation){
     const messages=$('messages');
     const atBottom=conversation.historyKey===null||messages.scrollHeight-messages.scrollTop-messages.clientHeight<40;
     const nextNodes=new Map();
-    renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage,masterCopilotConfig||undefined);
-    $('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
+    renderConversationReview(lead,history);
     const nodes=history.map(m=>{
       const key=JSON.stringify(m);
       const previous=conversation.nodes.get(key);
@@ -2023,6 +2039,7 @@ async function refreshConversation(conversation){
     });
     if(atBottom)messages.scrollTop=messages.scrollHeight;
     conversation.nodes=nextNodes;
+    conversation.history=history;
     conversation.historyKey=historyKey;
   }catch(e){
     if(req!==requestCounter)return;

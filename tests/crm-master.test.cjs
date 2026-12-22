@@ -388,6 +388,62 @@ test('Master limpa o histórico apenas quando a conversa sai da carteira selecio
   assert.deepEqual(controller.state(),[null,null,9]);
 });
 
+test('Master atualiza a carteira e a etapa da conversa aberta sem reconstruir o histórico',async()=>{
+  const start=html.indexOf('function renderConversationTeam(');
+  const end=html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",start);
+  const source=html.slice(start,end);
+  const history=[{id:'media',kind:'video',direction:'entrada'}];
+  const mediaCard={querySelectorAll(){throw new Error('A atualização pausou a mídia aberta');}};
+  const thread={
+    children:[mediaCard],scrollHeight:120,scrollTop:20,clientHeight:30,
+    insertBefore(){throw new Error('A atualização recriou o histórico');},
+    replaceChildren(){throw new Error('A atualização limpou o histórico');},
+  };
+  const elements=new Map([['messages',thread]]);
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{value:'',replaceChildren(){}});
+    return elements.get(id);
+  };
+  let resolveHistory;
+  const api=()=>new Promise(resolve=>{resolveHistory=resolve;});
+  const createRuntime=new Function('$','api','history','mediaCard','id',`
+    const consultants=[{id:'a',full_name:'Consultora A'},{id:'b',full_name:'Consultora B'}];
+    const original={id,display_name:'Cliente fictício',owner_consultant_id:'a',stage:'novo'};
+    let leads=[original],selectedLead=id,requestCounter=1;
+    const view='conversations',masterCopilotConfig=null,musePanel=null;
+    const labels={novo:'Novo contato',proposta:'Proposta'};
+    const node=()=>({setAttribute(){},append(){}});
+    const filtered=()=>leads;
+    const consultantName=owner=>consultants.find(item=>item.id===owner).full_name;
+    const leadActivity=lead=>lead.last_message_at;
+    const isMuseTest=()=>false;
+    const renderCrmReturnStatus=(element,lead)=>{element.textContent=lead.next_contact_on;};
+    const renderCrmChecklist=(element,_history,_summary,stage)=>{element.textContent=stage;};
+    ${source}
+    const conversation={lead:original,req:1,pending:false,history,historyKey:JSON.stringify(history),nodes:new Map([[JSON.stringify(history[0]),mediaCard]])};
+    activeConversation=conversation;
+    return {
+      refresh(){return refreshConversation(conversation);},
+      updateSummary(){
+        leads=[{...original,owner_consultant_id:'b',stage:'proposta',next_contact_on:'2027-01-05'}];
+        renderConversations();
+      }
+    };
+  `);
+  const runtime=createRuntime($,api,history,mediaCard,LEAD);
+  const pending=runtime.refresh();
+  runtime.updateSummary();
+  assert.equal($('crm-checklist').textContent,'proposta');
+  resolveHistory({messages:history});
+  await pending;
+
+  assert.equal($('conversation-meta').textContent,'Consultora B · Sem telefone · Proposta');
+  assert.equal($('conversation-next-contact').textContent,'2027-01-05');
+  assert.equal($('crm-checklist').textContent,'proposta');
+  assert.equal(thread.children[0],mediaCard);
+  assert.equal(thread.scrollTop,20);
+});
+
 test('Master descarta o resumo antigo sem interferir na consulta da nova sessão',async()=>{
   const helpers=html.slice(html.indexOf('function pauseMasterMedia('),html.indexOf('async function selectLead('));
   const loader=html.slice(html.indexOf('function clearMasterSession(){'),html.indexOf('// ===== Metas mensais'));
