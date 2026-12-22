@@ -1077,8 +1077,9 @@ test('ignora o telefone do cabeçalho anterior durante a troca mesmo sem mensage
   const title={getAttribute:()=>displayed.label};
   const header={querySelector:()=>title,querySelectorAll:()=>[{getAttribute:()=>`tel:+${displayed.phone}`}]};
   const main={querySelector:()=>header,querySelectorAll:()=>[]};
-  const rowFor=contact=>({getAttribute:()=>null,querySelectorAll:selector=>selector==='[title]'?[{getAttribute:()=>contact.label}]:[]});
-  const firstRow=rowFor(first),secondRow=rowFor(second);
+  const rowFor=(contact,id)=>({getAttribute:key=>key==='data-jid'?id:null,
+    querySelectorAll:selector=>selector==='[title]'?[{getAttribute:()=>contact.label}]:[]});
+  const firstRow=rowFor(first,'100000000001@lid'),secondRow=rowFor(second,'100000000002@lid');
   let selected=[firstRow];
   let handle;
   const context=vm.createContext({
@@ -1098,6 +1099,15 @@ test('ignora o telefone do cabeçalho anterior durante a troca mesmo sem mensage
   }
   displayed=second;
   assert.equal(read().phone,second.phone);
+
+  first.label=second.label='Contato fictício';
+  assert.equal(read().phone,second.phone);
+  selected=[firstRow];
+  const sameName=read();
+  assert.equal(sameName.reason,'changing');
+  assert.equal(sameName.phone,undefined);
+  displayed=first;
+  assert.equal(read().phone,first.phone);
 });
 
 test('acompanha o contato confirmado pelo nome e descarta a sugestão ao trocar de conversa', verifyNameConfirmation);

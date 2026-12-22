@@ -104,8 +104,16 @@ function readActiveChat(){
     if(phones.size||privateIds.length)return {reason:'ambiguous'};
     return {reason:'no-phone',label};
   }
-  if(remoteKeys.length)matchedHistory={label,row,ids:new Set(remoteKeys),rowKeys:new Set(rowKeys)};
-  return {phone:[...phones][0],...(rowMatches||selected.length===0?{label}:{})};
+  const [phone]=phones;
+  // An empty conversation can still show the previous phone in its header.
+  if(!remoteKeys.length&&rowIdentityChanged&&matchedHistory.phone===phone&&
+    !rowIds.some(id=>phoneFromChatId(id)===phone)){
+    return {reason:'changing'};
+  }
+  if(remoteKeys.length||(rowKeys.length&&(selectionChanged||!matchedHistory?.ids.size))){
+    matchedHistory={label,row,phone,ids:new Set(remoteKeys),rowKeys:new Set(rowKeys)};
+  }
+  return {phone,...(rowMatches||selected.length===0?{label}:{})};
 }
 
 // Retain a verified number only for the current visible selection.
