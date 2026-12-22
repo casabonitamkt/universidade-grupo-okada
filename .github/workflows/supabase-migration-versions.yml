@@ -5,6 +5,7 @@ on:
       - 'supabase/migrations/**'
       - 'tests/supabase-migration-versions.test.cjs'
       - 'tests/crm-homologation-foundation.sql'
+      - 'tests/crm-homologation-copilot.sql'
       - 'tests/crm-homologation-muse.sql'
       - 'tests/crm-homologation-role-setup.sql'
       - 'tests/crm-homologation-role.sql'
@@ -13,6 +14,7 @@ on:
       - 'tests/fixtures/20261030122150_crm_pilot_secure_outbound_outbox.sql'
       - 'tests/fixtures/20261030122659_crm_pilot_media_private_metadata.sql'
       - 'migrations/2026-11-25-crm-agenda-retornos.sql'
+      - 'migrations/2026-11-27-crm-feedback-copiloto.sql'
       - 'migrations/2026-12-01-crm-execucao-retornos.sql'
       - 'tests/consultant-coexistence.test.cjs'
       - 'lib/consultant-coexistence.cjs'
@@ -75,3 +77,14 @@ jobs:
           psql "$PGURL" -v ON_ERROR_STOP=1 -c "ALTER TYPE public.app_role ADD VALUE 'arquiteto'"
           psql "$PGURL" -v ON_ERROR_STOP=1 -f "$migration"
           psql "$PGURL" -f tests/crm-homologation-role.sql
+      - name: Replay Copilot feedback, generation and analysis
+        env:
+          PGURL: postgresql://postgres:fixture@127.0.0.1:5432/postgres
+        run: |
+          migration=supabase/migrations/20261216090000_crm_copilot_config.sql
+          log="$RUNNER_TEMP/crm-copilot.log"
+          if psql "$PGURL" -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -f "$migration" > "$log" 2>&1; then
+            exit 1
+          fi
+          grep -q '42P01.*crm_copilot_tip_feedback' "$log"
+          psql "$PGURL" -f tests/crm-homologation-copilot.sql
