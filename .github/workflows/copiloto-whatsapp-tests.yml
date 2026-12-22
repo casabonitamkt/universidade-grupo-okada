@@ -4,6 +4,8 @@ on:
     paths:
       - 'extensions/copiloto-whatsapp/**'
       - 'tests/copiloto-whatsapp-selection.test.cjs'
+      - 'tests/copiloto-whatsapp-rascunho.test.cjs'
+      - 'tests/copiloto-whatsapp-registro.test.cjs'
       - '.github/workflows/copiloto-whatsapp-tests.yml'
 permissions:
   contents: read
@@ -15,4 +17,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/copiloto-whatsapp-selection.test.cjs
+      - run: node --test tests/copiloto-whatsapp-selection.test.cjs tests/copiloto-whatsapp-rascunho.test.cjs tests/copiloto-whatsapp-registro.test.cjs

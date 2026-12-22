@@ -618,18 +618,22 @@ async function readWhatsAppMessages(contactId){
 // copied: drop it as soon as the followed conversation shows a new
 // incoming message, without waiting for the CRM history to synchronize.
 async function invalidateStaleDrafts(){
+  const active=session;
   const contactId=$('contact').value;
-  if(!session||!contactId)return;
-  if(draftActivity?.contactId===contactId){
+  if(!active||!contactId)return;
+  const isCurrent=()=>session===active&&$('contact').value===contactId;
+  const checkedDraft=draftActivity;
+  const checkedLiveAdvice=liveActivity;
+  if(checkedDraft?.contactId===contactId){
     const current=await readFollowedActivity(contactId)??await readManuallyLinkedActivity(contactId);
-    if(current&&activityHasNewIncoming(draftActivity.activity,current)){
+    if(isCurrent()&&draftActivity===checkedDraft&&activityHasNewIncoming(checkedDraft.activity,current)){
       clearResult();
       $('status').textContent='Rascunho descartado: chegou uma mensagem nova nesta conversa. Gere uma nova orientação.';
     }
   }
-  if(liveActivity?.contactId===contactId){
+  if(isCurrent()&&checkedLiveAdvice?.contactId===contactId&&liveActivity===checkedLiveAdvice){
     const current=await readFollowedActivity(contactId);
-    if(current&&activityHasNewIncoming(liveActivity.activity,current)){
+    if(isCurrent()&&liveActivity===checkedLiveAdvice&&activityHasNewIncoming(checkedLiveAdvice.activity,current)){
       clearLiveAdvice();
       $('live-status').textContent='Sugestão descartada: chegou uma mensagem nova nesta conversa. Aguarde a sugestão atualizada.';
     }

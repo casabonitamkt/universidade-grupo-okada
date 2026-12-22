@@ -176,6 +176,63 @@ test('briefing answers the substantive client message instead of reopening gener
 
 // ---------- panel.js: wiring of the two fixes ----------
 
+function invalidationHarness(){
+  const panel=read('panel.js');
+  const start=panel.indexOf('async function invalidateStaleDrafts(');
+  const end=panel.indexOf('\n}',start)+2;
+  assert.ok(start>=0&&end>start);
+  const statuses={contact:{value:'contato-a'},status:{},'live-status':{}};
+  const reads=[];
+  const context=vm.createContext({
+    session:{userId:'conta-ficticia'},
+    draftActivity:null,
+    liveActivity:null,
+    $:id=>statuses[id],
+    readFollowedActivity:()=>new Promise(resolve=>reads.push(resolve)),
+    readManuallyLinkedActivity:async()=>null,
+    activityHasNewIncoming:loadGuards().activityHasNewIncoming,
+    clearResult(){context.draftActivity=null;},
+    clearLiveAdvice(){context.liveActivity=null;},
+  });
+  vm.runInContext(panel.slice(start,end),context);
+  return {context,statuses,reads};
+}
+
+test('verificação antiga não descarta o rascunho da conversa selecionada depois',async()=>{
+  const {context,statuses,reads}=invalidationHarness();
+  context.draftActivity={contactId:'contato-a',activity:{incoming:1,lastIncomingId:'a1'}};
+  const finding=context.invalidateStaleDrafts();
+
+  statuses.contact.value='contato-b';
+  const current={contactId:'contato-b',activity:{incoming:1,lastIncomingId:'b1'}};
+  context.draftActivity=current;
+  reads[0]({incoming:2,lastIncomingId:'a2'});
+  await finding;
+
+  assert.equal(context.draftActivity,current);
+  assert.equal(statuses.status.textContent,undefined);
+});
+
+test('verificação antiga não descarta uma nova sugestão ao vivo do mesmo contato',async()=>{
+  const {context,statuses,reads}=invalidationHarness();
+  context.liveActivity={contactId:'contato-a',activity:{incoming:1,lastIncomingId:'a1'}};
+  const finding=context.invalidateStaleDrafts();
+
+  const current={contactId:'contato-a',activity:{incoming:1,lastIncomingId:'a2'}};
+  context.liveActivity=current;
+  reads[0]({incoming:2,lastIncomingId:'a3'});
+  await finding;
+
+  assert.equal(context.liveActivity,current);
+  assert.equal(statuses['live-status'].textContent,undefined);
+
+  const nextCheck=context.invalidateStaleDrafts();
+  reads[1]({incoming:2,lastIncomingId:'a3'});
+  await nextCheck;
+  assert.equal(context.liveActivity,null);
+  assert.match(statuses['live-status'].textContent,/Sugestão descartada/);
+});
+
 test('panel blocks the copy and discards drafts when the conversation moves on', () => {
   const panel = read('panel.js');
   assert.match(panel, /okada-conversation-messages/);
