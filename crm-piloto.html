@@ -896,6 +896,12 @@
           <div class="field">
             <button id="toggle-builder" type="button" class="panel-button" aria-pressed="false">Marcar como construtora</button>
           </div>
+          <div class="field" id="attack-position-field" hidden>
+            <label for="lead-attack-position">Posição na ordem de ataque (só construtoras)</label>
+            <input id="lead-attack-position" type="number" min="1" step="1" inputmode="numeric" placeholder="Ex.: 1 = próxima da fila">
+            <p class="small-note">Define a ordem desta construtora na lista “Thiago · Construtoras” do Master. Deixe vazio para ficar sem posição: ela vai para o fim da lista, em ordem alfabética.</p>
+            <button id="save-attack-position" type="button" class="panel-button">Salvar posição de ataque</button>
+          </div>
           <p class="small-note" id="action-status" role="status"></p>
           <p class="small-note">Use o campo “Enviar mensagem” para registrar o envio no histórico. A sincronização de envios pelo aplicativo está em validação.</p>
         </section>
@@ -4004,6 +4010,11 @@ function showBuilderLabel(lead){
   const toggle=el('toggle-builder');
   toggle.textContent=lead.is_builder?'Remover marcação de construtora':'Marcar como construtora';
   toggle.setAttribute('aria-pressed',String(Boolean(lead.is_builder)));
+  const field=el('attack-position-field');
+  if(field){
+    field.hidden=!lead.is_builder;
+    el('lead-attack-position').value=lead.attack_position??'';
+  }
 }
 async function refreshBuilderReport(){
   const request=++builderReportRequest;
@@ -4122,12 +4133,12 @@ async function updateLeadFields(changes){
   const id=selected;
   const savingReturn=Object.hasOwn(changes,'next_contact_on');
   const status=el(savingReturn?'return-editor-status':'action-status');
-  const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder'),el('save-loss')];
+  const buttons=[el('save-notes'),el('lead-stage'),el('save-next-contact'),el('toggle-builder'),el('save-attack-position'),el('save-loss')];
   buttons.forEach(b=>b.disabled=true);
   status.textContent='Salvando...';
   try{
     const {data,error}=await sb.from('crm_pilot_leads').update(changes)
-      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,proposal_value,sale_value,value_source,external_order_ref').single();
+      .eq('id',id).select('id,stage,notes,next_contact_on,next_contact_action,is_builder,attack_position,loss_reason,loss_note,proposal_value,sale_value,value_source,external_order_ref').single();
     if(error)throw error;
     if(!data || selected!==id)return;
     const current=leads.find(l=>l.id===id);
@@ -4610,7 +4621,7 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,loss_reason,loss_note,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
+      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,attack_position,loss_reason,loss_note,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
       .eq('owner_consultant_id',owner)
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
@@ -4705,9 +4716,16 @@ async function load(){
     }
     // Arquiteto orçamentista (Thiago, desde 19/12/2026) não tem mais acesso
     // a clientes: a área dele é a página de frentes (construtoras/licitações).
+    // Exceção temporária (Bruno, 21/12/2026): enquanto profiles.pilot_test_until
+    // estiver no futuro, ele entra no piloto SÓ para a sessão do teste do
+    // Copiloto — e a RLS o limita aos leads de teste dele (is_test = true).
+    // Vencido o prazo, o redirecionamento volta sozinho.
     try{
-      const {data:profile}=await sb.from('profiles').select('role').eq('id',user.id).single();
-      if(profile?.role==='arquiteto'){window.location.replace('/arquiteto-tarefas.html');return;}
+      const {data:profile}=await sb.from('profiles').select('role,pilot_test_until').eq('id',user.id).single();
+      if(profile?.role==='arquiteto'){
+        const testUntil=profile.pilot_test_until?Date.parse(profile.pilot_test_until):NaN;
+        if(!(testUntil>Date.now())){window.location.replace('/arquiteto-tarefas.html');return;}
+      }
     }catch{/* se a leitura do perfil falhar, segue o fluxo normal */}
     renderLeads(await loadConsultantLeads(user.id));
     void loadMyGoals(user.id);
@@ -4846,6 +4864,15 @@ el('save-notes').addEventListener('click',()=>updateLeadFields({notes:el('lead-n
 el('toggle-builder').addEventListener('click',()=>{
   const lead=leads.find(item=>item.id===selected);
   if(lead)return updateLeadFields({is_builder:!lead.is_builder});
+});
+el('save-attack-position').addEventListener('click',()=>{
+  const raw=el('lead-attack-position').value.trim();
+  const position=raw===''?null:Number(raw);
+  if(position!==null&&(!Number.isInteger(position)||position<1)){
+    el('action-status').textContent='Posição inválida: use um número inteiro a partir de 1, ou deixe o campo vazio para tirar a posição.';
+    return;
+  }
+  return updateLeadFields({attack_position:position});
 });
 el('save-next-contact').addEventListener('click',()=>{
   const date=el('next-contact-on').value;
