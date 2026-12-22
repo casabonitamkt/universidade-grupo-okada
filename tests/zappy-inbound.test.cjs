@@ -443,7 +443,7 @@ test('parseInstanceRoutes: entradas inválidas são ignoradas sem derrubar a leg
 });
 
 // Executa o handler com env/fetch controlados e devolve o que foi observado.
-async function runHandler(t, { env, event, secret }) {
+async function runHandler(t, { env, event, secret, origin = 'juliana' }) {
   const handler = require('../api/zappy-inbound.js');
   const previous = {};
   for (const key of [...Object.keys(env), 'BRIDGE_WHATSAPP_ENABLED', 'BRIDGE_TEST_PHONES', 'ZAPPY_API_KEY']) {
@@ -459,8 +459,9 @@ async function runHandler(t, { env, event, secret }) {
   const leadInserts = [];
   const messageInserts = [];
   const infoLogs = [];
+  const warningLogs = [];
   t.mock.method(console, 'info', (name, details) => infoLogs.push({ name, ...details }));
-  t.mock.method(console, 'warn', () => {});
+  t.mock.method(console, 'warn', (name, details) => warningLogs.push({ name, ...details }));
   t.mock.method(console, 'error', () => {});
   t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(String(input));
@@ -481,7 +482,7 @@ async function runHandler(t, { env, event, secret }) {
   const raw = Buffer.from(JSON.stringify(event));
   const signature = 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex');
   const req = {
-    method: 'POST', url: '/api/zappy-inbound?origem=juliana',
+    method: 'POST', url: '/api/zappy-inbound?origem=' + origin,
     headers: { 'x-webhook-signature': signature, 'content-length': String(raw.length) },
     async *[Symbol.asyncIterator]() { yield raw; }
   };
@@ -492,7 +493,7 @@ async function runHandler(t, { env, event, secret }) {
     end() { return this; }
   };
   await handler(req, res);
-  return { res, calls, leadInserts, messageInserts, infoLogs };
+  return { res, calls, leadInserts, messageInserts, infoLogs, warningLogs };
 }
 
 const julianaEvent = () => {
@@ -500,6 +501,52 @@ const julianaEvent = () => {
   event.payload.instance_id = JULIANA_INSTANCE;
   return event;
 };
+
+for (const [status, expected, legacy] of [
+  ['connected', 'connected', true],
+  ['connecting', 'connecting', true],
+  ['disconnected', 'disconnected', false],
+  ['logged_out', 'logged_out', false],
+  ['banned', 'banned', false],
+  ['estado privado fictício', 'unknown', false],
+  [undefined, 'unknown', false]
+]) {
+  test('diagnostica o estado da conexão autenticada: ' + (status ?? 'ausente'), async t => {
+    const instanceId = legacy ? THIAGO_INSTANCE : JULIANA_INSTANCE;
+    const origin = legacy ? 'cima' : 'juliana';
+    const event = { event: 'connection.update', payload: {
+      instance_id: instanceId, status, diagnostic_fixture: 'conteúdo privado fictício'
+    } };
+    const { res, calls, infoLogs, warningLogs } = await runHandler(t, {
+      env: multiEnv(), event, origin, secret: legacy ? THIAGO_SECRET : JULIANA_SECRET
+    });
+    assert.equal(res.code, 204);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(warningLogs, []);
+    assert.deepEqual(infoLogs, [{
+      name: 'zappy_inbound_ignored_event', webhook_origin: origin, event_type: 'connection.update',
+      instance_route: legacy ? 'legacy' : 'consultant', connection_status: expected
+    }]);
+  });
+}
+
+for (const group of [true, false]) {
+  test(group ? 'descarte esperado de grupo fica como informação' : 'descarte individual continua como aviso', async t => {
+    const event = julianaEvent();
+    event.payload.message.is_group = group;
+    delete event.payload.message.id;
+    const { res, calls, infoLogs, warningLogs } = await runHandler(t, {
+      env: multiEnv(), event, secret: JULIANA_SECRET
+    });
+    assert.equal(res.code, 204);
+    assert.deepEqual(calls, []);
+    const logs = group ? infoLogs : warningLogs;
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].name, 'zappy_inbound_ignored_message');
+    assert.equal(logs[0].group, group);
+    assert.equal((group ? warningLogs : infoLogs).length, 0);
+  });
+}
 
 test('evento da Juliana é gravado para ELA, na loja real, com o segredo dela', async t => {
   const { res, leadInserts, messageInserts } = await runHandler(t, {
