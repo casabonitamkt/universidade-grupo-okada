@@ -9,11 +9,13 @@ on:
       - 'tests/crm-homologation-muse.sql'
       - 'tests/crm-homologation-role-setup.sql'
       - 'tests/crm-homologation-role.sql'
+      - 'tests/crm-homologation-thiago-counterpart.sql'
       - 'tests/fixtures/20261026194408_crm_zapi_piloto.sql'
       - 'tests/fixtures/20261030121800_crm_pilot_consultant_workflow.sql'
       - 'tests/fixtures/20261030122150_crm_pilot_secure_outbound_outbox.sql'
       - 'tests/fixtures/20261030122659_crm_pilot_media_private_metadata.sql'
       - 'migrations/2026-11-25-crm-agenda-retornos.sql'
+      - 'migrations/2026-11-25-crm-prospeccao-construtoras.sql'
       - 'migrations/2026-11-27-crm-feedback-copiloto.sql'
       - 'migrations/2026-12-01-crm-execucao-retornos.sql'
       - 'tests/consultant-coexistence.test.cjs'
@@ -88,3 +90,14 @@ jobs:
           fi
           grep -q '42P01.*crm_copilot_tip_feedback' "$log"
           psql "$PGURL" -f tests/crm-homologation-copilot.sql
+      - name: Replay the temporary Copilot session with two fictional Zappy contacts
+        env:
+          PGURL: postgresql://postgres:fixture@127.0.0.1:5432/postgres
+        run: |
+          migration=supabase/migrations/20261221120000_thiago_pilot_test_access.sql
+          log="$RUNNER_TEMP/crm-copilot-counterpart.log"
+          if psql "$PGURL" -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -f "$migration" > "$log" 2>&1; then
+            exit 1
+          fi
+          grep -q '42703.*is_test' "$log"
+          psql "$PGURL" -f tests/crm-homologation-thiago-counterpart.sql
