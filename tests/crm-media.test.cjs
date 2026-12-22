@@ -119,6 +119,18 @@ test('quando provedor rejeita mimetype, tenta uma vez com mime_type normalizado'
  try{const x=res();await handler(req(),x);assert.equal(x.code,200);assert.equal(x.headers['Content-Type'],'audio/ogg');assert.equal(h.downloads,2)}
  finally{h.restore()}
 });
+test('recusa de tamanho pela Zappy orienta o WhatsApp também após a tentativa de compatibilidade',async()=>{
+ for(const failFirst of [false,true]){
+  const downloadResponse=new Response('Detalhes fictícios do erro do provedor',{status:413});
+  const h=setup({kind:'video',mime:'video/mp4',fileLength:1024,failFirst,downloadResponse});
+  try{
+   const x=res();await handler(req(),x);
+   assert.equal(x.code,413);
+   assert.deepEqual(x.body,{error:'media_too_large'});
+   assert.equal(h.downloads,failFirst?2:1);
+  }finally{h.restore()}
+ }
+});
 test('vídeo maior que 4MB é transmitido em partes sem limite de resposta convencional',async()=>{
  const bytes=Buffer.alloc(5*1024*1024,0x5a);
  const h=setup({kind:'video',mime:'video/mp4',fileLength:bytes.length,bytes});
