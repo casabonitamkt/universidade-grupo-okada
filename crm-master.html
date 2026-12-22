@@ -1895,9 +1895,10 @@ function findConversationName(history){
   return names.size===1?[...names.values()][0]:null;
 }
 const conversationClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
-function hasRecentReply(lead,now){
-  const age=now-Date.parse(lead.last_message_at);
-  return lead.crm_last_message_direction==='saida'&&age>=0&&age<=5*60*1000;
+function recentReplyAt(lead,now){
+  const timestamp=Date.parse(lead.crm_last_commercial_message_at??lead.last_message_at);
+  const age=now-timestamp;
+  return lead.crm_last_message_direction==='saida'&&age>=0&&age<=5*60*1000?timestamp:null;
 }
 function renderConversations(){
   renderConversationTeam();
@@ -1910,8 +1911,9 @@ function renderConversations(){
     if(l.source==='muse')b.append(node('small','Lead qualificado pela Muse'));
     if(isMuseTest(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
     if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
-    const recent=hasRecentReply(l,now);
-    const timestamp=Date.parse(leadActivity(l));
+    const replyAt=recentReplyAt(l,now);
+    const recent=replyAt!==null;
+    const timestamp=replyAt??Date.parse(leadActivity(l));
     if(Number.isFinite(timestamp))b.append(node('small',(recent?'Respondido há pouco':l.source==='muse'&&!l.last_message_at?'Entrada da qualificação':'Última mensagem')+' · '+conversationClock.format(timestamp),recent?'recent-reply':undefined));
     b.onclick=()=>selectLead(l);return b;
   });

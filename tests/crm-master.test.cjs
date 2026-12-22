@@ -206,6 +206,34 @@ test('Master destaca proposta sem resposta pelo mesmo critério da fila do consu
   assert.deepEqual(rows.filter(row=>row.folders.includes('propostaSemResposta')).map(row=>row.lead),[proposal]);
 });
 
+test('Master usa a hora da resposta comercial no aviso Respondido há pouco',()=>{
+  const start=html.indexOf('const conversationClock=');
+  const end=html.indexOf('let activeConversation=',start);
+  assert.ok(start>=0&&end>start);
+  const rows=[
+    {id:'old-reply',last_message_at:'2026-12-21T14:59:10Z',crm_last_commercial_message_at:'2026-12-21T14:40:00Z'},
+    {id:'recent-reply',last_message_at:'2026-12-21T14:59:50Z',crm_last_commercial_message_at:'2026-12-21T14:57:00Z'},
+    {id:'legacy-reply',last_message_at:'2026-12-21T14:58:30Z'},
+  ].map(lead=>({...lead,source:'zapi',stage:'novo',crm_last_message_direction:'saida'}));
+  class TestDate extends Date{static now(){return Date.parse('2026-12-21T15:00:00Z');}}
+  const render=new Function('rows','Date',`
+    const list={replaceChildren(...items){this.children=items;}};
+    const $=()=>list,filtered=()=>rows,renderConversationTeam=()=>{},selectedLead=null;
+    const node=(tag,text,className)=>({tag,text,className,children:[],setAttribute(){},append(...items){this.children.push(...items);}});
+    const clientName=lead=>lead.id,consultantName=()=>'',labels={},hasClientName=()=>true;
+    const isMuseTest=()=>false,leadActivity=lead=>lead.last_message_at;
+    ${html.slice(start,end)}
+    renderConversations();
+    return list.children.map(card=>card.children.at(-1));
+  `);
+  const [old,recent,legacy]=render(rows,TestDate);
+  assert.match(old.text,/^Última mensagem/);
+  assert.equal(old.className,undefined);
+  assert.match(recent.text,/Respondido há pouco.*11:57:00/);
+  assert.equal(recent.className,'recent-reply');
+  assert.match(legacy.text,/Respondido há pouco.*11:58:30/);
+});
+
 test('Master mede respostas prioritárias pela última mensagem comercial e preserva a ordem de espera',async()=>{
   const base={stage:'negociacao',owner_consultant_id:THIAGO,last_message_at:'2026-12-19T14:58:00Z'};
   const row=(id,direction,event_at)=>({...base,id,crm_last_message_direction:direction,commercial_message:[{direction,event_at}]});
