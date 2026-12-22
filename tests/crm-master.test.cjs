@@ -273,6 +273,7 @@ test('o cartão de retornos conserva os totais somente na data do relatório com
   const loader=script.slice(script.indexOf('async function loadDayExecution'),script.indexOf('function renderDayExecutionDetails'));
   const execution=script.slice(script.indexOf('function renderDayExecution(owner'),script.indexOf('function renderDayWorkload'));
   const team=script.slice(script.indexOf('function renderTeamDay()'),script.indexOf('const calendarToday='));
+  const polling=script.slice(script.indexOf('setInterval(()=>{'),script.indexOf('function populateFilters()'));
   const calendarToday=script.split('\n').find(line=>line.startsWith('const calendarToday='));
   const days=['2026-12-17','2026-12-18'];
   const task={id:'fixture-return',owner_consultant_id:'fixture-owner',scheduled_on:days[0],completed_at:'2026-12-17T22:00:00Z'};
@@ -281,7 +282,8 @@ test('o cartão de retornos conserva os totais somente na data do relatório com
     {day:days[0],partial:true,tasks:[]},
     {day:days[0],partial:false,tasks:[task]},
     {day:days[1],partial:true,tasks:[]},
-    {day:days[1],partial:false,tasks:[]}
+    {day:days[1],partial:false,tasks:[]},
+    {day:days[1],partial:false,tasks:[{...task,scheduled_on:days[1],completed_at:'2026-12-18T03:00:00Z'}]}
   ];
   const consultants=[{id:'fixture-owner',full_name:'Consultora fictícia'}];
   const elements=new Map();
@@ -295,15 +297,18 @@ test('o cartão de retornos conserva os totais somente na data do relatório com
     static now(){return Date.parse(now);}
   }
   let retries=0;
-  const run=new Function('api','consultants','scheduleDayExecutionRetry','$','Date',`
+  let totalRequests=0;
+  let poll;
+  const document={hidden:false};
+  const run=new Function('api','consultants','scheduleDayExecutionRetry','$','Date','document','setInterval',`
     const view='team-day', dayFolder='todos', dayFolders={todos:'Pendências'}, leads=[], partial=false;
     const node=()=>({setAttribute(){},append(){}});
     const getTeamDayTasks=()=>[], businessLeads=()=>[], isMuseTest=()=>false;
     const countPendingContacts=()=>new Map(), renderDayWorkload=()=>{}, renderDayExecutionDetails=()=>{};
-    ${state}${loader}${execution}${team}${calendarToday}
+    ${state}${loader}${execution}${team}${calendarToday}${polling}
     return {loadDayExecution};
   `);
-  const report=run(async()=>responses.shift(),consultants,()=>retries++,$,TestDate);
+  const report=run(async()=>{totalRequests++;return responses.shift();},consultants,()=>retries++,$,TestDate,document,callback=>{poll=callback;});
   const total=$('day-execution-team-count');
   const note=$('day-execution-team-note');
   await report.loadDayExecution();
@@ -326,4 +331,15 @@ test('o cartão de retornos conserva os totais somente na data do relatório com
   await report.loadDayExecution();
   assert.equal(total.textContent,'0 de 0 · 0%');
   assert.equal(note.textContent,'Nenhum retorno marcado para hoje.');
+
+  const requestsBeforePoll=totalRequests;
+  document.hidden=true;
+  poll();
+  assert.equal(totalRequests,requestsBeforePoll);
+  document.hidden=false;
+  poll();
+  poll();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(totalRequests,requestsBeforePoll+1);
+  assert.equal(total.textContent,'1 de 1 · 100%');
 });

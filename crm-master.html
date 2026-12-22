@@ -997,6 +997,7 @@ let dayExecutionDay=null;
 let dayExecutionRequest=0;
 let dayExecutionNotice='Consultando os retornos do dia…';
 let dayExecutionFailed=false;
+let dayExecutionInFlight=false;
 let dayExecutionRetryTimer=null;
 let dayExecutionRetryCount=0;
 let marketingData=null,marketingRequest=0;
@@ -1390,11 +1391,13 @@ function scheduleDayExecutionRetry(){
   },6000);
 }
 async function loadDayExecution(){
+  if(dayExecutionInFlight||document.hidden)return;
+  dayExecutionInFlight=true;
   const request=++dayExecutionRequest;
   if(dayExecutionRetryTimer){clearTimeout(dayExecutionRetryTimer);dayExecutionRetryTimer=null;}
-  dayExecutionNotice='Consultando os retornos do dia…';
-  if(view==='team-day')renderTeamDay();
   try{
+    dayExecutionNotice='Consultando os retornos do dia…';
+    if(view==='team-day')renderTeamDay();
     const result=await api('/api/crm-master?view=return-execution');
     if(request!==dayExecutionRequest)return;
     if(result.day===calendarToday()&&!result.partial&&Array.isArray(result.tasks)){
@@ -1419,6 +1422,8 @@ async function loadDayExecution(){
       ?'Falha ao atualizar os retornos. Exibindo os últimos dados carregados; nova tentativa automática em instantes.'
       :'Falha ao consultar os retornos. Nova tentativa automática em instantes.';
     scheduleDayExecutionRetry();
+  }finally{
+    dayExecutionInFlight=false;
   }
   if(view==='team-day')renderTeamDay();
 }
@@ -2007,7 +2012,12 @@ async function refreshConversation(conversation){
   }finally{conversation.pending=false}
 }
 setInterval(()=>{
-  if(view!=='conversations'||document.hidden)return;
+  if(document.hidden)return;
+  if(view==='team-day'){
+    if(!dayExecutionRetryTimer)void loadDayExecution();
+    return;
+  }
+  if(view!=='conversations')return;
   void load();
   if(activeConversation)void refreshConversation(activeConversation);
 },15000);
