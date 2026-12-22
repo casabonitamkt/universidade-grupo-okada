@@ -109,6 +109,7 @@ tr:last-child td{border-bottom:0}
 .empty{color:#4C594D;padding:15px 0;font-size:12.5px}
 .badge{border:1px solid #D8E0D2;background:#EFF3E9;border-radius:99px;color:#3E5C3F;font-weight:700;padding:3px 9px;font-size:10.5px}
 .note{color:#4C594D;font-size:11.5px;margin-top:18px}
+details.note>summary{cursor:pointer;font-weight:600}
 .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
 select,input{background:#FFFFFF;color:var(--text);border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px;max-width:100%}
 /* Metas do mês na Visão geral: linhas suaves de progresso */
@@ -382,7 +383,7 @@ progress{accent-color:#486247}
 </aside>
 <main>
 <div class="page-head">
-  <div><span class="eyebrow">CASA BONITA & MÓVEIS MODERNOS · DIRETORIA</span><h1 id="page-title">CRM Master</h1><p class="sub" id="page-subtitle">Acompanhe os quatro consultores em um único painel.</p></div>
+  <div><span class="eyebrow">CASA BONITA & MÓVEIS MODERNOS · DIRETORIA</span><h1 id="page-title">CRM Master</h1><p class="sub" id="page-subtitle">Acompanhe as consultoras em um único painel.</p></div>
   <div class="page-actions">
     <a class="refresh" href="/crm-acesso.html">Acesso e notificações no celular</a>
     <a class="refresh" href="/crm-ajuda.html">Ajuda do CRM</a>
@@ -396,18 +397,18 @@ progress{accent-color:#486247}
 <div id="master-data" hidden>
 <section id="overview" class="section">
 <div class="cards">
-<article class="card"><span>Consultores cadastrados</span><strong id="kpi-consultants">—</strong><small>Até 4 posições comerciais</small></article>
-<article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos atribuídos</small></article>
+<article class="card"><span>Consultores cadastrados</span><strong id="kpi-consultants">—</strong><small>Consultoras comerciais ativas</small></article>
+<article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos reais, sem testes</small></article>
 <article class="card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
 <article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
-<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída; valor de vendas = soma, em R$, dos valores de venda desses leads. Cadastro e edição na seção Metas mensais.</p></article>
+<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><details class="note"><summary>Como estes números são calculados</summary><p style="margin:8px 0 0">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída; valor de vendas = soma, em R$, dos valores de venda desses leads. Cadastro e edição na seção Metas mensais.</p></details></article>
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
 </section>
 <section id="access" class="section" hidden></section>
-<section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
+<section id="consultants" class="section" hidden><h2>As consultoras</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
 <section id="conversations" class="section" hidden><div id="conversation-team" role="group" aria-label="Conversas por consultor"></div><div class="toolbar"><select id="conversation-filter" aria-label="Consultor das conversas"><option value="">Todos os consultores</option></select><select id="conversation-stage" aria-label="Etapa da conversa"><option value="">Todas as etapas</option></select><input id="search" type="search" placeholder="Buscar cliente ou telefone" aria-label="Buscar cliente"></div>
 <div class="conversation-layout"><article class="panel"><h2>Conversas <span class="badge" id="conversation-count">0</span></h2><p class="note">Atividade sincronizada a cada 15 s · horário de Brasília</p><div class="conversation-list" id="conversation-list"></div></article>
 <article class="panel"><h2 id="conversation-title">Histórico do cliente</h2><p class="sub" id="conversation-meta">Selecione uma conversa para acompanhar o atendimento.</p><p id="conversation-next-contact" class="note" hidden></p><section id="muse-qualification" class="crm-muse-panel" aria-label="Qualificação recebida da Muse" hidden></section><p class="note" id="conversation-live" role="status" hidden></p><div id="messages" class="messages" tabindex="0" aria-label="Mensagens da conversa"></div><details id="crm-checklist-panel" hidden><summary>Revisão do atendimento</summary><p id="crm-review-summary"></p><p class="note">Menções nas mensagens de texto do consultor no histórico exibido.</p><ul id="crm-checklist"></ul></details><p class="note">Acesso de supervisão somente leitura. O envio pelo CRM depende de um canal conectado à carteira do consultor. Mídias compatíveis podem ser abertas neste histórico.</p></article></div></section>
@@ -725,7 +726,7 @@ function setView(next){
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
   const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras','architect-visits':'Visitas mensais a arquitetos','thiago-builders':'Thiago · Construtoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
-  $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
+  $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe as consultoras em um único painel.';
   $('status').hidden=globalView;
   if(next==='global-listings')void loadListings();
   if(next==='global')void loadGlobalActivity();
@@ -1818,10 +1819,10 @@ function renderSummary(){
   if(view==='team-day')renderTeamDay();
   const commercial=businessLeads();
   const total=commercial.length,won=count(commercial,'ganho');
-  $('kpi-consultants').textContent=consultants.length+' / 4';
+  $('kpi-consultants').textContent=consultants.length;
   $('kpi-leads').textContent=total;
   $('kpi-unread').textContent=commercial.filter(unread).length;
-  $('kpi-proposals').textContent=count(commercial,'proposta');
+  $('kpi-proposals').textContent=commercial.filter(l=>['proposta','followup','negociacao','ganho'].includes(l.stage)).length;
   $('kpi-won').textContent=won;
   const newLeads=count(commercial,'novo');
   $('result-coverage').textContent=(partial?'Carteira parcial. ':'')+newLeads+' de '+total+
@@ -1844,7 +1845,7 @@ function renderSummary(){
   for(let i=0;i<4;i++){
     const c=consultants[i],own=c?commercial.filter(l=>l.owner_consultant_id===c.id):[];
     const name=c?.full_name||'Aguardando cadastro';
-    const row=node('tr');row.append(td(name),td(own.length),td(count(own,'proposta')),td(count(own,'ganho')),td(own.length?(100*count(own,'ganho')/own.length).toFixed(1).replace('.',',')+'%':'—'));overview.push(row);
+    const row=node('tr');row.append(td(name),td(own.length),td(own.filter(l=>['proposta','followup','negociacao','ganho'].includes(l.stage)).length),td(count(own,'ganho')),td(own.length?(100*count(own,'ganho')/own.length).toFixed(1).replace('.',',')+'%':'—'));overview.push(row);
     const consultantCell=td('');
     const consultantIdentity=node('div',null,'consultant-identity');
     consultantIdentity.append(node('strong',name));
@@ -2042,7 +2043,7 @@ async function load(){
     if(view==='global-listings')void loadListings();
     if(openGlobalOnEntry && !$('global-nav').hidden && view!==openGlobalOnEntry)setView(openGlobalOnEntry);
     openGlobalOnEntry=false;
-    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
+    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+businessLeads().length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){
     if(e.status===401||e.status===403){
       accessPanel?.reset();
