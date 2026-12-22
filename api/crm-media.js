@@ -46,6 +46,24 @@ function decodeMediaAnswer(payload){
   const buf=Buffer.from(raw,'base64');
   return buf.length?buf:null;
 }
+async function readBinaryMedia(body){
+  if(!body)return Buffer.alloc(0);
+  const reader=body.getReader();
+  const chunks=[];
+  let size=0;
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)return Buffer.concat(chunks,size);
+      size+=value.byteLength;
+      if(size>MAX_BYTES){
+        void reader.cancel().catch(()=>{});
+        return MEDIA_TOO_LARGE;
+      }
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock()}
+}
 const MIME={
   image:['image/jpeg','image/png','image/gif','image/webp'],
   audio:['audio/ogg','audio/mpeg','audio/mp4','audio/wav','audio/webm','audio/aac'],
@@ -139,16 +157,8 @@ module.exports=async function handler(req,res){
       void z.body?.cancel().catch(()=>{});
       return response(res,413,{error:'media_too_large'});
     }
-    let content;
-    if(isJson){
-      const result=await z.json();
-      content=decodeMediaAnswer(result);
-      if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
-    }else{
-      const arr=await z.arrayBuffer();
-      if(arr.byteLength>MAX_BYTES)return response(res,413,{error:'media_too_large'});
-      content=Buffer.from(arr);
-    }
+    const content=isJson?decodeMediaAnswer(await z.json()):await readBinaryMedia(z.body);
+    if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
     if(!content){
       console.error('crm_media_response_unrecognized',{kind:msg.kind,contentType:z.headers.get('content-type')?.split(';',1)[0]||'unknown'});
       return response(res,502,{error:'provider_response_unrecognized'});

@@ -193,6 +193,49 @@ test('vídeo binário acima do limite anunciado é recusado antes de ler o corpo
  }finally{h.restore()}
 });
 
+test('vídeo binário sem tamanho anunciado é recusado assim que ultrapassa o limite',async()=>{
+ let reads=0,cancellations=0;
+ const chunk=Buffer.alloc(6*1024*1024);
+ const stream=new ReadableStream({
+  pull(controller){
+   reads++;
+   if(reads<=2)controller.enqueue(chunk);
+   else if(reads===3)controller.enqueue(Uint8Array.of(0));
+   else controller.error(new Error('Falha simulada depois de entregar o limite'));
+  },
+  cancel(){cancellations++}
+ },{highWaterMark:0});
+ const downloadResponse=new Response(stream,{headers:{'content-type':'video/mp4'}});
+ const h=setup({kind:'video',mime:'video/mp4',fileLength:8*1024*1024,downloadResponse});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,413);
+  assert.deepEqual(x.body,{error:'media_too_large'});
+  assert.equal(reads,3);
+  assert.equal(cancellations,1);
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
+
+test('vídeo binário sem tamanho anunciado preserva o conteúdo no limite exato',async()=>{
+ const bytes=Buffer.alloc(12*1024*1024,0x5a);
+ const stream=new ReadableStream({start(controller){
+  controller.enqueue(bytes.subarray(0,bytes.length/2));
+  controller.enqueue(bytes.subarray(bytes.length/2));
+  controller.close();
+ }});
+ const downloadResponse=new Response(stream,{headers:{'content-type':'video/mp4'}});
+ const h=setup({kind:'video',mime:'video/mp4',fileLength:bytes.length,downloadResponse});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,200);
+  assert.equal(x.headers['Content-Type'],'video/mp4');
+  assert.deepEqual(x.body,bytes);
+  assert.ok(x.chunks.length>1);
+  assert.equal(h.downloads,1);
+ }finally{h.restore()}
+});
+
 const mediaViewers=[
  {file:'crm-piloto.html',name:'viewMedia',end:'function createMediaElement',user:owner,scope:[1,lead],help:/Abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Abra o arquivo no WhatsApp/,
   missingMedia:/Não foi possível abrir esta mídia no CRM. Confira o arquivo na conversa do WhatsApp/},
