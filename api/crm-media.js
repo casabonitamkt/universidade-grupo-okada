@@ -3,6 +3,7 @@
 // Acesso permitido apenas ao dono da conversa, validado com sessão do Supabase no servidor.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BYTES=12*1024*1024;
+const MEDIA_TOO_LARGE=Symbol('media_too_large');
 function response(res,status,data){
   res.setHeader('Cache-Control','private, no-store, max-age=0');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -39,11 +40,29 @@ function decodeMediaAnswer(payload){
     .find(v=>typeof v==='string'&&v.length>0);
   if(!candidate)return null;
   const raw=candidate.replace(/^data:[^,]*;base64,/i,'');
-  if(raw.length>Math.ceil(MAX_BYTES*4/3)+16||raw.length%4===1
-      ||!/^[A-Za-z0-9+/]*={0,2}$/.test(raw))return null;
+  if(raw.length>Math.ceil(MAX_BYTES*4/3)+16)return MEDIA_TOO_LARGE;
+  if(raw.length%4===1||!/^[A-Za-z0-9+/]*={0,2}$/.test(raw))return null;
+  if(Buffer.byteLength(raw,'base64')>MAX_BYTES)return MEDIA_TOO_LARGE;
   const buf=Buffer.from(raw,'base64');
-  if(buf.length===0||buf.length>MAX_BYTES)return null;
-  return buf;
+  return buf.length?buf:null;
+}
+async function readBinaryMedia(body){
+  if(!body)return Buffer.alloc(0);
+  const reader=body.getReader();
+  const chunks=[];
+  let size=0;
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)return Buffer.concat(chunks,size);
+      size+=value.byteLength;
+      if(size>MAX_BYTES){
+        void reader.cancel().catch(()=>{});
+        return MEDIA_TOO_LARGE;
+      }
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock()}
 }
 const MIME={
   image:['image/jpeg','image/png','image/gif','image/webp'],
@@ -126,22 +145,24 @@ module.exports=async function handler(req,res){
       // Compatibilidade com versões que esperam mime_type sem parâmetros de codec.
       z=await download({...common,media_type:msg.kind,mime_type:mime});
     }
+    if(z.status===413){
+      void z.body?.cancel().catch(()=>{});
+      return response(res,413,{error:'media_too_large'});
+    }
     if(!z.ok){
       // Não registrar corpo do provedor, URLs, chaves, telefones ou dados do cliente.
       console.error('crm_media_provider_failure',{status:z.status,kind:msg.kind,contract:'legacy_then_documented'});
       return response(res,502,{error:'provider_download_unavailable',provider_status:z.status});
     }
+    const isJson=z.headers.get('content-type')?.toLowerCase().startsWith('application/json');
+    const bodyLimit=isJson?Math.ceil(MAX_BYTES*4/3)+2048:MAX_BYTES;
     const len=Number(z.headers.get('content-length')||'0');
-    if(len>Math.ceil(MAX_BYTES*4/3)+2048)return response(res,413,{error:'media_too_large'});
-    let content;
-    if(z.headers.get('content-type')?.toLowerCase().startsWith('application/json')){
-      const result=await z.json();
-      content=decodeMediaAnswer(result);
-    }else{
-      const arr=await z.arrayBuffer();
-      if(arr.byteLength>MAX_BYTES)return response(res,413,{error:'media_too_large'});
-      content=Buffer.from(arr);
+    if(len>bodyLimit){
+      void z.body?.cancel().catch(()=>{});
+      return response(res,413,{error:'media_too_large'});
     }
+    const content=isJson?decodeMediaAnswer(await z.json()):await readBinaryMedia(z.body);
+    if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
     if(!content){
       console.error('crm_media_response_unrecognized',{kind:msg.kind,contentType:z.headers.get('content-type')?.split(';',1)[0]||'unknown'});
       return response(res,502,{error:'provider_response_unrecognized'});
