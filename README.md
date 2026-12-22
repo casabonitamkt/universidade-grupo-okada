@@ -270,9 +270,10 @@ Bruno; o aceite final é dela, no app). Plano completo:
   (cron de 1 min no `vercel.json` do pacote; com a flag desligada,
   responde 200 sem tocar na fila).
 - `api/consultant-coex-monitor.js` — monitor de silêncio: número ativo
-  com `last_echo_at` há mais de 48h em dia útil (America/Sao_Paulo) gera
-  alerta em `crm_consultant_alerts` (máx. 1/número/24h). Cron seg–sex
-  12:00 UTC (09:00 em SP) no `vercel.json` do pacote.
+  com último eco ou conexão há mais de 48h em dia útil (America/Sao_Paulo)
+  gera alerta em `crm_consultant_alerts` (máx. 1/número/24h). O contador
+  `unverified` indica canais ativos sem ID do número ou horário verificável.
+  Cron seg–sex 12:00 UTC (09:00 em SP) no `vercel.json` do pacote.
 - `tests/consultant-coexistence.test.cjs` — 12 cenários com Supabase
   falso em memória: flag desligada, messages, echoes + dedup,
   edit/revoke, history em lote + dedup cruzada, account_update, número

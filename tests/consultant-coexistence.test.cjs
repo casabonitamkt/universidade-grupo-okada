@@ -182,7 +182,7 @@ async function main() {
     assert.equal(await coex.maybeIngestConsultantEvent(delayedEvent, ENV_ON, delayedDeps), 'ingested_echoes');
     assert.equal(delayedDb.crm_consultant_messages[0].body, 'Echo atrasado');
     const status = await coex.checkSilence(delayedDeps, new Date('2026-12-16T15:00:00.000Z'));
-    assert.deepEqual(status, { checked: 1, stale: [], alerts: 0 });
+    assert.deepEqual(status, { checked: 1, stale: [], alerts: 0, unverified: 0 });
     assert.equal(channel.last_echo_at, '2026-12-16T12:00:00.000Z');
     console.log('ok 3b - echo atrasado preserva o indicador e entra no histórico');
   }
@@ -308,9 +308,30 @@ async function main() {
     coex.clearChannelCache();
     const wednesday = new Date('2026-12-16T15:00:00.000Z');
     const result = await coex.checkSilence(depsFor(dbWithoutEcho), wednesday);
-    assert.deepEqual(result, { checked: 3, stale: ['grasiele'], alerts: 1 });
+    assert.deepEqual(result, { checked: 3, stale: ['grasiele'], alerts: 1, unverified: 0 });
     assert.equal(dbWithoutEcho.crm_consultant_alerts[0].phone_number_id, GRASIELE_PNID);
     console.log('ok 9b - monitor sinaliza canal antigo sem primeiro echo');
+  }
+
+  // Canais ativos sem número cadastrado ou sem horário verificável não comprovam silêncio.
+  {
+    const dbUnverified = newDb();
+    const firstChannel = dbUnverified.crm_consultant_channels[0];
+    firstChannel.phone_number_id = null;
+    dbUnverified.crm_consultant_channels.push(
+      { ...firstChannel, id: 'without-time', consultant_slug: 'aline', phone_number_id: '111222333444556' },
+      { ...firstChannel, id: 'recent-connection', consultant_slug: 'juliana', phone_number_id: '111222333444557',
+        connected_at: '2026-12-16T12:00:00.000Z' },
+      { ...firstChannel, id: 'pending-channel', status: 'pending' },
+    );
+    coex.clearChannelCache();
+    const depsUnverified = depsFor(dbUnverified);
+    const wednesday = await coex.checkSilence(depsUnverified, new Date('2026-12-16T15:00:00.000Z'));
+    assert.deepEqual(wednesday, { checked: 4, stale: [], alerts: 0, unverified: 2 });
+    const saturday = await coex.checkSilence(depsUnverified, new Date('2026-12-19T15:00:00.000Z'));
+    assert.deepEqual(saturday, wednesday);
+    assert.equal(dbUnverified.crm_consultant_alerts.length, 0);
+    console.log('ok 9c - monitor conta canais ativos sem confirmação operacional');
   }
 
   // 10) Trava central: o módulo não tem nenhum caminho de envio.

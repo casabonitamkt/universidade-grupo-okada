@@ -40,7 +40,8 @@ module.exports = async function handler(req, res) {
   if (!coex.coexEnabled(env)) return json(res, 200, { checked: 0, stale: [], alerts: 0, disabled: true });
   try {
     const result = await coex.checkSilence({});
-    console.info('consultant_coex_monitor_result', 'stale=' + result.stale.length, 'alerts=' + result.alerts);
+    console.info('consultant_coex_monitor_result', 'stale=' + result.stale.length, 'alerts=' + result.alerts,
+      'unverified=' + result.unverified);
     return json(res, 200, result);
   } catch (error) {
     console.error('consultant_coex_monitor_failed', error?.code || 'unknown');
