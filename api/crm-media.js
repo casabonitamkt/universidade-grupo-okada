@@ -145,6 +145,10 @@ module.exports=async function handler(req,res){
       // Compatibilidade com versões que esperam mime_type sem parâmetros de codec.
       z=await download({...common,media_type:msg.kind,mime_type:mime});
     }
+    if(z.status===413){
+      void z.body?.cancel().catch(()=>{});
+      return response(res,413,{error:'media_too_large'});
+    }
     if(!z.ok){
       // Não registrar corpo do provedor, URLs, chaves, telefones ou dados do cliente.
       console.error('crm_media_provider_failure',{status:z.status,kind:msg.kind,contract:'legacy_then_documented'});

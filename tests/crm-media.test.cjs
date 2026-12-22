@@ -119,6 +119,18 @@ test('quando provedor rejeita mimetype, tenta uma vez com mime_type normalizado'
  try{const x=res();await handler(req(),x);assert.equal(x.code,200);assert.equal(x.headers['Content-Type'],'audio/ogg');assert.equal(h.downloads,2)}
  finally{h.restore()}
 });
+test('recusa de tamanho pela Zappy orienta o WhatsApp também após a tentativa de compatibilidade',async()=>{
+ for(const failFirst of [false,true]){
+  const downloadResponse=new Response('Detalhes fictícios do erro do provedor',{status:413});
+  const h=setup({kind:'video',mime:'video/mp4',fileLength:1024,failFirst,downloadResponse});
+  try{
+   const x=res();await handler(req(),x);
+   assert.equal(x.code,413);
+   assert.deepEqual(x.body,{error:'media_too_large'});
+   assert.equal(h.downloads,failFirst?2:1);
+  }finally{h.restore()}
+ }
+});
 test('vídeo maior que 4MB é transmitido em partes sem limite de resposta convencional',async()=>{
  const bytes=Buffer.alloc(5*1024*1024,0x5a);
  const h=setup({kind:'video',mime:'video/mp4',fileLength:bytes.length,bytes});
@@ -265,13 +277,15 @@ const mediaScenarios=[
   messageInstance:'instancia-adicional-ficticia',status:404,error:'media_not_found',downloads:0,hideRetry:true},
  {name:'remove o aviso ao reabrir a mídia após falha temporária',status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false,retryStatus:200},
  {name:'encerra a tentativa quando o vídeo sem tamanho anunciado ultrapassa o limite',kind:'video',mime:'video/mp4',
-  status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false,retryStatus:413}
+  status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false,retryStatus:413,oversizedBinary:true},
+ {name:'orienta o WhatsApp quando a segunda tentativa recebe HTTP 413 da Zappy',kind:'video',mime:'video/mp4',
+  status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false,retryStatus:413,downloadResponse:json(413,{})}
 ];
 for(const viewer of mediaViewers){
  for(const scenario of mediaScenarios){
   test(`${viewer.file} ${scenario.name}`,async()=>{
    const kind=scenario.kind||'document';
-   const binary=scenario.retryStatus===413?oversizedBinaryDownload():null;
+   const binary=scenario.oversizedBinary?oversizedBinaryDownload():null;
    const h=setup({user:viewer.user,kind,mime:scenario.mime||'application/pdf',messageInstance:scenario.messageInstance,
     downloadError:scenario.retryStatus?new Error('falha simulada'):undefined,recoverDownload:scenario.retryStatus!==undefined,
     downloadResponse:binary?.downloadResponse??scenario.downloadResponse,bytes:scenario.bytes});
@@ -333,10 +347,10 @@ for(const viewer of mediaViewers){
     if(scenario.retryStatus){
      await open(mid,kind,button,container,...viewer.scope);
      assert.equal(h.downloads,2);
-     if(binary){
+     if(scenario.retryStatus===413){
       assert.equal(notices.length,1);
       assert.match(notices[0].message,/grande demais para a prévia.*WhatsApp/);
-      assert.equal(binary.cancellations,1);
+      if(binary)assert.equal(binary.cancellations,1);
      }else assert.deepEqual(notices,[preview]);
      assert.equal(button.hidden,true);
      assert.equal(button.disabled,false);
