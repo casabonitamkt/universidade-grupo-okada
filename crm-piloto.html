@@ -1321,8 +1321,8 @@ if(fullscreenToggle){
 /* Navegação e métricas do CRM: sempre derivadas dos dados reais da conta. */
 let crmView='inicio';
 const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Meus arquitetos','Sua carteira completa de arquitetos — relacionamento e prospecção.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],busca:['Buscar clientes','Quem procurou um produto e não fechou: encontre na sua carteira e retome um a um.'],resultados:['Resultados','Indicadores comerciais da sua carteira.'],videos:['Vídeos explicativos','Tutoriais do CRM Casa Bonita']};
-function navigateCRM(view){
-  el('conversation-layout').dataset.mobileThread='false';
+function navigateCRM(view,{keepThreadOpen=false}={}){
+  if(!keepThreadOpen)el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   if(!viewTitles[view])return;
   crmView=view;
@@ -3203,7 +3203,7 @@ el('calendar-today').addEventListener('click',()=>{calendarDay=calendarToday();r
 document.querySelectorAll('[data-crm-view]').forEach(button=>button.addEventListener('click',()=>navigateCRM(button.dataset.crmView)));
 el('copilot-top').addEventListener('click',()=>{
   const wasOpen=!el('conversation-tools-panel').hidden;
-  navigateCRM('conversas');
+  navigateCRM('conversas',{keepThreadOpen:true});
   setConversationTools(!wasOpen,!wasOpen?'close-conversation-tools':null);
 });
 document.querySelectorAll('[data-open-conversations]').forEach(button=>button.addEventListener('click',()=>navigateCRM('conversas')));

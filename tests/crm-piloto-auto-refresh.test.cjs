@@ -1447,6 +1447,41 @@ test('dados e Copiloto abrem sob demanda e fecham com Escape',async()=>{
   assert.equal(trigger.getAttribute('aria-expanded'),'false');
 });
 
+test('abrir e fechar o Copiloto mantém a conversa no celular até voltar à lista',async()=>{
+  const h=harness();
+  h.leads.push({id:'lead-2',display_name:'Segundo contato fictício',source:'zapi',stage:'novo'});
+  h.messages['lead-2']=[{id:'other',direction:'entrada',kind:'text',body:'Outro histórico',event_at:'2026-10-30T12:05:00Z'}];
+  await settle();
+  for(const id of ['copilot-top','close-conversation-tools','search'])h.elements.get(id).focus=()=>{};
+  const layout=h.document.getElementById('conversation-layout');
+  const panel=h.elements.get('conversation-tools-panel');
+  const trigger=h.elements.get('copilot-top');
+  const close=h.elements.get('close-conversation-tools');
+  close.listeners.click();
+  await h.elements.get('leads').children[0].onclick();
+  assert.equal(layout.dataset.mobileThread,'true');
+
+  trigger.listeners.click();
+  assert.equal(layout.dataset.mobileThread,'true');
+  assert.equal(panel.hidden,false);
+  assert.equal(trigger.getAttribute('aria-expanded'),'true');
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+  trigger.listeners.click();
+  assert.equal(layout.dataset.mobileThread,'true');
+  assert.equal(panel.hidden,true);
+
+  trigger.listeners.click();
+  h.elements.get('back-to-contact-list').listeners.click();
+  assert.equal(layout.dataset.mobileThread,'false');
+  assert.equal(panel.hidden,true);
+  trigger.listeners.click();
+  assert.equal(layout.dataset.mobileThread,'false');
+  await h.elements.get('leads').children[1].onclick();
+  assert.equal(layout.dataset.mobileThread,'true');
+  assert.equal(panel.hidden,false);
+  assert.match(h.elements.get('contact-summary').textContent,/Segundo contato fictício/);
+});
+
 test('lista de conversas mostra a data e hora de Umuarama perto da meia-noite UTC',async()=>{
   const h=harness();
   h.leads[0].last_message_at='2026-12-04T01:30:00Z';
