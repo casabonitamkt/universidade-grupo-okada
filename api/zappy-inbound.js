@@ -105,7 +105,8 @@ function normalizeEvent(event, expectedInstance) {
   if (!contact || [m.from,m.to,p.to].some(x => typeof x === 'string' && x.endsWith('@g.us'))) return null;
   const nestedText = typeof m.text === 'string' ? m.text : null;
   // A confirmação pode trazer texto mesmo quando o espelho vem incompleto.
-  const useConfirmedText = sent && p.type === 'text' && typeof p.content === 'string' && p.content.trim() &&
+  const confirmedText = typeof p.content === 'string' && p.content.trim() ? p.content : nestedText;
+  const useConfirmedText = sent && p.type === 'text' && confirmedText?.trim() &&
     (!m.type || m.type === 'unknown' || (m.type === 'text' && !nestedText?.trim()));
   const hasMediaDownload = typeof m.direct_path === 'string' && m.direct_path.startsWith('/') && m.direct_path.length <= 4096 &&
     typeof m.media_key === 'string' && m.media_key.trim() && m.media_key.length <= 1024;
@@ -116,7 +117,7 @@ function normalizeEvent(event, expectedInstance) {
   const nestedCaption = typeof m.caption === 'string' ? m.caption : null;
   const caption = sent && !nestedCaption?.trim() ? p.caption : nestedCaption ?? p.caption;
   const rawBody = kind === 'text'
-    ? (useConfirmedText ? p.content : nestedText ?? p.content)
+    ? (useConfirmedText ? confirmedText : nestedText ?? p.content)
     : caption;
   const body = typeof rawBody === 'string' ? rawBody.slice(0, kind === 'text' ? 10000 : 2000) : '';
   const rawName = m.filename || p.filename;

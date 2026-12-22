@@ -159,6 +159,9 @@ test('recupera o texto confirmado quando o espelho de message.sent vem incomplet
   event.payload.message = { type: 'unknown' };
   event.payload.content = ' ';
   assert.equal(normalizeEvent(event, instance).kind, 'unknown');
+  event.payload.message.text = 'Texto fictício no espelho';
+  assert.equal(normalizeEvent(event, instance).kind, 'text');
+  assert.equal(normalizeEvent(event, instance).body, event.payload.message.text);
 });
 
 test('classifica como saída o eco recebido com is_from_me e destinatário confiável', () => {
@@ -500,6 +503,25 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal((await deliver(confirmEcho(id, 'Texto diferente'))).body.status, 'duplicate');
     assert.equal((await deliver(incompleteEcho(id))).body.status, 'duplicate');
     assert.deepEqual(saved.get(id), { ...stored, kind: 'text', body: text });
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 1);
+  });
+
+  await t.test('completa o eco quando a confirmação só traz texto na mensagem interna', async () => {
+    const id = 'fixture-device-nested-text';
+    const initial = await deliver(incompleteEcho(id));
+    assert.equal(initial.code, 200);
+    assert.equal(initial.body.status, 'stored');
+    const original = { ...saved.get(id) };
+    const confirmation = confirmEcho(id);
+    delete confirmation.payload.content;
+    confirmation.payload.message.text = text;
+
+    const completed = await deliver(confirmation);
+    assert.equal(completed.code, 200);
+    assert.equal(completed.body.status, 'enriched');
+    assert.deepEqual(saved.get(id), { ...original, kind: 'text', body: text });
+    assert.equal((await deliver(confirmation)).body.status, 'duplicate');
     assert.equal(writes.filter(value => value === id).length, 1);
     assert.equal(completions.filter(value => value === id).length, 1);
   });
