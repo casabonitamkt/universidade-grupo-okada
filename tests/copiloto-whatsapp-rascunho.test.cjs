@@ -27,12 +27,13 @@ function msgNode(id, { text = null, media = null, quoted = false, viaMsgText = f
   };
 }
 
-function loadActiveChat(nodes) {
+function loadActiveChat(nodes, { open = true } = {}) {
   const main = {
-    querySelector: () => null,
+    querySelector: selector => (selector === 'header' && open ? {} : null),
     querySelectorAll: selector => (selector === '[data-id]' ? nodes : []),
   };
   let listener;
+  const notifications = [];
   const context = vm.createContext({
     crypto: { randomUUID: () => 'fixture-key' },
     setTimeout,
@@ -41,7 +42,7 @@ function loadActiveChat(nodes) {
       runtime: {
         id: 'fixture-extension',
         onMessage: { addListener(handler) { listener = handler; } },
-        sendMessage: async () => {},
+        sendMessage: async message => { notifications.push(message.type); },
       },
     },
     document: {
@@ -52,9 +53,9 @@ function loadActiveChat(nodes) {
     },
   });
   const source = read('active-chat.js').replace(/\}\)\(\);\s*$/,
-    'globalThis.__t={readConversationActivity,readConversationMessages};})();');
+    'globalThis.__t={readConversationActivity,readConversationMessages,checkIncomingNotification};})();');
   vm.runInContext(source, context);
-  return { api: context.__t, listener };
+  return { api: context.__t, listener, notifications };
 }
 
 test('activity fingerprint tracks the incoming tail of the open conversation', () => {
@@ -72,6 +73,25 @@ test('activity fingerprint tracks the incoming tail of the open conversation', (
   const next = api.readConversationActivity();
   assert.equal(next.incoming, 3);
   assert.equal(next.lastIncomingId, 'false_5544999999999@c.us_M4');
+});
+
+test('a primeira resposta invalida uma orientação criada com a conversa aberta e vazia', () => {
+  const nodes = [];
+  const { api, notifications } = loadActiveChat(nodes);
+  const { activityHasNewIncoming } = loadGuards();
+  const before = api.readConversationActivity();
+  assert.deepEqual(plain(before), { incoming: 0, lastIncomingId: null, total: 0, lastId: null });
+  assert.equal(loadActiveChat([], { open: false }).api.readConversationActivity(), null);
+
+  nodes.push(msgNode('true_5544999999999@c.us_M1', { text: 'Olá' }));
+  assert.equal(activityHasNewIncoming(before, api.readConversationActivity()), false);
+  api.checkIncomingNotification();
+  assert.deepEqual(notifications, []);
+
+  nodes.push(msgNode('false_5544999999999@c.us_M2', { text: 'Gostaria de uma mesa' }));
+  assert.equal(activityHasNewIncoming(before, api.readConversationActivity()), true);
+  api.checkIncomingNotification();
+  assert.deepEqual(notifications, ['okada-incoming-message']);
 });
 
 test('visible messages keep direction, kind and caption; quoted inner nodes are skipped', () => {

@@ -1,5 +1,8 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.63 para homologação no Chrome
+Versão 0.3.64 para homologação no Chrome
+
+A primeira resposta do cliente invalida o rascunho gerado com a conversa
+aberta e ainda vazia, mesmo antes de sincronizar o histórico do CRM.
 
 Novidades desta versão (correções da homologação de 21/12/2026):
 - Conversa vinculada manualmente (botão Vincular conversa aberta) agora
@@ -104,4 +107,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.63, reative a versão anterior e recarregue a aba.
+Para voltar, desative a 0.3.64, reative a 0.3.63 e recarregue a aba.

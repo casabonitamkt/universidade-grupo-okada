@@ -15,7 +15,7 @@ test('clicar na conversa já selecionada não invalida o rascunho ou a confirma�
     getAttribute:name=>name==='data-jid'?jid:value,closest:()=>selected};
   const other={contains:()=>false};
   const anchor={getAttribute:()=> 'mensagem-ficticia'};
-  const main={contains:node=>node===anchor,querySelector:()=>anchor};
+  const main={contains:node=>node===anchor,querySelector:()=>anchor,querySelectorAll:()=>[]};
   const context=vm.createContext({
     crypto:{randomUUID:(()=>{let index=0;return ()=>String(++index);})()},
     chrome:{runtime:{onMessage:{addListener(){}},sendMessage:async message=>notifications.push(message.type)}},

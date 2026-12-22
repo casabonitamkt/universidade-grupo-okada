@@ -272,8 +272,7 @@ function readChatDiagnostic(){
 }
 // Top-level message wrappers of the open conversation. Quoted messages keep
 // their own data-id inside a bubble and are not separate conversation turns.
-function messageNodes(){
-  const main=document.querySelector('#main');
+function messageNodes(main=document.querySelector('#main')){
   if(!main)return [];
   const nodes=[];
   for(const node of main.querySelectorAll('[data-id]')){
@@ -288,15 +287,17 @@ function messageNodes(){
 // Fingerprint of the rendered conversation, built only from message
 // identifiers and directions. A new incoming message changes the tail.
 function readConversationActivity(){
-  const nodes=messageNodes();
-  if(!nodes.length)return null;
+  const main=document.querySelector('#main');
+  const nodes=messageNodes(main);
+  // A conversa aberta e vazia já é uma referência para a primeira resposta.
+  if(!nodes.length&&!main?.querySelector('header'))return null;
   let incoming=0,lastIncomingId=null;
   for(const node of nodes){
     const id=node.getAttribute('data-id');
     if(id.startsWith('false_')){incoming++;lastIncomingId=id;}
   }
   return {incoming,lastIncomingId,total:nodes.length,
-    lastId:nodes[nodes.length-1].getAttribute('data-id')};
+    lastId:nodes.at(-1)?.getAttribute('data-id')||null};
 }
 
 // Visible messages of the open conversation, oldest first. The panel uses
@@ -350,7 +351,7 @@ document.addEventListener('click',event=>{
 },true);
 // Notify the panel as soon as a new incoming message is rendered, so a
 // stale draft is dropped even before the consultant tries to copy it.
-let lastNotifiedActivity=null,activityCheckTimer=null;
+let lastNotifiedActivity=readConversationActivity(),activityCheckTimer=null;
 function checkIncomingNotification(){
   activityCheckTimer=null;
   const activity=readConversationActivity();
