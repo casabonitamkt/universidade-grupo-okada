@@ -1991,15 +1991,26 @@ async function refreshConversation(conversation){
     renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage,masterCopilotConfig||undefined);
     $('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
     const nodes=history.map(m=>{
-      const key=JSON.stringify(m);
+      // A legenda pode chegar em um segundo evento sem alterar o arquivo.
+      const key=JSON.stringify(m.kind==='text'?m:{...m,body:undefined});
       const previous=conversation.nodes.get(key);
-      if(previous){nextNodes.set(key,previous);return previous;}
+      if(previous){
+        const caption=previous.querySelector('.media-caption');
+        if(caption&&caption.textContent!==(m.body||'')){
+          caption.textContent=m.body||'';
+          caption.hidden=!m.body;
+        }
+        nextNodes.set(key,previous);
+        return previous;
+      }
       const b=node('div',null,'message'+(m.direction==='saida'?' out':''));
       b.append(node('small',(m.direction==='saida'?'Consultor':'Cliente')+' · '+(Number.isFinite(Date.parse(m.event_at))?conversationClock.format(Date.parse(m.event_at)):'Horário indisponível')));
       if(m.kind==='text')b.append(node('div',m.body||'Mensagem sem texto'));
       else{
         b.append(node('div',(m.kind==='image'?'📷 Foto':m.kind==='audio'?'🎤 Áudio':m.kind==='video'?'🎬 Vídeo':m.kind==='sticker'?'Figurinha':'📎 '+(m.kind||'Arquivo'))+' recebido'+(m.media_name?' · '+m.media_name:''),'media'));
-        if(m.body)b.append(node('div',m.body));
+        const caption=node('div',m.body||'','media-caption');
+        caption.hidden=!m.body;
+        b.append(caption);
         if(['image','audio','video','document','sticker'].includes(m.kind)){
           const open=node('button','Abrir mídia','media-open');open.type='button';
           open.onclick=()=>openMasterMedia(m.id,m.kind,open,b,lead.id,req);b.append(open);

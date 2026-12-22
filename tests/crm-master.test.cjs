@@ -207,15 +207,18 @@ test('Master pausa a mídia antes de liberar o arquivo ao encerrar a sessão',()
   assert.equal(mediaUrls.size,0);
 });
 
-test('Master pausa somente o player retirado durante a atualização do histórico',async()=>{
+test('Master atualiza a legenda sem trocar o player e pausa somente a mídia removida',async()=>{
   const historyStart=html.indexOf('let activeConversation=null;');
   const historyEnd=html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",historyStart);
   const source=html.slice(historyStart,historyEnd);
   const removed={id:'video-removido',direction:'entrada',kind:'video'};
   const kept={id:'video-mantido',direction:'entrada',kind:'video'};
   const events=[];
-  const thread={children:[],scrollHeight:10,scrollTop:0,clientHeight:10};
+  const thread={children:[],scrollHeight:10,scrollTop:0,clientHeight:10,
+    insertBefore(child,before){this.children.splice(before?this.children.indexOf(before):this.children.length,0,child)}};
+  const caption={textContent:'',hidden:true};
   const makeCard=id=>({
+    querySelector(selector){return id===kept.id&&selector==='.media-caption'?caption:null;},
     querySelectorAll(){return [{pause(){events.push('pausa '+id)}}];},
     remove(){events.push('remove '+id);thread.children.splice(thread.children.indexOf(this),1);}
   });
@@ -227,13 +230,16 @@ test('Master pausa somente o player retirado durante a atualização do históri
     const api=async()=>({messages:history});
     const musePanel=null,view='conversations',selectedLead=leadId,requestCounter=1,masterCopilotConfig=null;
     const hasClientName=()=>true,renderCrmChecklist=()=>{};
+    const node=()=>({append(){}});
     ${source}
     return refreshConversation;
-  `)(thread,[kept],LEAD);
+  `)(thread,[{...kept,body:'Legenda fictícia confirmada'}],LEAD);
 
   await refresh({lead:{id:LEAD},req:1,pending:false,historyKey:JSON.stringify([removed,kept]),nodes:messages});
   assert.deepEqual(events,['pausa video-removido','remove video-removido']);
   assert.deepEqual(thread.children,[keptCard]);
+  assert.equal(caption.textContent,'Legenda fictícia confirmada');
+  assert.equal(caption.hidden,false);
 });
 
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
