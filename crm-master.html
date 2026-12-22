@@ -626,8 +626,8 @@ async function loadMasterCopilotConfig(){
 }
 void loadMasterCopilotConfig();
 const copilotAdminPanel=window.CrmCopilotAdmin?.create({container:$('copiloto'),client:sb,onChange:()=>{masterCopilotConfig=null;void loadMasterCopilotConfig();}});
-const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
-const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
+const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.display_name||'').startsWith('[TESTE MUSE]'));
+const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
 const node=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n};
 const number=x=>Number(x||0);
@@ -1564,7 +1564,7 @@ function renderTeamDay(){
   link.hidden=!owner;
   if(owner)link.href='/crm-piloto.html?supervisao='+encodeURIComponent(owner);
   const teamItems=getTeamDayTasks(businessLeads(),today,'',Date.now());
-  const testLeadIds=new Set(leads.filter(isMuseTest).map(lead=>lead.id));
+  const testLeadIds=new Set(leads.filter(isTestLead).map(lead=>lead.id));
   const commercialExecution=dayExecutionDay===today&&dayExecutionRecords
     ?Object.fromEntries(Object.entries(dayExecutionRecords).map(([consultant,tasks])=>[consultant,tasks.filter(task=>!testLeadIds.has(task.lead_id))])):null;
   renderDayExecution(owner,commercialExecution,countPendingContacts(teamItems));
@@ -1832,7 +1832,7 @@ function renderSummary(){
   $('kpi-won').textContent=won;
   const newLeads=count(commercial,'novo');
   $('result-coverage').textContent=(partial?'Carteira parcial. ':'')+newLeads+' de '+total+
-    ' contatos na etapa Novo lead. Os resultados refletem as etapas cadastradas no CRM. Testes da Muse ficam fora dos indicadores comerciais.';
+    ' contatos na etapa Novo lead. Os resultados refletem as etapas cadastradas no CRM. Contatos de teste ficam fora dos indicadores comerciais.';
   $('result-total').textContent=total;$('result-won').textContent=won;
   const money=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const salesWithValue=commercial.filter(l=>l.stage==='ganho'&&l.sale_value!=null&&Number(l.sale_value)>=0);
@@ -1927,7 +1927,7 @@ function renderConversations(){
     const suggested=!hasClientName(l)&&conversationNames.get(l.id);
     b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(labels[l.stage]||'Novo contato')));
     if(l.source==='muse')b.append(node('small','Lead qualificado pela Muse'));
-    if(isMuseTest(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
+    if(isTestLead(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
     if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
     const recent=hasRecentReply(l,now);
     const timestamp=Date.parse(leadActivity(l));

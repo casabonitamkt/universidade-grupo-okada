@@ -30,8 +30,8 @@ function runProgress(leads, goals) {
   const segEnd = html.indexOf('function renderGoalsTable');
   assert.ok(segStart > 0 && segEnd > segStart, 'trecho de metas encontrado no script');
   const seg = html.slice(segStart, segEnd);
-  const mTest = html.match(/const isMuseTest=[^\n]+\nconst businessLeads=[^\n]+/);
-  assert.ok(mTest, 'isMuseTest/businessLeads encontrados');
+  const mTest = html.match(/const isTestLead=[^\n]+\nconst businessLeads=[^\n]+/);
+  assert.ok(mTest, 'isTestLead/businessLeads encontrados');
 
   const mkEl = (tag, text) => ({
     tag, _text: text == null ? '' : String(text), children: [],
