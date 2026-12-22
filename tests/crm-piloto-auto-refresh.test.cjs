@@ -1184,6 +1184,48 @@ test('fila da consultora mede a espera pela mensagem comercial e ignora o eco t�
   assert.equal(query.limit,1);
 });
 
+test('Meu Dia exibe e ordena a espera pela entrada comercial mesmo após um evento técnico',async()=>{
+  const h=harness();
+  const now=Date.now();
+  const before=minutes=>new Date(now-minutes*60000).toISOString();
+  const incoming=(id,display_name,activityMinutes,commercialMinutes)=>({
+    id,display_name,stage:'em_atendimento',source:'zapi',
+    last_message_at:before(activityMinutes),
+    commercial_message:[{direction:'entrada',event_at:before(commercialMinutes)}],
+  });
+  h.leads.push(incoming('second','Espera de 22 minutos',3,22),incoming('first','Espera de 28 minutos',1,28));
+  await settle();
+
+  const cards=h.elements.get('day-col-today').children
+    .filter(card=>card.textContent.includes('Cliente respondeu'));
+  assert.equal(cards.length,2);
+  assert.match(cards[0].textContent,/Espera de 28 minutos.*esperando há 28 min/);
+  assert.match(cards[1].textContent,/Espera de 22 minutos.*esperando há 22 min/);
+});
+
+test('Meu Dia reordena após uma mensagem sincronizada mesmo com a mesma espera arredondada',async()=>{
+  const h=harness();
+  const now=Date.now();
+  const before=minutes=>new Date(now-minutes*60000).toISOString();
+  const incoming=(id,display_name,minutes)=>({
+    id,display_name,stage:'em_atendimento',source:'zapi',last_message_at:before(2),
+    commercial_message:[{direction:'entrada',event_at:before(minutes)}],
+  });
+  const first=incoming('first','Primeira espera',88);
+  const second=incoming('second','Segunda espera',82);
+  h.leads.push(first,second);
+  await settle();
+  const column=h.elements.get('day-col-today');
+  const waiting=()=>column.children.filter(card=>card.textContent.includes('Cliente respondeu'));
+  assert.match(waiting()[0].textContent,/Primeira espera.*esperando há 1 h/);
+
+  first.commercial_message=[{direction:'entrada',event_at:before(75)}];
+  await h.intervals[0].cb();
+  await settle();
+  assert.match(waiting()[0].textContent,/Segunda espera.*esperando há 1 h/);
+  assert.match(waiting()[1].textContent,/Primeira espera.*esperando há 1 h/);
+});
+
 test('busca digitada por produto respeita período e exclui venda concluída',async()=>{
   let copied='';
   const h=harness({clipboard:{writeText:async text=>{copied=text;}}});

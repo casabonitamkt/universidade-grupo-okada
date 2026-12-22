@@ -1419,6 +1419,9 @@ function dayAgeText(ms){
   if(!Number.isFinite(minutes)||minutes<0)return '';
   return minutes<1?'menos de 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' h':Math.floor(minutes/1440)+' d';
 }
+function dayQueueAt(lead){
+  return Date.parse(lead.crm_last_message_direction==='entrada'?commercialMessageAt(lead):lead.last_message_at);
+}
 function dayBucketFor(lead,today,now){
   const activity=leadActivity(lead);
   const idleMs=activity?now-Date.parse(activity):null;
@@ -1431,8 +1434,10 @@ function dayBucketFor(lead,today,now){
     return {bucket:'late',reason:'Proposta sem resposta há '+dayAgeText(idleMs),nextStep,overdue:false,sort:''};
   if(idleMs!==null&&idleMs>=72*3600000)
     return {bucket:'late',reason:'Sem movimentação há '+dayAgeText(idleMs),nextStep,overdue:false,sort:''};
-  if(lead.crm_last_message_direction==='entrada')
-    return {bucket:'today',reason:'Cliente respondeu — esperando há '+dayAgeText(idleMs||0),nextStep,overdue:false,sort:''};
+  if(lead.crm_last_message_direction==='entrada'){
+    const age=dayAgeText(now-dayQueueAt(lead));
+    return {bucket:'today',reason:age?'Cliente respondeu · esperando há '+age:'Cliente respondeu',nextStep,overdue:false,sort:''};
+  }
   if(lead.next_contact_on===today)
     return {bucket:'today',reason:'Retorno combinado para hoje',nextStep,overdue:false,sort:''};
   if(lead.stage==='orcamento_a_elaborar')
@@ -1659,6 +1664,12 @@ function renderDayStart(today){
   const universe=new Set([...workIds,...doneIds]);
   const total=universe.size,done=[...doneIds].filter(id=>universe.has(id)).length;
   const percent=total?Math.round(done/total*100):100;
+  const sorters={
+    late:(a,b)=>String(a.sort).localeCompare(String(b.sort))||(Date.parse(a.lead.last_message_at||a.lead.created_at||'')-Date.parse(b.lead.last_message_at||b.lead.created_at||'')),
+    today:(a,b)=>dayQueueAt(a.lead)-dayQueueAt(b.lead),
+    next:(a,b)=>String(a.sort||'9999').localeCompare(String(b.sort||'9999'))
+  };
+  for(const key of Object.keys(buckets))buckets[key].sort(sorters[key]);
   const signature=JSON.stringify([today,greeting,percent,done,total,dayUploadsState,
     ...['late','today','next'].map(key=>buckets[key].map(item=>[item.lead.id,item.reason,item.overdue]))]);
   if(signature===dayStartSignature)return;
@@ -1693,14 +1704,9 @@ function renderDayStart(today){
     });
     return button;
   };
-  const sorters={
-    late:(a,b)=>String(a.sort).localeCompare(String(b.sort))||(Date.parse(a.lead.last_message_at||a.lead.created_at||'')-Date.parse(b.lead.last_message_at||b.lead.created_at||'')),
-    today:(a,b)=>Date.parse(a.lead.last_message_at||'')-Date.parse(b.lead.last_message_at||''),
-    next:(a,b)=>String(a.sort||'9999').localeCompare(String(b.sort||'9999'))
-  };
   const empties={late:'Nada atrasado. Bom sinal.',today:'Nada para hoje por aqui.',next:'Nenhuma próxima pendência.'};
   for(const key of ['late','today','next']){
-    const items=buckets[key].sort(sorters[key]);
+    const items=buckets[key];
     el('day-count-'+key).textContent='· '+items.length;
     const empty=node('p',empties[key]);empty.className='day-empty';
     el('day-col-'+key).replaceChildren(...(items.length?items.map(renderCard):[empty]));
