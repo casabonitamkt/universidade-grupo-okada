@@ -143,13 +143,15 @@ function normalizeEvent(event, expectedInstance) {
     .filter(value => typeof value === 'number' || typeof value === 'string')
     .map(Number)
     .find(length => Number.isSafeInteger(length) && length > 0 && length <= 52428800) ?? null;
+  // Campos vazios de um eco parcial não substituem o formato confirmado.
+  const mimeType = [m.mimetype, p.mime_type].find(value => typeof value === 'string' && value.trim());
   // For outbound events the push name belongs to the sender, not the lead.
   const customerName = !outbound && typeof m.push_name === 'string' ? m.push_name.trim().slice(0, 100) : '';
   return {
     phone: contact, direction: outbound ? 'saida' : 'entrada',
     name: customerName || 'Cliente',
     messageId: rawMessageId, instanceId: p.instance_id, kind, body, mediaName, mediaDownload,
-    mimeType:typeof (m.mimetype || p.mime_type) === 'string' ? (m.mimetype || p.mime_type).slice(0,128) : null,
+    mimeType: mimeType?.trim().slice(0, 128) ?? null,
     mediaLength,
     eventAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : new Date().toISOString()
   };

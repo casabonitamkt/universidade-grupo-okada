@@ -552,6 +552,28 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     }
   });
 
+  await t.test('preserva o formato do vídeo quando um eco posterior só traz espaços', async () => {
+    const id = 'fixture-video-formato-vazio';
+    const full = incompleteEcho(id);
+    Object.assign(full.payload.message, {
+      type: 'video', mimetype: 'video/mp4', direct_path: '/fixture-video', media_key: 'fixture-only'
+    });
+    assert.equal((await deliver(full)).body.status, 'stored');
+    const record = saved.get(id);
+    const confirmed = structuredClone(media.get(record.id));
+
+    const partial = structuredClone(full);
+    partial.payload.message.mimetype = ' \t ';
+    assert.equal((await deliver(partial)).body.status, 'duplicate');
+    assert.deepEqual(media.get(record.id), confirmed);
+
+    partial.payload.mime_type = ' video/mp4 ';
+    assert.equal(normalizeEvent(partial, instance).mimeType, 'video/mp4');
+    assert.equal((await deliver(partial)).body.status, 'duplicate');
+    assert.deepEqual(media.get(record.id), confirmed);
+    assert.equal(writes.filter(value => value === id).length, 1);
+  });
+
   await t.test('mantém o tamanho confirmado do vídeo quando o eco seguinte informa zero', async () => {
     const id = 'fixture-video-tamanho-zero';
     const size = 13 * 1024 * 1024;
