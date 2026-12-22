@@ -142,7 +142,7 @@ test('consulta repetida mantém o estado registrado na fila, sem reenviar',async
         assert.equal(filter.get('owner_consultant_id'),'eq.'+owner);
         assert.equal(filter.get('client_request_id'),'eq.'+reqId);
         assert.equal(options.method,undefined);
-        return response(200,[{lead_id:leadId,...recorded}]);
+        return response(200,recorded?[{lead_id:leadId,...recorded}]:[]);
       }
       return normal(url,options);
     });
@@ -159,6 +159,11 @@ test('consulta repetida mantém o estado registrado na fila, sem reenviar',async
       assert.equal(result.code,expectedStatus);
       assert.deepEqual(result.body,expectedBody);
     }
+    recorded=null;
+    const conflict=res();
+    await handler(s.makeReq(),conflict);
+    assert.equal(conflict.code,409);
+    assert.deepEqual(conflict.body,{error:'request_conflict'});
     assert.equal(s.counts.apiPosts,0);
     assert.deepEqual(s.counts.patched,[]);
   }finally{s.restore()}
@@ -203,6 +208,7 @@ test('envio aceito sem histórico mantém a confirmação pendente ao consultar 
   const s=setup();
   try{
     const normal=globalThis.fetch;
+    let outboxAvailable=true;
     let historyAvailable=false;
     let historyReads=0;
     t.mock.method(console,'error',()=>{});
@@ -210,6 +216,7 @@ test('envio aceito sem histórico mantém a confirmação pendente ao consultar 
       const path=String(url);
       if(path.endsWith('crm_pilot_outbox')&&options.method==='POST'&&s.counts.outboxPosts)return response(409,{});
       if(path.includes('crm_pilot_outbox?')&&!options.method){
+        if(!outboxAvailable)return response(503,{});
         const fields=new URL(url).searchParams.get('select').split(',');
         const row={lead_id:leadId,...s.counts.patched.at(-1)};
         return response(200,[Object.fromEntries(fields.map(field=>[field,row[field]]))]);
@@ -234,6 +241,14 @@ test('envio aceito sem histórico mantém a confirmação pendente ao consultar 
     assert.deepEqual(first.body,{status:'sent_unconfirmed_in_crm'});
     assert.equal(s.counts.patched[0].status,'sent');
 
+    outboxAvailable=false;
+    const unavailable=res();
+    await handler(s.makeReq(),unavailable);
+    assert.equal(unavailable.code,503);
+    assert.deepEqual(unavailable.body,{error:'outbox_lookup_unavailable'});
+    assert.equal(historyReads,0);
+
+    outboxAvailable=true;
     const repeated=res();
     await handler(s.makeReq(),repeated);
     assert.equal(repeated.code,202);

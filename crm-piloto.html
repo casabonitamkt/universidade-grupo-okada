@@ -3484,6 +3484,9 @@ async function sendMessage(){
     const result=await response.json();
     if(!response.ok){
       if(response.status<500 || result.status==='failed')unresolvedSends.delete(leadId);
+      if(result.error==='outbox_lookup_unavailable'){
+        throw Error('Consulta ao envio temporariamente indisponível. Clique em Enviar com o mesmo texto para consultar novamente.');
+      }
       throw Error(result.error==='provider_rate_limited'
       ?'Limite de envio da Zappy. Tente novamente depois.'
       :'Não foi possível confirmar o envio. Confira a conexão da Zappy.');
