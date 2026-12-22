@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minhas frentes | Arquiteto orçamentista — Grupo Okada</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/jpeg" sizes="220x220" href="/assets/casa-bonita-logo.jpg">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{color-scheme:light;--background:#F7F5EF;--surface:#FFFFFF;--surface-2:#F0F2EB;--line:#CED5C8;--text:#202A22;--muted:#535E53;--brand:#486247;--brand-soft:#E6EEDC;--warn:#B3261E;--gold:#C9A86A}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--background);color:var(--text);font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+  a{color:#273328}
+  .topbar{background:linear-gradient(130deg,#FFFFFF 0%,#F7F5EF 70%);border-bottom:3px solid var(--brand)}
+  .header-inner{max-width:980px;margin:auto;padding:20px 22px 22px;display:flex;gap:16px;align-items:center}
+  .avatar{width:54px;height:54px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;flex:none}
+  .who h1{margin:0;font-size:22px;line-height:1.2}
+  .who span{color:var(--muted);font-size:14.5px}
+  .spacer{flex:1}
+  .signout{font:inherit;font-size:14px;background:none;border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer;color:var(--text)}
+  main{max-width:980px;margin:auto;padding:20px 22px 48px}
+  .intro{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:22px}
+  .intro p{margin:0}
+  .intro .small{color:var(--muted);font-size:14px;margin-top:6px}
+  .supbar{background:#FFF4D6;border:1px solid var(--gold);border-radius:12px;padding:10px 14px;margin-bottom:18px;font-size:14.5px}
+  section.front{margin-bottom:30px}
+  .front-head{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid var(--brand);padding-bottom:6px;margin-bottom:12px}
+  .front-head h2{margin:0;font-size:19px}
+  .front-head .count{color:var(--muted);font-size:14px}
+  .task{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+  .task.overdue{border-left:5px solid var(--warn)}
+  .task.done{opacity:.72}
+  .task-top{display:flex;gap:10px;align-items:flex-start}
+  .task-title{font-weight:650;font-size:16.5px;margin:0}
+  .task-date{color:var(--muted);font-size:13.5px;white-space:nowrap}
+  .task-date.late{color:var(--warn);font-weight:650}
+  .task-details{white-space:pre-wrap;margin:8px 0 0;color:#333;font-size:15px}
+  .task-actions{margin-top:10px}
+  .btn{font:inherit;font-size:14.5px;border-radius:10px;padding:8px 16px;cursor:pointer;border:1px solid var(--brand);background:var(--brand);color:#fff}
+  .btn.secondary{background:var(--surface);color:var(--brand)}
+  .btn[disabled]{opacity:.55;cursor:default}
+  .done-tag{color:var(--brand);font-weight:650;font-size:14px}
+  .builder-form{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .builder-form label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+  .builder-form input,.builder-form select,.builder-form textarea{font:inherit;font-size:14.5px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text)}
+  .builder-form .wide{grid-column:1/-1}
+  .builder-form .save{align-self:end;justify-self:start}
+  .empty{color:var(--muted);background:var(--surface-2);border-radius:12px;padding:14px 16px}
+  .access-card{max-width:560px;margin:60px auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:26px}
+  .access-button{display:inline-block;background:var(--brand);color:#fff;text-decoration:none;border-radius:10px;padding:10px 18px;margin-right:8px}
+  .access-button.secondary{background:var(--surface);color:var(--text);border:1px solid var(--line)}
+  #status{color:var(--muted)}
+  #status.error{color:var(--warn)}
+  .foot{color:var(--muted);font-size:13.5px;text-align:center;margin-top:26px}
+</style>
+</head>
+<body data-page="arquiteto">
+<div id="loading"><main><p id="status" role="status">Verificando acesso…</p></main></div>
+
+<section id="denied" class="access-card" hidden>
+  <h1>Área do arquiteto orçamentista</h1>
+  <p>Esta página é do arquiteto orçamentista do Grupo Okada. Entre com a sua conta para ver suas frentes de trabalho.</p>
+  <div><a class="access-button" href="/crm-acesso.html">Entrar na minha conta</a><a class="access-button secondary" href="/">Universidade</a></div>
+</section>
+
+<div id="app" hidden>
+  <header class="topbar"><div class="header-inner">
+    <div class="avatar" id="avatar">··</div>
+    <div class="who"><h1 id="name">Minhas frentes</h1><span id="role-line">Arquiteto orçamentista</span></div>
+    <div class="spacer"></div>
+    <button type="button" class="signout" id="signout">Sair</button>
+  </div></header>
+  <main>
+    <div class="supbar" id="supbar" hidden><span>👁 <b>Supervisão · somente leitura</b> — você está vendo a tela de <b id="sup-name">arquiteto orçamentista</b> exatamente como a pessoa vê. Nada pode ser alterado nesta visão.</span> <a href="/crm-master.html">← Voltar ao CRM Master</a></div>
+    <div class="intro">
+      <p><b>Suas duas frentes:</b> <b>Construtoras</b> (prospecção corporativa) e <b>Licitações</b> (orçamento/precificação dos editais analisados pela Muse).</p>
+      <p class="small">Você não recebe mais clientes — atendimento a cliente final não passa mais por aqui. Novas tarefas das duas frentes chegam nesta página, já separadas por frente. A lista das empresas da sua frente corporativa fica logo abaixo: em cada cartão você ajusta a posição na ordem de ataque, a etapa e o próximo contato.</p>
+    </div>
+    <p id="status" role="status"></p>
+    <div id="builders"></div>
+    <div id="fronts"></div>
+    <p class="foot">Grupo Okada · CRM — área do arquiteto orçamentista</p>
+  </main>
+</div>
+
+<script>
+'use strict';
+const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co';
+const KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
+const keep=()=>{try{return localStorage.getItem('cb_keep_login_v1')!=='false'}catch{return true}};
+const storage={
+  getItem(k){try{return(keep()?localStorage:sessionStorage).getItem(k)}catch{return null}},
+  setItem(k,v){try{(keep()?localStorage:sessionStorage).setItem(k,v);(keep()?sessionStorage:localStorage).removeItem(k)}catch{}},
+  removeItem(k){try{localStorage.removeItem(k);sessionStorage.removeItem(k)}catch{}}
+};
+const client=window.supabase.createClient(SBURL,KEY,{auth:{persistSession:true,storage,flowType:'implicit',detectSessionInUrl:true}});
+const $=id=>document.getElementById(id);
+const SUP_PARAM=new URLSearchParams(window.location.search).get('supervisao');
+const DIRECTORS=new Set(['4215da90-7c48-4c6b-bd96-af504c9557b5','2846416e-03af-432d-b2d2-26431d5d069f']);
+const todaySP=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+const initials=n=>String(n||'').trim().split(/\s+/).slice(0,2).map(p=>p[0]||'').join('').toUpperCase()||'··';
+/* Frente da tarefa: prefixo do título ("Construtoras —", "Licitações —",
+   "Geral —") gravado por quem cria a tarefa (direção, Muse ou a rotina de
+   varredura). Sem prefixo conhecido, cai em "Geral". */
+function frontOf(task){
+  const t=String(task.title||'');
+  if(/^construtoras\b/i.test(t))return 'construtoras';
+  if(/^licita/i.test(t))return 'licitacoes';
+  return 'geral';
+}
+function cleanTitle(task){
+  return String(task.title||'').replace(/^(construtoras|licita[çc][õo]es|geral)\s*[—–-]\s*/i,'');
+}
+const FRONTS=[
+  {key:'construtoras',label:'🏗️ Construtoras — prospecção corporativa'},
+  {key:'licitacoes',label:'📋 Licitações — orçamento e precificação'},
+  {key:'geral',label:'📌 Geral'}
+];
+let me=null,tasks=[],readOnly=false;
+/* Frente corporativa (aprovação do Bruno, 21/12/2026): o arquiteto vê
+   e edita SOMENTE os leads de construtora dele (is_builder = true) —
+   a RLS de crm_pilot_leads garante que nenhum lead de cliente aparece
+   aqui. Rótulos de etapa idênticos aos do crm-piloto. */
+const BUILDER_STAGES={novo:'Novo lead',em_atendimento:'Em atendimento',levantamento:'Levantamento de necessidades',orcamento_a_elaborar:'Orçamento a elaborar',proposta:'Orçamento enviado',followup:'Follow-up',negociacao:'Em negociação',ganho:'Venda concluída',perdido:'Venda perdida'};
+let builders=[];
+function sortBuilders(rows){
+  return [...rows].sort((a,b)=>{
+    const pa=a.attack_position,pb=b.attack_position;
+    if(pa!=null&&pb!=null&&pa!==pb)return pa-pb;
+    if(pa!=null&&pb==null)return -1;
+    if(pa==null&&pb!=null)return 1;
+    return String(a.display_name||'').localeCompare(String(b.display_name||''),'pt-BR');
+  });
+}
+
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
+function status(msg,error=false){const s=$('status');s.textContent=msg||'';s.classList.toggle('error',error);}
+function fmtDate(iso){
+  if(!iso)return '';
+  const [y,m,d]=iso.split('-').map(Number);
+  const dt=new Date(Date.UTC(y,m-1,d));
+  const wd=new Intl.DateTimeFormat('pt-BR',{weekday:'short',timeZone:'UTC'}).format(dt).replace('.','');
+  return `${String(d).padStart(2,'0')}/${String(m).padStart(2,'0')}/${y} · ${wd}`;
+}
+function deny(){$('loading').hidden=true;$('app').hidden=true;$('denied').hidden=false;}
+
+async function act(task){
+  const rpc=task.done_at?'crm_reopen_staff_task':'crm_complete_staff_task';
+  status('Salvando…');
+  const {error}=await client.rpc(rpc,{task_id:task.id});
+  if(error){status('Não foi possível salvar agora. Tente de novo.',true);return;}
+  await loadTasks();
+  status('');
+}
+function taskCard(task){
+  const today=todaySP();
+  const overdue=!task.done_at&&task.scheduled_on<today;
+  const card=el('article','task'+(task.done_at?' done':overdue?' overdue':''));
+  const top=el('div','task-top');
+  const title=el('p','task-title',cleanTitle(task));
+  const date=el('span','task-date'+(overdue?' late':''),fmtDate(task.scheduled_on)+(task.scheduled_time?' · '+String(task.scheduled_time).slice(0,5):'')+(overdue?' · atrasada':''));
+  top.append(title,el('span','spacer'),date);
+  card.append(top);
+  if(task.details)card.append(el('p','task-details',task.details));
+  const actions=el('div','task-actions');
+  if(task.done_at){
+    actions.append(el('span','done-tag','✓ Concluída'));
+    if(!readOnly){
+      const b=el('button','btn secondary','Reabrir');b.type='button';
+      b.addEventListener('click',()=>{b.disabled=true;void act(task);});
+      actions.append(document.createTextNode(' '),b);
+    }
+  }else if(!readOnly){
+    const b=el('button','btn','Concluir');b.type='button';
+    b.addEventListener('click',()=>{b.disabled=true;void act(task);});
+    actions.append(b);
+  }
+  card.append(actions);
+  return card;
+}
+function render(){
+  const wrap=$('fronts');wrap.replaceChildren();
+  const today=todaySP();
+  for(const front of FRONTS){
+    const rows=tasks.filter(t=>frontOf(t)===front.key);
+    const sec=el('section','front');
+    const done=rows.filter(t=>t.done_at).length;
+    const head=el('div','front-head');
+    head.append(el('h2','',front.label),el('span','count',rows.length?`${done} de ${rows.length} concluídas`:'sem tarefas'));
+    sec.append(head);
+    if(!rows.length){sec.append(el('p','empty','Nenhuma tarefa nesta frente por enquanto. Novas tarefas aparecem aqui automaticamente.'));}
+    const open=rows.filter(t=>!t.done_at).sort((a,b)=>a.scheduled_on<b.scheduled_on?-1:1);
+    const closed=rows.filter(t=>t.done_at).sort((a,b)=>a.scheduled_on<b.scheduled_on?1:-1);
+    for(const t of open)sec.append(taskCard(t));
+    for(const t of closed)sec.append(taskCard(t));
+    wrap.append(sec);
+  }
+}
+async function saveBuilder(lead,fields,btn){
+  const raw=fields.position.value.trim();
+  const position=raw===''?null:Number(raw);
+  if(position!==null&&(!Number.isInteger(position)||position<1)){
+    status('A posição precisa ser um número inteiro a partir de 1 — ou deixe vazio para tirar a posição.',true);return;
+  }
+  const on=fields.date.value||null;
+  const action=fields.action.value.trim();
+  if((on===null)!==(action==='')){
+    status('Preencha a data e a ação do próximo contato juntas, ou deixe as duas vazias.',true);return;
+  }
+  btn.disabled=true;status('Salvando…');
+  const {error}=await client.from('crm_pilot_leads').update({
+    attack_position:position,
+    stage:fields.stage.value,
+    next_contact_on:on,
+    next_contact_action:action===''?null:action,
+    notes:fields.notes.value
+  }).eq('id',lead.id);
+  if(error){status('Não foi possível salvar agora. Tente de novo.',true);btn.disabled=false;return;}
+  await loadBuilders();
+  status('Empresa atualizada.');
+}
+function builderCard(lead){
+  const card=el('article','task');
+  const top=el('div','task-top');
+  top.append(el('p','task-title',(lead.attack_position?lead.attack_position+'º · ':'')+lead.display_name));
+  card.append(top);
+  const meta=[];
+  if(lead.phone)meta.push('Tel.: '+lead.phone);
+  meta.push('Etapa: '+(BUILDER_STAGES[lead.stage]||lead.stage));
+  if(lead.next_contact_on)meta.push('Retorno: '+fmtDate(lead.next_contact_on)+(lead.next_contact_action?' · '+lead.next_contact_action:''));
+  card.append(el('p','task-details',meta.join(' · ')));
+  if(lead.notes)card.append(el('p','task-details',lead.notes));
+  if(!readOnly){
+    const form=el('div','builder-form');
+    const mk=(labelText,control,wide)=>{
+      const lab=el('label','',labelText);lab.append(control);
+      if(wide)lab.classList.add('wide');
+      return lab;
+    };
+    const position=document.createElement('input');
+    position.type='number';position.min='1';position.step='1';
+    position.value=lead.attack_position??'';
+    position.placeholder='Sem posição';
+    const stage=document.createElement('select');
+    for(const [key,label] of Object.entries(BUILDER_STAGES)){
+      const opt=document.createElement('option');opt.value=key;opt.textContent=label;
+      if(key===lead.stage)opt.selected=true;
+      stage.append(opt);
+    }
+    const date=document.createElement('input');
+    date.type='date';date.value=lead.next_contact_on||'';
+    const action=document.createElement('input');
+    action.type='text';action.maxLength=300;action.value=lead.next_contact_action||'';
+    action.placeholder='Ex.: ligar para o stand';
+    const notes=document.createElement('textarea');
+    notes.rows=3;notes.maxLength=2000;notes.value=lead.notes||'';
+    const save=el('button','btn save','Salvar');save.type='button';
+    const fields={position,stage,date,action,notes};
+    save.addEventListener('click',()=>{void saveBuilder(lead,fields,save);});
+    form.append(
+      mk('Posição na ordem de ataque',position),
+      mk('Etapa',stage),
+      mk('Próximo contato (data)',date),
+      mk('Próximo contato (ação)',action),
+      mk('Notas',notes,true),
+      save
+    );
+    card.append(form);
+  }
+  return card;
+}
+function renderBuilders(){
+  const wrap=$('builders');wrap.replaceChildren();
+  const sec=el('section','front');
+  const head=el('div','front-head');
+  head.append(el('h2','','🏗️ Construtoras — empresas da minha frente'),
+    el('span','count',builders.length?builders.length+' empresas':'sem empresas'));
+  sec.append(head);
+  if(!builders.length){
+    sec.append(el('p','empty','Nenhuma empresa carregada nesta frente por enquanto.'));
+  }
+  for(const lead of sortBuilders(builders))sec.append(builderCard(lead));
+  wrap.append(sec);
+}
+async function loadBuilders(){
+  const targetId=readOnly?SUP_PARAM:me.id;
+  const {data,error}=await client.from('crm_pilot_leads')
+    .select('id,display_name,phone,stage,notes,attack_position,next_contact_on,next_contact_action')
+    .eq('owner_consultant_id',targetId)
+    .eq('is_builder',true);
+  if(error){status('Não foi possível carregar as empresas da sua frente. Recarregue a página.',true);return;}
+  builders=data||[];
+  renderBuilders();
+}
+async function loadTasks(){
+  const targetId=readOnly?SUP_PARAM:me.id;
+  const {data,error}=await client.from('crm_staff_tasks')
+    .select('id,title,details,scheduled_on,scheduled_time,done_at,created_at')
+    .eq('person_id',targetId)
+    .order('scheduled_on',{ascending:true}).order('created_at',{ascending:true});
+  if(error){status('Não foi possível carregar suas tarefas. Recarregue a página.',true);return;}
+  tasks=data||[];
+  render();
+}
+async function load(){
+  const {data:sessionData}=await client.auth.getSession();
+  const session=sessionData?.session;
+  if(!session){deny();return;}
+  const {data:myProfile,error:myError}=await client.from('profiles').select('id,full_name,role,store').eq('id',session.user.id).single();
+  if(myError||!myProfile){deny();return;}
+  if(SUP_PARAM&&myProfile.role==='admin'&&DIRECTORS.has(session.user.id)){
+    readOnly=true;
+    const {data:person,error:pError}=await client.from('profiles').select('id,full_name,role,store').eq('id',SUP_PARAM).single();
+    if(pError||!person||person.role!=='arquiteto'){deny();return;}
+    me=person;
+    $('supbar').hidden=false;$('sup-name').textContent=person.full_name;
+    $('signout').hidden=true;
+  }else{
+    if(myProfile.role!=='arquiteto'){deny();return;}
+    me=myProfile;
+  }
+  $('avatar').textContent=initials(me.full_name);
+  $('name').textContent=me.full_name;
+  $('role-line').textContent='Arquiteto orçamentista'+(me.store?' · '+me.store:'');
+  $('loading').hidden=true;$('denied').hidden=true;$('app').hidden=false;
+  await loadBuilders();
+  await loadTasks();
+}
+$('signout').addEventListener('click',async()=>{try{await client.auth.signOut({scope:'local'});}catch{}window.location.assign('/crm-acesso.html');});
+void load();
+</script>
+</body>
+</html>
