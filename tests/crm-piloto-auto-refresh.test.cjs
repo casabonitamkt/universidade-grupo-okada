@@ -239,6 +239,45 @@ test('análise atrasada de outro contato não ocupa o painel nem libera a análi
   assert.equal(button.disabled,false);
 });
 
+test('fechamento aguarda o histórico comercial e habilita após sincronizar um vídeo',async()=>{
+  let releaseHistory;
+  const waitingHistory=new Promise(resolve=>{releaseHistory=resolve});
+  const h=harness({
+    beforeMessageRead:()=>waitingHistory,
+    generate:()=>({data:{summary:'Análise fictícia',score:85,obtained_points:85,applicable_points:100,saved:true},error:null}),
+  });
+  h.leads[0].source='zapi';
+  h.messages['lead-1']=[{id:'protocol',direction:'saida',kind:'protocol',event_at:'2026-10-30T12:00:00Z'}];
+  await settle();
+  const opening=h.elements.get('leads').children[0].onclick();
+  const button=h.elements.get('copilot-closing-run');
+  const status=h.elements.get('copilot-closing-status');
+  assert.equal(button.disabled,true);
+  await button.listeners.click();
+  assert.equal(h.aiCalls.length,0);
+  releaseHistory();
+  await opening;
+  assert.equal(button.disabled,true);
+  assert.match(status.textContent,/histórico comercial/);
+  await button.listeners.click();
+  assert.equal(h.aiCalls.length,0);
+
+  h.messages['lead-1'].push({
+    id:'video',direction:'entrada',kind:'video',body:'Vídeo fictício do ambiente',event_at:'2026-10-30T12:05:00Z',
+  });
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(button.disabled,false);
+  assert.equal(status.textContent,'');
+  assert.equal(h.aiCalls.length,0);
+  await button.listeners.click();
+  assert.equal(h.aiCalls.length,1);
+  const request=h.aiCalls[0].options.body;
+  assert.equal(request.action,'fechamento');
+  assert.equal(request.lead_id,'lead-1');
+  assert.match(request.briefing,/Vídeo fictício do ambiente/);
+});
+
 test('atualizar o histórico não libera novo fechamento enquanto a análise está pendente',async()=>{
   let releaseClosing;
   const waitingClosing=new Promise(resolve=>{releaseClosing=resolve});

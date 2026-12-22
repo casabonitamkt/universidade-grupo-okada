@@ -2833,15 +2833,24 @@ async function askCopilot(event){
 }
 const COPILOT_CLOSING_LOCK_NOTES={
   supervision:'Supervisão (somente leitura): a análise de fechamento é feita na tela da consultora.',
-  muse:'Neste lead da ponte, o atendimento segue pelo WhatsApp da consultora. A nota de fechamento vale para as conversas conduzidas aqui no CRM.'
+  muse:'Neste lead da ponte, o atendimento segue pelo WhatsApp da consultora. A nota de fechamento vale para as conversas conduzidas aqui no CRM.',
+  history:'Aguarde o histórico comercial da conversa para analisar o atendimento.'
 };
 const COPILOT_CLOSING_RUNNING='Analisando o atendimento…';
 const copilotClosingInFlight=new Set();
+const COPILOT_TECHNICAL_MESSAGE_KINDS=new Set(['protocol','reaction','unknown']);
+function hasCopilotCommercialHistory(){
+  return renderedMessages.some(row=>!COPILOT_TECHNICAL_MESSAGE_KINDS.has(row.kind));
+}
+function copilotClosingBlockReason(lead){
+  if(isSupervision)return COPILOT_CLOSING_LOCK_NOTES.supervision;
+  if(lead?.source==='muse')return COPILOT_CLOSING_LOCK_NOTES.muse;
+  return lead&&!hasCopilotCommercialHistory()?COPILOT_CLOSING_LOCK_NOTES.history:'';
+}
 function updateCopilotClosingLock(lead){
   const button=el('copilot-closing-run');if(!button)return;
   const status=el('copilot-closing-status');
-  const note=isSupervision?COPILOT_CLOSING_LOCK_NOTES.supervision
-    :lead?.source==='muse'?COPILOT_CLOSING_LOCK_NOTES.muse:'';
+  const note=copilotClosingBlockReason(lead);
   const pending=copilotClosingInFlight.has(lead?.id);
   button.disabled=!lead||Boolean(note)||pending;
   if(!status)return;
@@ -3032,7 +3041,7 @@ function maybeAutoGenerateCopilot(lead){
     }
     return;
   }
-  if(lead.source==='zapi'&&!renderedMessages.some(row=>!COPILOT_TECHNICAL_MESSAGE_KINDS.has(row.kind))){
+  if(lead.source==='zapi'&&!hasCopilotCommercialHistory()){
     el('ai-status').textContent='Aguardando mensagens sincronizadas. Reabra a conversa para preparar a sugestão automática.';
     return;
   }
@@ -3121,7 +3130,6 @@ async function onConversationSettled(lead,manual){
    grava a análise em crm_copilot_analyses, executa as ações supervisionadas
    (etapa/retorno) e as registra em crm_copilot_generations para a faixa
    "O Copiloto organizou" exibir com Desfazer. */
-const COPILOT_TECHNICAL_MESSAGE_KINDS=new Set(['protocol','reaction','unknown']);
 function copilotResponseTiming(){
   const gaps=[];
   let pendingSince=null;
@@ -3160,15 +3168,15 @@ function renderCopilotClosing(data){
   else if(!(data.actions_applied||[]).length)box.append(node('p','Nenhuma ação automática: a conversa não sustentou mudança de etapa nem retorno combinado.','small-note'));
 }
 el('copilot-closing-run').addEventListener('click',async()=>{
-  if(isSupervision||!selected||isMuseSelection()||copilotClosingInFlight.has(selected))return;
-  const lead=leads.find(item=>item.id===selected);if(!lead)return;
+  const lead=leads.find(item=>item.id===selected);
+  if(!lead||copilotClosingBlockReason(lead)||copilotClosingInFlight.has(lead.id))return;
   const view=copilotView,status=el('copilot-closing-status');
   const isCurrent=()=>selected===lead.id&&copilotView===view;
   copilotClosingInFlight.add(lead.id);
   updateCopilotClosingLock(lead);
   try{
     const {data:{session},error:sessionError}=await sb.auth.getSession();
-    if(!isCurrent())return;
+    if(!isCurrent()||!hasCopilotCommercialHistory())return;
     if(sessionError||!session?.access_token)throw new Error('Sessão expirada. Entre novamente.');
     const briefing=buildCopilotBriefing(lead);
     const {data,error}=await sb.functions.invoke('crm-copiloto',{body:{action:'fechamento',lead_id:lead.id,briefing,timing:copilotResponseTiming()}});
@@ -4010,6 +4018,7 @@ async function refreshMessages(lead,manual=false){
       }
     }
     renderedMessages=rows;
+    updateCopilotClosingLock(lead);
     if(!isSupervision&&selected===lead.id){
       const freshContext=buildCopilotBriefing(lead);
       if(!copilotDirty)el('ai-briefing').value=freshContext;
