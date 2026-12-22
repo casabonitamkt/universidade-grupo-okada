@@ -9,12 +9,15 @@ on:
       - 'index.html'
       - 'tests/crm-piloto-auto-refresh.test.cjs'
       - 'api/crm-notifications.js'
+      - 'assets/crm-mobile.js'
+      - 'crm-acesso.html'
       - 'api/muse-leads.js'
       - 'lib/crm-notifications.cjs'
       - 'lib/crm-web-push.cjs'
       - 'package.json'
       - 'package-lock.json'
       - 'tests/crm-notifications.test.cjs'
+      - 'tests/crm-access-mobile.test.cjs'
       - 'tests/muse-integration.test.cjs'
       - '.github/workflows/crm-piloto-tests.yml'
 permissions:
@@ -29,4 +32,4 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts
       - run: node --test tests/crm-piloto-auto-refresh.test.cjs tests/crm-master.test.cjs
-      - run: node --no-experimental-require-module --test tests/crm-notifications.test.cjs tests/muse-integration.test.cjs
+      - run: node --no-experimental-require-module --test tests/crm-notifications.test.cjs tests/crm-access-mobile.test.cjs tests/muse-integration.test.cjs
