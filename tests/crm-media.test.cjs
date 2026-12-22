@@ -193,7 +193,7 @@ test('vídeo binário acima do limite anunciado é recusado antes de ler o corpo
  }finally{h.restore()}
 });
 
-test('vídeo binário sem tamanho anunciado é recusado assim que ultrapassa o limite',async()=>{
+function oversizedBinaryDownload(){
  let reads=0,cancellations=0;
  const chunk=Buffer.alloc(6*1024*1024);
  const stream=new ReadableStream({
@@ -206,13 +206,18 @@ test('vídeo binário sem tamanho anunciado é recusado assim que ultrapassa o l
   cancel(){cancellations++}
  },{highWaterMark:0});
  const downloadResponse=new Response(stream,{headers:{'content-type':'video/mp4'}});
- const h=setup({kind:'video',mime:'video/mp4',fileLength:8*1024*1024,downloadResponse});
+ return {downloadResponse,get reads(){return reads},get cancellations(){return cancellations}};
+}
+
+test('vídeo binário sem tamanho anunciado é recusado assim que ultrapassa o limite',async()=>{
+ const fixture=oversizedBinaryDownload();
+ const h=setup({kind:'video',mime:'video/mp4',fileLength:8*1024*1024,downloadResponse:fixture.downloadResponse});
  try{
   const x=res();await handler(req(),x);
   assert.equal(x.code,413);
   assert.deepEqual(x.body,{error:'media_too_large'});
-  assert.equal(reads,3);
-  assert.equal(cancellations,1);
+  assert.equal(fixture.reads,3);
+  assert.equal(fixture.cancellations,1);
   assert.equal(h.downloads,1);
  }finally{h.restore()}
 });
@@ -258,15 +263,18 @@ const mediaScenarios=[
   messageInstance:'instancia-adicional-ficticia',status:404,error:'media_not_found',downloads:0,hideRetry:true},
  {name:'orienta o acesso a áudio Opus da rota adicional',kind:'audio',mime:'audio/ogg; codecs=opus',
   messageInstance:'instancia-adicional-ficticia',status:404,error:'media_not_found',downloads:0,hideRetry:true},
- {name:'remove o aviso ao reabrir a mídia após falha temporária',status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false,retry:true}
+ {name:'remove o aviso ao reabrir a mídia após falha temporária',status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false,retryStatus:200},
+ {name:'encerra a tentativa quando o vídeo sem tamanho anunciado ultrapassa o limite',kind:'video',mime:'video/mp4',
+  status:503,error:'media_temporarily_unavailable',downloads:1,hideRetry:false,retryStatus:413}
 ];
 for(const viewer of mediaViewers){
  for(const scenario of mediaScenarios){
   test(`${viewer.file} ${scenario.name}`,async()=>{
    const kind=scenario.kind||'document';
+   const binary=scenario.retryStatus===413?oversizedBinaryDownload():null;
    const h=setup({user:viewer.user,kind,mime:scenario.mime||'application/pdf',messageInstance:scenario.messageInstance,
-    downloadError:scenario.retry?new Error('falha simulada'):undefined,recoverDownload:scenario.retry,
-    downloadResponse:scenario.downloadResponse,bytes:scenario.bytes});
+    downloadError:scenario.retryStatus?new Error('falha simulada'):undefined,recoverDownload:scenario.retryStatus!==undefined,
+    downloadResponse:binary?.downloadResponse??scenario.downloadResponse,bytes:scenario.bytes});
    const token='unit-user-token-very-long';
    const button={isConnected:true,hidden:false};
    const notices=[];
@@ -294,12 +302,13 @@ for(const viewer of mediaViewers){
      assert.equal(options.headers.Authorization,'Bearer '+token);
      const result=res();await handler(req(),result);
      requests++;
-     if(scenario.retry&&requests===2){
-      assert.equal(result.code,200);
+     const retryStatus=requests===2?scenario.retryStatus:undefined;
+     if(retryStatus===200){
+      assert.equal(result.code,retryStatus);
       return {ok:true,blob:async()=>new Blob([result.body],{type:result.headers['Content-Type']})};
      }
-     assert.equal(result.code,scenario.status);
-     assert.deepEqual(result.body,{error:scenario.error});
+     assert.equal(result.code,retryStatus??scenario.status);
+     assert.deepEqual(result.body,{error:retryStatus===413?'media_too_large':scenario.error});
      return {ok:false,status:result.code,json:async()=>result.body};
     }
    };
@@ -321,10 +330,14 @@ for(const viewer of mediaViewers){
     assert.match(notices[0].message,expected,viewer.file);
     assert.equal(button.hidden,scenario.hideRetry,viewer.file);
     assert.equal(button.disabled,false);
-    if(scenario.retry){
+    if(scenario.retryStatus){
      await open(mid,kind,button,container,...viewer.scope);
      assert.equal(h.downloads,2);
-     assert.deepEqual(notices,[preview]);
+     if(binary){
+      assert.equal(notices.length,1);
+      assert.match(notices[0].message,/grande demais para a prévia.*WhatsApp/);
+      assert.equal(binary.cancellations,1);
+     }else assert.deepEqual(notices,[preview]);
      assert.equal(button.hidden,true);
      assert.equal(button.disabled,false);
     }
