@@ -259,15 +259,20 @@ test('vídeo binário sem tamanho anunciado preserva o conteúdo no limite exato
 
 const mediaViewers=[
  {file:'crm-piloto.html',name:'viewMedia',end:'function createMediaElement',user:owner,scope:[1,lead],help:/Abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Abra o arquivo no WhatsApp/,
-  missingMedia:/Não foi possível abrir esta mídia no CRM. Confira o arquivo na conversa do WhatsApp/},
+  missingMedia:/Não foi possível abrir esta mídia no CRM. Confira o arquivo na conversa do WhatsApp/,
+  missingDownload:/Os dados de download deste arquivo estão indisponíveis. Abra o arquivo na conversa do WhatsApp/},
  {file:'crm-master.html',name:'openMasterMedia',end:'function setView',user:master,scope:[lead,1],help:/consultor.*abra o arquivo na conversa do WhatsApp/,missingConfig:/Prévia de mídia indisponível neste ambiente. Peça ao consultor que abra o arquivo no WhatsApp/,
-  missingMedia:/Não foi possível abrir esta mídia no CRM. Peça ao consultor que confira o arquivo na conversa do WhatsApp/}
+  missingMedia:/Não foi possível abrir esta mídia no CRM. Peça ao consultor que confira o arquivo na conversa do WhatsApp/,
+  missingDownload:/Os dados de download deste arquivo estão indisponíveis. Peça ao consultor que abra o arquivo na conversa do WhatsApp/}
 ];
 const mediaScenarios=[
  {name:'aguarda metadados de um vídeo recente e permite abrir após a sincronização',kind:'video',mime:'video/mp4',
   messageAgeMs:1000,missingMetadataReads:1,status:409,error:'media_sync_pending',downloads:0,hideRetry:false,retryStatus:200},
- {name:'mantém o aviso de indisponibilidade de mídia antiga sem metadados',kind:'video',mime:'video/mp4',
-  messageAgeMs:60000,missingMetadataReads:1,status:404,error:'media_not_available',downloads:0,hideRetry:false},
+ {name:'orienta a abertura de uma foto antiga sem dados de download',kind:'image',mime:'image/jpeg',
+  messageAgeMs:60000,missingMetadataReads:1,status:404,error:'media_not_available',downloads:0,hideRetry:true},
+ {name:'remove a nova tentativa após o fim da janela de sincronização',kind:'image',mime:'image/jpeg',
+  messageAgeMs:1000,missingMetadataReads:2,status:409,error:'media_sync_pending',downloads:0,hideRetry:false,
+  retryAfterMs:15000,retryStatus:404,retryError:'media_not_available'},
  {name:'orienta ao abrir ZIP incompatível',mime:'application/zip',status:415,error:'media_format_not_supported',downloads:0,hideRetry:true},
  {name:'orienta ao abrir vídeo acima do limite anunciado',kind:'video',mime:'video/mp4',status:413,error:'media_too_large',
   downloads:1,hideRetry:true,downloadResponse:{
@@ -291,7 +296,8 @@ const mediaScenarios=[
 ];
 for(const viewer of mediaViewers){
  for(const scenario of mediaScenarios){
-  test(`${viewer.file} ${scenario.name}`,async()=>{
+  test(`${viewer.file} ${scenario.name}`,async t=>{
+   if(scenario.retryAfterMs)t.mock.timers.enable({apis:['Date']});
    const kind=scenario.kind||'document';
    const binary=scenario.oversizedBinary?oversizedBinaryDownload():null;
    const h=setup({user:viewer.user,kind,mime:scenario.mime||'application/pdf',messageInstance:scenario.messageInstance,
@@ -331,7 +337,7 @@ for(const viewer of mediaViewers){
       return {ok:true,blob:async()=>new Blob([result.body],{type:result.headers['Content-Type']})};
      }
      assert.equal(result.code,retryStatus??scenario.status);
-     assert.deepEqual(result.body,{error:retryStatus===413?'media_too_large':scenario.error});
+     assert.deepEqual(result.body,{error:retryStatus===413?'media_too_large':retryStatus?scenario.retryError:scenario.error});
      return {ok:false,status:result.code,json:async()=>result.body};
     }
    };
@@ -346,7 +352,7 @@ for(const viewer of mediaViewers){
     const expected={
      media_not_configured:viewer.missingConfig,
      media_not_found:viewer.missingMedia,
-     media_not_available:/sem dados para abrir|não tem dados de download disponíveis/,
+     media_not_available:viewer.missingDownload,
      media_sync_pending:/ainda está sendo sincronizada.*tente novamente/i,
      media_format_not_supported:viewer.help,
      media_too_large:/grande demais para a prévia.*WhatsApp/,
@@ -356,12 +362,16 @@ for(const viewer of mediaViewers){
     assert.equal(button.hidden,scenario.hideRetry,viewer.file);
     assert.equal(button.disabled,false);
     if(scenario.retryStatus){
+     if(scenario.retryAfterMs)t.mock.timers.tick(scenario.retryAfterMs);
      await open(mid,kind,button,container,...viewer.scope);
-     assert.equal(h.downloads,scenario.downloads+1);
+     assert.equal(h.downloads,scenario.downloads+(scenario.retryError?0:1));
      if(scenario.retryStatus===413){
       assert.equal(notices.length,1);
       assert.match(notices[0].message,/grande demais para a prévia.*WhatsApp/);
       if(binary)assert.equal(binary.cancellations,1);
+     }else if(scenario.retryError){
+      assert.equal(notices.length,1);
+      assert.match(notices[0].message,viewer.missingDownload);
      }else assert.deepEqual(notices,[preview]);
      assert.equal(button.hidden,true);
      assert.equal(button.disabled,false);

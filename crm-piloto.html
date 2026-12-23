@@ -3287,7 +3287,7 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
       if(data.error==='media_not_configured')throw Object.assign(new Error('Prévia de mídia indisponível neste ambiente. Abra o arquivo no WhatsApp.'),{previewUnavailable:true});
       if(data.error==='media_not_found')throw Object.assign(new Error('Não foi possível abrir esta mídia no CRM. Confira o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='media_sync_pending')throw new Error('A mídia ainda está sendo sincronizada. Aguarde alguns segundos e tente novamente.');
-      if(data.error==='media_not_available')throw new Error('Arquivo antigo sem dados para abrir.');
+      if(data.error==='media_not_available')throw Object.assign(new Error('Os dados de download deste arquivo estão indisponíveis. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='media_format_not_supported')throw Object.assign(new Error('Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw new Error('A Zappy não disponibilizou esta mídia.');
       if(data.error==='provider_response_unrecognized')throw new Error('Arquivo em formato inesperado.');
