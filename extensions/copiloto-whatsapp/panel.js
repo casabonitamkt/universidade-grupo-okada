@@ -353,6 +353,8 @@ async function checkLive(){
   const {signal}=liveRead;
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
+    const previousActivity=await readFollowedActivity(contactId);
+    if(!isCurrent())return;
     const messages=await readCommercialHistory(active,contactId,signal);
     if(!isCurrent())return;
     if(!messages.length){
@@ -383,12 +385,17 @@ async function checkLive(){
       $('live-status').textContent='O histórico mudou enquanto a sugestão era preparada. Aguarde a atualização.';
       return;
     }
+    const activity=await readFollowedActivity(contactId);
+    if(!isCurrent())return;
+    if(activityHasNewIncoming(previousActivity,activity)){
+      lastHistory=history;
+      $('live-status').textContent='Chegou uma mensagem nova enquanto a sugestão era preparada. Aguarde a sincronização do CRM.';
+      return;
+    }
     const rawAdvice=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!rawAdvice)throw Error('Sugestão indisponível.');
     const advice=sanitizePlaceholders(rawAdvice,{contactName:contact?.display_name,attendantName});
     lastHistory=history;
-    const activity=await readFollowedActivity(contactId);
-    if(!isCurrent())return;
     liveActivity=activity?{contactId,activity}:null;
     const draft=extractDraft(advice);
     $('live-copy').dataset.draft=draft;

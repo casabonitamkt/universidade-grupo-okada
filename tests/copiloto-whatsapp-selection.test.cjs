@@ -562,6 +562,33 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('live-advice').hidden,false);
   latestCustomerMessage='';
 
+  const chatBeforeLiveArrival=activeChat;
+  activeChat={...chatBeforeLiveArrival,activity:{incoming:1,lastIncomingId:'live-visible-1'}};
+  latestCustomerMessage='Preciso confirmar a medida da mesa.';
+  holdAdvice=true;
+  const beforeLiveArrival=briefingCalls;
+  const beforeLiveRecords=generationRecords.length;
+  const liveBeforeArrival=timers[30000]();
+  await flush();
+  assert.equal(briefingCalls,beforeLiveArrival+1);
+  activeChat={...chatBeforeLiveArrival,activity:{incoming:2,lastIncomingId:'live-visible-2'}};
+  finishAdvice({analysis:'Mensagem para WhatsApp: Resposta ao pedido de medida antigo.'});
+  await liveBeforeArrival;
+  assert.equal(element('live-advice').hidden,true,'A sugestão anterior à mensagem visível não deve aparecer.');
+  assert.equal(element('live-copy').hidden,true);
+  assert.match(element('live-status').textContent,/aguarde a sincronização/i);
+  assert.equal(generationRecords.length,beforeLiveRecords);
+  await timers[30000]();
+  assert.equal(briefingCalls,beforeLiveArrival+1,'Mesma versão do histórico não deve gerar outra sugestão.');
+  latestCustomerMessage='Já medi a mesa e quero confirmar o tecido.';
+  await timers[30000]();
+  assert.match(lastBriefing,/Já medi a mesa e quero confirmar o tecido/);
+  assert.equal(briefingCalls,beforeLiveArrival+2);
+  assert.equal(generationRecords.length,beforeLiveRecords+1);
+  assert.equal(element('live-advice').hidden,false);
+  activeChat=chatBeforeLiveArrival;
+  latestCustomerMessage='';
+
   // O retorno da IA pode chegar antes da próxima verificação periódica da conversa.
   holdAdvice=true;
   activeChat = { source: 'crm', leadId: 'lucas' };
