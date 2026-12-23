@@ -353,8 +353,6 @@ async function checkLive(){
   const {signal}=liveRead;
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
-    const previousActivity=await readFollowedActivity(contactId);
-    if(!isCurrent())return;
     const messages=await readCommercialHistory(active,contactId,signal);
     if(!isCurrent())return;
     if(!messages.length){
@@ -375,6 +373,8 @@ async function checkLive(){
     clearLiveAdvice();
     $('live-status').textContent='Preparando sugestão para este contato…';
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
+    const previousActivity=await readFollowedActivity(contactId);
+    if(!isCurrent())return;
     const briefing=buildBriefing(contact,messages,{attendantName});
     const result=await request('/functions/v1/crm-copiloto',{accessToken:active.accessToken,body:{briefing},signal});
     if(!isCurrent())return;

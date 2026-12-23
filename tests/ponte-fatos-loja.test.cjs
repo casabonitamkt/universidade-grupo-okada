@@ -238,7 +238,7 @@ test('simulação troca: desvio é regenerado e o cliente recebe o NÃO direto',
     anthropic: async body => {
       const system = JSON.stringify(body.system || '');
       if (system.includes('FATO DA LOJA')) {
-        return { text: replyJson('A gente não pega a peça usada na troca 😊 Aqui, trocar é sair de sofá novo — a peça antiga não entra na negociação, tá bom?', { product_interest: 'sofá', project_type: 'troca' }) };
+        return { text: replyJson('Nós não pegamos a peça usada na troca 😊 Aqui, trocar é sair de sofá novo — a peça antiga não entra na negociação, está bem?', { product_interest: 'sofá', project_type: 'troca' }) };
       }
       return { text: replyJson(DESVIO_TROCA_REAL, { product_interest: 'sofá', project_type: 'troca' }) };
     },
@@ -298,7 +298,7 @@ test('simulação: resposta direta de primeira sai sem regeneração', async () 
   const db = createFakeDb();
   const { anthropicCalls, restore } = installFetch({
     db,
-    anthropic: async () => ({ text: replyJson('Entregamos em fazenda, sim 😊 Me conta, o que você está procurando para a sua casa?', {}) }),
+    anthropic: async () => ({ text: replyJson('Entregamos em fazenda, sim 😊 Conte-me, por favor: o que você está procurando para a sua casa?', {}) }),
   });
   try {
     const r = await bridge.processEvent(cfg(), waEvent({
