@@ -1,0 +1,20 @@
+name: Consultant WhatsApp coexistence
+on:
+  pull_request:
+    paths:
+      - 'api/consultant-coex-monitor.js'
+      - 'api/whatsapp-inbound.js'
+      - 'lib/consultant-coexistence.cjs'
+      - 'tests/consultant-coexistence.test.cjs'
+      - '.github/workflows/consultant-coexistence-tests.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node tests/consultant-coexistence.test.cjs

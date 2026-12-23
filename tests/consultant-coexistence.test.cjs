@@ -60,7 +60,11 @@ function makeRest(db) {
         });
       }
       const limit = Number(params.get('limit') || out.length);
-      return out.slice(0, limit);
+      const selected = params.get('select');
+      const result = out.slice(0, limit);
+      return selected && selected !== '*'
+        ? result.map(row => Object.fromEntries(selected.split(',').map(column => [column, row[column]])))
+        : result;
     }
     if (method === 'POST') {
       const body = JSON.parse(options.body || '{}');
@@ -85,11 +89,15 @@ function makeRest(db) {
     }
     if (method === 'PATCH') {
       const patch = JSON.parse(options.body || '{}');
-      for (const [key, value] of params.entries()) {
-        const operand = value.replace(/^eq\./, '');
-        for (const row of rows) {
-          if (String(row[key] ?? '') === operand) Object.assign(row, patch);
-        }
+      const id = params.get('id')?.replace(/^eq\./, '');
+      const echoFilter = params.get('or');
+      const echoBefore = echoFilter?.match(/^\(last_echo_at\.is\.null,last_echo_at\.lt\.(.+)\)$/)?.[1];
+      assert.equal(params.size, echoFilter ? 2 : 1);
+      if (echoFilter) assert.ok(echoBefore && Number.isFinite(Date.parse(echoBefore)));
+      for (const row of rows) {
+        if (row.id !== id) continue;
+        if (echoBefore && row.last_echo_at && Date.parse(row.last_echo_at) >= Date.parse(echoBefore)) continue;
+        Object.assign(row, patch);
       }
       return null;
     }
@@ -154,6 +162,29 @@ async function main() {
     assert.equal(status, 'ingested_echoes');
     assert.equal(db.crm_consultant_messages.length, 2, 'duplicada por wamid não grava de novo');
     console.log('ok 3 - echo ingerido e deduplicado');
+  }
+
+  // Um echo atrasado entra no histórico sem retroceder o último echo do canal.
+  {
+    const delayedDb = newDb();
+    const delayedDeps = depsFor(delayedDb);
+    const channel = delayedDb.crm_consultant_channels[0];
+    channel.connected_at = '2026-12-13T10:00:00.000Z';
+    coex.clearChannelCache();
+    await coex.resolveChannel(delayedDeps, GRASIELE_PNID);
+
+    // Outra execução já processou um echo recente. O cache local ainda está antigo.
+    channel.last_echo_at = '2026-12-16T12:00:00.000Z';
+    const delayedEvent = waEvent([change('smb_message_echoes', {
+      message_echoes: [{ id: 'wamid.DELAYED', to: CUSTOMER, type: 'text',
+        text: { body: 'Echo atrasado' }, timestamp: Date.parse('2026-12-13T12:00:00.000Z') / 1000 }],
+    })]);
+    assert.equal(await coex.maybeIngestConsultantEvent(delayedEvent, ENV_ON, delayedDeps), 'ingested_echoes');
+    assert.equal(delayedDb.crm_consultant_messages[0].body, 'Echo atrasado');
+    const status = await coex.checkSilence(delayedDeps, new Date('2026-12-16T15:00:00.000Z'));
+    assert.deepEqual(status, { checked: 1, stale: [], alerts: 0, unverified: 0 });
+    assert.equal(channel.last_echo_at, '2026-12-16T12:00:00.000Z');
+    console.log('ok 3b - echo atrasado preserva o indicador e entra no histórico');
   }
 
   // 4) Edit e revoke atualizam a mensagem original.
@@ -261,6 +292,46 @@ async function main() {
     const saturday = await coex.checkSilence(deps4, new Date('2026-12-19T15:00:00.000Z'));
     assert.equal(saturday.stale.length, 0, 'fim de semana não alerta');
     console.log('ok 9 - monitor de silêncio 48h/dia útil');
+  }
+
+  // Um canal que ainda não enviou echo usa o horário da conexão.
+  {
+    const dbWithoutEcho = newDb();
+    const firstChannel = dbWithoutEcho.crm_consultant_channels[0];
+    firstChannel.connected_at = '2026-12-13T12:00:00.000Z';
+    dbWithoutEcho.crm_consultant_channels.push(
+      { ...firstChannel, id: 'chan-recent', consultant_slug: 'aline', phone_number_id: '111222333444556',
+        connected_at: '2026-12-16T12:00:00.000Z' },
+      { ...firstChannel, id: 'chan-with-echo', consultant_slug: 'juliana', phone_number_id: '111222333444557',
+        last_echo_at: '2026-12-16T12:00:00.000Z' },
+    );
+    coex.clearChannelCache();
+    const wednesday = new Date('2026-12-16T15:00:00.000Z');
+    const result = await coex.checkSilence(depsFor(dbWithoutEcho), wednesday);
+    assert.deepEqual(result, { checked: 3, stale: ['grasiele'], alerts: 1, unverified: 0 });
+    assert.equal(dbWithoutEcho.crm_consultant_alerts[0].phone_number_id, GRASIELE_PNID);
+    console.log('ok 9b - monitor sinaliza canal antigo sem primeiro echo');
+  }
+
+  // Canais ativos sem número cadastrado ou sem horário verificável não comprovam silêncio.
+  {
+    const dbUnverified = newDb();
+    const firstChannel = dbUnverified.crm_consultant_channels[0];
+    firstChannel.phone_number_id = null;
+    dbUnverified.crm_consultant_channels.push(
+      { ...firstChannel, id: 'without-time', consultant_slug: 'aline', phone_number_id: '111222333444556' },
+      { ...firstChannel, id: 'recent-connection', consultant_slug: 'juliana', phone_number_id: '111222333444557',
+        connected_at: '2026-12-16T12:00:00.000Z' },
+      { ...firstChannel, id: 'pending-channel', status: 'pending' },
+    );
+    coex.clearChannelCache();
+    const depsUnverified = depsFor(dbUnverified);
+    const wednesday = await coex.checkSilence(depsUnverified, new Date('2026-12-16T15:00:00.000Z'));
+    assert.deepEqual(wednesday, { checked: 4, stale: [], alerts: 0, unverified: 2 });
+    const saturday = await coex.checkSilence(depsUnverified, new Date('2026-12-19T15:00:00.000Z'));
+    assert.deepEqual(saturday, wednesday);
+    assert.equal(dbUnverified.crm_consultant_alerts.length, 0);
+    console.log('ok 9c - monitor conta canais ativos sem confirmação operacional');
   }
 
   // 10) Trava central: o módulo não tem nenhum caminho de envio.
