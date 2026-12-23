@@ -3985,11 +3985,18 @@ async function refreshMessages(lead,manual=false){
         container.textContent=empty;
       }
     }else{
-      // Mensagens idênticas não são redesenhadas. Mensagens novas são apenas acrescentadas,
-      // preservando seleção, leitura e posição de rolagem no celular.
-      const isAppend=renderedMessages.length>0&&rows.length>=renderedMessages.length&&
-        renderedMessages.every((old,i)=>rows[i].id===old.id&&rows[i].text===old.text);
-      if(isAppend){
+      // A legenda pode chegar depois do vídeo. Atualize o texto no mesmo cartão
+      // para manter o player e a posição de leitura ao acrescentar mensagens.
+      const canKeepCards=renderedMessages.length>0&&rows.length>=renderedMessages.length&&
+        renderedMessages.every((old,i)=>{
+          const row=rows[i];
+          if(row.id!==old.id||row.mediaKind!==old.mediaKind)return false;
+          return row.text===old.text||(row.mediaKind==='video'&&row.direction===old.direction&&row.time===old.time);
+        });
+      if(canKeepCards){
+        renderedMessages.forEach((old,i)=>{
+          if(rows[i].content!==old.content)container.children[i].querySelector('.message-body').textContent=rows[i].content;
+        });
         for(const row of rows.slice(renderedMessages.length)){
           container.append(renderMessage(row));
         }

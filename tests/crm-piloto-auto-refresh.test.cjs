@@ -600,7 +600,8 @@ test('resposta de um cartão de vídeo removido não toma o lugar do arquivo atu
   const thread=h.elements.get('messages');
   const previousButton=thread.querySelector('.media-open');
   try{
-    video.body='Legenda recebida na atualização';
+    h.messages['lead-1'].push({id:'texto-anterior',direction:'entrada',kind:'text',
+      body:'Mensagem anterior registrada depois.',event_at:'2026-10-30T11:59:00Z'});
     await h.intervals[0].cb();
     previousButton.isConnected=false;
     await settle();
@@ -719,11 +720,24 @@ test('consultor pausa a mídia removida quando o histórico muda e mantém o pla
     pauses++;
   };
 
+  const downloads=h.mediaCalls.length;
+  video.body='Legenda confirmada depois do vídeo.';
+  await h.intervals[0].cb();
+  await settle();
+  assert.match(thread.textContent,/Legenda confirmada depois do vídeo/);
+  assert.equal(thread.querySelector('video'),player,'Atualizar a legenda deve manter o mesmo player');
+  assert.equal(pauses,0);
+  assert.equal(h.mediaCalls.length,downloads);
+
+  video.body='Medidas atualizadas na legenda.';
   h.messages['lead-1'].push(next);
   await h.intervals[0].cb();
   await settle();
   assert.equal(thread.querySelector('video'),player);
   assert.equal(pauses,0);
+  assert.match(thread.textContent,/Medidas atualizadas na legenda/);
+  assert.match(thread.textContent,/Mensagem nova/);
+  assert.equal(h.mediaCalls.length,downloads);
 
   h.messages['lead-1']=[next];
   await h.intervals[0].cb();
