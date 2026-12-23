@@ -666,6 +666,23 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('result').hidden,false);
   latestCustomerMessage='';
 
+  const listedChat=activeChat;
+  activeChat={...listedChat,activity:{incoming:1,lastIncomingId:'false_chat_1'}};
+  holdAdvice=true;
+  const beforeUnsyncedArrival=briefingCalls;
+  const beforeArrival=element('generate').events.click();
+  await flush();
+  assert.equal(briefingCalls,beforeUnsyncedArrival+1);
+  activeChat={...listedChat,activity:{incoming:2,lastIncomingId:'false_chat_2'}};
+  finishAdvice({analysis:'Mensagem para WhatsApp: Rascunho anterior à nova mensagem.'});
+  await beforeArrival;
+  assert.equal(element('result').hidden,true);
+  assert.equal(element('draft').value,'');
+  assert.equal(element('generate').disabled,false);
+  assert.match(element('status').textContent,/mensagem nova durante a geração/i);
+  assert.equal(briefingCalls,beforeUnsyncedArrival+1);
+  activeChat=listedChat;
+
   await element('generate').events.click();
   element('draft').value='Rascunho editado pelo consultor.';
   const copiedBeforeUpdate=clipboard.length;

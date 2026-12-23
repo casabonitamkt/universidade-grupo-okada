@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.65 para homologação no Chrome
+Versão 0.3.66 para homologação no Chrome
 
 A primeira resposta do cliente invalida o rascunho gerado com a conversa
 aberta e ainda vazia, mesmo antes de sincronizar o histórico do CRM.
@@ -107,4 +107,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.65, reative a 0.3.64 e recarregue a aba.
+Para voltar, desative a 0.3.66, reative a 0.3.65 e recarregue a aba.

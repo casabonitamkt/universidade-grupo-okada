@@ -975,6 +975,8 @@ $('generate').addEventListener('click',async()=>{
   $('status').textContent='Lendo o histórico sincronizado…';
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
+    const previousActivity=await readFollowedActivity(contact.id)??await readManuallyLinkedActivity(contact.id);
+    if(!isCurrent())return;
     let messages=await readCommercialHistory(active,contact.id,signal,manualHistoryLimit);
     let messagesFromWhatsApp=false;
     if(!isCurrent())return;
@@ -1006,13 +1008,17 @@ $('generate').addEventListener('click',async()=>{
       $('status').textContent='O histórico mudou durante a geração. Gere uma nova orientação.';
       return;
     }
+    const activity=await readFollowedActivity(contact.id)??await readManuallyLinkedActivity(contact.id);
+    if(!isCurrent())return;
+    if(activityHasNewIncoming(previousActivity,activity)){
+      $('status').textContent='Chegou uma mensagem nova durante a geração. Aguarde a sincronização e gere uma nova orientação.';
+      return;
+    }
     const rawAnalysis=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!rawAnalysis)throw Error('Sugestão indisponível.');
     const analysis=sanitizePlaceholders(rawAnalysis,{contactName:contact.display_name,attendantName});
     const draft=extractDraft(analysis);
     manualSuggestion={draft,history,fromWhatsApp:messagesFromWhatsApp};
-    const activity=await readFollowedActivity(contact.id)??await readManuallyLinkedActivity(contact.id);
-    if(!isCurrent())return;
     draftActivity=activity?{contactId:contact.id,activity}:null;
     $('analysis').textContent=analysis;
     $('draft').value=draft;
