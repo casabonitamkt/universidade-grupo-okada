@@ -98,6 +98,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   let reactionArrived=false;
   let unknownArrived=false;
   let latestCustomerMessage='';
+  let simultaneousMessages=[];
   let videoCaption=null;
   let brunoStage='novo';
   let briefingCalls=0;
@@ -215,6 +216,16 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           const query=new URL(url).searchParams;
           if(query.get('lead_id')==='eq.muse'){museHistoryReads++;return [];}
           if(query.get('lead_id')==='eq.'+withdrawnContact)return [];
+          if(simultaneousMessages.length&&query.get('lead_id')==='eq.bruno'){
+            const order=query.get('order').split(',').map(item=>item.split('.')[0]);
+            return simultaneousMessages.slice().sort((a,b)=>{
+              for(const field of order){
+                const difference=b[field].localeCompare(a[field]);
+                if(difference)return difference;
+              }
+              return 0;
+            }).map(({id,direction,kind,body})=>({id,direction,kind,body}));
+          }
           const kind=query.get('kind');
           const excluded=kind?.startsWith('not.in.(')?kind.slice(8,-1).split(','):kind?.startsWith('neq.')?[kind.slice(4)]:[];
           const history=[
@@ -528,6 +539,21 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await timers[30000]();
   assert.match(lastBriefing,/Prefiro a opção em tom escuro/,'Uma correção com o mesmo identificador também renova a orientação.');
   latestCustomerMessage='';
+
+  const sameSecond='2026-12-23T14:00:00Z';
+  simultaneousMessages=[
+    {id:'88888888-8888-4888-8888-888888888881',event_at:sameSecond,created_at:'2026-12-23T14:00:00.010Z',direction:'entrada',kind:'text',body:'A mesa deve ter 2 metros.'},
+    {id:'ffffffff-ffff-4fff-8fff-fffffffffff2',event_at:sameSecond,created_at:'2026-12-23T14:00:00.010Z',direction:'saida',kind:'text',body:'Vou verificar o tamanho.'},
+    {id:'00000000-0000-4000-8000-000000000003',event_at:sameSecond,created_at:'2026-12-23T14:00:00.020Z',direction:'entrada',kind:'text',body:'Corrigindo: 3 metros.'},
+  ];
+  // No primeiro empate, o UUID de menor valor aparece primeiro no histórico
+  // cronológico. A entrada registrada depois encerra a sequência, apesar do UUID.
+  const chronological=/Cliente: A mesa deve ter 2 metros\.\nConsultor: Vou verificar o tamanho\.\nCliente: Corrigindo: 3 metros\.$/;
+  await timers[30000]();
+  assert.match(lastBriefing,chronological,'A sugestão ao vivo termina na mensagem registrada por último.');
+  await element('generate').events.click();
+  assert.match(lastBriefing,chronological,'A orientação manual usa o mesmo desempate.');
+  simultaneousMessages=[];
 
   videoCaption='';
   await timers[30000]();

@@ -1,5 +1,8 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.70 para homologação no Chrome
+Versão 0.3.71 para homologação no Chrome
+
+Quando mensagens têm o mesmo horário no WhatsApp, o Copiloto usa a hora
+em que cada uma foi registrada no CRM para ordenar o histórico.
 
 Depois de descartar uma sugestão ao vivo por chegar uma mensagem nova, o
 painel aguarda a atualização das mensagens do cliente no CRM. A espera
@@ -142,4 +145,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.70, reative a 0.3.69 e recarregue a aba.
+Para voltar, desative a 0.3.71, reative a 0.3.70 e recarregue a aba.

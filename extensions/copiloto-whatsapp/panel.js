@@ -310,7 +310,8 @@ const liveSyncMessage='Sugestão descartada: chegou uma mensagem nova. Aguarde a
 
 function readCommercialHistory(active,contactId,signal,limit=20){
   const query=new URLSearchParams({
-    select:'id,direction,kind,body',lead_id:'eq.'+contactId,kind:commercialHistoryFilter,order:'event_at.desc,id.desc',limit:String(limit)
+    select:'id,direction,kind,body',lead_id:'eq.'+contactId,kind:commercialHistoryFilter,
+    order:'event_at.desc,created_at.desc,id.desc',limit:String(limit)
   });
   return request('/rest/v1/crm_pilot_messages?'+query,{accessToken:active.accessToken,signal});
 }
