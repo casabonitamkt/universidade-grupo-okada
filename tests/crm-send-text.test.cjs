@@ -121,11 +121,146 @@ test('pedido repetido não pode gerar segunda mensagem na Zappy',async()=>{
         return response(200,[{id:leadId,phone:'5544999999999',source:'zapi',owner_consultant_id:owner}]);
       if(path.endsWith('crm_pilot_outbox')&&options.method==='POST')return response(409,{});
       if(path.includes('crm_pilot_outbox?')&&(!options.method||options.method==='GET'))
-        return response(200,[{status:'sent',lead_id:leadId}]);
+        return response(200,[{status:'sent',lead_id:leadId,external_message_id:'3EB0TESTE1234567'}]);
+      if(path.includes('crm_pilot_messages?')&&!options.method)return response(200,[{id:'mensagem-ficticia'}]);
       throw Error('Zappy nao pode ser chamado com idempotencia duplicada');
     });
     const x=res();await handler(s.makeReq(),x);
     assert.equal(x.code,200);assert.equal(x.body.status,'already_sent');
+  }finally{s.restore()}
+});
+test('consulta repetida mantém o estado registrado na fila, sem reenviar',async()=>{
+  const s=setup();
+  try{
+    const normal=globalThis.fetch;
+    let recorded;
+    s.setFetch(async(url,options)=>{
+      const path=String(url);
+      if(path.endsWith('crm_pilot_outbox')&&options.method==='POST')return response(409,{});
+      if(path.includes('crm_pilot_outbox?')){
+        const filter=new URL(url).searchParams;
+        assert.equal(filter.get('owner_consultant_id'),'eq.'+owner);
+        assert.equal(filter.get('client_request_id'),'eq.'+reqId);
+        assert.equal(options.method,undefined);
+        return response(200,recorded?[{lead_id:leadId,...recorded}]:[]);
+      }
+      return normal(url,options);
+    });
+    for(const [status,errorCode,expectedStatus,expectedBody] of [
+      ['failed','zappy_400',502,{status:'failed',error:'provider_rejected'}],
+      ['failed','zappy_429',429,{status:'failed',error:'provider_rate_limited'}],
+      ['unknown','network_uncertain',202,{status:'unknown',message:'Confira no WhatsApp antes de tentar novamente.'}],
+      ['sent',null,202,{status:'sent_unconfirmed_in_crm'}],
+      ['sending',null,200,{status:'already_processing'}]
+    ]){
+      recorded={status,error_code:errorCode};
+      const result=res();
+      await handler(s.makeReq(),result);
+      assert.equal(result.code,expectedStatus);
+      assert.deepEqual(result.body,expectedBody);
+    }
+    recorded=null;
+    const conflict=res();
+    await handler(s.makeReq(),conflict);
+    assert.equal(conflict.code,409);
+    assert.deepEqual(conflict.body,{error:'request_conflict'});
+    assert.equal(s.counts.apiPosts,0);
+    assert.deepEqual(s.counts.patched,[]);
+  }finally{s.restore()}
+});
+test('reconsulta depois da recusa informa a falha gravada pela primeira tentativa',async()=>{
+  const s=setup();
+  try{
+    const normal=globalThis.fetch;
+    let providerCalls=0;
+    s.setFetch(async(url,options)=>{
+      const path=String(url);
+      if(path.startsWith('https://zappy.api.br/')){
+        providerCalls++;
+        return response(400,{});
+      }
+      if(path.endsWith('crm_pilot_outbox')&&options.method==='POST'&&s.counts.outboxPosts)
+        return response(409,{});
+      if(path.includes('crm_pilot_outbox?')&&!options.method){
+        const fields=new URL(url).searchParams.get('select').split(',');
+        const row={lead_id:leadId,...s.counts.patched.at(-1)};
+        return response(200,[Object.fromEntries(fields.map(field=>[field,row[field]]))]);
+      }
+      return normal(url,options);
+    });
+    const first=res();
+    await handler(s.makeReq(),first);
+    assert.equal(first.code,502);
+    assert.deepEqual(first.body,{status:'failed',error:'provider_rejected'});
+    const {status,error_code}=s.counts.patched[0];
+    assert.deepEqual({status,error_code},{status:'failed',error_code:'zappy_400'});
+
+    const repeated=res();
+    await handler(s.makeReq(),repeated);
+    assert.equal(repeated.code,first.code);
+    assert.deepEqual(repeated.body,first.body);
+    assert.equal(providerCalls,1);
+    assert.equal(s.counts.patched.length,1);
+    assert.equal(s.counts.msgPosts,0);
+  }finally{s.restore()}
+});
+test('envio aceito sem histórico mantém a confirmação pendente ao consultar novamente',async t=>{
+  const s=setup();
+  try{
+    const normal=globalThis.fetch;
+    let outboxAvailable=true;
+    let historyAvailable=false;
+    let historyReads=0;
+    t.mock.method(console,'error',()=>{});
+    s.setFetch(async(url,options)=>{
+      const path=String(url);
+      if(path.endsWith('crm_pilot_outbox')&&options.method==='POST'&&s.counts.outboxPosts)return response(409,{});
+      if(path.includes('crm_pilot_outbox?')&&!options.method){
+        if(!outboxAvailable)return response(503,{});
+        const fields=new URL(url).searchParams.get('select').split(',');
+        const row={lead_id:leadId,...s.counts.patched.at(-1)};
+        return response(200,[Object.fromEntries(fields.map(field=>[field,row[field]]))]);
+      }
+      if(path.includes('crm_pilot_messages?')){
+        if(options.method==='POST')return response(503,{});
+        historyReads++;
+        const filters=new URL(url).searchParams;
+        assert.equal(filters.get('lead_id'),'eq.'+leadId);
+        assert.equal(filters.get('source'),'eq.zapi');
+        assert.equal(filters.get('instance_id'),'eq.'+instance);
+        assert.equal(filters.get('external_message_id'),'eq.3EB0TESTE1234567');
+        assert.equal(filters.get('direction'),'eq.saida');
+        assert.equal(filters.get('kind'),'eq.text');
+        return response(200,historyAvailable?[{id:'mensagem-ficticia'}]:[]);
+      }
+      return normal(url,options);
+    });
+    const first=res();
+    await handler(s.makeReq(),first);
+    assert.equal(first.code,202);
+    assert.deepEqual(first.body,{status:'sent_unconfirmed_in_crm'});
+    assert.equal(s.counts.patched[0].status,'sent');
+
+    outboxAvailable=false;
+    const unavailable=res();
+    await handler(s.makeReq(),unavailable);
+    assert.equal(unavailable.code,503);
+    assert.deepEqual(unavailable.body,{error:'outbox_lookup_unavailable'});
+    assert.equal(historyReads,0);
+
+    outboxAvailable=true;
+    const repeated=res();
+    await handler(s.makeReq(),repeated);
+    assert.equal(repeated.code,202);
+    assert.deepEqual(repeated.body,first.body);
+
+    historyAvailable=true;
+    const confirmed=res();
+    await handler(s.makeReq(),confirmed);
+    assert.equal(confirmed.code,200);
+    assert.deepEqual(confirmed.body,{status:'already_sent'});
+    assert.equal(historyReads,2);
+    assert.equal(s.counts.apiPosts,1);
   }finally{s.restore()}
 });
 test('timeout de envio marca estado incerto, sem tentar enviar de novo',async()=>{
@@ -152,7 +287,7 @@ test('não envia texto vazio ou sem identificador de requisição',async()=>{
 
 
 test('autorizado envia mesmo com variável antiga de teste presente',async()=>{
-  const t=setup({CRM_SEND_TEST_ONLY_PHONE:'554497713832'});
+  const t=setup({CRM_SEND_TEST_ONLY_PHONE:'5500000000000'});
   try{const r=res();await handler(t.makeReq(),r);assert.equal(r.code,200);assert.equal(t.counts.apiPosts,1)}
   finally{t.restore()}
 });
