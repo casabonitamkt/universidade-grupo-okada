@@ -3,6 +3,7 @@
 // Acesso permitido apenas ao dono da conversa, validado com sessão do Supabase no servidor.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BYTES=12*1024*1024;
+const MEDIA_SYNC_GRACE_MS=15000;
 const MEDIA_TOO_LARGE=Symbol('media_too_large');
 function response(res,status,data){
   res.setHeader('Cache-Control','private, no-store, max-age=0');
@@ -96,7 +97,7 @@ module.exports=async function handler(req,res){
     // Verifica propriedade ANTES de consultar metadados privados ou chamar o provedor.
     const isMaster=await authorizedMaster(cfg,owner);
     const messages=await db(cfg,'crm_pilot_messages?'+new URLSearchParams({
-      select:'id,lead_id,kind,instance_id',id:'eq.'+id,limit:'1'
+      select:'id,lead_id,kind,instance_id,created_at',id:'eq.'+id,limit:'1'
     }));
     const msg=messages[0];
     if(!msg||!MIME[msg.kind]||msg.instance_id!==cfg.instance)return response(res,404,{error:'media_not_found'});
@@ -115,6 +116,10 @@ module.exports=async function handler(req,res){
       select:'media_type,mime_type,file_length,download_metadata',message_id:'eq.'+id,limit:'1'
     }));
     const media=mediaRows[0],meta=media?.download_metadata;
+    // A mensagem pode ficar visível antes de o CRM gravar os metadados do anexo.
+    const messageAgeMs=Date.now()-Date.parse(msg.created_at);
+    if(!media&&messageAgeMs>=0&&messageAgeMs<MEDIA_SYNC_GRACE_MS)
+      return response(res,409,{error:'media_sync_pending'});
     if(!meta||media.media_type!==msg.kind||typeof meta.direct_path!=='string'
       ||typeof meta.media_key!=='string'||!meta.direct_path.startsWith('/'))
       return response(res,404,{error:'media_not_available'});

@@ -21,7 +21,8 @@ function setup(options={}){
  const previous={};
  for(const [k,v] of Object.entries(vars)){previous[k]=process.env[k];process.env[k]=v}
  const oldFetch=globalThis.fetch;
- let downloads=0;
+ let downloads=0,missingMetadataReads=options.missingMetadataReads??0;
+ const messageCreatedAt=options.messageAgeMs===undefined?undefined:new Date(Date.now()-options.messageAgeMs).toISOString();
  globalThis.fetch=async(url,args={})=>{
   const u=String(url);
   if(u.endsWith('/auth/v1/user'))return json(200,{id:options.user||owner});
@@ -31,12 +32,15 @@ function setup(options={}){
    const role=options.profileRole||([master].includes(id)?'admin':'consultant');
    return json(200,[{id,role}]);
   }
-  if(u.includes('crm_pilot_messages?'))return json(200,[{id:mid,lead_id:lead,kind:options.kind||'image',instance_id:options.messageInstance||inst}]);
+  if(u.includes('crm_pilot_messages?'))return json(200,[{id:mid,lead_id:lead,kind:options.kind||'image',instance_id:options.messageInstance||inst,created_at:messageCreatedAt}]);
   if(u.includes('crm_pilot_leads?'))return json(200,[{id:lead,owner_consultant_id:options.leadOwner||owner}]);
-  if(u.includes('crm_pilot_media?'))return json(200,[{
-   media_type:options.kind||'image',mime_type:options.mime||'image/png',file_length:options.fileLength||9,
-   download_metadata:{direct_path:'/v/abc',media_key:'private-unit-key',file_sha256:'hash',file_enc_sha256:'hash2'}
-  }]);
+  if(u.includes('crm_pilot_media?')){
+   if(missingMetadataReads>0){missingMetadataReads--;return json(200,[]);}
+   return json(200,[{
+    media_type:options.kind||'image',mime_type:options.mime||'image/png',file_length:options.fileLength||9,
+    download_metadata:{direct_path:'/v/abc',media_key:'private-unit-key',file_sha256:'hash',file_enc_sha256:'hash2'}
+   }]);
+  }
   if(u.includes('/media/download')){
    downloads++;
    if(options.downloadError && (!options.recoverDownload || downloads===1))throw options.downloadError;
@@ -260,6 +264,10 @@ const mediaViewers=[
   missingMedia:/Não foi possível abrir esta mídia no CRM. Peça ao consultor que confira o arquivo na conversa do WhatsApp/}
 ];
 const mediaScenarios=[
+ {name:'aguarda metadados de um vídeo recente e permite abrir após a sincronização',kind:'video',mime:'video/mp4',
+  messageAgeMs:1000,missingMetadataReads:1,status:409,error:'media_sync_pending',downloads:0,hideRetry:false,retryStatus:200},
+ {name:'mantém o aviso de indisponibilidade de mídia antiga sem metadados',kind:'video',mime:'video/mp4',
+  messageAgeMs:60000,missingMetadataReads:1,status:404,error:'media_not_available',downloads:0,hideRetry:false},
  {name:'orienta ao abrir ZIP incompatível',mime:'application/zip',status:415,error:'media_format_not_supported',downloads:0,hideRetry:true},
  {name:'orienta ao abrir vídeo acima do limite anunciado',kind:'video',mime:'video/mp4',status:413,error:'media_too_large',
   downloads:1,hideRetry:true,downloadResponse:{
@@ -287,7 +295,8 @@ for(const viewer of mediaViewers){
    const kind=scenario.kind||'document';
    const binary=scenario.oversizedBinary?oversizedBinaryDownload():null;
    const h=setup({user:viewer.user,kind,mime:scenario.mime||'application/pdf',messageInstance:scenario.messageInstance,
-    downloadError:scenario.retryStatus?new Error('falha simulada'):undefined,recoverDownload:scenario.retryStatus!==undefined,
+    messageAgeMs:scenario.messageAgeMs,missingMetadataReads:scenario.missingMetadataReads,
+    downloadError:scenario.retryStatus&&!scenario.missingMetadataReads?new Error('falha simulada'):undefined,recoverDownload:scenario.retryStatus!==undefined,
     downloadResponse:binary?.downloadResponse??scenario.downloadResponse,bytes:scenario.bytes});
    const token='unit-user-token-very-long';
    const button={isConnected:true,hidden:false};
@@ -337,6 +346,8 @@ for(const viewer of mediaViewers){
     const expected={
      media_not_configured:viewer.missingConfig,
      media_not_found:viewer.missingMedia,
+     media_not_available:/sem dados para abrir|não tem dados de download disponíveis/,
+     media_sync_pending:/ainda está sendo sincronizada.*tente novamente/i,
      media_format_not_supported:viewer.help,
      media_too_large:/grande demais para a prévia.*WhatsApp/,
      media_temporarily_unavailable:/código 503/
@@ -346,7 +357,7 @@ for(const viewer of mediaViewers){
     assert.equal(button.disabled,false);
     if(scenario.retryStatus){
      await open(mid,kind,button,container,...viewer.scope);
-     assert.equal(h.downloads,2);
+     assert.equal(h.downloads,scenario.downloads+1);
      if(scenario.retryStatus===413){
       assert.equal(notices.length,1);
       assert.match(notices[0].message,/grande demais para a prévia.*WhatsApp/);
