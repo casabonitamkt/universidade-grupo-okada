@@ -586,6 +586,45 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(briefingCalls,beforeLiveArrival+2);
   assert.equal(generationRecords.length,beforeLiveRecords+1);
   assert.equal(element('live-advice').hidden,false);
+
+  activeChat.activity={incoming:3,lastIncomingId:'live-visible-3'};
+  onRuntimeMessage({type:'okada-incoming-message'},{id:chrome.runtime.id,tab:{id:1}});
+  await flush();
+  assert.equal(element('live-advice').hidden,true);
+  const beforeLiveRetry=briefingCalls;
+  const beforeLiveRetryRecords=generationRecords.length;
+  await timers[30000]();
+  assert.equal(briefingCalls,beforeLiveRetry,'O ciclo seguinte deve aguardar a sincronização após descartar uma sugestão exibida.');
+  assert.equal(generationRecords.length,beforeLiveRetryRecords);
+  assert.equal(element('live-copy').hidden,true);
+
+  brunoStage='proposta';
+  await element('refresh-contacts').events.click();
+  await flush();
+  assert.equal(briefingCalls,beforeLiveRetry,'Atualizar só a etapa do contato não sincroniza a mensagem recebida.');
+
+  const waitingChat=activeChat;
+  activeChat={source:'crm',leadId:'lucas'};
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value,'lucas');
+  assert.equal(element('live-advice').hidden,false);
+  const beforeReturnToWaitingChat=briefingCalls;
+  activeChat=waitingChat;
+  await timers[900]();
+  await flush();
+  assert.equal(element('contact').value,'bruno');
+  assert.equal(briefingCalls,beforeReturnToWaitingChat,'Voltar ao contato não pode regenerar a sugestão com o histórico descartado.');
+  assert.equal(element('live-advice').hidden,true);
+  assert.match(element('live-status').textContent,/sincronização/i);
+  latestCustomerMessage='Quero ver amostras antes de confirmar.';
+  await timers[30000]();
+  assert.match(lastBriefing,/Quero ver amostras/);
+  assert.equal(briefingCalls,beforeReturnToWaitingChat+1);
+  assert.equal(element('live-advice').hidden,false);
+  brunoStage='novo';
+  await element('refresh-contacts').events.click();
+  await flush();
   activeChat=chatBeforeLiveArrival;
   latestCustomerMessage='';
 
@@ -617,6 +656,17 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await element('live-copy').events.click();
   assert.equal(clipboard.length,beforeLinkedCopy,'A mensagem ainda não sincronizada também impede copiar no vínculo manual.');
   assert.equal(element('live-copy').hidden,true);
+  const beforeLinkedRetry=briefingCalls;
+  const beforeLinkedRetryRecords=generationRecords.length;
+  await timers[30000]();
+  assert.equal(briefingCalls,beforeLinkedRetry,'Descartar ao copiar também deve impedir nova geração com o mesmo histórico.');
+  assert.equal(generationRecords.length,beforeLinkedRetryRecords);
+  assert.equal(element('live-copy').hidden,true);
+  latestCustomerMessage='A profundidade correta é 80 centímetros.';
+  await timers[30000]();
+  assert.match(lastBriefing,/80 centímetros/);
+  assert.equal(briefingCalls,beforeLinkedRetry+1);
+  assert.equal(element('live-copy').hidden,false);
   activeChat=chatBeforeLiveArrival;
   latestCustomerMessage='';
   follow.checked=true;

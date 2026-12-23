@@ -207,20 +207,24 @@ function invalidationHarness(){
   const panel=read('panel.js');
   const start=panel.indexOf('async function invalidateStaleDrafts(');
   const end=panel.indexOf('\n}',start)+2;
-  assert.ok(start>=0&&end>start);
+  const waitStart=panel.indexOf('function waitForLiveHistory(');
+  const waitEnd=panel.indexOf('\n}',waitStart)+2;
+  const message=panel.match(/^const liveSyncMessage=.*;$/m)?.[0];
+  assert.ok(start>=0&&end>start&&waitStart>=0&&waitEnd>waitStart&&message);
   const statuses={contact:{value:'contato-a'},status:{},'live-status':{}};
   const reads=[];
   const context=vm.createContext({
     session:{userId:'conta-ficticia'},
     draftActivity:null,
     liveActivity:null,
+    liveHistoryAwaitingSync:new Map(),
     $:id=>statuses[id],
     readSelectedActivity:()=>new Promise(resolve=>reads.push(resolve)),
     activityHasNewIncoming:loadGuards().activityHasNewIncoming,
     clearResult(){context.draftActivity=null;},
     clearLiveAdvice(){context.liveActivity=null;},
   });
-  vm.runInContext(panel.slice(start,end),context);
+  vm.runInContext([message,panel.slice(waitStart,waitEnd),panel.slice(start,end)].join('\n'),context);
   return {context,statuses,reads};
 }
 
@@ -244,7 +248,7 @@ test('verificação antiga não descarta uma nova sugestão ao vivo do mesmo con
   context.liveActivity={contactId:'contato-a',activity:{incoming:1,lastIncomingId:'a1'}};
   const finding=context.invalidateStaleDrafts();
 
-  const current={contactId:'contato-a',activity:{incoming:1,lastIncomingId:'a2'}};
+  const current={contactId:'contato-a',activity:{incoming:1,lastIncomingId:'a2'},latestIncoming:'resposta-a2'};
   context.liveActivity=current;
   reads[0]({incoming:2,lastIncomingId:'a3'});
   await finding;
@@ -256,6 +260,7 @@ test('verificação antiga não descarta uma nova sugestão ao vivo do mesmo con
   reads[1]({incoming:2,lastIncomingId:'a3'});
   await nextCheck;
   assert.equal(context.liveActivity,null);
+  assert.equal(context.liveHistoryAwaitingSync.get('contato-a'),'resposta-a2');
   assert.match(statuses['live-status'].textContent,/Sugestão descartada/);
 });
 

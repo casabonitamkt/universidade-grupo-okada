@@ -70,6 +70,7 @@ function clearResult(){
 
 function endSession(){
   session=null;contacts=[];
+  liveHistoryAwaitingSync.clear();
   manualChatLink=null;
   attendantName='';
   followRequest++;
@@ -304,6 +305,8 @@ async function verifyAssignedContact(active,contactId,isCurrent,signal){
 }
 
 let liveRun=0, lastHistory='', liveRead=null;
+const liveHistoryAwaitingSync=new Map();
+const liveSyncMessage='Sugestão descartada: chegou uma mensagem nova. Aguarde a sincronização do CRM.';
 
 function readCommercialHistory(active,contactId,signal,limit=20){
   const query=new URLSearchParams({
@@ -335,6 +338,12 @@ function clearLiveAdvice(){
   $('live-copy').dataset.draft='';
 }
 
+function waitForLiveHistory(contactId,latestIncoming){
+  liveHistoryAwaitingSync.set(contactId,latestIncoming);
+  clearLiveAdvice();
+  $('live-status').textContent=liveSyncMessage;
+}
+
 function resetLive(){
   liveRun++;
   liveRead?.abort();
@@ -363,6 +372,13 @@ async function checkLive(){
     }
     const contact=contacts.find(entry=>entry.id===contactId);
     const history=commercialHistoryKey(contact,messages);
+    const received=messages.find(message=>message.direction==='entrada');
+    const latestIncoming=received?JSON.stringify([received.id,received.kind,received.body]):'';
+    if(liveHistoryAwaitingSync.get(contactId)===latestIncoming){
+      $('live-status').textContent=liveSyncMessage;
+      return;
+    }
+    liveHistoryAwaitingSync.delete(contactId);
     if(history===lastHistory)return;
     if(assessGenerationContext(messages).blocked){
       lastHistory=history;
@@ -388,15 +404,14 @@ async function checkLive(){
     const activity=await readSelectedActivity(contactId);
     if(!isCurrent())return;
     if(activityHasNewIncoming(previousActivity,activity)){
-      lastHistory=history;
-      $('live-status').textContent='Chegou uma mensagem nova enquanto a sugestão era preparada. Aguarde a sincronização do CRM.';
+      waitForLiveHistory(contactId,latestIncoming);
       return;
     }
     const rawAdvice=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!rawAdvice)throw Error('Sugestão indisponível.');
     const advice=sanitizePlaceholders(rawAdvice,{contactName:contact?.display_name,attendantName});
     lastHistory=history;
-    liveActivity=activity?{contactId,activity}:null;
+    liveActivity=activity?{contactId,activity,latestIncoming}:null;
     const draft=extractDraft(advice);
     $('live-copy').dataset.draft=draft;
     $('live-copy').hidden=!draft;
@@ -693,8 +708,7 @@ async function invalidateStaleDrafts(){
   if(isCurrent()&&checkedLiveAdvice?.contactId===contactId&&liveActivity===checkedLiveAdvice){
     const current=await readSelectedActivity(contactId);
     if(isCurrent()&&liveActivity===checkedLiveAdvice&&activityHasNewIncoming(checkedLiveAdvice.activity,current)){
-      clearLiveAdvice();
-      $('live-status').textContent='Sugestão descartada: chegou uma mensagem nova nesta conversa. Aguarde a sugestão atualizada.';
+      waitForLiveHistory(contactId,checkedLiveAdvice.latestIncoming);
     }
   }
 }
@@ -895,6 +909,7 @@ async function openSession(credentials){
     const user=await request('/auth/v1/user',{accessToken:credentials.accessToken}).catch(()=>null);
     if(user?.id===credentials.userId)credentials.email=user.email;
   }
+  liveHistoryAwaitingSync.clear();
   session=credentials;
   await restoreManualChatLink(credentials);
   // The attendant's name comes from the sign-in response metadata only:
@@ -1207,8 +1222,7 @@ $('live-copy').addEventListener('click',async()=>{
     const currentActivity=await readSelectedActivity(contactId);
     if(!isCurrent())return;
     if(currentActivity&&activityHasNewIncoming(liveActivity.activity,currentActivity)){
-      clearLiveAdvice();
-      $('live-status').textContent='Chegou uma mensagem nova nesta conversa. Aguarde a sugestão atualizada.';
+      waitForLiveHistory(contactId,liveActivity.latestIncoming);
       return;
     }
   }
