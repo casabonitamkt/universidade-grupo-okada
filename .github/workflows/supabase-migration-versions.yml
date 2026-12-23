@@ -11,6 +11,7 @@ on:
       - 'tests/crm-homologation-muse.sql'
       - 'tests/crm-homologation-role-setup.sql'
       - 'tests/crm-homologation-role.sql'
+      - 'tests/crm-homologation-target.test.cjs'
       - 'tests/crm-homologation-thiago-counterpart.sql'
       - 'tests/fixtures/20261026194408_crm_zapi_piloto.sql'
       - 'tests/fixtures/20261030121800_crm_pilot_consultant_workflow.sql'
@@ -33,7 +34,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/supabase-migration-versions.test.cjs
+      - run: node --test tests/supabase-migration-versions.test.cjs tests/crm-homologation-target.test.cjs
       - run: node tests/consultant-coexistence.test.cjs
   crm-foundation:
     runs-on: ubuntu-latest
