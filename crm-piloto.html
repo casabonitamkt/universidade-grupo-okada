@@ -796,6 +796,10 @@
           </div>
         </div>
         <section id="muse-qualification" class="crm-muse-panel" aria-label="Qualificação recebida da Muse" hidden></section>
+        <div id="previous-messages-controls" class="box-head" hidden>
+          <button id="load-previous-messages" class="workspace-button" type="button">Carregar mensagens anteriores</button>
+          <span id="previous-messages-status" class="small-note" role="status"></span>
+        </div>
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
         <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
           <div><strong>Próximo passo</strong><p id="conversation-return-summary" role="status"></p></div>
@@ -1268,7 +1272,9 @@ const STAGE_LABELS={
   ganho:'Venda concluída',
   perdido:'Venda perdida'
 };
+const MESSAGE_PAGE_SIZE=200;
 let leads=[],selected=null,leadSignature='',renderedMessages=[],loading=false,messageRequest=0,selectedLeadId=null;
+let earlierHistory=null;
 let openNotificationLead=/[?&]lead=([0-9a-f-]{36})(?:&|$)/i.exec(window.location?.search||'')?.[1]||null;
 const previewCache=new Map();
 const el=id=>document.getElementById(id);
@@ -2497,7 +2503,7 @@ function copilotChecklistConfig(){
   return {topics:effectiveCopilotItems(copilotConfig.topics),arguments:effectiveCopilotItems(copilotConfig.arguments)};
 }
 function copilotHistoryRows(){
-  return renderedMessages.map(row=>({id:row.id,direction:row.direction,kind:row.mediaKind?'media':'text',body:row.content}));
+  return renderedMessages.slice(-MESSAGE_PAGE_SIZE).map(row=>({id:row.id,direction:row.direction,kind:row.mediaKind?'media':'text',body:row.content}));
 }
 async function loadCopilotConfig(){
   try{
@@ -2539,7 +2545,7 @@ async function markCopilotOutcome(log,outcome){
 // (copilotCollectionStateLines) e para a varredura exibida no painel
 // (renderCopilotScan) — os dois nunca divergem sobre o que já foi coletado.
 function copilotCollectionFacts(){
-  const incoming=renderedMessages.filter(row=>row.direction==='entrada');
+  const incoming=renderedMessages.slice(-MESSAGE_PAGE_SIZE).filter(row=>row.direction==='entrada');
   const incomingText=incoming.map(row=>row.content||'').join('\n');
   const normalized=incomingText.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
   const attachments=[];
@@ -2714,7 +2720,7 @@ function updateLiveTip(lead){
   const price=/(?:achei caro|mais barato|fora do (?:meu )?orcamento|preco alto)/.test(incoming);
   const distanceConcern=/\b(?:receio|medo|insegur\w*|confi\w*)\b/.test(incoming)&&
     /\b(?:outra cidade|de longe|distancia|longe)\b/.test(incoming);
-  const customerHistory=renderedMessages.filter(row=>row.direction==='entrada'&&!row.mediaKind)
+  const customerHistory=renderedMessages.slice(-MESSAGE_PAGE_SIZE).filter(row=>row.direction==='entrada'&&!row.mediaKind)
     .map(row=>row.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()).join('\n');
   const earlyStage=['novo','em_atendimento','levantamento'].includes(lead?.stage);
   const specificPiece=/\b(?:sofa|mesa|poltrona|cadeira|estofado|aparador)\b/.test(customerHistory);
@@ -3113,7 +3119,7 @@ async function onConversationSettled(lead,manual){
 function copilotResponseTiming(){
   const gaps=[];
   let pendingSince=null;
-  for(const row of renderedMessages){
+  for(const row of renderedMessages.slice(-MESSAGE_PAGE_SIZE)){
     const at=Date.parse(row.eventAt);
     if(!Number.isFinite(at))continue;
     if(row.direction==='entrada'){if(pendingSince===null)pendingSince=at;}
@@ -3524,6 +3530,7 @@ function clearInbox(){
   el('crm-checklist').replaceChildren();
   disposeMedia();
   leads=[];selected=null;leadSignature='';renderedMessages=[];messageRequest++;
+  resetEarlierHistory();
   el('leads').replaceChildren();
   el('contact-tools').hidden=true;
   el('conversation-return').hidden=true;
@@ -3918,20 +3925,81 @@ function renderLeads(next){
   applyContactFilter();
 }
 const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
+const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida',unknown:'Mensagem com formato não identificado'};
+function messagePage(leadId){
+  return sb.from('crm_pilot_messages').select('id,direction,kind,body,media_name,event_at,created_at')
+    .eq('lead_id',leadId)
+    .order('event_at',{ascending:false}).order('created_at',{ascending:false}).order('id',{ascending:false});
+}
+function messageRow(m){
+  const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
+    (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
+    (m.media_name?' • '+m.media_name:'')+
+    (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
+  const timestamp=Date.parse(m.event_at);
+  const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
+  return {id:m.id,direction:m.direction,eventAt:m.event_at,time,content,mediaName:m.media_name,
+    mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
+    text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
+}
+function resetEarlierHistory(){
+  earlierHistory=null;
+  el('previous-messages-controls').hidden=true;
+  el('load-previous-messages').disabled=false;
+  el('load-previous-messages').hidden=false;
+  el('previous-messages-status').textContent='';
+}
+async function loadPreviousMessages(){
+  const state=earlierHistory;
+  if(!state?.hasMore||state.loading||selected!==state.leadId)return;
+  state.loading=true;
+  state.expanded=true;
+  const button=el('load-previous-messages');
+  const status=el('previous-messages-status');
+  button.disabled=true;
+  status.textContent='Carregando mensagens…';
+  try{
+    // Preserve a precisão do PostgreSQL no cursor entre páginas.
+    const {event_at,created_at,id}=state.cursor;
+    const {data,error}=await messagePage(state.leadId).or([
+      'event_at.lt.'+event_at,
+      'and(event_at.eq.'+event_at+',created_at.lt.'+created_at+')',
+      'and(event_at.eq.'+event_at+',created_at.eq.'+created_at+',id.lt.'+id+')'
+    ].join(',')).limit(MESSAGE_PAGE_SIZE+1);
+    if(earlierHistory!==state||selected!==state.leadId)return;
+    if(error)throw error;
+    const page=(data||[]).slice(0,MESSAGE_PAGE_SIZE);
+    const visibleIds=new Set(renderedMessages.map(row=>row.id));
+    const rows=page.filter(m=>!visibleIds.has(m.id)).reverse().map(messageRow);
+    const container=el('messages');
+    const beforeHeight=container.scrollHeight;
+    const beforeTop=container.scrollTop;
+    container.prepend(...rows.map(renderMessage));
+    container.scrollTo({top:beforeTop+container.scrollHeight-beforeHeight,behavior:'instant'});
+    renderedMessages=[...rows,...renderedMessages];
+    state.cursor=page.at(-1)||state.cursor;
+    state.hasMore=(data||[]).length>MESSAGE_PAGE_SIZE;
+    button.hidden=!state.hasMore;
+    status.textContent=state.hasMore?'':'Início do histórico carregado.';
+  }catch{
+    if(earlierHistory===state)status.textContent='Falha ao carregar. Tente novamente.';
+  }finally{
+    state.loading=false;
+    if(earlierHistory===state)button.disabled=false;
+  }
+}
+el('load-previous-messages').addEventListener('click',loadPreviousMessages);
 async function refreshMessages(lead,manual=false){
   void musePanel?.load(lead);
   const request=++messageRequest;
   try{
     const {data,error}=isSupervision
       ?{data:(await readSupervision('messages',lead.id)).messages?.slice().reverse()}
-      :await sb.from('crm_pilot_messages')
-      .select('id,direction,kind,body,media_name,event_at').eq('lead_id',lead.id)
-      .order('event_at',{ascending:false}).limit(200);
+      :await messagePage(lead.id).limit(MESSAGE_PAGE_SIZE+1);
     if(request!==messageRequest || selected!==lead.id)return;
     if(error)throw error;
-    // Consulta as 200 mensagens mais recentes e exibe em ordem cronológica.
-    const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida',unknown:'Mensagem com formato não identificado'};
-    const history=(data||[]).slice().reverse();
+    const latest=data||[];
+    const history=(isSupervision?latest.slice():latest.slice(0,MESSAGE_PAGE_SIZE)).reverse();
     if(!hasClientName(lead)){
       const suggested=findConversationName(history);
       const previous=conversationNames.get(lead.id)||null;
@@ -3944,20 +4012,20 @@ async function refreshMessages(lead,manual=false){
     }
     renderCrmChecklist(el('crm-checklist'),history,el('crm-review-summary'),lead.stage,copilotChecklistConfig());
     renderCrmReturnStatus(el('contact-return-status'),lead);
-  renderConversationReturn(lead);
+    renderConversationReturn(lead);
     el('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
-    const rows=history.map(m=>{
-      const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
-        (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
-        (m.media_name?' • '+m.media_name:'')+
-        (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
-      const timestamp=Date.parse(m.event_at);
-      const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
-      return {id:m.id,direction:m.direction,eventAt:m.event_at,
-        time,
-        content,mediaName:m.media_name,mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
-        text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
-    });
+    const rows=history.map(messageRow);
+    if(!isSupervision){
+      const recentIds=earlierHistory?.expanded?new Set(rows.map(row=>row.id)):null;
+      const overlap=recentIds?renderedMessages.findIndex(row=>recentIds.has(row.id)):-1;
+      if(overlap>=0){
+        rows.unshift(...renderedMessages.slice(0,overlap));
+      }else{
+        if(earlierHistory?.expanded)resetEarlierHistory();
+        earlierHistory={leadId:lead.id,cursor:history[0],hasMore:latest.length>MESSAGE_PAGE_SIZE,loading:false,expanded:false};
+        el('previous-messages-controls').hidden=!earlierHistory.hasMore;
+      }
+    }
     if(rows.length){
       const last=rows[rows.length-1];
       const summary=(last.direction==='saida'?'Você: ':'')+last.content.replace(/\s+/g,' ').slice(0,90);
@@ -3975,16 +4043,19 @@ async function refreshMessages(lead,manual=false){
         el('messages').textContent=empty;
       }
     }else{
-      // Mensagens idênticas não são redesenhadas. Mensagens novas são apenas acrescentadas,
-      // preservando seleção, leitura e posição de rolagem no celular.
-      const isAppend=renderedMessages.length>0&&rows.length>=renderedMessages.length&&
-        renderedMessages.every((old,i)=>rows[i].id===old.id&&rows[i].text===old.text);
-      if(isAppend){
+      // Quando a ordem é a mesma, preserve os cartões que a consulta não alterou.
+      const keepsOrder=renderedMessages.length>0&&rows.length>=renderedMessages.length&&
+        renderedMessages.every((old,i)=>rows[i].id===old.id);
+      if(keepsOrder){
+        renderedMessages.forEach((old,index)=>{
+          const row=rows[index];
+          if(row.text!==old.text)container.replaceChild(renderMessage(row),container.children[index]);
+        });
         for(const row of rows.slice(renderedMessages.length)){
-          el('messages').append(renderMessage(row));
+          container.append(renderMessage(row));
         }
       }else if(JSON.stringify(rows)!==JSON.stringify(renderedMessages)){
-        el('messages').replaceChildren(...rows.map(renderMessage));
+        container.replaceChildren(...rows.map(renderMessage));
       }
     }
     renderedMessages=rows;
@@ -3995,11 +4066,11 @@ async function refreshMessages(lead,manual=false){
       updateLiveTip(lead);
     }
     if(selected===lead.id)void onConversationSettled(lead,manual);
-    if(manual||wasNearBottom)container.scrollTop=container.scrollHeight;
+    if(wasNearBottom||(manual&&!earlierHistory?.expanded))container.scrollTop=container.scrollHeight;
     return true;
   }catch(error){
     if(request!==messageRequest||selected!==lead.id)return;
-    if(manual)el('messages').textContent='Falha ao carregar mensagens: '+error.message;
+    if(manual&&!renderedMessages.length)el('messages').textContent='Falha ao carregar mensagens: '+error.message;
     setSync('Falha ao consultar a conversa. A próxima atualização tentará novamente.');
     return false;
   }
@@ -4215,6 +4286,7 @@ async function openLead(lead){
     disposeMedia();
     musePanel?.reset();
     selected=lead.id;renderedMessages=[];
+    resetEarlierHistory();
     setReturnEditor(false);
     el('return-editor-status').textContent='';
     el('crm-checklist-panel').hidden=true;
@@ -4752,6 +4824,7 @@ async function load(){
         disposeMedia();
         musePanel?.reset();
         selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];
+        resetEarlierHistory();
         el('crm-checklist-panel').hidden=true;
         el('crm-checklist').replaceChildren();
         el('contact-tools').hidden=true;

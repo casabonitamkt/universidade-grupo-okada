@@ -4,7 +4,9 @@ import {readFileSync} from 'node:fs';
 
 const html=readFileSync(new URL('../crm-piloto.html',import.meta.url),'utf8');
 const js=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
-const source=js.slice(js.indexOf('function redactCrmContext'),js.indexOf('function updateSuggestion'));
+const pageSizeDeclaration=js.match(/const MESSAGE_PAGE_SIZE=\d+;/)?.[0];
+assert.ok(pageSizeDeclaration);
+const source=pageSizeDeclaration+js.slice(js.indexOf('function redactCrmContext'),js.indexOf('function updateSuggestion'));
 
 test('JavaScript inline do CRM compila',()=>{
   assert.doesNotThrow(()=>new Function(js));
