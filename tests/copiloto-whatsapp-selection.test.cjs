@@ -805,8 +805,10 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
 
   const listedChat=activeChat;
   activeChat={...listedChat,activity:{incoming:1,lastIncomingId:'false_chat_1'}};
+  latestCustomerMessage='Quero revisar o orçamento antes de fechar.';
   holdAdvice=true;
   const beforeUnsyncedArrival=briefingCalls;
+  const recordsBeforeUnsyncedArrival=generationRecords.length;
   const beforeArrival=element('generate').events.click();
   await flush();
   assert.equal(briefingCalls,beforeUnsyncedArrival+1);
@@ -818,7 +820,43 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('generate').disabled,false);
   assert.match(element('status').textContent,/mensagem nova durante a geração/i);
   assert.equal(briefingCalls,beforeUnsyncedArrival+1);
+
+  await element('generate').events.click();
+  assert.equal(briefingCalls,beforeUnsyncedArrival+1,'Gerar novamente deve aguardar a entrada ainda não sincronizada.');
+  assert.equal(generationRecords.length,recordsBeforeUnsyncedArrival);
+  assert.equal(element('result').hidden,true);
+  assert.match(element('status').textContent,/sincronização/i);
+
+  latestCustomerMessage='Preciso rever o prazo de entrega.';
+  await element('generate').events.click();
+  assert.match(lastBriefing,/rever o prazo de entrega/);
+  assert.equal(element('result').hidden,false);
+  assert.equal(briefingCalls,beforeUnsyncedArrival+2);
+
+  activeChat.activity={incoming:3,lastIncomingId:'false_chat_3'};
+  const copiesBeforeUnsynced=clipboard.length;
+  await element('copy').events.click();
+  await element('generate').events.click();
+  assert.equal(clipboard.length,copiesBeforeUnsynced);
+  assert.equal(briefingCalls,beforeUnsyncedArrival+2,'Descartar ao copiar também deve manter a espera.');
+
+  latestCustomerMessage='A entrega pode ficar para janeiro.';
+  await element('generate').events.click();
+  assert.match(lastBriefing,/entrega pode ficar para janeiro/);
+  assert.equal(briefingCalls,beforeUnsyncedArrival+3);
+  activeChat.activity={incoming:4,lastIncomingId:'false_chat_4'};
+  onRuntimeMessage({type:'okada-incoming-message'},{id:chrome.runtime.id,tab:{id:1}});
+  await flush();
+  assert.equal(element('result').hidden,true);
+  await element('generate').events.click();
+  assert.equal(briefingCalls,beforeUnsyncedArrival+3,'O descarte automático também deve impedir a nova geração prematura.');
+
+  latestCustomerMessage='O endereço de entrega foi confirmado.';
+  await element('generate').events.click();
+  assert.match(lastBriefing,/endereço de entrega foi confirmado/);
+  assert.equal(briefingCalls,beforeUnsyncedArrival+4);
   activeChat=listedChat;
+  latestCustomerMessage='';
 
   await element('generate').events.click();
   element('draft').value='Rascunho editado pelo consultor.';

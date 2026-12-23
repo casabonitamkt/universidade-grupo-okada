@@ -157,9 +157,9 @@ test('o fluxo ao vivo trava sem mensagem de cliente e registra a sugestão', () 
   assert.match(live, /o registro no CRM falhou/);
 });
 
-test('a versão de homologação é a 0.3.71', () => {
+test('a versão de homologação é a 0.3.72', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  assert.equal(manifest.version, '0.3.71');
+  assert.equal(manifest.version, '0.3.72');
 });
 
 // ---------- item 0: o caminho da conversa vinculada manualmente ----------

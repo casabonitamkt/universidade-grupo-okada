@@ -70,7 +70,7 @@ function clearResult(){
 
 function endSession(){
   session=null;contacts=[];
-  liveHistoryAwaitingSync.clear();
+  historyAwaitingSync.clear();
   manualChatLink=null;
   attendantName='';
   followRequest++;
@@ -305,8 +305,9 @@ async function verifyAssignedContact(active,contactId,isCurrent,signal){
 }
 
 let liveRun=0, lastHistory='', liveRead=null;
-const liveHistoryAwaitingSync=new Map();
+const historyAwaitingSync=new Map();
 const liveSyncMessage='Sugestão descartada: chegou uma mensagem nova. Aguarde a sincronização do CRM.';
+const manualSyncMessage='Aguarde a sincronização da última mensagem no CRM para gerar uma orientação.';
 
 function readCommercialHistory(active,contactId,signal,limit=20){
   const query=new URLSearchParams({
@@ -318,6 +319,17 @@ function readCommercialHistory(active,contactId,signal,limit=20){
 function commercialHistoryKey(contact,messages){
   return JSON.stringify([contact?.stage,contact?.next_contact_on,contact?.next_contact_action,
     messages.map(message=>[message.id,message.direction,message.kind,commercialMessageText(message)])]);
+}
+
+function latestIncomingKey(messages){
+  const received=messages.find(message=>message.direction==='entrada');
+  return received?JSON.stringify([received.id,received.kind,received.body]):'';
+}
+
+function isAwaitingIncomingSync(contactId,latestIncoming){
+  if(historyAwaitingSync.get(contactId)===latestIncoming)return true;
+  historyAwaitingSync.delete(contactId);
+  return false;
 }
 
 // Um rascunho gerado das mensagens visíveis só pode ser copiado se a
@@ -340,7 +352,7 @@ function clearLiveAdvice(){
 }
 
 function waitForLiveHistory(contactId,latestIncoming){
-  liveHistoryAwaitingSync.set(contactId,latestIncoming);
+  historyAwaitingSync.set(contactId,latestIncoming);
   clearLiveAdvice();
   $('live-status').textContent=liveSyncMessage;
 }
@@ -373,13 +385,11 @@ async function checkLive(){
     }
     const contact=contacts.find(entry=>entry.id===contactId);
     const history=commercialHistoryKey(contact,messages);
-    const received=messages.find(message=>message.direction==='entrada');
-    const latestIncoming=received?JSON.stringify([received.id,received.kind,received.body]):'';
-    if(liveHistoryAwaitingSync.get(contactId)===latestIncoming){
+    const latestIncoming=latestIncomingKey(messages);
+    if(isAwaitingIncomingSync(contactId,latestIncoming)){
       $('live-status').textContent=liveSyncMessage;
       return;
     }
-    liveHistoryAwaitingSync.delete(contactId);
     if(history===lastHistory)return;
     if(assessGenerationContext(messages).blocked){
       lastHistory=history;
@@ -702,8 +712,11 @@ async function invalidateStaleDrafts(){
   if(checkedDraft?.contactId===contactId){
     const current=await readSelectedActivity(contactId);
     if(isCurrent()&&draftActivity===checkedDraft&&activityHasNewIncoming(checkedDraft.activity,current)){
+      const {latestIncoming}=checkedDraft;
+      if(latestIncoming!==undefined)historyAwaitingSync.set(contactId,latestIncoming);
       clearResult();
-      $('status').textContent='Rascunho descartado: chegou uma mensagem nova nesta conversa. Gere uma nova orientação.';
+      $('status').textContent='Rascunho descartado: chegou uma mensagem nova nesta conversa. '+
+        (latestIncoming===undefined?'Gere uma nova orientação.':manualSyncMessage);
     }
   }
   if(isCurrent()&&checkedLiveAdvice?.contactId===contactId&&liveActivity===checkedLiveAdvice){
@@ -910,7 +923,7 @@ async function openSession(credentials){
     const user=await request('/auth/v1/user',{accessToken:credentials.accessToken}).catch(()=>null);
     if(user?.id===credentials.userId)credentials.email=user.email;
   }
-  liveHistoryAwaitingSync.clear();
+  historyAwaitingSync.clear();
   session=credentials;
   await restoreManualChatLink(credentials);
   // The attendant's name comes from the sign-in response metadata only:
@@ -1056,6 +1069,11 @@ $('generate').addEventListener('click',async()=>{
     if(!isCurrent())return;
     const historyMessages=await readCommercialHistory(active,contact.id,signal,manualHistoryLimit);
     if(!isCurrent())return;
+    const latestIncoming=latestIncomingKey(historyMessages);
+    if(isAwaitingIncomingSync(contact.id,latestIncoming)){
+      $('status').textContent=manualSyncMessage;
+      return;
+    }
     let contextDecision;
     if(historyMessages.length){
       contextDecision=decideGenerationContext(historyMessages,null);
@@ -1104,7 +1122,9 @@ $('generate').addEventListener('click',async()=>{
     const activity=await readSelectedActivity(contact.id);
     if(!isCurrent())return;
     if(activityHasNewIncoming(previousActivity,activity)){
-      $('status').textContent='Chegou uma mensagem nova durante a geração. Aguarde a sincronização e gere uma nova orientação.';
+      if(!messagesFromWhatsApp)historyAwaitingSync.set(contact.id,latestIncoming);
+      $('status').textContent='Chegou uma mensagem nova durante a geração. '+
+        (messagesFromWhatsApp?'Gere uma nova orientação.':manualSyncMessage);
       return;
     }
     const rawAnalysis=typeof result.analysis==='string'?result.analysis.trim():'';
@@ -1112,7 +1132,7 @@ $('generate').addEventListener('click',async()=>{
     const analysis=sanitizePlaceholders(rawAnalysis,{contactName:contact.display_name,attendantName});
     const draft=extractDraft(analysis);
     manualSuggestion={draft,history,fromWhatsApp:messagesFromWhatsApp};
-    draftActivity=activity?{contactId:contact.id,activity}:null;
+    draftActivity=activity?{contactId:contact.id,activity,latestIncoming:messagesFromWhatsApp?undefined:latestIncoming}:null;
     $('analysis').textContent=analysis;
     $('draft').value=draft;
     $('copy').disabled=!draft;
@@ -1163,8 +1183,11 @@ $('copy').addEventListener('click',async()=>{
     const currentActivity=await readSelectedActivity(contactId);
     if(!isCurrent())return;
     if(currentActivity&&activityHasNewIncoming(draftActivity.activity,currentActivity)){
+      const {latestIncoming}=draftActivity;
+      if(latestIncoming!==undefined)historyAwaitingSync.set(contactId,latestIncoming);
       clearResult();
-      $('status').textContent='Chegou uma mensagem nova nesta conversa depois que a orientação foi gerada. Gere uma nova orientação antes de copiar.';
+      $('status').textContent='Chegou uma mensagem nova nesta conversa depois que a orientação foi gerada. '+
+        (latestIncoming===undefined?'Gere uma nova orientação antes de copiar.':manualSyncMessage);
       return;
     }
   }

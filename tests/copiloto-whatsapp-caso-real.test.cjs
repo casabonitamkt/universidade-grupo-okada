@@ -305,7 +305,7 @@ test('cenário 8: trocar de conversa com rascunho aberto limpa o rascunho', () =
   assert.match(body, /resetLive\(\)/);
 });
 
-test('a versão de homologação é a 0.3.71', () => {
+test('a versão de homologação é a 0.3.72', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  assert.equal(manifest.version, '0.3.71');
+  assert.equal(manifest.version, '0.3.72');
 });

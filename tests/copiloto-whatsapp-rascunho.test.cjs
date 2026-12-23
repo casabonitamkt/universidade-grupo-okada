@@ -209,22 +209,22 @@ function invalidationHarness(){
   const end=panel.indexOf('\n}',start)+2;
   const waitStart=panel.indexOf('function waitForLiveHistory(');
   const waitEnd=panel.indexOf('\n}',waitStart)+2;
-  const message=panel.match(/^const liveSyncMessage=.*;$/m)?.[0];
-  assert.ok(start>=0&&end>start&&waitStart>=0&&waitEnd>waitStart&&message);
+  const messages=panel.match(/^const (?:live|manual)SyncMessage=.*;$/gm);
+  assert.ok(start>=0&&end>start&&waitStart>=0&&waitEnd>waitStart&&messages?.length===2);
   const statuses={contact:{value:'contato-a'},status:{},'live-status':{}};
   const reads=[];
   const context=vm.createContext({
     session:{userId:'conta-ficticia'},
     draftActivity:null,
     liveActivity:null,
-    liveHistoryAwaitingSync:new Map(),
+    historyAwaitingSync:new Map(),
     $:id=>statuses[id],
     readSelectedActivity:()=>new Promise(resolve=>reads.push(resolve)),
     activityHasNewIncoming:loadGuards().activityHasNewIncoming,
     clearResult(){context.draftActivity=null;},
     clearLiveAdvice(){context.liveActivity=null;},
   });
-  vm.runInContext([message,panel.slice(waitStart,waitEnd),panel.slice(start,end)].join('\n'),context);
+  vm.runInContext([...messages,panel.slice(waitStart,waitEnd),panel.slice(start,end)].join('\n'),context);
   return {context,statuses,reads};
 }
 
@@ -260,7 +260,7 @@ test('verificação antiga não descarta uma nova sugestão ao vivo do mesmo con
   reads[1]({incoming:2,lastIncomingId:'a3'});
   await nextCheck;
   assert.equal(context.liveActivity,null);
-  assert.equal(context.liveHistoryAwaitingSync.get('contato-a'),'resposta-a2');
+  assert.equal(context.historyAwaitingSync.get('contato-a'),'resposta-a2');
   assert.match(statuses['live-status'].textContent,/Sugestão descartada/);
 });
 
