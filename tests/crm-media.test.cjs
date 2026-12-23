@@ -265,6 +265,35 @@ const mediaViewers=[
   missingMedia:/Não foi possível abrir esta mídia no CRM. Peça ao consultor que confira o arquivo na conversa do WhatsApp/,
   missingDownload:/Os dados de download deste arquivo estão indisponíveis. Peça ao consultor que abra o arquivo na conversa do WhatsApp/}
 ];
+
+for(const viewer of [
+ {file:'crm-piloto.html',start:'createMediaElement',end:'function renderMessage',help:/Abra o arquivo na conversa do WhatsApp/},
+ {file:'crm-master.html',start:'masterMediaElement',end:'async function openMasterMedia',help:/Peça ao consultor que abra o arquivo na conversa do WhatsApp/}
+]){
+ test(`${viewer.file} orienta pelo WhatsApp quando o navegador não reproduz a mídia baixada`,()=>{
+  const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
+  const source=html.slice(html.indexOf('function '+viewer.start),html.indexOf(viewer.end));
+  const node=(tag,textContent='',className='')=>({tag,textContent,className,children:[],attributes:{},listeners:{},
+   append(...children){this.children.push(...children)},setAttribute(name,value){this.attributes[name]=value},
+   addEventListener(name,callback){this.listeners[name]=callback}});
+  const create=vm.runInNewContext(source+';'+viewer.start,{node,document:{createElement:node}});
+  for(const kind of ['audio','video']){
+   const element=create(kind,'blob:arquivo-ficticio',kind+'/mp4');
+   const media=element.children.find(child=>child.tag===kind);
+   const link=element.children.find(child=>child.tag==='a');
+   const visibleNotices=()=>element.children.filter(child=>child.className==='media-error'&&!child.hidden);
+   assert.ok(media.controls);
+   assert.equal(link.href,'blob:arquivo-ficticio');
+   assert.equal(visibleNotices().length,0);
+   media.listeners.error?.();
+   assert.equal(visibleNotices().length,1);
+   assert.match(visibleNotices()[0].textContent,viewer.help);
+   assert.equal(visibleNotices()[0].attributes.role,'status');
+   assert.equal(link.textContent,'Abrir arquivo em nova aba');
+  }
+ });
+}
+
 const mediaScenarios=[
  {name:'aguarda metadados de um vídeo recente e permite abrir após a sincronização',kind:'video',mime:'video/mp4',
   messageAgeMs:1000,missingMetadataReads:1,status:409,error:'media_sync_pending',downloads:0,hideRetry:false,retryStatus:200},

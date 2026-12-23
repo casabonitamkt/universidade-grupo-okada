@@ -3335,15 +3335,18 @@ function createMediaElement(kind,url,type){
   }
   if(kind==='audio'||kind==='video'){
     const element=document.createElement(kind);
-    element.src=url;element.controls=true;element.preload='metadata';
+    element.controls=true;element.preload='metadata';
     if(kind==='video')element.playsInline=true;
     element.className='media-preview';
     const fallback=node('a','Abrir arquivo em nova aba');
     fallback.className='media-link';fallback.href=url;fallback.target='_blank';fallback.rel='noopener noreferrer';
-    element.addEventListener('error',()=>{fallback.textContent='A reprodução falhou. Tente abrir o arquivo em nova aba.';});
+    const warning=node('p','A reprodução falhou no navegador. Abra o arquivo na conversa do WhatsApp.');
+    warning.className='media-error';warning.hidden=true;warning.setAttribute('role','status');
+    element.addEventListener('error',()=>{warning.hidden=false;},{once:true});
+    element.src=url;
     // Mantém o player como item principal e oferece acesso direto ao arquivo.
     const media=document.createElement('div');
-    media.append(element,fallback);
+    media.append(element,warning,fallback);
     return media;
   }
   const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
