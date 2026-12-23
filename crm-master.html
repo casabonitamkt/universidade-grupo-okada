@@ -1568,13 +1568,21 @@ function renderTeamDay(){
   const items=owner?teamItems.filter(({lead})=>lead.owner_consultant_id===owner):teamItems;
   renderDayWorkload(items);
   const visible=items.filter(item=>item.folders.includes(dayFolder));
-  $('day-folders').replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
+  const folders=$('day-folders');
+  const folderFocused=folders.contains(document.activeElement);
+  folders.replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
     const button=node('button',label+' · '+items.filter(item=>item.folders.includes(key)).length,'refresh');
     button.type='button';
     button.setAttribute('aria-pressed',String(dayFolder===key));
-    button.onclick=()=>{dayFolder=key;renderTeamDay();$('day-folders').querySelector('[aria-pressed="true"]')?.focus();};
+    button.onclick=()=>{
+      dayFolder=key;
+      renderTeamDay();
+      folders.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+      if(key==='atendidos')void load();
+    };
     return button;
   }));
+  if(folderFocused)folders.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
   $('day-title').textContent=dayFolders[dayFolder]+' · '+today.split('-').reverse().join('/')+' · '+visible.length+' contatos';
   $('day-status').textContent=(partial?'Lista parcial pelo limite da consulta. ':'')+
     (dayFolder==='atendidos'?'Clientes com pelo menos um envio do consultor registrado hoje.':'Um cliente pode aparecer em mais de uma pasta.');

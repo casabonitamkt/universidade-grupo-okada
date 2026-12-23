@@ -275,6 +275,55 @@ test('Master mantém o atendimento do dia mesmo quando a última mensagem é do 
   assert.ok(rows.find(row=>row.lead.id==='replied').folders.includes('resposta'));
 });
 
+test('Atendidos hoje no Master consulta a carteira ao abrir a pasta',()=>{
+  const folders=html.slice(html.indexOf('const dayFolders='),html.indexOf('function summarizeDayExecution('));
+  const render=html.slice(html.indexOf('function renderTeamDay('),html.indexOf('const calendarToday='));
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{
+      value:'',replaceChildren(...children){this.children=children;},querySelector(){return null;},
+      contains(){return false;}
+    });
+    return elements.get(id);
+  };
+  const node=(tag,text)=>({
+    tag,textContent:text,children:[],setAttribute(){},
+    append(...children){this.children.push(...children);}
+  });
+  const today='2026-12-22';
+  const calls=[];
+  new Function('$','node','today','calls',`
+    const RealDate=globalThis.Date;
+    class Date extends RealDate{
+      constructor(...args){super(...(args.length?args:[today+'T18:00:00Z']));}
+      static now(){return RealDate.parse(today+'T18:00:00Z');}
+    }
+    const partial=false,dayExecutionDay=null,dayExecutionRecords=null;
+    const document={activeElement:null};
+    const lead={id:'fixture',display_name:'Contato fictício',stage:'novo',
+      crm_last_message_direction:'entrada',last_message_at:today+'T16:00:00Z',latest_outgoing:[]};
+    let leads=[lead];
+    const businessLeads=()=>leads,unread=()=>false,isTestLead=()=>false;
+    const renderDayExecution=()=>{},renderDayWorkload=()=>{},countPendingContacts=()=>new Map();
+    const clientName=contact=>contact.display_name,consultantName=()=> 'Consultora fictícia';
+    const load=async()=>{
+      calls.push('summary');
+      leads=[{...lead,latest_outgoing:[{event_at:today+'T15:00:00Z'}]}];
+      renderTeamDay();
+    };
+    ${folders}
+    ${render}
+    renderTeamDay();
+  `)($,node,today,calls);
+  const select=name=>$('day-folders').children.find(button=>button.textContent.startsWith(name)).onclick();
+  select('Pendências');
+  assert.deepEqual(calls,[]);
+  select('Atendidos hoje');
+  assert.deepEqual(calls,['summary']);
+  assert.match($('day-title').textContent,/1 contatos/);
+  assert.equal($('day-tasks').children[0].children[0].textContent,'Contato fictício');
+});
+
 test('consulta Master limita os dados do atendimento à data do último envio por lead',async()=>{
   const h=harness(BRUNO),res=mockRes();
   try{
