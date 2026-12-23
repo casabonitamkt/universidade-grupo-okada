@@ -74,9 +74,9 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
     },
     from:table=>{
       if(table==='profiles')return {
-        select(fields){assert.equal(fields,'role');return this;},
+        select(fields){assert.equal(fields,'role,pilot_test_until');return this;},
         eq(column,id){assert.equal(column,'id');assert.equal(id,userId);return this;},
-        async single(){return {data:{role:userRole},error:null};},
+        async single(){return {data:{role:userRole,pilot_test_until:null},error:null};},
       };
       if(table==='architect_portfolio')return {
         select(fields){this.fields=fields.split(',');return this;},

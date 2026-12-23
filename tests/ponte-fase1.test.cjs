@@ -199,7 +199,7 @@ test('v2 cenário (ii): cidade perguntada uma única vez em 3 turnos de desvio',
       const lastUser = [...body.messages].reverse().find(m => m.role === 'user')?.content || '';
       // Regeneração com o lembrete v2: reconhece e avança sem repetir.
       if (system.includes('NÃO repita a última pergunta')) {
-        return { text: replyJson('Sem problema! Quando quiser me contar a cidade, a gente continua daí. Você já tem algum estilo em mente?', { product_interest: 'sofá' }) };
+        return { text: replyJson('Sem problema! Quando quiser me contar a cidade, nós continuamos daí. Você já tem algum estilo em mente?', { product_interest: 'sofá' }) };
       }
       if (lastUser.includes('quero um sofá')) {
         return { text: replyJson('Que bom! Você procura um sofá — de qual cidade você é?', { product_interest: 'sofá' }) };

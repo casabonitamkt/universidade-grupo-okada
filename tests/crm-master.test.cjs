@@ -282,18 +282,32 @@ test('Master mantém o atendimento do dia mesmo quando a última mensagem é do 
   assert.ok(rows.find(row=>row.lead.id==='replied').folders.includes('resposta'));
 });
 
-test('Master mantém entrada já lida fora da pasta de não lidas após evento técnico',()=>{
-  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const unread=lead=>Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at);
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(unread);
-  const base={stage:'negociacao',owner_consultant_id:THIAGO,crm_last_message_direction:'entrada',
-    crm_last_commercial_message_at:'2026-12-19T12:00:00Z',last_message_at:'2026-12-19T12:06:00Z'};
-  const rows=tasks([
-    {...base,id:'read',last_read_at:'2026-12-19T12:01:00Z'},
+test('Resumo Master mantém posição da construtora e distingue leitura de resposta após evento técnico',async()=>{
+  const readAt='2026-12-19T12:00:00Z';
+  const base={stage:'negociacao',owner_consultant_id:THIAGO,is_builder:true,attack_position:2,
+    commercial_message:[{direction:'entrada',event_at:readAt}],last_message_at:'2026-12-19T12:06:00Z'};
+  const h=harness(BRUNO,'summary',undefined,[],[
+    {...base,id:'read',last_read_at:readAt},
     {...base,id:'unread',last_read_at:'2026-12-19T11:59:00Z'}
-  ],'2026-12-19',THIAGO,Date.parse('2026-12-19T13:00:00Z'));
-  assert.deepEqual(rows.filter(row=>row.folders.includes('naoLida')).map(row=>row.lead.id),['unread']);
-  assert.equal(rows.filter(row=>row.folders.includes('resposta')).length,2);
+  ]);
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const unreadSource=html.slice(html.indexOf('const unread='),html.indexOf('const consultantName='));
+  const unread=new Function(unreadSource+';return unread;')();
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(unread);
+  try{
+    const res=mockRes();
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    const portfolio=new URL(h.calls.find(call=>call.url.includes('/crm_pilot_leads?')).url);
+    const columns=portfolio.searchParams.get('select').split(',');
+    assert.ok(columns.includes('attack_position'));
+    assert.ok(columns.includes('last_read_at'));
+    assert.equal(res.data.leads[0].attack_position,2);
+    assert.deepEqual(res.data.leads.filter(unread).map(lead=>lead.id),['unread']);
+    const rows=tasks(res.data.leads,'2026-12-19',THIAGO,Date.parse('2026-12-19T13:00:00Z'));
+    assert.deepEqual(rows.filter(row=>row.folders.includes('naoLida')).map(row=>row.lead.id),['unread']);
+    assert.deepEqual(rows.filter(row=>row.folders.includes('resposta')).map(row=>row.lead.id),['read','unread']);
+  }finally{h.restore()}
 });
 
 test('consulta Master limita os dados do atendimento à data do último envio por lead',async()=>{

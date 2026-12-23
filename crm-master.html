@@ -29,23 +29,33 @@ a{color:#273328;text-decoration:none}a:hover{text-decoration:underline}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
 /* ---------- Lateral ---------- */
-.sidebar{position:fixed;inset:0 auto 0 0;width:248px;background:#FFFFFF;border-right:1px solid var(--line);box-shadow:12px 0 32px rgba(31,41,33,.04);padding:24px 16px;display:flex;flex-direction:column;z-index:20}
-.brand{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:2px 8px 22px}
+.sidebar{position:fixed;inset:0 auto 0 0;width:248px;background:#FFFFFF;border-right:1px solid var(--line);box-shadow:12px 0 32px rgba(31,41,33,.04);padding:14px 14px 10px;display:flex;flex-direction:column;z-index:20}
+.brand{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:2px 6px 10px}
 .brand-logo{display:block;width:100px;height:54px;object-fit:cover;border-radius:8px;flex:none}
 .brand small{font-size:9px;color:var(--bronze);letter-spacing:.14em;font-weight:700}
-.side-caption{font-size:10px;letter-spacing:.18em;color:var(--bronze);font-weight:700;margin:22px 12px 10px}
+.side-caption{font-size:10px;letter-spacing:.18em;color:var(--bronze);font-weight:700;margin:12px 10px 5px}
 /* Polimento da lateral (19/12/2026): itens em flex com coluna de ícone
-   fixa (22px) + gap — rótulos começam todos na mesma linha, o "R$" do
-   Financeiro não cola mais no rótulo e rótulo longo quebra com recuo
-   alinhado (sem voltar para baixo do ícone). Só apresentação. */
-.nav{display:grid;gap:2px}.nav[hidden]{display:none}
-.nav button,.nav a.nav-link{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000 !important;padding:10px 12px;border-radius:12px;font-weight:600;display:flex;align-items:center;gap:10px;line-height:1.3;transition:background .15s ease,border-color .15s ease}
+   fixa (22px) + gap — rótulos começam todos na mesma linha e o "R$" do
+   Financeiro não cola no rótulo. Só apresentação.
+   Compactação (22/12/2026): com 18 itens, o fim do menu ("Global Digital
+   Ventures") ficava fora da tela do notebook. Padding/fonte menores,
+   rótulos em UMA linha (nowrap + reticências; os dois rótulos longos
+   ganharam forma curta visível com o nome completo em title/aria-label),
+   grupos com títulos de seção e o menu com rolagem própria (flex:1 +
+   overflow-y:auto) como rede de segurança. Só apresentação: nenhum
+   data-view, id, rota ou comportamento mudou. */
+.nav{display:grid;gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;scrollbar-width:thin}.nav[hidden]{display:none}
+.nav::-webkit-scrollbar{width:6px}.nav::-webkit-scrollbar-thumb{background:#D8DCD2;border-radius:3px}
+.nav-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav .nav-caption{margin:9px 10px 3px;font-size:9.5px}
+.nav .nav-caption.nav-divider{border-top:1px solid var(--line);padding-top:8px;margin-top:11px}
+.nav button,.nav a.nav-link{width:100%;text-align:left;background:none;border:1px solid transparent;color:#000000 !important;padding:5px 10px;border-radius:12px;font-weight:600;font-size:13px;display:flex;align-items:center;gap:10px;line-height:1.25;transition:background .15s ease,border-color .15s ease}
 .nav button:hover,.nav a.nav-link:hover{background:#F4F2EA}
 .nav button.active{background:#EDF2E6;border-color:#D8E0D2;color:#273328 !important;box-shadow:inset 3px 0 0 #486247}
 .nav-icon{flex:0 0 22px;width:22px;text-align:center;font-size:14px;opacity:.72}
 .sidebar .nav button,.sidebar .nav a.nav-link{color:#000000 !important}
 .sidebar .nav button.active,.sidebar .nav button:hover,.sidebar .nav a.nav-link:hover{color:#273328 !important}
-.sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding:18px 12px 0;display:grid;gap:8px;font-size:12px}
+.sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding:10px 10px 0;display:grid;gap:5px;font-size:12px}
 .sidebar-bottom small{color:#4C594D}
 
 /* ---------- Conteúdo e topo ---------- */
@@ -99,6 +109,7 @@ tr:last-child td{border-bottom:0}
 .empty{color:#4C594D;padding:15px 0;font-size:12.5px}
 .badge{border:1px solid #D8E0D2;background:#EFF3E9;border-radius:99px;color:#3E5C3F;font-weight:700;padding:3px 9px;font-size:10.5px}
 .note{color:#4C594D;font-size:11.5px;margin-top:18px}
+details.note>summary{cursor:pointer;font-weight:600}
 .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
 select,input{background:#FFFFFF;color:var(--text);border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px;max-width:100%}
 /* Metas do mês na Visão geral: linhas suaves de progresso */
@@ -271,6 +282,11 @@ video.media-preview{width:min(100%,580px)}
 .dsm-list{margin:0;padding-left:17px;font-size:12.5px;line-height:1.5}
 .dsm-none{font-size:13px;color:var(--muted,#5C665C);font-style:italic;margin:5px 0}
 .dsm-note{font-size:12.5px;color:#526157;line-height:1.5;margin-top:10px;border-top:1px dashed var(--line);padding-top:9px}
+.avt-badge{display:inline-flex;font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:10px;padding:2px 9px;white-space:nowrap}
+.avt-badge-ok{background:#486247;color:#FFFFFF}
+.avt-badge-missing{background:#E4E7E0;color:#526157}
+.avt-badge-incomplete{background:#F3DFA7;color:#6B5310}
+.avt-new{font-size:10.5px;font-weight:700;letter-spacing:.05em;color:#486247;text-transform:uppercase}
 
 /* ---------- Metas (formulário) ---------- */
 #goal-form label{display:grid;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -341,28 +357,33 @@ progress{accent-color:#486247}
 <div class="brand"><img class="brand-logo" src="data:image/jpeg;base64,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" alt="Casa Bonita Móveis" width="100" height="54"><small>CRM MASTER · DIRETORIA</small></div>
 <div class="side-caption">VISÃO GERENCIAL</div>
 <nav class="nav" id="nav" aria-label="Navegação gerencial" hidden>
-<button type="button" data-view="overview" class="active"><span class="nav-icon" aria-hidden="true">◫ </span>Visão geral</button>
-<button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">⚙ </span>Acessos da equipe</button>
-<button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span>Consultores</button>
-<button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span>Conversas</button>
-<button type="button" data-view="team-day"><span class="nav-icon" aria-hidden="true">☀ </span>Meu dia da equipe</button>
-<button type="button" data-view="daily-summaries"><span class="nav-icon" aria-hidden="true">▤ </span>Resumo diário consultoras</button>
-<button type="button" data-view="metas"><span class="nav-icon" aria-hidden="true">◎ </span>Metas mensais</button>
-<button type="button" data-view="marketing"><span class="nav-icon" aria-hidden="true">⚑ </span>Marketing · Janeiro</button>
-<button type="button" data-view="copiloto"><span class="nav-icon" aria-hidden="true">✎ </span>Copiloto · Temas e argumentos</button>
-<button type="button" data-view="calendar"><span class="nav-icon" aria-hidden="true">▦ </span>Calendário</button>
-<button type="button" data-view="agendas"><span class="nav-icon" aria-hidden="true">◱ </span>Agendas da equipe</button>
-<button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span>Follow-up</button>
-<button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span>Resultados</button>
-<a class="nav-link" href="https://casa-bonita-cadastro-demo.vercel.app/financeiro.html" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true">R$ </span>Financeiro</a>
-<button id="global-nav" type="button" data-view="global" hidden><span class="nav-icon" aria-hidden="true">⊕ </span>Global Digital Ventures</button>
-<button id="global-listings-nav" type="button" data-view="global-listings" hidden><span class="nav-icon" aria-hidden="true">☰ </span>Anúncios da Global</button>
+<button type="button" data-view="overview" class="active"><span class="nav-icon" aria-hidden="true">◫ </span><span class="nav-label">Visão geral</span></button>
+<div class="side-caption nav-caption" aria-hidden="true">EQUIPE</div>
+<button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">⚙ </span><span class="nav-label">Acessos da equipe</span></button>
+<button type="button" data-view="consultants"><span class="nav-icon" aria-hidden="true">♙ </span><span class="nav-label">Consultores</span></button>
+<button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◉ </span><span class="nav-label">Conversas</span></button>
+<button type="button" data-view="team-day"><span class="nav-icon" aria-hidden="true">☀ </span><span class="nav-label">Meu dia da equipe</span></button>
+<button type="button" data-view="daily-summaries" title="Resumo diário consultoras" aria-label="Resumo diário consultoras"><span class="nav-icon" aria-hidden="true">▤ </span><span class="nav-label">Resumo diário</span></button>
+<div class="side-caption nav-caption" aria-hidden="true">OPERAÇÃO</div>
+<button type="button" data-view="architect-visits"><span class="nav-icon" aria-hidden="true">⌂ </span><span class="nav-label">Visitas a arquitetos</span></button>
+<button type="button" data-view="thiago-builders"><span class="nav-icon" aria-hidden="true">⚒ </span><span class="nav-label">Thiago · Construtoras</span></button>
+<button type="button" data-view="metas"><span class="nav-icon" aria-hidden="true">◎ </span><span class="nav-label">Metas mensais</span></button>
+<button type="button" data-view="marketing"><span class="nav-icon" aria-hidden="true">⚑ </span><span class="nav-label">Marketing · Janeiro</span></button>
+<button type="button" data-view="copiloto" title="Copiloto · Temas e argumentos" aria-label="Copiloto · Temas e argumentos"><span class="nav-icon" aria-hidden="true">✎ </span><span class="nav-label">Copiloto · Temas</span></button>
+<button type="button" data-view="calendar"><span class="nav-icon" aria-hidden="true">▦ </span><span class="nav-label">Calendário</span></button>
+<button type="button" data-view="agendas"><span class="nav-icon" aria-hidden="true">◱ </span><span class="nav-label">Agendas da equipe</span></button>
+<button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span><span class="nav-label">Follow-up</span></button>
+<button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span><span class="nav-label">Resultados</span></button>
+<div class="side-caption nav-caption nav-divider" aria-hidden="true">SISTEMA</div>
+<a class="nav-link" href="https://casa-bonita-cadastro-demo.vercel.app/financeiro.html" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true">R$ </span><span class="nav-label">Financeiro</span></a>
+<button id="global-nav" type="button" data-view="global" hidden><span class="nav-icon" aria-hidden="true">⊕ </span><span class="nav-label">Global Digital Ventures</span></button>
+<button id="global-listings-nav" type="button" data-view="global-listings" hidden><span class="nav-icon" aria-hidden="true">☰ </span><span class="nav-label">Anúncios da Global</span></button>
 </nav>
 <div class="sidebar-bottom"><a href="/">↗ Voltar à Universidade</a><small>Leitura gerencial · sem envio de mensagens</small></div>
 </aside>
 <main>
 <div class="page-head">
-  <div><span class="eyebrow">CASA BONITA & MÓVEIS MODERNOS · DIRETORIA</span><h1 id="page-title">CRM Master</h1><p class="sub" id="page-subtitle">Acompanhe os quatro consultores em um único painel.</p></div>
+  <div><span class="eyebrow">CASA BONITA & MÓVEIS MODERNOS · DIRETORIA</span><h1 id="page-title">CRM Master</h1><p class="sub" id="page-subtitle">Acompanhe as consultoras em um único painel.</p></div>
   <div class="page-actions">
     <a class="refresh" href="/crm-acesso.html">Acesso e notificações no celular</a>
     <a class="refresh" href="/crm-ajuda.html">Ajuda do CRM</a>
@@ -376,18 +397,18 @@ progress{accent-color:#486247}
 <div id="master-data" hidden>
 <section id="overview" class="section">
 <div class="cards">
-<article class="card"><span>Consultores cadastrados</span><strong id="kpi-consultants">—</strong><small>Até 4 posições comerciais</small></article>
-<article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos atribuídos</small></article>
+<article class="card"><span>Consultores cadastrados</span><strong id="kpi-consultants">—</strong><small>Consultoras comerciais ativas</small></article>
+<article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos reais, sem testes</small></article>
 <article class="card"><span>Conversas não lidas</span><strong id="kpi-unread">—</strong><small>Última mensagem do cliente</small></article>
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
 <article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
-<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><p class="note">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída; valor de vendas = soma, em R$, dos valores de venda desses leads. Cadastro e edição na seção Metas mensais.</p></article>
+<article class="panel" style="margin-top:16px"><h2>Metas do mês · progresso</h2><div id="overview-goals"><p class="empty">Carregando metas…</p></div><details class="note"><summary>Como estes números são calculados</summary><p style="margin:8px 0 0">Realizado calculado dos leads reais do CRM (sem testes), no fuso de Brasília: leads atendidos = leads criados no mês; propostas enviadas = leads do mês que já chegaram à etapa de proposta ou além (o CRM guarda a etapa atual, sem histórico de datas); vendas = leads do mês na etapa Venda concluída; valor de vendas = soma, em R$, dos valores de venda desses leads. Cadastro e edição na seção Metas mensais.</p></details></article>
 <div class="grid"><article class="panel"><h2>Desempenho por consultor</h2><div class="table-wrap"><table><thead><tr><th>Consultor</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody id="overview-consultants"></tbody></table></div></article>
 <article class="panel"><h2>Acompanhamento da operação</h2><div id="overview-activity" class="empty">Aguardando dados reais.</div><p class="note">Indicadores calculados a partir das etapas e mensagens registradas. Valores financeiros dependem de integração validada.</p></article></div>
 </section>
 <section id="access" class="section" hidden></section>
-<section id="consultants" class="section" hidden><h2>Os quatro consultores</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
+<section id="consultants" class="section" hidden><h2>As consultoras</h2><p class="sub">Selecione um consultor para consultar sua carteira e as conversas.</p><div class="toolbar"><select id="consultant-filter" aria-label="Filtrar por consultor"><option value="">Todos os consultores</option></select><button type="button" class="refresh" id="open-filtered">Ver conversas ↗</button></div><div class="panel table-wrap"><table><thead><tr><th>Consultor</th><th>Loja</th><th>Leads</th><th>Ativos</th><th>Propostas</th><th>Vendas</th><th>Retornos atrasados</th><th>Retornos hoje</th></tr></thead><tbody id="consultants-table"></tbody></table></div></section>
 <section id="conversations" class="section" hidden><div id="conversation-team" role="group" aria-label="Conversas por consultor"></div><div class="toolbar"><select id="conversation-filter" aria-label="Consultor das conversas"><option value="">Todos os consultores</option></select><select id="conversation-stage" aria-label="Etapa da conversa"><option value="">Todas as etapas</option></select><input id="search" type="search" placeholder="Buscar cliente ou telefone" aria-label="Buscar cliente"></div>
 <div class="conversation-layout"><article class="panel"><h2>Conversas <span class="badge" id="conversation-count">0</span></h2><p class="note">Atividade sincronizada a cada 15 s · horário de Brasília</p><div class="conversation-list" id="conversation-list"></div></article>
 <article class="panel"><h2 id="conversation-title">Histórico do cliente</h2><p class="sub" id="conversation-meta">Selecione uma conversa para acompanhar o atendimento.</p><p id="conversation-next-contact" class="note" hidden></p><section id="muse-qualification" class="crm-muse-panel" aria-label="Qualificação recebida da Muse" hidden></section><p class="note" id="conversation-live" role="status" hidden></p><div id="messages" class="messages" tabindex="0" aria-label="Mensagens da conversa"></div><details id="crm-checklist-panel" hidden><summary>Revisão do atendimento</summary><p id="crm-review-summary"></p><p class="note">Menções nas mensagens de texto do consultor no histórico exibido.</p><ul id="crm-checklist"></ul></details><p class="note">Acesso de supervisão somente leitura. O envio pelo CRM depende de um canal conectado à carteira do consultor. Mídias compatíveis podem ser abertas neste histórico.</p></article></div></section>
@@ -425,6 +446,13 @@ progress{accent-color:#486247}
 </article>
 <div id="dsm-days"></div>
 </section>
+<section id="architect-visits" class="section" hidden>
+<h2>Visitas mensais a arquitetos</h2>
+<p class="note">Planejamento do mês de cada consultora (preencher até o dia 05): cidade, arquitetos e data prevista. Plano sem arquiteto novo (prospecção) aparece como <strong>incompleto</strong>.</p>
+<div class="toolbar"><label for="avt-month">Mês</label><input type="month" id="avt-month"><button type="button" id="avt-refresh">Atualizar</button></div>
+<p class="note" id="avt-status" role="status">Consultando os planejamentos…</p>
+<div id="avt-grid" class="dsm-grid"></div>
+</section>
 <section id="followup" class="section" hidden><h2>Follow-up e oportunidades</h2>
 <h3 class="group-title">Agenda da equipe</h3>
 <article class="panel">
@@ -446,7 +474,20 @@ progress{accent-color:#486247}
 </div><article class="panel">
 <h3>Prospecção do Thiago · Construtoras</h3>
 <p id="master-builder-progress" role="status">Aguardando consulta.</p>
-<div id="master-builder-list" class="follow-list"></div>
+<button type="button" class="refresh" id="master-builder-open">Abrir Thiago · Construtoras</button>
+</article>
+</section>
+<section id="thiago-builders" class="section" hidden>
+<h2>Thiago · Construtoras</h2>
+<p class="note">Frente corporativa do Thiago, somente leitura: o progresso da prospecção semanal e a lista completa das construtoras da frente — os mesmos dados do resumo no Follow-up. A lista segue a ordem de ataque: quem tem posição aparece primeiro, numerado; quem não tem vai para o fim, em ordem alfabética.</p>
+<article class="panel">
+<h3>Prospecção da semana</h3>
+<p id="thiago-builder-progress" role="status">Aguardando consulta.</p>
+<div id="thiago-builder-list" class="follow-list"></div>
+</article>
+<article class="panel">
+<h3>Todas as construtoras da frente · ordem de ataque <span id="thiago-builder-all-count" class="badge">0</span></h3>
+<div id="thiago-builder-all" class="follow-list"></div>
 </article>
 </section>
 <section id="metas" class="section" hidden>
@@ -687,9 +728,9 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras','architect-visits':'Visitas mensais a arquitetos','thiago-builders':'Thiago · Construtoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
-  $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe os quatro consultores em um único painel.';
+  $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe as consultoras em um único painel.';
   $('status').hidden=globalView;
   if(next==='global-listings')void loadListings();
   if(next==='global')void loadGlobalActivity();
@@ -701,6 +742,8 @@ function setView(next){
   if(next==='copiloto')void copilotAdminPanel?.load();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
   if(next==='daily-summaries')void loadDailySummaries();
+  if(next==='architect-visits')void loadArchitectVisitsMaster();
+  if(next==='thiago-builders')void loadBuilderProspecting();
   if(next==='metas')void loadMonthlyGoals();
   if(next==='marketing')void loadMarketing();
   if(next==='followup')loadBuilderProspecting();
@@ -833,20 +876,48 @@ async function loadGlobalActivity(older=false){
     }
   }finally{if(request===globalRequest)$('global-more').disabled=false}
 }
+let builderOpenWired=false;
+function renderThiagoBuilderAll(){
+  const box=$('thiago-builder-all');if(!box)return;
+  const builders=leads.filter(item=>item.is_builder).slice().sort((a,b)=>{
+    const pa=Number.isInteger(a.attack_position)?a.attack_position:null;
+    const pb=Number.isInteger(b.attack_position)?b.attack_position:null;
+    if(pa!==null&&pb!==null&&pa!==pb)return pa-pb;
+    if(pa!==null&&pb===null)return -1;
+    if(pa===null&&pb!==null)return 1;
+    return (a.display_name||'').localeCompare(b.display_name||'','pt-BR');
+  });
+  $('thiago-builder-all-count').textContent=builders.length;
+  box.replaceChildren(...builders.map(lead=>{
+    const entry=node('button',null,'follow-button');entry.type='button';
+    entry.append(node('strong',(Number.isInteger(lead.attack_position)?(lead.attack_position+'º · '):'')+(lead.display_name||'Construtora')));
+    entry.append(node('small',(labels[lead.stage]||'Novo contato')+(lead.next_contact_on?(' · Retorno: '+lead.next_contact_on.split('-').reverse().join('/')):'')));
+    entry.onclick=()=>selectLead(lead);
+    return entry;
+  }));
+}
 async function loadBuilderProspecting(){
+  if(!builderOpenWired){builderOpenWired=true;$('master-builder-open')?.addEventListener('click',()=>setView('thiago-builders'));}
+  renderThiagoBuilderAll();
   const status=$('master-builder-progress');
+  const viewStatus=$('thiago-builder-progress');
   status.textContent='Carregando…';
+  if(viewStatus)viewStatus.textContent='Carregando…';
   try{
     const result=await api('/api/crm-master?view=builders');
     const contacts=result.contacts||[];
-    status.textContent=contacts.length+' de 5 construtoras distintas · Semana de segunda a domingo, horário de Umuarama.';
-    $('master-builder-list').replaceChildren(...contacts.map(row=>{
+    const progress=contacts.length+' de 5 construtoras distintas · Semana de segunda a domingo, horário de Umuarama.';
+    status.textContent=progress;
+    if(viewStatus)viewStatus.textContent=progress;
+    $('thiago-builder-list')?.replaceChildren(...contacts.map(row=>{
       const lead=leads.find(item=>item.id===row.lead_id);
-      const entry=node(lead?'button':'p',row.display_name||'Construtora','follow-button');
+      const entry=node(lead?'button':'p',null,'follow-button');
+      entry.append(node('strong',row.display_name||'Construtora'));
+      if(row.last_contact_at)entry.append(node('small','Último contato: '+new Date(row.last_contact_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})));
       if(lead){entry.type='button';entry.onclick=()=>selectLead(lead);}
       return entry;
     }));
-  }catch(error){status.textContent=error.message;}
+  }catch(error){status.textContent=error.message;if(viewStatus)viewStatus.textContent=error.message;}
 }
 function fillTable(id,rows){$(''+id).replaceChildren(...rows)}
 function td(text){return node('td',text)}
@@ -1091,6 +1162,68 @@ function renderDailySummaries(result){
     for(const item of items)grid.append(dsmCard(item));
     wrap.append(grid);
     box.append(wrap);
+  }
+}
+let architectVisitsRequest=0,architectVisitsWired=false;
+function avtStatusLabel(status){
+  return {planejado:'Planejado',realizado:'Realizado',nao_realizado:'Não realizado'}[status]||'Planejado';
+}
+function avtShortDate(day){
+  const parts=String(day||'').split('-');
+  return parts.length===3?parts[2]+'/'+parts[1]+'/'+parts[0]:'';
+}
+function avtCard(item){
+  const card=node('article',null,'dsm-card');
+  card.append(node('h4',item.consultant_name||item.consultant_slug||'Consultora'));
+  const badge=node('span',item.incomplete_no_prospect?'Incompleto — sem arquiteto novo':item.filled?'Preencheu':'Não preencheu','avt-badge '+(item.incomplete_no_prospect?'avt-badge-incomplete':item.filled?'avt-badge-ok':'avt-badge-missing'));
+  card.append(badge);
+  const plan=item.plan;
+  if(plan){
+    if(plan.city)card.append(node('p','Cidade: '+plan.city,'dsm-line'));
+    if(plan.planned_date)card.append(node('p','Data prevista: '+avtShortDate(plan.planned_date),'dsm-line'));
+    card.append(node('p','Status: '+avtStatusLabel(plan.status),'dsm-line'));
+  }
+  const counts=item.counts||{total:0,prospects:0,relationships:0};
+  card.append(node('p',counts.prospects+' de prospecção · '+counts.relationships+' de relacionamento · '+counts.total+' no total','dsm-line'));
+  const architects=Array.isArray(item.architects)?item.architects:[];
+  if(architects.length){
+    const ordered=[...architects].sort((a,b)=>Number(b.is_prospect)-Number(a.is_prospect)||String(a.name).localeCompare(String(b.name)));
+    const list=node('ul',null,'dsm-list');
+    for(const a of ordered){
+      const li=node('li',a.name+(a.city?' · '+a.city:''));
+      if(a.is_prospect){li.append(document.createTextNode(' '));li.append(node('span','Novo','avt-new'));}
+      list.append(li);
+    }
+    card.append(list);
+  }else{
+    card.append(node('p','Nenhum arquiteto marcado para este mês.','dsm-none'));
+  }
+  if(plan&&plan.result_notes)card.append(node('p','Resultado: '+plan.result_notes,'dsm-note'));
+  return card;
+}
+async function loadArchitectVisitsMaster(){
+  const request=++architectVisitsRequest;
+  if(!architectVisitsWired){
+    architectVisitsWired=true;
+    $('avt-refresh')?.addEventListener('click',()=>void loadArchitectVisitsMaster());
+    $('avt-month')?.addEventListener('change',()=>void loadArchitectVisitsMaster());
+  }
+  const input=$('avt-month');
+  if(!input.value){
+    input.value=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date()).slice(0,7);
+  }
+  const month=input.value;
+  $('avt-status').textContent='Consultando os planejamentos…';
+  try{
+    const result=await api('/api/crm-master?view=architect-visits&month='+encodeURIComponent(month));
+    if(request!==architectVisitsRequest)return;
+    const grid=$('avt-grid');grid.innerHTML='';
+    const plans=Array.isArray(result?.plans)?result.plans:[];
+    for(const item of plans)grid.append(avtCard(item));
+    $('avt-status').textContent=plans.length?'Planejamento de '+month.split('-').reverse().join('/')+' por consultora.':'Nenhuma consultora encontrada para este mês.';
+  }catch{
+    if(request!==architectVisitsRequest)return;
+    $('avt-status').textContent='Falha ao consultar os planejamentos. Clique em Atualizar para tentar novamente.';
   }
 }
 function mktStoreKey(task){
@@ -1695,10 +1828,10 @@ function renderSummary(){
   if(view==='team-day')renderTeamDay();
   const commercial=businessLeads();
   const total=commercial.length,won=count(commercial,'ganho');
-  $('kpi-consultants').textContent=consultants.length+' / 4';
+  $('kpi-consultants').textContent=consultants.length;
   $('kpi-leads').textContent=total;
   $('kpi-unread').textContent=commercial.filter(unread).length;
-  $('kpi-proposals').textContent=count(commercial,'proposta');
+  $('kpi-proposals').textContent=commercial.filter(l=>['proposta','followup','negociacao','ganho'].includes(l.stage)).length;
   $('kpi-won').textContent=won;
   const newLeads=count(commercial,'novo');
   $('result-coverage').textContent=(partial?'Carteira parcial. ':'')+newLeads+' de '+total+
@@ -1721,7 +1854,7 @@ function renderSummary(){
   for(let i=0;i<4;i++){
     const c=consultants[i],own=c?commercial.filter(l=>l.owner_consultant_id===c.id):[];
     const name=c?.full_name||'Aguardando cadastro';
-    const row=node('tr');row.append(td(name),td(own.length),td(count(own,'proposta')),td(count(own,'ganho')),td(own.length?(100*count(own,'ganho')/own.length).toFixed(1).replace('.',',')+'%':'—'));overview.push(row);
+    const row=node('tr');row.append(td(name),td(own.length),td(own.filter(l=>['proposta','followup','negociacao','ganho'].includes(l.stage)).length),td(count(own,'ganho')),td(own.length?(100*count(own,'ganho')/own.length).toFixed(1).replace('.',',')+'%':'—'));overview.push(row);
     const consultantCell=td('');
     const consultantIdentity=node('div',null,'consultant-identity');
     consultantIdentity.append(node('strong',name));
@@ -1919,7 +2052,7 @@ async function load(){
     if(view==='global-listings')void loadListings();
     if(openGlobalOnEntry && !$('global-nav').hidden && view!==openGlobalOnEntry)setView(openGlobalOnEntry);
     openGlobalOnEntry=false;
-    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+leads.length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
+    $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+businessLeads().length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){
     if(e.status===401||e.status===403){
       accessPanel?.reset();
