@@ -628,7 +628,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(normalizeEvent(partial, instance).mediaLength, size);
   });
 
-  await t.test('preenche o tamanho ausente quando o eco não repete os dados de download', async () => {
+  await t.test('preenche o tamanho ausente com ou sem os dados de download no eco parcial', async () => {
     for (const [kind, direction, mimetype] of [['video','saida','video/mp4'],['document','entrada','application/pdf']]) {
       const id = 'fixture-tamanho-tardio-' + kind;
       expectedDirections.set(id, direction);
@@ -642,14 +642,44 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       const attachment = media.get(record.id);
       assert.equal(attachment.file_length ?? null, null);
       const partial = structuredClone(original);
-      delete partial.payload.message.direct_path;
-      delete partial.payload.message.media_key;
+      if (direction === 'entrada') {
+        delete partial.payload.message.direct_path;
+        delete partial.payload.message.media_key;
+      }
       partial.payload.file_length = '12500';
       assert.equal((await deliver(partial)).body.status, 'duplicate');
       assert.deepEqual(media.get(record.id), { ...attachment, file_length: 12500 });
       partial.payload.file_length = '13000';
       assert.equal((await deliver(partial)).body.status, 'duplicate');
       assert.deepEqual(media.get(record.id), { ...attachment, file_length: 12500 });
+      assert.equal(writes.filter(value => value === id).length, 1);
+    }
+  });
+
+  await t.test('mantém o tamanho registrado quando outro eco parcial repete os dados de download', async () => {
+    const committedSize = 5 * 1024 * 1024;
+    const partialSize = 13 * 1024 * 1024;
+    for (const complete of [true, false]) {
+      const id = 'fixture-tamanho-repetido-' + complete;
+      const event = incompleteEcho(id);
+      Object.assign(event.payload.message, {
+        type: 'video', mimetype: 'video/mp4', file_length: committedSize,
+        direct_path: '/video-ficticio', media_key: 'fixture-only'
+      });
+      if (complete) Object.assign(event.payload.message, {
+        file_sha256: 'fixture-sha', file_enc_sha256: 'fixture-enc-sha', url: 'https://fixture.invalid/video'
+      });
+      assert.equal((await deliver(event)).body.status, 'stored');
+      const idInCrm = saved.get(id).id;
+      const initial = structuredClone(media.get(idInCrm));
+      assert.equal(initial.file_length, committedSize);
+
+      const retry = incompleteEcho(id);
+      Object.assign(retry.payload.message, {
+        type: 'video', file_length: partialSize, direct_path: '/video-ficticio', media_key: 'fixture-only'
+      });
+      assert.equal((await deliver(retry)).body.status, 'duplicate');
+      assert.deepEqual(media.get(idInCrm), initial);
       assert.equal(writes.filter(value => value === id).length, 1);
     }
   });

@@ -231,27 +231,26 @@ async function completeOutboundMessage(record, message, leadId, config) {
   }, config);
   return updated.length ? 'enriched' : 'duplicate';
 }
+async function fillMissingMediaLength(record, message, config) {
+  if (message.mediaLength === null) return;
+  const filters = new URLSearchParams({
+    message_id: 'eq.' + record.id, media_type: 'eq.' + message.kind,
+    or: '(file_length.is.null,file_length.eq.0)'
+  });
+  await supabase('crm_pilot_media?' + filters, {
+    method: 'PATCH', headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ file_length: message.mediaLength })
+  }, config);
+}
 async function persistMediaMetadata(message, config, leadId) {
   if (!message.mediaDownload && (message.mediaLength === null || !MEDIA_KINDS.has(message.kind))) return;
   const [record] = await findMessage(message, config);
   if (!record?.id) throw new Error('crm_media_message_missing');
   if (record.lead_id !== leadId || record.direction !== message.direction || record.kind !== message.kind) return;
-  if (!message.mediaDownload) {
-    // Um eco pode completar o tamanho sem reenviar os dados de download.
-    const filters = new URLSearchParams({
-      message_id: 'eq.' + record.id, media_type: 'eq.' + message.kind,
-      or: '(file_length.is.null,file_length.eq.0)'
-    });
-    await supabase('crm_pilot_media?' + filters, {
-      method: 'PATCH', headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({ file_length: message.mediaLength })
-    }, config);
-    return;
-  }
+  if (!message.mediaDownload) return fillMissingMediaLength(record, message, config);
   const fields = {
     ...(message.mimeType ? { mime_type: message.mimeType } : {}),
-    ...(message.mediaName ? { filename: message.mediaName } : {}),
-    ...(message.mediaLength !== null ? { file_length: message.mediaLength } : {})
+    ...(message.mediaName ? { filename: message.mediaName } : {})
   };
   const download = { ...message.mediaDownload };
   const missing = ['file_sha256', 'file_enc_sha256', 'url'].filter(field => !download[field]?.trim());
@@ -265,11 +264,16 @@ async function persistMediaMetadata(message, config, leadId) {
       ? 'resolution=ignore-duplicates,return=representation'
       : 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({
-      message_id: record.id, media_type: message.kind, ...fields, download_metadata: download
+      message_id: record.id, media_type: message.kind, ...fields,
+      ...(message.mediaLength !== null ? { file_length: message.mediaLength } : {}),
+      download_metadata: download
     })
   }, config);
   if (!missing.length || inserted.length) return;
 
+  // Um eco parcial pode completar um tamanho ausente, mesmo repetindo o
+  // caminho e a chave de mídia. O filtro protege o tamanho já gravado.
+  await fillMissingMediaLength(record, message, config);
   const messageFilter = new URLSearchParams({ message_id: 'eq.' + record.id });
   const guardedFilter = new URLSearchParams(messageFilter);
   for (const field of missing) guardedFilter.set('download_metadata->>' + field, 'is.null');
