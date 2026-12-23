@@ -373,7 +373,7 @@ async function checkLive(){
     clearLiveAdvice();
     $('live-status').textContent='Preparando sugestão para este contato…';
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
-    const previousActivity=await readFollowedActivity(contactId);
+    const previousActivity=await readSelectedActivity(contactId);
     if(!isCurrent())return;
     const briefing=buildBriefing(contact,messages,{attendantName});
     const result=await request('/functions/v1/crm-copiloto',{accessToken:active.accessToken,body:{briefing},signal});
@@ -385,7 +385,7 @@ async function checkLive(){
       $('live-status').textContent='O histórico mudou enquanto a sugestão era preparada. Aguarde a atualização.';
       return;
     }
-    const activity=await readFollowedActivity(contactId);
+    const activity=await readSelectedActivity(contactId);
     if(!isCurrent())return;
     if(activityHasNewIncoming(previousActivity,activity)){
       lastHistory=history;
@@ -653,6 +653,10 @@ async function readManuallyLinkedActivity(contactId){
   return chat.activity||null;
 }
 
+async function readSelectedActivity(contactId){
+  return await readFollowedActivity(contactId)??await readManuallyLinkedActivity(contactId);
+}
+
 // Visible messages of the followed conversation, newest first, in the same
 // shape as the synchronized CRM history. Used only when the CRM has no
 // history for the contact yet. When the follow match cannot attribute the
@@ -680,14 +684,14 @@ async function invalidateStaleDrafts(){
   const checkedDraft=draftActivity;
   const checkedLiveAdvice=liveActivity;
   if(checkedDraft?.contactId===contactId){
-    const current=await readFollowedActivity(contactId)??await readManuallyLinkedActivity(contactId);
+    const current=await readSelectedActivity(contactId);
     if(isCurrent()&&draftActivity===checkedDraft&&activityHasNewIncoming(checkedDraft.activity,current)){
       clearResult();
       $('status').textContent='Rascunho descartado: chegou uma mensagem nova nesta conversa. Gere uma nova orientação.';
     }
   }
   if(isCurrent()&&checkedLiveAdvice?.contactId===contactId&&liveActivity===checkedLiveAdvice){
-    const current=await readFollowedActivity(contactId);
+    const current=await readSelectedActivity(contactId);
     if(isCurrent()&&liveActivity===checkedLiveAdvice&&activityHasNewIncoming(checkedLiveAdvice.activity,current)){
       clearLiveAdvice();
       $('live-status').textContent='Sugestão descartada: chegou uma mensagem nova nesta conversa. Aguarde a sugestão atualizada.';
@@ -1032,7 +1036,7 @@ $('generate').addEventListener('click',async()=>{
   $('status').textContent='Lendo o histórico sincronizado…';
   try{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
-    const previousActivity=await readFollowedActivity(contact.id)??await readManuallyLinkedActivity(contact.id);
+    const previousActivity=await readSelectedActivity(contact.id);
     if(!isCurrent())return;
     const historyMessages=await readCommercialHistory(active,contact.id,signal,manualHistoryLimit);
     if(!isCurrent())return;
@@ -1081,7 +1085,7 @@ $('generate').addEventListener('click',async()=>{
       $('status').textContent='O histórico mudou durante a geração. Gere uma nova orientação.';
       return;
     }
-    const activity=await readFollowedActivity(contact.id)??await readManuallyLinkedActivity(contact.id);
+    const activity=await readSelectedActivity(contact.id);
     if(!isCurrent())return;
     if(activityHasNewIncoming(previousActivity,activity)){
       $('status').textContent='Chegou uma mensagem nova durante a geração. Aguarde a sincronização e gere uma nova orientação.';
@@ -1140,7 +1144,7 @@ $('copy').addEventListener('click',async()=>{
   // incoming message there invalidates the draft even if the CRM history
   // has not synchronized it yet.
   if(draftActivity?.contactId===contactId){
-    const currentActivity=await readFollowedActivity(contactId)??await readManuallyLinkedActivity(contactId);
+    const currentActivity=await readSelectedActivity(contactId);
     if(!isCurrent())return;
     if(currentActivity&&activityHasNewIncoming(draftActivity.activity,currentActivity)){
       clearResult();
@@ -1200,7 +1204,7 @@ $('live-copy').addEventListener('click',async()=>{
   const isCurrent=()=>session===active&&$('contact').value===contactId&&run===liveRun&&button.dataset.draft===draft&&lastHistory===history;
   if(!active||!draft||!await verifyCopyAccess(isCurrent))return;
   if(liveActivity?.contactId===contactId){
-    const currentActivity=await readFollowedActivity(contactId);
+    const currentActivity=await readSelectedActivity(contactId);
     if(!isCurrent())return;
     if(currentActivity&&activityHasNewIncoming(liveActivity.activity,currentActivity)){
       clearLiveAdvice();

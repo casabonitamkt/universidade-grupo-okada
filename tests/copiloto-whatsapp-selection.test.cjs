@@ -589,6 +589,40 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   activeChat=chatBeforeLiveArrival;
   latestCustomerMessage='';
 
+  const follow=element('follow-whatsapp');
+  follow.checked=false;
+  follow.events.change();
+  activeChat={phone:'5544000000001',label:'Conversa fictícia vinculada',
+    activity:{incoming:1,lastIncomingId:'manual-live-1'}};
+  await element('link-chat').events.click();
+  assert.match(element('follow-status').textContent,/vinculada manualmente/i);
+  latestCustomerMessage='Quero confirmar a cor do tecido.';
+  holdAdvice=true;
+  const beforeLinkedRecord=generationRecords.length;
+  const linkedLiveAdvice=timers[30000]();
+  await flush();
+  assert.match(lastBriefing,/confirmar a cor do tecido/);
+  activeChat.activity={incoming:2,lastIncomingId:'manual-live-2'};
+  finishAdvice({analysis:'Mensagem para WhatsApp: Sugestão antiga do vínculo manual.'});
+  await linkedLiveAdvice;
+  assert.equal(element('live-advice').hidden,true,'A sugestão do vínculo manual precisa respeitar a nova mensagem.');
+  assert.equal(element('live-copy').hidden,true);
+  assert.equal(generationRecords.length,beforeLinkedRecord);
+
+  latestCustomerMessage='Agora queria confirmar a profundidade.';
+  await timers[30000]();
+  assert.equal(element('live-copy').hidden,false);
+  const beforeLinkedCopy=clipboard.length;
+  activeChat.activity={incoming:3,lastIncomingId:'manual-live-3'};
+  await element('live-copy').events.click();
+  assert.equal(clipboard.length,beforeLinkedCopy,'A mensagem ainda não sincronizada também impede copiar no vínculo manual.');
+  assert.equal(element('live-copy').hidden,true);
+  activeChat=chatBeforeLiveArrival;
+  latestCustomerMessage='';
+  follow.checked=true;
+  follow.events.change();
+  await flush();
+
   // O retorno da IA pode chegar antes da próxima verificação periódica da conversa.
   holdAdvice=true;
   activeChat = { source: 'crm', leadId: 'lucas' };

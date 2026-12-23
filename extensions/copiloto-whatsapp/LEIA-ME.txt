@@ -1,8 +1,12 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.68 para homologação no Chrome
+Versão 0.3.69 para homologação no Chrome
 
 A primeira resposta do cliente invalida o rascunho gerado com a conversa
 aberta e ainda vazia, mesmo antes de sincronizar o histórico do CRM.
+
+Na 0.3.69, a proteção da sugestão ao vivo também vale para a conversa
+vinculada manualmente. Se chegar uma nova mensagem, o painel descarta
+a sugestão anterior ou impede sua cópia enquanto o CRM sincroniza.
 
 Na 0.3.68, se chegar uma mensagem no WhatsApp Web enquanto o Copiloto
 prepara uma sugestão ao vivo, o painel descarta a sugestão e aguarda
@@ -134,4 +138,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.68, reative a 0.3.67 e recarregue a aba.
+Para voltar, desative a 0.3.69, reative a 0.3.68 e recarregue a aba.

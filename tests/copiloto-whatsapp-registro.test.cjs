@@ -157,9 +157,9 @@ test('o fluxo ao vivo trava sem mensagem de cliente e registra a sugestão', () 
   assert.match(live, /o registro no CRM falhou/);
 });
 
-test('a versão de homologação é a 0.3.68', () => {
+test('a versão de homologação é a 0.3.69', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  assert.equal(manifest.version, '0.3.68');
+  assert.equal(manifest.version, '0.3.69');
 });
 
 // ---------- item 0: o caminho da conversa vinculada manualmente ----------
@@ -259,5 +259,5 @@ test('a leitura das mensagens visíveis cai para o vínculo manual quando o segu
   const slice = panel.slice(start, end);
   assert.match(slice, /manualLinkMatches\(manualChatLink,contactId,chat\?\.phone\)/);
   assert.match(slice, /return readManuallyLinkedMessages\(contactId\);/);
-  assert.match(slice, /readFollowedActivity\(contactId\)\?\?await readManuallyLinkedActivity\(contactId\)/);
+  assert.match(slice, /readSelectedActivity\(contactId\)/);
 });
