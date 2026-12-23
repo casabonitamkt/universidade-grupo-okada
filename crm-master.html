@@ -1856,7 +1856,7 @@ function renderSummary(){
       link.setAttribute('aria-label','Abrir CRM de '+name);
       consultantIdentity.append(link);
     }
-    const full=node('tr');full.append(consultantCell,td(c?.store||'—'),td(own.length),td(own.filter(l=>!['ganho','perdido'].includes(l.stage)).length),td(count(own,'proposta')),td(count(own,'ganho')));
+    const full=node('tr');full.append(consultantCell,td(c?.store||'—'),td(own.length),td(own.filter(l=>!['ganho','perdido'].includes(l.stage)).length),td(own.filter(l=>['proposta','followup','negociacao','ganho'].includes(l.stage)).length),td(count(own,'ganho')));
     const returns=groupTeamReturns(own,today);
     full.append(td(c?returns.overdue.length:'—'),td(c?returns.due.length:'—'));table.push(full);
   }
