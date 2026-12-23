@@ -1289,7 +1289,10 @@ const isMuseSelection=()=>leads.some(lead=>lead.id===selected&&lead.source==='mu
 const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.display_name||'').startsWith('[TESTE MUSE]'));
 const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
-const commercialMessageAt=lead=>lead.crm_last_commercial_message_at??lead.last_message_at;
+function commercialMessageAt(lead){
+  if(lead.source==='zapi'&&lead.crm_last_commercial_message_at===null)return null;
+  return lead.crm_last_commercial_message_at??lead.last_message_at;
+}
 let museSessionUser=null;
 sb.auth.onAuthStateChange?.((event,session)=>{
   const user=session?.user?.id||null;
@@ -1356,7 +1359,9 @@ function navigateCRM(view){
     else void load();
   }
 }
-function inactivityHours(lead){return leadActivity(lead)?Math.max(0,(Date.now()-Date.parse(leadActivity(lead)))/3600000):Infinity}
+const followupActivity=lead=>lead.source==='muse'
+  ?lead.crm_last_commercial_message_at??lead.created_at:commercialMessageAt(lead);
+function inactivityHours(lead){return Math.max(0,(Date.now()-Date.parse(followupActivity(lead)))/3600000)}
 function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
 function hasUnreadIncoming(lead){
   if(!lead.crm_last_message_direction&&lead.source!=='zapi')return isUnread(lead);
@@ -1366,7 +1371,7 @@ function hasUnreadIncoming(lead){
 }
 
 function followupAlertGroups(){
-  const active=businessLeads().filter(l=>!['ganho','perdido'].includes(l.stage)&&leadActivity(l)&&Number.isFinite(Date.parse(leadActivity(l))));
+  const active=businessLeads().filter(l=>!['ganho','perdido'].includes(l.stage));
   const groups={24:[],72:[],168:[]};
   for(const lead of active){
     const hours=inactivityHours(lead);
@@ -1385,7 +1390,7 @@ function renderFollowupAlerts(groups){
     const card=document.querySelector('[data-followup-alert="'+hours+'"]');
     if(card)card.classList.toggle('is-clear',groups[hours].length===0);
   }
-  el('followup-alert-summary').textContent=total?total+' contato(s) para revisão, classificados pela última movimentação.':'Nenhum contato com movimentação antiga nas faixas de 24h, 3 ou 7 dias.';
+  el('followup-alert-summary').textContent=total?total+' contato(s) para revisão, pela última mensagem comercial ou qualificação da Muse.':'Nenhum contato com movimentação antiga nas faixas de 24h, 3 ou 7 dias.';
   const top=[...groups[168],...groups[72],...groups[24]].slice(0,3);
   const links=top.map(lead=>{
     const button=document.createElement('button');button.type='button';button.className='followup-quicklink';
@@ -1435,7 +1440,7 @@ function leadsAttendedOn(today){
   });
 }
 function dayBucketFor(lead,today,now){
-  const activity=leadActivity(lead);
+  const activity=followupActivity(lead);
   const idleMs=activity?now-Date.parse(activity):null;
   const nextStep=lead.next_contact_action||FOLLOWUP_ACTIONS[lead.stage]||FOLLOWUP_ACTIONS.em_atendimento;
   if(lead.next_contact_on&&lead.next_contact_on<today){
@@ -1705,8 +1710,8 @@ function renderDayStart(today){
     return button;
   };
   const sorters={
-    late:(a,b)=>String(a.sort).localeCompare(String(b.sort))||(Date.parse(a.lead.last_message_at||a.lead.created_at||'')-Date.parse(b.lead.last_message_at||b.lead.created_at||'')),
-    today:(a,b)=>Date.parse(a.lead.last_message_at||'')-Date.parse(b.lead.last_message_at||''),
+    late:(a,b)=>String(a.sort).localeCompare(String(b.sort))||(Date.parse(followupActivity(a.lead)||a.lead.created_at)-Date.parse(followupActivity(b.lead)||b.lead.created_at)),
+    today:(a,b)=>Date.parse(followupActivity(a.lead))-Date.parse(followupActivity(b.lead)),
     next:(a,b)=>String(a.sort||'9999').localeCompare(String(b.sort||'9999'))
   };
   const empties={late:'Nada atrasado. Bom sinal.',today:'Nada para hoje por aqui.',next:'Nenhuma próxima pendência.'};
@@ -2146,7 +2151,7 @@ function renderTodayQueue(today){
   const suggestionReason='Sem resposta registrada há pelo menos 48 horas e sem retorno agendado';
   const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
   const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
-  const needsProspecting=lead=>lead.source!=='muse'&&lead.stage==='novo'&&!lead.last_message_at;
+  const needsProspecting=lead=>lead.source!=='muse'&&lead.stage==='novo'&&!Number.isFinite(Date.parse(commercialMessageAt(lead)));
   const priorities=el('today-priorities');
   if(!priorities.children.length){
     for(const [key,label] of [['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
@@ -2435,7 +2440,9 @@ function renderBusinessPanels(){
     const nodes=matches.map(l=>{
       const b=document.createElement('button');b.type='button';b.className='followup-item';
       const name=node('strong',l.display_name||'Cliente sem nome');
-      const stage=node('small',(STAGE_LABELS[l.stage]||'Novo contato')+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem mensagem registrada'));
+      const date=new Date(followupActivity(l)).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
+      const label=l.source==='muse'&&!l.crm_last_commercial_message_at?'Qualificação recebida em ':'Última mensagem comercial em ';
+      const stage=node('small',(STAGE_LABELS[l.stage]||'Novo contato')+' · '+label+date);
       const action=node('span',FOLLOWUP_ACTIONS[l.stage]||FOLLOWUP_ACTIONS.em_atendimento);
       b.append(name,stage,action);
       b.addEventListener('click',()=>openFollowupLead(l));

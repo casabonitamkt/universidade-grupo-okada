@@ -741,6 +741,45 @@ test('contatos sem mensagem ou encerrados não geram falsos alertas de follow-up
   assert.match(h.elements.get('followup-alert-summary').textContent,/Nenhum contato/);
 });
 
+test('Piloto separa prospecção de Follow-up usando a última mensagem comercial',async()=>{
+  const h=harness();
+  const ago=days=>new Date(Date.now()-days*86400000).toISOString();
+  const technical={id:'technical-prospect',display_name:'Cliente só com evento técnico',source:'zapi',
+    stage:'novo',last_message_at:ago(8),commercial_message:[]};
+  const builder={...technical,id:'builder-prospect',display_name:'Construtora só com evento técnico',is_builder:true};
+  const commercial={id:'commercial-followup',display_name:'Conversa iniciada',source:'zapi',stage:'novo',
+    last_message_at:ago(0),commercial_message:[{direction:'entrada',event_at:ago(4)}]};
+  const muse={id:'qualified-followup',display_name:'Qualificação fictícia',source:'muse',stage:'novo',created_at:ago(2)};
+  h.leads.splice(0,h.leads.length,technical,builder,commercial,muse);
+  await settle();
+
+  const cards=h.elements.get('today-priorities').children;
+  const prospecting=cards.find(card=>card.dataset.folder==='prospeccao');
+  const builders=cards.find(card=>card.dataset.folder==='construtoras');
+  assert.equal(prospecting.children[1].textContent,'1');
+  assert.equal(builders.children[1].textContent,'1');
+  builders.onclick();
+  assert.match(h.elements.get('today-queue').textContent,/Construtora só com evento técnico/);
+  prospecting.onclick();
+  assert.match(h.elements.get('today-queue').textContent,/Cliente só com evento técnico/);
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Conversa iniciada|Qualificação fictícia/);
+  assert.equal(h.elements.get('followup-total').textContent,'2');
+  assert.match(h.elements.get('fu-3').textContent,/Conversa iniciada.*Última mensagem comercial/);
+  assert.match(h.elements.get('fu-24').textContent,/Qualificação fictícia.*Qualificação recebida/);
+  assert.doesNotMatch(h.elements.get('followup-alert-quicklist').textContent,/evento técnico/);
+  assert.match(h.elements.get('day-col-today').textContent,/Cliente só com evento técnico.*Primeiro contato pendente/);
+  assert.doesNotMatch(h.elements.get('day-col-late').textContent,/evento técnico/);
+
+  technical.commercial_message=[{direction:'saida',event_at:technical.last_message_at}];
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(prospecting.children[1].textContent,'0');
+  assert.doesNotMatch(h.elements.get('today-queue').textContent,/Cliente só com evento técnico/);
+  assert.match(h.elements.get('fu-7').textContent,/Cliente só com evento técnico.*Última mensagem comercial/);
+  assert.doesNotMatch(h.elements.get('day-col-today').textContent,/Cliente só com evento técnico/);
+  assert.match(h.elements.get('day-col-late').textContent,/Cliente só com evento técnico.*Sem movimentação há/);
+});
+
 test('nova tentativa explícita após falha de rede conserva a identidade do envio',async()=>{
   const requests=[];
   const h=harness({send:async request=>{
