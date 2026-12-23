@@ -74,7 +74,7 @@ test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
     assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')));
   }finally{h.restore()}
 });
-function harness(userId,view='summary',leadId,globalRows=[]){
+function harness(userId,view='summary',leadId,globalRows=[],messageRows=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}]){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
   const oldFetch=global.fetch;const calls=[];
@@ -93,7 +93,7 @@ function harness(userId,view='summary',leadId,globalRows=[]){
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
     else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
-    else if(u.pathname==='/rest/v1/crm_pilot_messages')data=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}];
+    else if(u.pathname==='/rest/v1/crm_pilot_messages')data=typeof messageRows==='function'?messageRows(u.searchParams):messageRows;
     return {ok:true,json:async()=>data};
   };
   return {calls,restore(){global.fetch=oldFetch;for(const [k,v] of Object.entries(oldEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v}},
@@ -109,6 +109,93 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="result-conversion"/);
   assert.match(html,/id="result-proposals-value-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
+});
+test('Master atualiza as mensagens recentes enquanto a página antiga ainda está pendente',async()=>{
+  const start=html.indexOf('let activeConversation=null;');
+  const script=html.slice(start,html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",start));
+  class Element{
+    constructor(text=''){this.text=text;this.children=[];this.scrollTop=0;this.clientHeight=20;}
+    get textContent(){return this.text+this.children.map(child=>child.textContent).join(' ');}
+    set textContent(text){this.text=text;}
+    get scrollHeight(){return this.children.length*20;}
+    append(...children){children.forEach(child=>this.insertBefore(child,null));}
+    replaceChildren(...children){[...this.children].forEach(child=>child.remove());this.append(...children);}
+    remove(){if(this.parent){this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;}}
+    addEventListener(_event,listener){this.click=listener;}
+    insertBefore(child,before){
+      child.remove();
+      child.parent=this;
+      this.children.splice(before?this.children.indexOf(before):this.children.length,0,child);
+    }
+  }
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,new Element());
+    return elements.get(id);
+  };
+  const message=n=>({id:String(n),direction:'entrada',kind:'text',body:'Mensagem '+n,
+    event_at:'2026-12-18T12:00:00Z',created_at:'2026-12-18T12:01:00.00000'+n+'Z'});
+  const next={id:'3',eventAt:message(3).event_at,createdAt:message(3).created_at};
+  let recent=[message(3),message(4),message(5)];
+  let finishOlder;
+  const requests=[];
+  const api=async url=>{
+    const query=new URL(url,'https://fixture.invalid').searchParams;
+    requests.push(query.get('lead_id'));
+    if(query.has('before_id')){
+      assert.equal(query.get('before_id'),next.id);
+      assert.equal(query.get('before_created_at'),next.createdAt);
+      return new Promise(resolve=>{finishOlder=()=>resolve({messages:[message(1),message(2)],olderCursor:null});});
+    }
+    const first=recent[0];
+    return {messages:recent,olderCursor:{id:first.id,eventAt:first.event_at,createdAt:first.created_at}};
+  };
+  const master=new Function('$','api','node',`
+    const musePanel=null,mediaUrls=new Map(),view='conversations',labels={novo:'Novo'};
+    const masterCopilotConfig=null,hasClientName=()=>true,conversationClock={format:()=>''};
+    const clientName=lead=>lead.display_name, consultantName=()=> 'Consultor de teste';
+    const setView=()=>{},renderConversations=()=>{},renderCrmReturnStatus=()=>{},renderCrmChecklist=()=>{};
+    let selectedLead=null,requestCounter=0;
+    ${script}
+    return {selectLead,refresh:()=>refreshConversation(activeConversation)};
+  `)($,api,(_tag,text)=>new Element(text||''));
+  const messages=$('messages'),button=$('master-load-older');
+  await master.selectLead({id:LEAD,display_name:'Contato fictício',stage:'novo'});
+  assert.equal(button.hidden,false);
+  assert.equal(messages.children.length,3);
+  messages.scrollTop=0;
+  const first=messages.children[0];
+  const older=button.click();
+  try{
+    assert.equal(button.disabled,true);
+    recent=[message(4),message(5),message(6)];
+    await master.refresh();
+    assert.deepEqual(messages.children.map(child=>child.children[1].textContent),
+      [3,4,5,6].map(n=>'Mensagem '+n));
+    assert.equal(messages.children[0],first);
+    assert.equal(messages.scrollTop,0);
+    assert.equal(button.disabled,true);
+  }finally{finishOlder();}
+  await older;
+  assert.equal(messages.scrollTop,40);
+  assert.equal(messages.children[2],first);
+  assert.equal(button.hidden,true);
+  assert.deepEqual(messages.children.map(child=>child.children[1].textContent),
+    [1,2,3,4,5,6].map(n=>'Mensagem '+n));
+  assert.deepEqual(requests,[LEAD,LEAD,LEAD]);
+
+  recent=[message(3),message(4),message(5)];
+  await master.selectLead({id:LEAD,display_name:'Contato fictício',stage:'novo'});
+  const obsolete=button.click();
+  try{
+    recent=[message(7),message(8),message(9)];
+    await master.refresh();
+  }finally{finishOlder();}
+  await obsolete;
+  assert.deepEqual(messages.children.map(child=>child.children[1].textContent),
+    [7,8,9].map(n=>'Mensagem '+n));
+  assert.equal(button.hidden,false);
+  assert.equal(button.disabled,false);
 });
 test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
@@ -136,6 +223,85 @@ test('Mensagens gerenciais exigem lead pertencente a consultor autorizado',async
   const x=harness(FERNANDA,'messages','22222222-2222-4222-8222-222222222222'),notFound=mockRes();
   try{await handler(x.request,notFound);assert.equal(notFound.statusCode,404);assert.equal(x.calls.filter(c=>c.url.includes('crm_pilot_messages')).length,0)}
   finally{x.restore()}
+});
+
+const cursorTime='2026-12-01T12:00:00.123456+00:00';
+const cursorRecorded='2026-12-01T12:00:02.567890+00:00';
+function messageWithId(n){
+  return {id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),event_at:cursorTime,created_at:cursorRecorded,lead_id:LEAD,kind:'text'};
+}
+
+test('mensagens da diretoria mantêm a janela atual e indicam se há outra página',async()=>{
+  for(const [consultantId,pageSize] of [[undefined,150],[THIAGO,200]]){
+    const rows=Array.from({length:pageSize+1},(_,i)=>messageWithId(pageSize+1-i));
+    const h=harness(BRUNO,'messages',LEAD,[],rows),result=mockRes();
+    if(consultantId)h.request.query.consultant_id=consultantId;
+    try{
+      await handler(h.request,result);
+      assert.equal(result.statusCode,200);
+      assert.equal(result.data.messages.length,pageSize);
+      assert.deepEqual(result.data.olderCursor,{id:rows[pageSize-1].id,eventAt:cursorTime,createdAt:cursorRecorded});
+      assert.equal(result.data.messages[0].id,rows[pageSize-1].id);
+      const query=new URL(h.calls.at(-1).url).searchParams;
+      assert.equal(query.get('lead_id'),'eq.'+LEAD);
+      assert.equal(query.get('order'),'event_at.desc,created_at.desc,id.desc');
+      assert.equal(query.get('limit'),String(pageSize+1));
+    }finally{h.restore()}
+  }
+});
+
+test('histórico anterior desempata no mesmo horário e permanece limitado ao contato autorizado',async()=>{
+  const h=harness(BRUNO,'messages',LEAD,[],[messageWithId(2),messageWithId(1)]),result=mockRes();
+  Object.assign(h.request.query,{before_id:messageWithId(3).id,before_at:cursorTime,before_created_at:cursorRecorded});
+  try{
+    await handler(h.request,result);
+    assert.equal(result.statusCode,200);
+    assert.equal(result.data.olderCursor,null);
+    assert.deepEqual(result.data.messages.map(row=>row.id),[messageWithId(1).id,messageWithId(2).id]);
+    const query=new URL(h.calls.at(-1).url).searchParams;
+    assert.equal(query.get('lead_id'),'eq.'+LEAD);
+    assert.equal(query.get('or'),'(event_at.lt.'+cursorTime+
+      ',and(event_at.eq.'+cursorTime+',created_at.lt.'+cursorRecorded+')'+
+      ',and(event_at.eq.'+cursorTime+',created_at.eq.'+cursorRecorded+',id.lt.'+messageWithId(3).id+'))');
+  }finally{h.restore()}
+});
+
+test('histórico do Master usa a ordem de gravação quando o horário do WhatsApp empata',async()=>{
+  const earlier={...messageWithId(2),created_at:'2026-12-01T12:00:01.010000+00:00',direction:'saida'};
+  const later={...messageWithId(1),direction:'entrada'};
+  const rows=[earlier,later];
+  const h=harness(BRUNO,'messages',LEAD,[],query=>{
+    const keys=query.get('order').split(',').map(field=>field.split('.')[0]);
+    return rows.slice().sort((a,b)=>{
+      for(const key of keys){
+        if(a[key]!==b[key])return a[key]>b[key]?-1:1;
+      }
+      return 0;
+    });
+  }),result=mockRes();
+  try{
+    await handler(h.request,result);
+    assert.equal(result.statusCode,200);
+    assert.deepEqual(result.data.messages.map(message=>message.direction),['saida','entrada']);
+  }finally{h.restore()}
+});
+
+test('histórico anterior recusa cursores inválidos e contas fora da diretoria',async()=>{
+  for(const [user,query,status] of [
+    [BRUNO,{before_id:messageWithId(3).id},400],
+    [BRUNO,{before_at:cursorTime,before_id:'invalid',before_created_at:cursorRecorded},400],
+    [BRUNO,{before_at:cursorTime,before_id:messageWithId(3).id},400],
+    [BRUNO,{before_at:['2026-12-01'],before_id:messageWithId(3).id},400],
+    [THIAGO,{before_at:cursorTime,before_id:messageWithId(3).id},403],
+  ]){
+    const h=harness(user,'messages',LEAD),result=mockRes();
+    Object.assign(h.request.query,query);
+    try{
+      await handler(h.request,result);
+      assert.equal(result.statusCode,status);
+      assert.ok(!h.calls.some(call=>call.url.includes('crm_pilot_messages')));
+    }finally{h.restore()}
+  }
 });
 
 test('visão Master combina etapa do funil, consultor e busca normalizada',()=>{
