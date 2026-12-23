@@ -11,10 +11,19 @@
 // GET  ?action=env                       → presença das envs (só booleanos)
 // GET  ?action=list[&waba_id=]           → templates da WABA (resumo)
 // GET  ?action=status&id=<template_id>   → status de um template
+// GET  ?action=sends&campaign=<key>      → registros de envio da campanha
 // POST {action:'create', waba_id?, template:{name, category, language,
 //        body_text, body_example?}}      → submete template à Meta
+// POST {action:'send', campaign, to, template_name, language?,
+//        body_params?, waba_id?}         → envia template APROVADO a um
+//        destinatário (reparo de 22/12/2026: lib/whatsapp-template-send
+//        .cjs — confere APPROVED na fonte, opt-out e idempotência por
+//        campanha na tabela crm_template_sends, registra message id)
+// POST {action:'opt_out', campaign, to, template_name}
+//                                        → registra opt-out (resposta SAIR)
 const m = require('../lib/muse-integration.cjs');
 const templates = require('../lib/whatsapp-templates.cjs');
+const sender = require('../lib/whatsapp-template-send.cjs');
 
 function graphFailure(res, result) {
   return m.reply(res, 502, { error: result.error || 'graph_failed' });
@@ -48,6 +57,16 @@ module.exports = async function handler(req, res) {
         }
         return m.reply(res, 200, { template: result.template });
       }
+      if (action === 'sends') {
+        const campaign = typeof req.query?.campaign === 'string' ? req.query.campaign : null;
+        const result = await sender.listSends(process.env, campaign);
+        if (!result.ok) {
+          if (result.error === 'campaign_invalid') throw new m.ApiError(400, 'campaign_invalid');
+          if (result.error === 'not_configured') throw new m.ApiError(503, 'integration_not_configured');
+          throw new m.ApiError(503, result.error);
+        }
+        return m.reply(res, 200, { campaign, sends: result.sends });
+      }
       throw new m.ApiError(400, 'action_invalid');
     }
     if (req.method === 'POST') {
@@ -57,6 +76,29 @@ module.exports = async function handler(req, res) {
       const raw = await m.readRaw(req, m.MAX_JSON_BYTES);
       let input;
       try { input = JSON.parse(raw.toString('utf8')); } catch { throw new m.ApiError(400, 'invalid_json'); }
+      if (input?.action === 'send' || input?.action === 'opt_out') {
+        const result = input.action === 'send'
+          ? await sender.sendTemplate(process.env, input)
+          : await sender.registerOptOut(process.env, input);
+        if (!result.ok) {
+          if (result.error === 'not_configured') throw new m.ApiError(503, 'integration_not_configured');
+          if (result.error === 'waba_id_missing') throw new m.ApiError(422, 'waba_id_missing');
+          if (result.error === 'recipient_opted_out') throw new m.ApiError(422, 'recipient_opted_out');
+          if (result.error === 'template_not_approved') throw new m.ApiError(422, 'template_not_approved');
+          if (result.error === 'template_not_found') throw new m.ApiError(404, 'template_not_found');
+          if (result.error === 'send_in_progress') throw new m.ApiError(409, 'send_in_progress');
+          if (result.error === 'graph_send_failed') {
+            return m.reply(res, 502, { error: 'graph_send_failed', detail: result.detail || null });
+          }
+          if (String(result.error).startsWith('graph_')) return graphFailure(res, result);
+          if (String(result.error).endsWith('_invalid')) throw new m.ApiError(422, result.error);
+          throw new m.ApiError(503, result.error);
+        }
+        if (input.action === 'send') {
+          return m.reply(res, 200, { send: result.send, already_sent: result.already_sent === true });
+        }
+        return m.reply(res, 201, { opt_out: result.opt_out });
+      }
       if (input?.action !== 'create') throw new m.ApiError(400, 'action_invalid');
       const waba = typeof input?.waba_id === 'string' ? input.waba_id : null;
       const result = await templates.createTemplate(process.env, waba, input?.template || {});
