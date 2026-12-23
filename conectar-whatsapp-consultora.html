@@ -61,6 +61,7 @@
   var $=function(id){return document.getElementById(id)};
   var sessionId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'sess-'+Date.now();
   var launchConfig=null;
+  var statusVersion=0;
 
   function show(id){['coex-loading','coex-denied','coex-main'].forEach(function(x){$(x).hidden=x!==id;});}
   function status(text,error){var e=$('coex-status');e.textContent=text;e.classList.toggle('error',!!error);}
@@ -68,28 +69,40 @@
   async function token(){var r=await client.auth.getSession();return r.data&&r.data.session?r.data.session.access_token:null;}
 
   async function postSessionEvent(payload){
-    var t=await token(); if(!t) return;
+    var consultant=$('coex-consultant').value;
     try{
-      await fetch('/api/embedded-signup-session',{
+      var t=await token(); if(!t) return false;
+      var response=await fetch('/api/embedded-signup-session',{
         method:'POST',
         headers:{'Content-Type':'application/json','Authorization':'Bearer '+t},
-        body:JSON.stringify(Object.assign({session_id:sessionId,consultant_slug:$('coex-consultant').value},payload))
+        body:JSON.stringify(Object.assign({session_id:sessionId,consultant_slug:consultant},payload))
       });
-    }catch(e){/* o registro é best-effort; o fluxo da Meta não depende dele */}
+      return response.ok&&(await response.json()).recorded===true;
+    }catch(e){return false;}
   }
 
   // Session logging: a Meta posta os eventos do Embedded Signup
   // (WA_EMBEDDED_SIGNUP) por postMessage a partir do iframe do cadastro.
-  window.addEventListener('message',function(ev){
+  window.addEventListener('message',async function(ev){
     if(!/facebook\.com$/.test(new URL(ev.origin).hostname)) return;
     var data=ev.data;
     if(typeof data==='string'){try{data=JSON.parse(data);}catch(e){return;}}
     if(!data||data.type!=='WA_EMBEDDED_SIGNUP') return;
-    postSessionEvent({session_info:data});
+    var recording=postSessionEvent({session_info:data});
     if(data.event==='FINISH'||data.event==='FINISH_ONLY_WABA'||data.event==='FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'){
-      var pnid=data.data&&data.data.phone_number_id?data.data.phone_number_id:'';
-      status('Cadastro concluído na Meta'+(pnid?' — número conectado (phone_number_id '+pnid+')':'')+'.\nAvise a Muse/Kauã na sessão: agora é disparar a sincronização do histórico (janela de 24h), assinar os campos do webhook e rodar os testes de aceite. Nada foi ativado ainda.');
+      var version=++statusVersion;
+      status('A Meta concluiu esta etapa. Confirmando o registro no CRM…');
+      var recorded=await recording;
+      if(version!==statusVersion)return;
+      if(!recorded){
+        status('A Meta concluiu esta etapa. O CRM ainda não confirmou o registro. Confira o cadastro antes de iniciar a sincronização.',true);
+      }else if(data.event==='FINISH_ONLY_WABA'||!data.data?.phone_number_id){
+        status('Evento de cadastro registrado no CRM. O número da consultora ainda está pendente.',true);
+      }else{
+        status('Evento de cadastro registrado no CRM. A conexão depende da assinatura dos eventos na Meta e da confirmação do primeiro eco. A sincronização do histórico tem janela de 24 horas.');
+      }
     }else if(data.event==='CANCEL'){
+      statusVersion++;
       status('Cadastro cancelado na Meta. Nada foi conectado — pode tentar de novo quando a consultora estiver pronta.',true);
     }
   });
@@ -105,6 +118,7 @@
 
   $('coex-launch').addEventListener('click',async function(){
     var btn=$('coex-launch'); btn.disabled=true;
+    statusVersion++;
     try{
       status('Buscando a configuração de cadastro…');
       if(!launchConfig){
