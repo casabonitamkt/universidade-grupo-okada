@@ -547,6 +547,110 @@ test('instância do Thiago inalterada com ZAPPY_INSTANCE_ROUTES presente', async
   assert.equal(messageInserts[0].instance_id, THIAGO_INSTANCE);
 });
 
+// ---------------------------------------------------------------------------
+// Opção C (aprovada pelo Bruno em 23/12/2026): colisão conhecida de dono
+// (crm_owner_mismatch) NÃO é falha de armazenamento. O handler confirma 200
+// sem gravar nada, para a Zappy encerrar as retentativas do mesmo evento, e
+// registra log estruturado da colisão sem telefone nem dados pessoais.
+// Qualquer outro erro de armazenamento segue como hoje: 503 + retry.
+// ---------------------------------------------------------------------------
+
+// Runner próprio: permite controlar a resposta da busca de lead e a URL
+// (?origem=...) e captura warn/error/info para asserções de log.
+async function runCollisionScenario(t, { url, leadGet }) {
+  const handler = require('../api/zappy-inbound.js');
+  const env = multiEnv();
+  const previous = {};
+  for (const key of Object.keys(env)) { previous[key] = process.env[key]; process.env[key] = env[key]; }
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+  const warnLogs = [];
+  const errorLogs = [];
+  const infoLogs = [];
+  const leadInserts = [];
+  const messageInserts = [];
+  t.mock.method(console, 'warn', (name, details) => warnLogs.push({ name, ...details }));
+  t.mock.method(console, 'error', (name, message) => errorLogs.push({ name, message }));
+  t.mock.method(console, 'info', (name, details) => infoLogs.push({ name, ...details }));
+  t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
+    const u = new URL(String(input));
+    if (u.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'GET') return leadGet();
+    if (u.pathname === '/rest/v1/crm_pilot_leads' && options.method === 'POST') {
+      const row = JSON.parse(options.body);
+      leadInserts.push(row);
+      return Response.json([{ id: 'b10fba56-2c7e-4748-bd5d-87f6e3643756', owner_consultant_id: row.owner_consultant_id }], { status: 201 });
+    }
+    if (u.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'GET') return Response.json([]);
+    if (u.pathname === '/rest/v1/crm_pilot_messages' && options.method === 'POST') {
+      messageInserts.push(JSON.parse(options.body));
+      return new Response(null, { status: 201 });
+    }
+    throw new Error('Endpoint inesperado em teste: ' + u.pathname);
+  });
+  const raw = Buffer.from(JSON.stringify(julianaEvent()));
+  const signature = 'sha256=' + createHmac('sha256', JULIANA_SECRET).update(raw).digest('hex');
+  const req = {
+    method: 'POST', url,
+    headers: { 'x-webhook-signature': signature, 'content-length': String(raw.length) },
+    async *[Symbol.asyncIterator]() { yield raw; }
+  };
+  const res = {
+    setHeader() {},
+    status(code) { this.code = code; return this; },
+    json(body) { this.body = body; return this; },
+    end() { return this; }
+  };
+  await handler(req, res);
+  return { res, warnLogs, errorLogs, infoLogs, leadInserts, messageInserts };
+}
+
+test('colisão de dono (lead de outra consultora) responde 200 sem gravar — Opção C', async t => {
+  const { res, warnLogs, errorLogs, leadInserts, messageInserts } = await runCollisionScenario(t, {
+    url: '/api/zappy-inbound?origem=aline',
+    // O telefone do evento já existe como lead do Thiago (outro dono).
+    leadGet: () => Response.json([{ id: 'c20fba56-2c7e-4748-bd5d-87f6e3643756', owner_consultant_id: THIAGO_OWNER }])
+  });
+  assert.equal(res.code, 200);
+  assert.deepEqual(res.body, { received: true, status: 'owner_collision' });
+  assert.equal(leadInserts.length, 0);
+  assert.equal(messageInserts.length, 0);
+  const collision = warnLogs.find(l => l.name === 'zappy_inbound_owner_collision');
+  assert.ok(collision);
+  assert.equal(collision.webhook_origin, 'aline');
+  assert.equal(errorLogs.some(l => l.name === 'zappy_inbound_storage_failed'), false);
+  // O log da colisão nunca expõe telefone, nome, corpo da mensagem ou segredo.
+  const serialized = JSON.stringify(warnLogs);
+  for (const value of [CLIENT, 'Cliente Teste', 'Teste integração', JULIANA_SECRET]) {
+    assert.equal(serialized.includes(value), false);
+  }
+});
+
+test('erro genérico de armazenamento segue 503 como hoje — Opção C', async t => {
+  const { res, errorLogs, messageInserts } = await runCollisionScenario(t, {
+    url: '/api/zappy-inbound?origem=grasiele',
+    leadGet: () => new Response('erro fictício de storage', { status: 500 })
+  });
+  assert.equal(res.code, 503);
+  assert.deepEqual(res.body, { error: 'storage_unavailable' });
+  assert.equal(messageInserts.length, 0);
+  assert.ok(errorLogs.some(l => l.name === 'zappy_inbound_storage_failed'));
+});
+
+test('rótulo origem=grasiele é reconhecido no log de persistência', async t => {
+  const { res, infoLogs } = await runCollisionScenario(t, {
+    url: '/api/zappy-inbound?origem=grasiele',
+    leadGet: () => Response.json([])
+  });
+  assert.equal(res.code, 200);
+  assert.equal(res.body.status, 'stored');
+  const persisted = infoLogs.find(l => l.name === 'zappy_inbound_persisted');
+  assert.ok(persisted);
+  assert.equal(persisted.webhook_origin, 'grasiele');
+});
+
 test('instância de consultora NUNCA dispara reply da ponte (ingestão pura)', async t => {
   // Ponte totalmente armada: flag ligada, telefone da cliente na allowlist
   // e chave de envio presente. Mesmo assim, nada pode sair pela Zappy.
