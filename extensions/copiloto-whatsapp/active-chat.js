@@ -280,14 +280,28 @@ function readChatDiagnostic(){
 }
 // Top-level message wrappers of the open conversation. Quoted messages keep
 // their own data-id inside a bubble and are not separate conversation turns.
+// Only nesting inside another ENVELOPE element (true_/false_ id)
+// disqualifies a node: that is the quoted-message case, and a duplicate
+// envelope wrapper keeps the outer element, which carries the same id.
+// The real WhatsApp Web nests each message's envelope inside ancestors
+// that also carry a data-id (the row wrapper repeats the envelope id,
+// and grouping containers carry their own ids). Excluding every node
+// with ANY data-id ancestor — the previous version of this filter —
+// returned an empty list on the real page while passing the flat test
+// fixtures: the panel then saw no visible messages and no activity at
+// all (the homologation failures of 21/12/2026).
 function messageNodes(main=document.querySelector('#main')){
   if(!main)return [];
+  const envelope=/^(true|false)_/;
   const nodes=[];
   for(const node of main.querySelectorAll('[data-id]')){
     const id=node.getAttribute('data-id')||'';
-    if(!/^(true|false)_/.test(id))continue;
-    if(node.parentElement?.closest?.('[data-id]'))continue;
-    nodes.push(node);
+    if(!envelope.test(id))continue;
+    let nested=false;
+    for(let parent=node.parentElement;parent&&parent!==main;parent=parent.parentElement){
+      if(envelope.test(parent.getAttribute?.('data-id')||'')){nested=true;break;}
+    }
+    if(!nested)nodes.push(node);
   }
   return nodes;
 }

@@ -185,21 +185,39 @@ function assessGenerationContext(messages){
 // Linha de auditoria de uma geração em crm_copilot_generations. O texto da
 // sugestão e a fonte do contexto vão no action_payload (a tabela já tinha as
 // colunas; a extensão simplesmente nunca gravava a geração do painel).
-function buildGenerationRecord({consultantId,contact,purpose,kind,suggestion,contextSource,conversationKey}={}){
+function buildGenerationRecord({consultantId,contact,purpose,kind,suggestion,contextSource,conversationKey,outcome}={}){
   return {
     consultant_id:consultantId,
     lead_id:contact?.id||null,
     event_type:'geracao',
     purpose:purpose||'resposta',
-    outcome:'gerada',
+    outcome:outcome||'gerada',
     action_type:kind||'orientacao_manual',
     action_payload:{
       suggestion:String(suggestion||'').slice(0,2000),
-      context_source:contextSource==='mensagens_visiveis'?'mensagens_visiveis':'historico_crm',
+      context_source:contextSource==='mensagens_visiveis'?'mensagens_visiveis'
+        :contextSource==='indisponivel'?'indisponivel':'historico_crm',
       conversation_key:conversationKey?String(conversationKey).slice(0,200):null,
       contact_phone:contact?.phone?String(contact.phone).slice(0,32):null,
     },
   };
+}
+
+const noVisibleContextWarning='Não consegui ler a conversa aberta no WhatsApp: este contato não tem histórico sincronizado no CRM e as mensagens visíveis desta conversa não foram lidas. Abra a conversa do cliente no WhatsApp Web — ou vincule a conversa aberta ao contato — e gere de novo. Nenhuma orientação genérica foi gerada.';
+
+// Decisão da fonte de contexto de uma geração. O histórico sincronizado do
+// CRM manda quando existe; sem ele, as mensagens visíveis da conversa
+// aberta são a fonte. Sem nenhuma das duas NÃO há geração: na homologação
+// de 21/12/2026 a geração das 16:33 caiu neste vazio — briefing sem nenhuma
+// mensagem, sugestão genérica — e ainda foi registrada como historico_crm,
+// porque a fonte era derivada de um booleano que só distinguia "usou
+// mensagens visíveis" de "todo o resto", incluindo "não usou nada".
+function decideGenerationContext(historyMessages,visibleMessages){
+  if(Array.isArray(historyMessages)&&historyMessages.length)
+    return {blocked:false,source:'historico_crm',messages:historyMessages};
+  if(Array.isArray(visibleMessages)&&visibleMessages.length)
+    return {blocked:false,source:'mensagens_visiveis',messages:visibleMessages};
+  return {blocked:true,source:'indisponivel',messages:[]};
 }
 
 function buildBriefing(contact,messages,{purpose='resposta',question='',attendantName=''}={}){
@@ -296,6 +314,16 @@ function readCommercialHistory(active,contactId,signal,limit=20){
 function commercialHistoryKey(contact,messages){
   return JSON.stringify([contact?.stage,contact?.next_contact_on,contact?.next_contact_action,
     messages.map(message=>[message.id,message.direction,message.kind,commercialMessageText(message)])]);
+}
+
+// Um rascunho gerado das mensagens visíveis só pode ser copiado se a
+// conversa relida for exatamente a mesma. Não conseguir reler a conversa
+// (messages nulo) também bloqueia: em 21/12/2026 a cópia do cenário 10
+// passou porque a releitura não enxergava a conversa e a comparação era
+// simplesmente pulada.
+function visibleDraftStale(contact,storedHistory,messages){
+  if(!Array.isArray(messages))return true;
+  return commercialHistoryKey(contact,messages)!==storedHistory;
 }
 
 function clearLiveAdvice(){
@@ -428,6 +456,26 @@ let nameCandidate=null,confirmedConversation=null,activeConfirmation=null;
 // privateId/contexto não existe nesse caso, então o painel guarda o
 // telefone da conversa vinculada e o reverifica a cada leitura.
 let manualChatLink=null;
+// O vínculo manual também fica guardado no armazenamento de sessão do
+// navegador, por usuário: em 21/12/2026 ele vivia só numa variável do
+// painel e sumia a cada recarregamento/instalação de versão nova, sem
+// deixar rastro — a geração seguinte caía no vazio em silêncio. O vínculo
+// continua valendo só para o contato e o telefone guardados
+// (manualLinkMatches reverifica a conversa aberta a cada leitura).
+const manualLinkKey=userId=>'okadaManualChatLink:'+userId;
+async function persistManualChatLink(active){
+  if(!active?.userId)return;
+  try{
+    if(manualChatLink)await chrome.storage.session.set({[manualLinkKey(active.userId)]:manualChatLink});
+    else await chrome.storage.session.remove(manualLinkKey(active.userId));
+  }catch{}
+}
+async function restoreManualChatLink(active){
+  try{
+    const stored=(await chrome.storage.session.get(manualLinkKey(active.userId)))?.[manualLinkKey(active.userId)];
+    if(stored?.contactId&&stored?.phone)manualChatLink={contactId:stored.contactId,phone:stored.phone};
+  }catch{}
+}
 const reconnectAttempts=new Map();
 
 function clearNameConfirmation(){
@@ -773,6 +821,7 @@ $('link-chat').addEventListener('click',async()=>{
     const current=await readWhatsApp();
     if(current?.phone!==chat.phone||session!==active||$('contact').value!==contact.id)return;
     manualChatLink={contactId:contact.id,phone:contactPhoneKey(chat.phone)};
+    void persistManualChatLink(active);
     $('follow-status').textContent='Conversa vinculada manualmente a “'+(contact.display_name||'Cliente')+'”. Sem histórico sincronizado, a geração usa as mensagens visíveis desta conversa.';
     return;
   }
@@ -836,6 +885,7 @@ async function openSession(credentials){
     if(user?.id===credentials.userId)credentials.email=user.email;
   }
   session=credentials;
+  await restoreManualChatLink(credentials);
   // The attendant's name comes from the sign-in response metadata only:
   // no extra profile query is made for it. Without it, suggestions simply
   // omit the personal name instead of showing a placeholder.
@@ -977,10 +1027,12 @@ $('generate').addEventListener('click',async()=>{
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const previousActivity=await readFollowedActivity(contact.id)??await readManuallyLinkedActivity(contact.id);
     if(!isCurrent())return;
-    let messages=await readCommercialHistory(active,contact.id,signal,manualHistoryLimit);
-    let messagesFromWhatsApp=false;
+    const historyMessages=await readCommercialHistory(active,contact.id,signal,manualHistoryLimit);
     if(!isCurrent())return;
-    if(!messages.length){
+    let contextDecision;
+    if(historyMessages.length){
+      contextDecision=decideGenerationContext(historyMessages,null);
+    }else{
       const assigned=await verifyAssignedContact(active,contact.id,isCurrent,signal);
       if(!assigned)return;
       // Sem histórico sincronizado, a conversa aberta no WhatsApp é a fonte:
@@ -988,8 +1040,22 @@ $('generate').addEventListener('click',async()=>{
       // com a abertura genérica por falta de contexto.
       const visible=await readWhatsAppMessages(contact.id);
       if(!isCurrent())return;
-      if(visible?.length){messages=visible;messagesFromWhatsApp=true;}
+      contextDecision=decideGenerationContext([],visible);
     }
+    if(contextDecision.blocked){
+      // Sem contexto de nenhuma fonte, nada de geração genérica em
+      // silêncio: o painel avisa e a tentativa fica registrada como
+      // bloqueada, com a fonte indisponível — nunca como historico_crm.
+      $('status').textContent=noVisibleContextWarning;
+      const conversationKey=await readFollowedConversationKey(contact.id);
+      if(isCurrent())await recordGeneration(active,buildGenerationRecord({
+        consultantId:active.userId,contact,purpose,kind:'orientacao_manual',suggestion:'',
+        contextSource:'indisponivel',conversationKey,outcome:'bloqueada_sem_contexto',
+      }));
+      return;
+    }
+    const messages=contextDecision.messages;
+    const messagesFromWhatsApp=contextDecision.source==='mensagens_visiveis';
     if(assessGenerationContext(messages).blocked){
       $('status').textContent=noClientMessageWarning;
       return;
@@ -1084,7 +1150,16 @@ $('copy').addEventListener('click',async()=>{
         : await readCommercialHistory(active,contactId,undefined,manualHistoryLimit);
       if(!isCurrent())return;
       const contact=contacts.find(entry=>entry.id===contactId);
-      if(messages&&commercialHistoryKey(contact,messages)!==history){
+      if(fromWhatsApp&&visibleDraftStale(contact,history,messages)){
+        // Rascunho das mensagens visíveis: conversa relida diferente — ou
+        // impossível de reler — não copia. É a trava do cenário 10.
+        clearResult();
+        $('status').textContent=messages
+          ?'O histórico mudou. Gere uma nova orientação antes de copiar.'
+          :'Não consegui reler a conversa aberta no WhatsApp. Gere uma nova orientação antes de copiar.';
+        return;
+      }
+      if(!fromWhatsApp&&messages&&commercialHistoryKey(contact,messages)!==history){
         clearResult();
         $('status').textContent='O histórico mudou. Gere uma nova orientação antes de copiar.';
         return;

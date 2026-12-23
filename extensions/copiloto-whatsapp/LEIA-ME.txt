@@ -1,10 +1,33 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.66 para homologação no Chrome
+Versão 0.3.67 para homologação no Chrome
 
 A primeira resposta do cliente invalida o rascunho gerado com a conversa
 aberta e ainda vazia, mesmo antes de sincronizar o histórico do CRM.
 
-Novidades desta versão (correções da homologação de 21/12/2026):
+Novidades da 0.3.67 (reconciliação de 23/12/2026 — o coração da 0.3.64
+portado por cima das correções da 0.3.65/0.3.66):
+- A leitura das mensagens visíveis reconhece a estrutura real do
+  WhatsApp Web, em que cada mensagem fica dentro de elementos que
+  também têm data-id. Antes, o filtro de mensagens descartava todas
+  elas na página real (só passava na estrutura simplificada dos
+  testes): o painel não via mensagem nenhuma nem a atividade da
+  conversa, e as proteções de rascunho ficavam sem base.
+- Sem contexto de nenhuma fonte (sem histórico sincronizado no CRM e
+  sem mensagens visíveis lidas), o painel NÃO gera orientação genérica:
+  avisa na tela e registra a tentativa como bloqueada, com a fonte
+  "indisponivel" — nunca mais como histórico do CRM.
+- O vínculo manual (Vincular conversa aberta) fica guardado na sessão
+  do navegador e sobrevive a recarregar o painel ou instalar a versão
+  nova, continuando válido só para o contato e o telefone vinculados.
+- Rascunho gerado das mensagens visíveis só é copiado se a conversa
+  relida for idêntica à da geração; se a conversa não puder ser relida,
+  a cópia é bloqueada e o painel pede uma nova orientação.
+- Permanecem as proteções da 0.3.65/0.3.66: cabeçalho conferido na
+  troca entre homônimos, orientação descartada quando chega mensagem
+  durante a geração e a conversa aberta e vazia como referência para
+  invalidar o rascunho na primeira resposta do cliente.
+
+Novidades da 0.3.66 (correções da homologação de 21/12/2026):
 - Conversa vinculada manualmente (botão Vincular conversa aberta) agora
   alimenta a geração com as mensagens visíveis da conversa, mesmo quando
   o telefone da conversa é diferente do telefone cadastrado no contato.
@@ -107,4 +130,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.66, reative a 0.3.65 e recarregue a aba.
+Para voltar, desative a 0.3.67, reative a 0.3.66 e recarregue a aba.

@@ -11,9 +11,16 @@ const plain = value => JSON.parse(JSON.stringify(value));
 // ---------- active-chat.js: activity fingerprint and visible messages ----------
 
 function msgNode(id, { text = null, media = null, quoted = false, viaMsgText = false } = {}) {
+  // No WhatsApp Web real a bolha citada vive dentro do elemento-envelope
+  // da mensagem que a contém; as demais mensagens têm ancestrais sem id de
+  // envelope. O filtro de nós de topo distingue os dois casos pelo id do
+  // ancestral, não por qualquer data-id.
+  const parentElement = quoted
+    ? { getAttribute: name => (name === 'data-id' ? 'false_5544999999999@c.us_M1' : null), parentElement: null }
+    : { getAttribute: () => null, parentElement: null };
   return {
     getAttribute: name => (name === 'data-id' ? id : null),
-    parentElement: { closest: () => (quoted ? {} : null) },
+    parentElement,
     querySelectorAll: selector =>
       selector === 'span.selectable-text' && text !== null && !viaMsgText ? [{ textContent: text }] : [],
     querySelector: selector => {
