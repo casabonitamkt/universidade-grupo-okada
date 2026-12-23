@@ -7,6 +7,7 @@ on:
       - 'tests/crm-homologation-foundation.sql'
       - 'tests/crm-homologation-copilot.sql'
       - 'tests/crm-homologation-daily-summaries.sql'
+      - 'tests/crm-homologation-monthly-goals.sql'
       - 'tests/crm-homologation-muse.sql'
       - 'tests/crm-homologation-role-setup.sql'
       - 'tests/crm-homologation-role.sql'
@@ -97,6 +98,18 @@ jobs:
           grep -q '42P01.*crm_copilot_tip_feedback' "$log"
           psql "$PGURL" -f tests/crm-homologation-copilot.sql
           psql "$PGURL" -f tests/crm-homologation-daily-summaries.sql
+      - name: Replay monthly CRM goals with monetary targets
+        env:
+          PGURL: postgresql://postgres:fixture@127.0.0.1:5432/postgres
+        run: |
+          log="$RUNNER_TEMP/crm-monthly-goals.log"
+          psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216234501_crm_monthly_goals.sql
+          if psql "$PGURL" -v VERBOSITY=verbose -f tests/crm-homologation-monthly-goals.sql > "$log" 2>&1; then
+            exit 1
+          fi
+          grep -q '23514.*crm_monthly_goals_metric_check' "$log"
+          psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218210000_crm_monthly_goals_valor_vendas.sql
+          psql "$PGURL" -f tests/crm-homologation-monthly-goals.sql
       - name: Replay the temporary Copilot session with two fictional Zappy contacts
         env:
           PGURL: postgresql://postgres:fixture@127.0.0.1:5432/postgres
