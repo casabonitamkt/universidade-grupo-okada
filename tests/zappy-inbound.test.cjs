@@ -337,6 +337,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const logs = [];
   const writes = [];
   const completions = [];
+  const expectedDirections = new Map();
   let concurrentEcho;
   let failMediaWriteFor;
   let parallelMediaUpdate;
@@ -373,6 +374,14 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
         parallelMediaUpdate = undefined;
       }
       const current = media.get(id);
+      if (url.searchParams.has('or')) {
+        assert.equal(url.searchParams.get('or'), '(file_length.is.null,file_length.eq.0)');
+        assert.deepEqual(Object.keys(row), ['file_length']);
+        if (!current || url.searchParams.get('media_type') !== 'eq.' + current.media_type ||
+            (current.file_length != null && current.file_length !== 0)) {
+          return new Response(null, { status: 204 });
+        }
+      }
       for (const [filter, value] of url.searchParams) {
         if (!filter.startsWith('download_metadata->>')) continue;
         assert.equal(value, 'is.null');
@@ -410,7 +419,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     const row = JSON.parse(options.body);
     assert.equal(row.instance_id, instance);
     assert.equal(row.lead_id, lead);
-    assert.equal(row.direction, 'saida');
+    assert.equal(row.direction, expectedDirections.get(row.external_message_id) ?? 'saida');
     writes.push(row.external_message_id);
     const record = { ...row, id: 'fixture-row-' + row.external_message_id };
     if (concurrentEcho === row.external_message_id) {
@@ -617,6 +626,32 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
 
     partial.payload.file_length = String(size);
     assert.equal(normalizeEvent(partial, instance).mediaLength, size);
+  });
+
+  await t.test('preenche o tamanho ausente quando o eco não repete os dados de download', async () => {
+    for (const [kind, direction, mimetype] of [['video','saida','video/mp4'],['document','entrada','application/pdf']]) {
+      const id = 'fixture-tamanho-tardio-' + kind;
+      expectedDirections.set(id, direction);
+      const original = incompleteEcho(id);
+      Object.assign(original.payload.message, {
+        type: kind, mimetype, from: phone, is_from_me: direction === 'saida',
+        direct_path: '/arquivo-ficticio', media_key: 'fixture-only'
+      });
+      assert.equal((await deliver(original)).body.status, 'stored');
+      const record = saved.get(id);
+      const attachment = media.get(record.id);
+      assert.equal(attachment.file_length ?? null, null);
+      const partial = structuredClone(original);
+      delete partial.payload.message.direct_path;
+      delete partial.payload.message.media_key;
+      partial.payload.file_length = '12500';
+      assert.equal((await deliver(partial)).body.status, 'duplicate');
+      assert.deepEqual(media.get(record.id), { ...attachment, file_length: 12500 });
+      partial.payload.file_length = '13000';
+      assert.equal((await deliver(partial)).body.status, 'duplicate');
+      assert.deepEqual(media.get(record.id), { ...attachment, file_length: 12500 });
+      assert.equal(writes.filter(value => value === id).length, 1);
+    }
   });
 
   await t.test('mantém a verificação gravada em paralelo e aproveita o formato do eco', async () => {

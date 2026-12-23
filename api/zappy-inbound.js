@@ -232,10 +232,22 @@ async function completeOutboundMessage(record, message, leadId, config) {
   return updated.length ? 'enriched' : 'duplicate';
 }
 async function persistMediaMetadata(message, config, leadId) {
-  if (!message.mediaDownload) return;
+  if (!message.mediaDownload && (message.mediaLength === null || !MEDIA_KINDS.has(message.kind))) return;
   const [record] = await findMessage(message, config);
   if (!record?.id) throw new Error('crm_media_message_missing');
   if (record.lead_id !== leadId || record.direction !== message.direction || record.kind !== message.kind) return;
+  if (!message.mediaDownload) {
+    // Um eco pode completar o tamanho sem reenviar os dados de download.
+    const filters = new URLSearchParams({
+      message_id: 'eq.' + record.id, media_type: 'eq.' + message.kind,
+      or: '(file_length.is.null,file_length.eq.0)'
+    });
+    await supabase('crm_pilot_media?' + filters, {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ file_length: message.mediaLength })
+    }, config);
+    return;
+  }
   const fields = {
     ...(message.mimeType ? { mime_type: message.mimeType } : {}),
     ...(message.mediaName ? { filename: message.mediaName } : {}),
