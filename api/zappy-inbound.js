@@ -245,7 +245,7 @@ async function persist(message, config) {
 }
 function webhookOrigin(requestUrl = '') {
   const query = requestUrl.split('?')[1] || '';
-  return /(?:^|&)origem=(cima|baixo|juliana)(?:&|$)/.exec(query)?.[1] || 'sem_identificador';
+  return /(?:^|&)origem=(cima|baixo|juliana|aline|grasiele)(?:&|$)/.exec(query)?.[1] || 'sem_identificador';
 }
 
 module.exports = async function handler(req, res) {
@@ -365,6 +365,16 @@ module.exports = async function handler(req, res) {
     }
     return res.status(200).json({ received: true, status: result });
   } catch (error) {
+    // Colisão conhecida de dono (Opção C, aprovada pelo Bruno em 23/12/2026):
+    // o contato já é lead de outra consultora e a proteção do assertOwner é
+    // intencional — nunca reassociar em silêncio. Não é falha de
+    // armazenamento: nada é gravado, registra-se só o sinal estruturado da
+    // colisão (sem telefone nem dados pessoais) e responde-se 200 para a
+    // Zappy encerrar as retentativas do mesmo evento.
+    if (error && error.message === 'crm_owner_mismatch') {
+      console.warn('zappy_inbound_owner_collision', { ...logContext, direction: message.direction, kind: message.kind });
+      return res.status(200).json({ received: true, status: 'owner_collision' });
+    }
     // Sem log de mensagens, telefones ou credenciais. 503 permite retry pelo provedor.
     console.error('zappy_inbound_storage_failed', error.message);
     return res.status(503).json({ error: 'storage_unavailable' });
