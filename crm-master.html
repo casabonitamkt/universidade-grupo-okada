@@ -467,7 +467,7 @@ progress{accent-color:#486247}
 <article class="panel"><h3>Próximos dias <span id="master-upcoming-count" class="badge">0</span></h3><div id="master-upcoming" class="follow-list"></div></article>
 <article class="panel"><h3>Sem data combinada <span id="master-undated-count" class="badge">0</span></h3><div id="master-undated" class="follow-list"></div></article>
 </div>
-<h3 class="group-title">Conversas sem movimentação</h3><p class="sub">Faixas exclusivas pela última mensagem, sem presumir que o cliente aguarda retorno.</p><div class="follow-grid">
+<h3 class="group-title">Conversas sem movimentação</h3><p class="sub">Faixas pela última mensagem comercial ou pela entrada da qualificação da Muse.</p><div class="follow-grid">
 <article class="panel"><h3>24 horas a 3 dias <span class="badge" id="fu24-count">0</span></h3><div id="fu24" class="follow-list"></div></article>
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
@@ -638,7 +638,8 @@ const unread=lead=>{
     (!lead.last_read_at||received>Date.parse(lead.last_read_at));
 };
 const consultantName=id=>consultants.find(c=>c.id===id)?.full_name||'Consultor não identificado';
-const activityHours=l=>leadActivity(l)?Math.max(0,(Date.now()-Date.parse(leadActivity(l)))/3600000):Infinity;
+const followUpActivity=lead=>lead.crm_last_commercial_message_at??(lead.source==='muse'?lead.created_at:null);
+const activityHours=lead=>Math.max(0,(Date.now()-Date.parse(followUpActivity(lead)))/3600000);
 function normalizeContactSearch(value){
   return String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
 }
@@ -939,7 +940,8 @@ let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
   const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
-  const lastCommercialAt=lead=>Date.parse(lead.crm_last_commercial_message_at??lead.last_message_at);
+  const lastCommercialAt=({last_message_at,crm_last_commercial_message_at:commercialAt=last_message_at})=>
+    Date.parse(commercialAt);
   const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   for(const lead of contacts){
     if(owner&&lead.owner_consultant_id!==owner)continue;
@@ -962,7 +964,7 @@ function getTeamDayTasks(contacts,today,owner,now){
     }
     if(dueDate)reasons.push((dueDate===today?'Retorno hoje':'Retorno atrasado')+' · '+dueDate.split('-').reverse().join('/'));
     if(lead.stage==='orcamento_a_elaborar'){folders.push('orcamento');reasons.push('Orçamento a elaborar');}
-    if(lead.source!=='muse'&&lead.stage==='novo'&&!lead.last_message_at){
+    if(lead.source!=='muse'&&lead.stage==='novo'&&!Number.isFinite(sent)){
       folders.push(lead.is_builder?'construtoras':'prospeccao');
       reasons.push(lead.is_builder?'Construtora sem contato registrado':'Cliente sem contato registrado');
     }
@@ -1870,7 +1872,7 @@ function renderSummary(){
     full.append(td(c?returns.overdue.length:'—'),td(c?returns.due.length:'—'));table.push(full);
   }
   fillTable('overview-consultants',overview);fillTable('consultants-table',table);
-  $('overview-activity').textContent=commercial.filter(unread).length+' conversa(s) sem leitura registrada · '+commercial.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=72).length+' contato(s) ativos sem movimentação há pelo menos 3 dias.';
+  $('overview-activity').textContent=commercial.filter(unread).length+' conversa(s) sem leitura registrada · '+commercial.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=72).length+' contato(s) ativos sem movimentação comercial há pelo menos 3 dias.';
   renderGoalsProgress();
   const pipeline=[];
   for(const [stage,label] of Object.entries(labels)){
@@ -1879,9 +1881,19 @@ function renderSummary(){
   }
   $('pipeline').replaceChildren(...pipeline);
   for(const [start,end,id,countId] of [[24,72,'fu24','fu24-count'],[72,168,'fu72','fu72-count'],[168,Infinity,'fu168','fu168-count']]){
-    const matches=commercial.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=start&&activityHours(l)<end);
+    const matches=commercial.filter(l=>{
+      const hours=activityHours(l);
+      return !['ganho','perdido'].includes(l.stage)&&hours>=start&&hours<end;
+    });
     $(countId).textContent=matches.length;
-    const buttons=matches.map(l=>{const b=node('button',null,'follow-button');b.type='button';b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem mensagens')));b.onclick=()=>{setView('conversations');selectLead(l)};return b});
+    const buttons=matches.map(l=>{
+      const b=node('button',null,'follow-button');b.type='button';
+      const date=new Date(followUpActivity(l)).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
+      const label=l.source==='muse'&&!l.crm_last_commercial_message_at?'Qualificação recebida em ':'Última mensagem comercial em ';
+      b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+label+date));
+      b.onclick=()=>{setView('conversations');selectLead(l)};
+      return b;
+    });
     $(id).replaceChildren(...(buttons.length?buttons:[node('p','Nenhum contato nesta faixa.','empty')]));
   }
 }

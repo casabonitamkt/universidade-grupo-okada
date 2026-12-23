@@ -282,6 +282,47 @@ test('Master mantém o atendimento do dia mesmo quando a última mensagem é do 
   assert.ok(rows.find(row=>row.lead.id==='replied').folders.includes('resposta'));
 });
 
+test('Master usa atividade comercial no Follow-up e mantém contatos só com eventos técnicos na prospecção',()=>{
+  const now='2026-12-23T14:00:00Z';
+  class FixedDate extends Date {
+    constructor(...args){super(...(args.length?args:[now]));}
+    static now(){return Date.parse(now);}
+  }
+  const contacts=[
+    {id:'technical',display_name:'Só evento técnico',source:'zapi',stage:'novo',
+      last_message_at:'2026-12-17T14:00:00Z',crm_last_commercial_message_at:null},
+    {id:'conversation',display_name:'Última mensagem há quatro dias',source:'zapi',stage:'novo',
+      last_message_at:'2026-12-23T13:00:00Z',crm_last_commercial_message_at:'2026-12-19T14:00:00Z'},
+    {id:'muse',display_name:'Qualificação de teste',source:'muse',stage:'novo',
+      created_at:'2026-12-22T08:00:00Z',crm_last_commercial_message_at:null}
+  ].map(lead=>({...lead,owner_consultant_id:THIAGO}));
+  const elements={};
+  const timing=html.match(/^const (?:leadActivity|followUpActivity|activityHours)=.*$/gm).join('\n');
+  const summary=html.slice(html.indexOf('function renderSummary()'),html.indexOf('function renderConversationTeam'));
+  new Function('contacts','elements','Date',`
+    const node=(tag,text)=>({textContent:text,style:{},children:[],append(...children){this.children.push(...children)},
+      replaceChildren(...children){this.children=children}});
+    const $=id=>elements[id]??=node('div','');
+    const td=text=>node('td',text),fillTable=()=>{},renderTeamReturns=()=>{},renderGoalsProgress=()=>{};
+    const consultants=[],labels={},view='overview',partial=false;
+    const businessLeads=()=>contacts,unread=()=>false,count=(items,stage)=>items.filter(l=>l.stage===stage).length;
+    const groupTeamReturns=()=>({overdue:[],due:[]}),clientName=lead=>lead.display_name,consultantName=()=> 'Consultora fictícia';
+    ${timing}
+    ${summary}
+    renderSummary();
+  `)(contacts,elements,FixedDate);
+  assert.match(elements['overview-activity'].textContent,/1 contato\(s\) ativos sem movimentação/);
+  assert.equal(elements['fu72-count'].textContent,1);
+  assert.equal(elements.fu72.children[0].children[0].textContent,'Última mensagem há quatro dias');
+  assert.match(elements.fu72.children[0].children[1].textContent,/19\/12\/2026/);
+  assert.match(elements.fu24.children[0].children[1].textContent,/Qualificação recebida em 22\/12\/2026/);
+
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const prospecting=tasks(contacts,'2026-12-23',THIAGO,Date.parse(now)).filter(item=>item.folders.includes('prospeccao'));
+  assert.deepEqual(prospecting.map(item=>item.lead.id),['technical']);
+});
+
 test('Resumo Master mantém posição da construtora e distingue leitura de resposta após evento técnico',async()=>{
   const readAt='2026-12-19T12:00:00Z';
   const base={stage:'negociacao',owner_consultant_id:THIAGO,is_builder:true,attack_position:2,
