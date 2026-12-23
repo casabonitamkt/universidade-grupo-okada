@@ -173,6 +173,26 @@ test('classifica como saída o eco recebido com is_from_me e destinatário confi
   assert.equal(value?.direction, 'saida');
 });
 
+test('reconhece a confirmação de texto no evento de saída do aplicativo', () => {
+  const event = clone();
+  event.payload.type = 'text';
+  event.payload.message = { ...event.payload.message, is_from_me: true,
+    to: '5544777777777@s.whatsapp.net', type: 'unknown', text: 'Resposta fictícia enviada no aplicativo' };
+  assert.equal(normalizeEvent(event, instance).kind, 'text');
+  assert.equal(normalizeEvent(event, instance).body, event.payload.message.text);
+  event.payload.content = event.payload.message.text;
+  event.payload.message.text = ' ';
+  assert.equal(normalizeEvent(event, instance).body, event.payload.content);
+
+  event.payload.message.is_from_me = false;
+  assert.equal(normalizeEvent(event, instance).kind, 'unknown');
+  event.payload.message.is_from_me = true;
+  event.payload.message.type = 'video';
+  event.payload.message.caption = 'Legenda fictícia';
+  assert.equal(normalizeEvent(event, instance).kind, 'video');
+  assert.equal(normalizeEvent(event, instance).body, 'Legenda fictícia');
+});
+
 test('classifica saída sincronizada pelo dispositivo usando o campo chat como destinatário', () => {
   const event = clone();
   event.payload.message.is_from_me = true;
@@ -525,6 +545,24 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     const confirmation = confirmEcho(id);
     delete confirmation.payload.content;
     confirmation.payload.message.text = text;
+
+    const completed = await deliver(confirmation);
+    assert.equal(completed.code, 200);
+    assert.equal(completed.body.status, 'enriched');
+    assert.deepEqual(saved.get(id), { ...original, kind: 'text', body: text });
+    assert.equal((await deliver(confirmation)).body.status, 'duplicate');
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 1);
+  });
+
+  await t.test('completa no mesmo registro o texto confirmado em um eco message.received do aplicativo', async () => {
+    const id = 'fixture-device-received-text';
+    assert.equal((await deliver(incompleteEcho(id))).body.status, 'stored');
+    const original = { ...saved.get(id) };
+    const confirmation = incompleteEcho(id);
+    confirmation.payload.type = 'text';
+    confirmation.payload.message.text = text;
+    confirmation.payload.message.timestamp = '2026-12-12T18:16:00Z';
 
     const completed = await deliver(confirmation);
     assert.equal(completed.code, 200);
