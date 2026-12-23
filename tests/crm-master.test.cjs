@@ -74,7 +74,7 @@ test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
     assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')));
   }finally{h.restore()}
 });
-function harness(userId,view='summary',leadId,globalRows=[]){
+function harness(userId,view='summary',leadId,globalRows=[],portfolioRows){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
   const oldFetch=global.fetch;const calls=[];
@@ -91,7 +91,11 @@ function harness(userId,view='summary',leadId,globalRows=[]){
     }
     else if(['/rest/v1/gdv_contact_activity','/rest/v1/gdv_listings'].includes(u.pathname))data=globalRows;
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
-    else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
+    else if(u.pathname==='/rest/v1/crm_pilot_leads'){
+      const fields=new Set(u.searchParams.get('select').split(','));
+      const rows=portfolioRows??[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
+      data=rows.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>fields.has(key))));
+    }
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
     else if(u.pathname==='/rest/v1/crm_pilot_messages')data=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}];
     return {ok:true,json:async()=>data};
@@ -99,6 +103,24 @@ function harness(userId,view='summary',leadId,globalRows=[]){
   return {calls,restore(){global.fetch=oldFetch;for(const [k,v] of Object.entries(oldEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v}},
     request:{method:'GET',headers:{authorization:'Bearer token-valid-12345'},query:{view,...(leadId?{lead_id:leadId}:{})}}};
 }
+test('o indicador comercial do Master exclui os testes da carteira devolvida pela API',async()=>{
+  const contacts=[
+    {id:'real',display_name:'Cliente comercial',source:'zapi',is_test:false},
+    {id:'muse-flag',display_name:'Contato fictício',source:'muse',is_test:true},
+    {id:'zappy-flag',display_name:'Teste de WhatsApp',source:'zapi',is_test:true},
+    {id:'muse-legado',display_name:'[TESTE MUSE] Contato fictício',source:'muse'},
+    {id:'zappy-legado',display_name:'[TESTE MUSE] Nome exibido',source:'zapi'}
+  ];
+  const h=harness(BRUNO,'summary',undefined,[],contacts),res=mockRes();
+  try{
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    assert.equal(res.data.leads.length,contacts.length);
+    const helpers=html.slice(html.indexOf('const isTestLead='),html.indexOf('const leadActivity='));
+    const commercial=new Function('leads',helpers+';return businessLeads();')(res.data.leads);
+    assert.deepEqual(commercial.map(lead=>lead.id),['real','zappy-legado']);
+  }finally{h.restore()}
+});
 test('CRM Master mantém interface de quatro consultores e acesso separado',()=>{
   assert.match(html,/CRM MASTER · DIRETORIA/);
   for(const view of ['overview','consultants','conversations','followup','results'])assert.match(html,new RegExp('data-view="'+view+'"'));
@@ -264,4 +286,99 @@ test('anúncios da Global protegem o catálogo e paginam pela chave estável',as
     assert.equal(url.searchParams.get('order'),'listing_key.asc');
     h.request.query.after='inválido';await handler(h.request,res);assert.equal(res.statusCode,400);
   }finally{h.restore()}
+});
+
+
+test('cartões e tabela de retornos usam somente o relatório completo do dia',async()=>{
+  const script=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].at(-1)[1];
+  const state=script.slice(script.indexOf('function summarizeDayExecution'),script.indexOf('let marketingData='));
+  const loader=script.slice(script.indexOf('async function loadDayExecution'),script.indexOf('function renderDayExecutionDetails'));
+  const execution=script.slice(script.indexOf('function renderDayExecution(owner'),script.indexOf('function renderDayWorkload'));
+  const team=script.slice(script.indexOf('function renderTeamDay()'),script.indexOf('const calendarToday='));
+  const agenda=script.slice(script.indexOf('function renderTeamReturns()'),script.indexOf('function renderSummary()'));
+  const polling=script.slice(script.indexOf('setInterval(()=>{'),script.indexOf('function populateFilters()'));
+  const calendarToday=script.split('\n').find(line=>line.startsWith('const calendarToday='));
+  const days=['2026-12-17','2026-12-18'];
+  const task={id:'fixture-return',owner_consultant_id:'fixture-owner',scheduled_on:days[0],completed_at:'2026-12-17T22:00:00Z'};
+  const testTask={...task,id:'return-test',lead_id:'contact-test',completed_at:null};
+  const responses=[
+    {day:days[0],partial:false,tasks:[task,testTask]},
+    {day:days[0],partial:true,tasks:[]},
+    {day:days[0],partial:false,tasks:[task]},
+    {day:days[1],partial:true,tasks:[]},
+    {day:days[1],partial:false,tasks:[]},
+    {day:days[1],partial:false,tasks:[{...task,scheduled_on:days[1],completed_at:'2026-12-18T03:00:00Z'}]}
+  ];
+  const consultants=[{id:'fixture-owner',full_name:'Consultora fictícia'}];
+  const elements=new Map();
+  const node=(tag,text)=>({tag,text,children:[],value:'',textContent:'',setAttribute(){},
+    append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}});
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,node('div'));
+    return elements.get(id);
+  };
+  let now='2026-12-18T02:59:59Z';
+  class TestDate extends Date{
+    constructor(){super(now);}
+    static now(){return Date.parse(now);}
+  }
+  let retries=0;
+  let totalRequests=0;
+  let poll;
+  const document={hidden:false};
+  const run=new Function('api','consultants','scheduleDayExecutionRetry','$','Date','document','setInterval','node',`
+    let view='team-day';
+    const dayFolder='todos', dayFolders={todos:'Pendências'}, leads=[{id:'contact-test',is_test:true}], partial=false;
+    const getTeamDayTasks=()=>[], businessLeads=()=>[], isTestLead=lead=>lead.is_test===true;
+    const groupTeamReturns=()=>({due:[],overdue:[],upcoming:[],undated:[]});
+    const td=text=>node('td',text), fillTable=(id,rows)=>$(id).replaceChildren(...rows);
+    const countPendingContacts=()=>new Map(), renderDayWorkload=()=>{}, renderDayExecutionDetails=()=>{};
+    ${state}${loader}${execution}${team}${calendarToday}${polling}${agenda}
+    return {loadDayExecution,renderTeamReturns,show(next){view=next;if(next==='team-day')renderTeamDay();}};
+  `);
+  const report=run(async()=>{totalRequests++;return responses.shift();},consultants,()=>retries++,$,TestDate,document,callback=>{poll=callback;},node);
+  const total=$('day-execution-team-count');
+  const note=$('day-execution-team-note');
+  const agendaTotals=()=>$('team-day-table').children[0].children.slice(-2).map(cell=>cell.text);
+  await report.loadDayExecution();
+  assert.equal(total.textContent,'1 de 1 · 100%');
+  report.renderTeamReturns();
+  assert.deepEqual(agendaTotals(),[1,'100%'],'a tabela usa o mesmo relatório comercial dos cartões');
+  await report.loadDayExecution();
+  assert.equal(total.textContent,'1 de 1 · 100%');
+  assert.match(note.textContent,/Exibindo os últimos dados carregados/);
+  report.renderTeamReturns();
+  assert.deepEqual(agendaTotals(),[1,'100%']);
+  assert.match($('team-day-note').textContent,/último relatório completo de hoje/);
+
+  const lateReport=report.loadDayExecution();
+  now='2026-12-18T03:00:00Z';
+  await lateReport;
+  assert.equal(total.textContent,'—');
+  assert.match(note.textContent,/Não foi possível consultar os retornos/);
+  assert.equal(retries,2,'resposta completa da data anterior também precisa de nova consulta');
+  report.show('followup');
+  report.renderTeamReturns();
+  assert.deepEqual(agendaTotals(),['—','—']);
+
+  await report.loadDayExecution();
+  assert.equal(total.textContent,'—');
+  assert.match(note.textContent,/Não foi possível consultar os retornos/);
+  assert.equal(retries,3);
+  await report.loadDayExecution();
+  assert.deepEqual(agendaTotals(),[0,'0%'],'relatório vazio do dia é um zero confirmado');
+  report.show('team-day');
+  assert.equal(total.textContent,'0 de 0 · 0%');
+  assert.equal(note.textContent,'Nenhum retorno marcado para hoje.');
+
+  const requestsBeforePoll=totalRequests;
+  document.hidden=true;
+  poll();
+  assert.equal(totalRequests,requestsBeforePoll);
+  document.hidden=false;
+  poll();
+  poll();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(totalRequests,requestsBeforePoll+1);
+  assert.equal(total.textContent,'1 de 1 · 100%');
 });

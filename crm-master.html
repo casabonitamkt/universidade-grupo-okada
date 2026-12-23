@@ -626,8 +626,8 @@ async function loadMasterCopilotConfig(){
 }
 void loadMasterCopilotConfig();
 const copilotAdminPanel=window.CrmCopilotAdmin?.create({container:$('copiloto'),client:sb,onChange:()=>{masterCopilotConfig=null;void loadMasterCopilotConfig();}});
-const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
-const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
+const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.display_name||'').startsWith('[TESTE MUSE]'));
+const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
 const node=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n};
 const number=x=>Number(x||0);
@@ -742,7 +742,7 @@ function setView(next){
   if(next==='thiago-builders')void loadBuilderProspecting();
   if(next==='metas')void loadMonthlyGoals();
   if(next==='marketing')void loadMarketing();
-  if(next==='followup')loadBuilderProspecting();
+  if(next==='followup'){loadBuilderProspecting();void loadDayExecution();}
   if(next==='calendar')renderCalendar();
   if(next==='agendas')void loadAgenda();
 }
@@ -997,8 +997,15 @@ let dayExecutionDay=null;
 let dayExecutionRequest=0;
 let dayExecutionNotice='Consultando os retornos do dia…';
 let dayExecutionFailed=false;
+let dayExecutionInFlight=false;
 let dayExecutionRetryTimer=null;
 let dayExecutionRetryCount=0;
+function currentDayExecution(today){
+  if(dayExecutionDay!==today||!dayExecutionRecords)return null;
+  const testLeadIds=new Set(leads.filter(isTestLead).map(lead=>lead.id));
+  return Object.fromEntries(Object.entries(dayExecutionRecords).map(([consultant,tasks])=>
+    [consultant,tasks.filter(task=>!testLeadIds.has(task.lead_id))]));
+}
 let marketingData=null,marketingRequest=0;
 async function loadMarketing(){
   const request=++marketingRequest;
@@ -1386,25 +1393,32 @@ function scheduleDayExecutionRetry(){
   dayExecutionRetryCount++;
   dayExecutionRetryTimer=setTimeout(()=>{
     dayExecutionRetryTimer=null;
-    if(view==='team-day')void loadDayExecution();
+    if(view==='team-day'||view==='followup')void loadDayExecution();
   },6000);
 }
 async function loadDayExecution(){
+  if(dayExecutionInFlight||document.hidden)return;
+  dayExecutionInFlight=true;
   const request=++dayExecutionRequest;
+  const renderExecution=()=>{
+    if(view==='team-day')renderTeamDay();
+    else if(view==='followup')renderTeamReturns();
+  };
   if(dayExecutionRetryTimer){clearTimeout(dayExecutionRetryTimer);dayExecutionRetryTimer=null;}
-  dayExecutionNotice='Consultando os retornos do dia…';
-  if(view==='team-day')renderTeamDay();
   try{
+    dayExecutionNotice='Consultando os retornos do dia…';
+    renderExecution();
     const result=await api('/api/crm-master?view=return-execution');
     if(request!==dayExecutionRequest)return;
-    dayExecutionDay=result.day;
-    if(!result.partial&&Array.isArray(result.tasks)){
+    if(result.day===calendarToday()&&!result.partial&&Array.isArray(result.tasks)){
       dayExecutionRecords=Object.fromEntries(consultants.map(c=>[c.id,result.tasks.filter(t=>t.owner_consultant_id===c.id)]));
+      // Só muda a data quando os registros completos dessa data também mudam.
+      dayExecutionDay=result.day;
       dayExecutionFailed=false;
       dayExecutionRetryCount=0;
       dayExecutionNotice='';
     }else{
-      // Parcial não substitui o último bom resultado; agenda nova tentativa.
+      // Uma resposta parcial ou da data anterior mantém o último relatório completo.
       dayExecutionFailed=true;
       dayExecutionNotice='O relatório recebeu dados parciais. Os totais ficam indisponíveis.';
       scheduleDayExecutionRetry();
@@ -1418,8 +1432,10 @@ async function loadDayExecution(){
       ?'Falha ao atualizar os retornos. Exibindo os últimos dados carregados; nova tentativa automática em instantes.'
       :'Falha ao consultar os retornos. Nova tentativa automática em instantes.';
     scheduleDayExecutionRetry();
+  }finally{
+    dayExecutionInFlight=false;
   }
-  if(view==='team-day')renderTeamDay();
+  renderExecution();
 }
 function renderDayExecutionDetails(owner,records){
   const detail=$('day-execution-detail');
@@ -1552,15 +1568,13 @@ function renderDayWorkload(items){
   }));
 }
 function renderTeamDay(){
-  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const today=calendarToday();
   const owner=$('day-owner').value;
   const link=$('day-consultant-crm');
   link.hidden=!owner;
   if(owner)link.href='/crm-piloto.html?supervisao='+encodeURIComponent(owner);
   const teamItems=getTeamDayTasks(businessLeads(),today,'',Date.now());
-  const testLeadIds=new Set(leads.filter(isMuseTest).map(lead=>lead.id));
-  const commercialExecution=dayExecutionDay===today&&dayExecutionRecords
-    ?Object.fromEntries(Object.entries(dayExecutionRecords).map(([consultant,tasks])=>[consultant,tasks.filter(task=>!testLeadIds.has(task.lead_id))])):null;
+  const commercialExecution=currentDayExecution(today);
   renderDayExecution(owner,commercialExecution,countPendingContacts(teamItems));
   const items=owner?teamItems.filter(({lead})=>lead.owner_consultant_id===owner):teamItems;
   renderDayWorkload(items);
@@ -1786,15 +1800,18 @@ function renderTeamReturns(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const owner=$('team-return-filter').value;
   const {overdue,due,upcoming,undated}=groupTeamReturns(businessLeads(),today,owner);
+  const execution=currentDayExecution(today);
   $('team-day-heading').textContent='Retornos do dia · '+today.split('-').reverse().join('/');
   $('team-day-note').textContent=(partial?'Dados parciais pelo limite da consulta. ':'')+
-    'A fila usa a data do próximo retorno de cada contato. O gráfico de execução usa os retornos agendados para hoje e as conclusões registradas.';
+    'A fila usa a data do próximo retorno de cada contato. A execução usa as conclusões dos retornos agendados para hoje.'+
+    (dayExecutionFailed?(execution?' Exibindo o último relatório completo de hoje.':' Execução do dia indisponível.'):'');
   const rows=consultants.filter(consultant=>!owner||consultant.id===owner).map(consultant=>{
     const scheduled=groupTeamReturns(businessLeads(),today,consultant.id);
+    const metrics=summarizeDayExecution(execution?.[consultant.id]);
     const row=node('tr');
     const name=node('th',consultant.full_name);name.scope='row';
     row.append(name,td(scheduled.due.length),td(scheduled.overdue.length),
-      td(scheduled.due.length+scheduled.overdue.length),td('Sem registro'),td('—'));
+      td(scheduled.due.length+scheduled.overdue.length),td(metrics?.done??'—'),td(metrics?(metrics.percent??0)+'%':'—'));
     return row;
   });
   fillTable('team-day-table',rows);
@@ -1826,7 +1843,7 @@ function renderSummary(){
   $('kpi-won').textContent=won;
   const newLeads=count(commercial,'novo');
   $('result-coverage').textContent=(partial?'Carteira parcial. ':'')+newLeads+' de '+total+
-    ' contatos na etapa Novo lead. Os resultados refletem as etapas cadastradas no CRM. Testes da Muse ficam fora dos indicadores comerciais.';
+    ' contatos na etapa Novo lead. Os resultados refletem as etapas cadastradas no CRM. Contatos de teste ficam fora dos indicadores comerciais.';
   $('result-total').textContent=total;$('result-won').textContent=won;
   const money=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const salesWithValue=commercial.filter(l=>l.stage==='ganho'&&l.sale_value!=null&&Number(l.sale_value)>=0);
@@ -1921,7 +1938,7 @@ function renderConversations(){
     const suggested=!hasClientName(l)&&conversationNames.get(l.id);
     b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(labels[l.stage]||'Novo contato')));
     if(l.source==='muse')b.append(node('small','Lead qualificado pela Muse'));
-    if(isMuseTest(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
+    if(isTestLead(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
     if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
     const recent=hasRecentReply(l,now);
     const timestamp=Date.parse(leadActivity(l));
@@ -2006,7 +2023,12 @@ async function refreshConversation(conversation){
   }finally{conversation.pending=false}
 }
 setInterval(()=>{
-  if(view!=='conversations'||document.hidden)return;
+  if(document.hidden)return;
+  if(view==='team-day'){
+    if(!dayExecutionRetryTimer)void loadDayExecution();
+    return;
+  }
+  if(view!=='conversations')return;
   void load();
   if(activeConversation)void refreshConversation(activeConversation);
 },15000);
@@ -2038,7 +2060,7 @@ async function load(){
     populateFilters();renderSummary();renderConversations();void loadMonthlyGoals();
     $('master-data').hidden=false;$('nav').hidden=false;
     if(view==='access')void accessPanel?.load();
-    if(view==='team-day')void loadDayExecution();
+    if(view==='team-day'||view==='followup')void loadDayExecution();
     if(view==='global')void loadGlobalActivity();
     if(view==='global-listings')void loadListings();
     if(openGlobalOnEntry && !$('global-nav').hidden && view!==openGlobalOnEntry)setView(openGlobalOnEntry);
