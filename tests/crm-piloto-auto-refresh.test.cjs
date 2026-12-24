@@ -153,7 +153,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           }};
         }
       };
-      const q={filter:null,
+      const q={filter:null,orders:[],
         updated:null,
         select(){return this},
         in(column,values){this.productLeadIds=values;return this},
@@ -170,7 +170,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           Object.assign(lead,this.updated);
           return {data:{...lead},error:null};
         },
-        order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
+        order(column,options){this.orders.push([column,options?.ascending!==false]);return this},
         limit(max){requests.push({table,filter:this.filter});
           if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
           if(table==='crm_pilot_messages'){
@@ -181,7 +181,15 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
               return Promise.resolve({data:items.slice(0,max),error:null});
             }
             const items=(messages[this.filter.value]||[]).map(m=>({...m}));
-            items.sort((a,b)=>(this.ascending?1:-1)*(new Date(a.event_at)-new Date(b.event_at)));
+            items.sort((a,b)=>{
+              for(const [column,ascending] of this.orders){
+                const left=a[column],right=b[column];
+                if(left===right||left==null||right==null)continue;
+                const comparison=column==='id'?left.localeCompare(right):Date.parse(left)-Date.parse(right);
+                if(comparison)return ascending?comparison:-comparison;
+              }
+              return 0;
+            });
             return Promise.resolve(beforeMessageRead?.()).then(()=>({data:items.slice(0,max),error:null}));
           }
           throw new Error('Tabela não esperada: '+table);
@@ -971,6 +979,35 @@ test('preserva áudio e vídeo quando uma mensagem atrasada entra no meio do his
   assert.equal(thread.querySelector('video'),video,'O player de vídeo deve permanecer no histórico.');
   assert.equal(pauses,0);
   assert.equal(h.mediaCalls.length,2);
+});
+
+test('histórico desempata mensagens simultâneas pela gravação e preserva o player na atualização',async()=>{
+  const h=harness();
+  const event_at='2026-12-24T15:00:00Z';
+  const events=[
+    {id:'z-texto',kind:'text',direction:'entrada',body:'Cliente voltou a escrever',event_at,created_at:'2026-12-24T15:00:00.800Z'},
+    {id:'a-texto',kind:'text',direction:'saida',body:'Consultor respondeu',event_at,created_at:'2026-12-24T15:00:00.800Z'},
+    {id:'m-video',kind:'video',direction:'entrada',event_at,created_at:'2026-12-24T15:00:00.100Z'},
+  ];
+  h.messages['lead-1']=events;
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const thread=h.elements.get('messages');
+  const player=thread.querySelector('video');
+  assert.ok(player);
+  let pauses=0;
+  player.pause=()=>{pauses++};
+  const ids=()=>thread.children.map(card=>card.dataset.messageId);
+  assert.deepEqual(ids(),['m-video','a-texto','z-texto']);
+
+  events.reverse();
+  await h.intervals[0].cb();
+  await settle();
+
+  assert.deepEqual(ids(),['m-video','a-texto','z-texto']);
+  assert.equal(thread.querySelector('video'),player);
+  assert.equal(pauses,0);
 });
 
 test('atualização restaura a mídia quando a consulta volta com o mesmo histórico',async()=>{

@@ -444,6 +444,20 @@ test('Master autoriza Bruno e Fernanda, limita a 4 consultores e nunca modifica 
     finally{h.restore()}
   }
 });
+test('Master pede ordem estável antes de limitar o histórico da conversa',async()=>{
+  for(const scoped of [false,true]){
+    const h=harness(BRUNO,'messages',LEAD),res=mockRes();
+    if(scoped)h.request.query.consultant_id=THIAGO;
+    try{
+      await handler(h.request,res);
+      assert.equal(res.statusCode,200);
+      const query=new URL(h.calls.find(call=>call.url.includes('/crm_pilot_messages?')).url).searchParams;
+      assert.equal(query.get('order'),'event_at.desc,created_at.desc,id.desc');
+      assert.equal(query.get('limit'),scoped?'200':'150');
+    }finally{h.restore()}
+  }
+});
+
 test('Mensagens gerenciais exigem lead pertencente a consultor autorizado',async()=>{
   const h=harness(BRUNO,'messages',LEAD),res=mockRes();
   try{await handler(h.request,res);assert.equal(res.statusCode,200);assert.equal(res.data.messages.length,1);assert.ok(h.calls.every(c=>c.method==='GET'))}

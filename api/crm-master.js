@@ -282,7 +282,7 @@ module.exports=async function handler(req,res){
       if(!found.length)return reply(res,404,{error:'not_found'});
       const messages=await rest(cfg,'crm_pilot_messages',{
         select:'id,lead_id,direction,kind,body,media_name,event_at',
-        lead_id:'eq.'+leadId,order:'event_at.desc',limit:scoped?'200':'150'
+        lead_id:'eq.'+leadId,order:'event_at.desc,created_at.desc,id.desc',limit:scoped?'200':'150'
       });
       return reply(res,200,{messages:messages.reverse()});
     }
