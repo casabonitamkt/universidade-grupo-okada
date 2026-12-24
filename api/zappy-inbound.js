@@ -19,6 +19,7 @@ const MAX_BODY = 256 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const LEGACY_STORE = 'Casa Bonita - piloto';
 const DEFAULT_CONSULTANT_STORE = 'Casa Bonita';
+const MEDIA_KINDS = new Set(['image', 'audio', 'video', 'document', 'sticker']);
 
 // Monta o mapa instance_id -> rota a partir das envs. Entradas inválidas
 // são ignoradas (com aviso sem dados sensíveis) sem derrubar as demais.
@@ -85,8 +86,9 @@ function normalizeEvent(event, expectedInstance) {
   if (!event || !['message.received','message.sent'].includes(event.event)) return null;
   const p = event.payload || {}, m = p.message || {};
   if (p.instance_id !== expectedInstance || m.is_group) return null;
-  const outbound = m.is_from_me === true || event.event === 'message.sent';
-  const rawMessageId = event.event === 'message.sent' ? (p.message_id || m.id) : m.id;
+  const sent = event.event === 'message.sent';
+  const outbound = m.is_from_me === true || sent;
+  const rawMessageId = sent ? (p.message_id || m.id) : m.id;
   if (typeof rawMessageId !== 'string' || !/^[\w.-]{1,128}$/.test(rawMessageId)) return null;
   // En message.sent, Zappy coloca message_id, to, type e content diretamente em payload.
   // Em message.received, os mesmos dados ficam em payload.message.
@@ -101,18 +103,27 @@ function normalizeEvent(event, expectedInstance) {
     : [m.sender_pn, m.from, m.chat]
   ).map(phoneNumber).find(Boolean);
   if (!contact || [m.from,m.to,p.to].some(x => typeof x === 'string' && x.endsWith('@g.us'))) return null;
-  const rawKind = m.type || p.type;
+  const nestedText = typeof m.text === 'string' ? m.text : null;
+  // A confirmação pode vir em message.sent ou no eco do próprio aplicativo.
+  const confirmedText = typeof p.content === 'string' && p.content.trim() ? p.content : nestedText;
+  const useConfirmedText = outbound && p.type === 'text' && confirmedText?.trim() &&
+    (!m.type || m.type === 'unknown' || (m.type === 'text' && !nestedText?.trim()));
+  const hasMediaDownload = typeof m.direct_path === 'string' && m.direct_path.startsWith('/') && m.direct_path.length <= 4096 &&
+    typeof m.media_key === 'string' && m.media_key.trim() && m.media_key.length <= 1024;
+  const useConfirmedMedia = outbound && m.type === 'unknown' && MEDIA_KINDS.has(p.type) && hasMediaDownload;
+  const rawKind = useConfirmedText || useConfirmedMedia ? p.type : m.type || p.type;
   const kind = typeof rawKind === 'string' ? rawKind.slice(0, 32) : 'unknown';
+  // A confirmação pode trazer a legenda no evento mesmo com a mensagem interna vazia.
+  const nestedCaption = typeof m.caption === 'string' ? m.caption : null;
+  const caption = outbound && !nestedCaption?.trim() ? p.caption : nestedCaption ?? p.caption;
   const rawBody = kind === 'text'
-    ? (typeof m.text === 'string' ? m.text : p.content)
-    : (typeof m.caption === 'string' ? m.caption : p.caption);
+    ? (useConfirmedText ? confirmedText : nestedText ?? p.content)
+    : caption;
   const body = typeof rawBody === 'string' ? rawBody.slice(0, kind === 'text' ? 10000 : 2000) : '';
   const rawName = m.filename || p.filename;
   const mediaName = typeof rawName === 'string' ? rawName.slice(0, 180) : null;
   let mediaDownload = null;
-  if (['image','audio','video','document','sticker'].includes(kind) &&
-      typeof m.direct_path === 'string' && m.direct_path.length <= 4096 &&
-      typeof m.media_key === 'string' && m.media_key.length <= 1024) {
+  if (MEDIA_KINDS.has(kind) && hasMediaDownload) {
     mediaDownload = {
       direct_path:m.direct_path,media_key:m.media_key,
       file_sha256:typeof m.file_sha256 === 'string' ? m.file_sha256.slice(0,512) : null,
@@ -120,20 +131,29 @@ function normalizeEvent(event, expectedInstance) {
       url:typeof m.url === 'string' ? m.url.slice(0,4096) : null
     };
   }
-  const rawTimestamp = m.timestamp || p.timestamp || event.timestamp;
-  const numericTimestamp = Number(rawTimestamp);
-  const timestamp = Number.isFinite(numericTimestamp) && numericTimestamp > 1000000000
-    ? new Date(numericTimestamp < 100000000000 ? numericTimestamp * 1000 : numericTimestamp).getTime()
-    : Date.parse(rawTimestamp || '');
+  // O eco parcial pode trazer um campo inválido junto de um horário válido em outro nível.
+  const timestamp = [m.timestamp, p.timestamp, event.timestamp].map(value => {
+    if (typeof value !== 'number' && typeof value !== 'string') return NaN;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return Date.parse(value);
+    if (numeric <= 1000000000) return NaN;
+    return new Date(numeric < 100000000000 ? numeric * 1000 : numeric).getTime();
+  }).find(Number.isFinite);
+  // Um eco parcial pode trazer zero no lugar do tamanho. Só grave um tamanho confirmado.
+  const mediaLength = [m.file_length, p.file_length]
+    .filter(value => typeof value === 'number' || typeof value === 'string')
+    .map(Number)
+    .find(length => Number.isSafeInteger(length) && length > 0 && length <= 52428800) ?? null;
+  // Campos vazios de um eco parcial não substituem o formato confirmado.
+  const mimeType = [m.mimetype, p.mime_type].find(value => typeof value === 'string' && value.trim());
   // For outbound events the push name belongs to the sender, not the lead.
   const customerName = !outbound && typeof m.push_name === 'string' ? m.push_name.trim().slice(0, 100) : '';
   return {
     phone: contact, direction: outbound ? 'saida' : 'entrada',
     name: customerName || 'Cliente',
     messageId: rawMessageId, instanceId: p.instance_id, kind, body, mediaName, mediaDownload,
-    mimeType:typeof (m.mimetype || p.mime_type) === 'string' ? (m.mimetype || p.mime_type).slice(0,128) : null,
-    mediaLength:Number.isFinite(Number(m.file_length || p.file_length)) && Number(m.file_length || p.file_length) >= 0 && Number(m.file_length || p.file_length) <= 52428800
-      ? Number(m.file_length || p.file_length) : null,
+    mimeType: mimeType?.trim().slice(0, 128) ?? null,
+    mediaLength,
     eventAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : new Date().toISOString()
   };
 }
@@ -182,24 +202,92 @@ function assertOwner(lead, config) {
 }
 async function findMessage(message, config) {
   return supabase('crm_pilot_messages?' + new URLSearchParams({
-    select: 'id', source: 'eq.zapi', instance_id: 'eq.' + message.instanceId,
+    select: 'id,lead_id,direction,kind,body', source: 'eq.zapi', instance_id: 'eq.' + message.instanceId,
     external_message_id: 'eq.' + message.messageId, limit: '1'
   }), { method: 'GET' }, config);
 }
-async function persistMediaMetadata(message, config) {
-  if (!message.mediaDownload) return;
-  const records = await findMessage(message, config);
-  if (!records[0]?.id) throw new Error('crm_media_message_missing');
-  // Nunca expor download_metadata no frontend. RLS bloqueia anon/authenticated.
-  await supabase('crm_pilot_media?on_conflict=message_id', {
-    method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+async function completeOutboundMessage(record, message, leadId, config) {
+  if (message.direction !== 'saida' || record.lead_id !== leadId || record.direction !== 'saida') return 'duplicate';
+  const hasBody = Boolean(message.body.trim());
+  const confirmedText = message.kind === 'text' && hasBody;
+  const completesUnknown = record.kind === 'unknown' && (confirmedText || message.mediaDownload);
+  const fillsCaption = record.kind === message.kind && MEDIA_KINDS.has(record.kind) &&
+    hasBody && typeof record.body === 'string' && !record.body.trim();
+  if (!completesUnknown && !fillsCaption) return 'duplicate';
+
+  // O primeiro evento confirmado completa o registro sem alterar seu horário.
+  const filters = new URLSearchParams({
+    id: 'eq.' + record.id, lead_id: 'eq.' + leadId, direction: 'eq.saida', kind: 'eq.' + record.kind, select: 'id'
+  });
+  if (fillsCaption) filters.set('body', 'eq.' + record.body);
+  const fields = completesUnknown ? {
+    kind: message.kind,
+    ...(message.body ? { body: message.body } : {}),
+    ...(message.mediaName ? { media_name: message.mediaName } : {})
+  } : { body: message.body };
+  const updated = await supabase('crm_pilot_messages?' + filters, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: JSON.stringify(fields)
+  }, config);
+  return updated.length ? 'enriched' : 'duplicate';
+}
+async function fillMissingMediaLength(record, message, config) {
+  if (message.mediaLength === null) return;
+  const filters = new URLSearchParams({
+    message_id: 'eq.' + record.id, media_type: 'eq.' + message.kind,
+    or: '(file_length.is.null,file_length.eq.0)'
+  });
+  await supabase('crm_pilot_media?' + filters, {
+    method: 'PATCH', headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ file_length: message.mediaLength })
+  }, config);
+}
+async function persistMediaMetadata(message, config, leadId) {
+  if (!message.mediaDownload && (message.mediaLength === null || !MEDIA_KINDS.has(message.kind))) return;
+  const [record] = await findMessage(message, config);
+  if (!record?.id) throw new Error('crm_media_message_missing');
+  if (record.lead_id !== leadId || record.direction !== message.direction || record.kind !== message.kind) return;
+  if (!message.mediaDownload) return fillMissingMediaLength(record, message, config);
+  const fields = {
+    ...(message.mimeType ? { mime_type: message.mimeType } : {}),
+    ...(message.mediaName ? { filename: message.mediaName } : {})
+  };
+  const download = { ...message.mediaDownload };
+  const missing = ['file_sha256', 'file_enc_sha256', 'url'].filter(field => !download[field]?.trim());
+  for (const field of missing) download[field] = null;
+
+  // Um evento completo pode atualizar o anexo. Um eco parcial só ocupa
+  // a vaga inicial ou atualiza um registro que não tenha os campos ausentes.
+  const inserted = await supabase('crm_pilot_media?on_conflict=message_id&select=message_id', {
+    method: 'POST',
+    headers: { Prefer: missing.length
+      ? 'resolution=ignore-duplicates,return=representation'
+      : 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({
-      message_id: records[0].id,
-      media_type: message.kind, mime_type: message.mimeType,
-      filename: message.mediaName, file_length: message.mediaLength,
-      download_metadata: message.mediaDownload
+      message_id: record.id, media_type: message.kind, ...fields,
+      ...(message.mediaLength !== null ? { file_length: message.mediaLength } : {}),
+      download_metadata: download
     })
   }, config);
+  if (!missing.length || inserted.length) return;
+
+  // Um eco parcial pode completar um tamanho ausente, mesmo repetindo o
+  // caminho e a chave de mídia. O filtro protege o tamanho já gravado.
+  await fillMissingMediaLength(record, message, config);
+  const messageFilter = new URLSearchParams({ message_id: 'eq.' + record.id });
+  const guardedFilter = new URLSearchParams(messageFilter);
+  for (const field of missing) guardedFilter.set('download_metadata->>' + field, 'is.null');
+  // O filtro é aplicado junto da gravação, inclusive quando eventos chegam em paralelo.
+  const updated = await supabase('crm_pilot_media?' + guardedFilter + '&select=message_id', {
+    method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ ...fields, download_metadata: download })
+  }, config);
+  if (!updated.length && Object.keys(fields).length) {
+    await supabase('crm_pilot_media?' + messageFilter, {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify(fields)
+    }, config);
+  }
 }
 async function persist(message, config) {
   const leads = await findLead(message, config);
@@ -225,7 +313,8 @@ async function persist(message, config) {
       leadId = assertOwner(concurrent[0], config);
     }
   }
-  if ((await findMessage(message, config)).length) return 'duplicate';
+  const [existing] = await findMessage(message, config);
+  if (existing) return { leadId, status: await completeOutboundMessage(existing, message, leadId, config) };
   try {
     await supabase('crm_pilot_messages', {
       method: 'POST', headers: { Prefer: 'return=minimal' },
@@ -238,10 +327,11 @@ async function persist(message, config) {
   } catch (error) {
     if (error.status !== 409) throw error;
     // UNIQUE(source,instance_id,external_message_id) impede duplicata em corrida.
-    if (!(await findMessage(message, config)).length) throw error;
-    return 'duplicate';
+    const [concurrent] = await findMessage(message, config);
+    if (!concurrent) throw error;
+    return { leadId, status: await completeOutboundMessage(concurrent, message, leadId, config) };
   }
-  return 'stored';
+  return { leadId, status: 'stored' };
 }
 function webhookOrigin(requestUrl = '') {
   const query = requestUrl.split('?')[1] || '';
@@ -348,9 +438,9 @@ module.exports = async function handler(req, res) {
     return res.status(204).end();
   }
   try {
-    const result = await persist(message, config);
-    await persistMediaMetadata(message, config);
-    console.info('zappy_inbound_persisted', { ...logContext, status: result, direction: message.direction, kind: message.kind });
+    const { leadId, status } = await persist(message, config);
+    await persistMediaMetadata(message, config, leadId);
+    console.info('zappy_inbound_persisted', { ...logContext, status, direction: message.direction, kind: message.kind });
     // Ponte do pré-atendimento: só age em mensagem nova gravada, com a flag
     // ligada e o número na lista de teste (ver lib/zappy-bridge.cjs).
     // Nunca derruba a resposta do webhook.
@@ -359,11 +449,11 @@ module.exports = async function handler(req, res) {
     // env (a do piloto) e não tem roteamento por instância; deixar um
     // evento de consultora chegar até ele poderia responder a cliente real
     // a partir do número errado. O gate é estrutural, não por allowlist.
-    if (result === 'stored' && route.bridgeReply) {
+    if (status === 'stored' && route.bridgeReply) {
       const bridgeStatus = await maybeBridgeReply(message);
       if (bridgeStatus !== 'disabled') console.info('zappy_bridge_result', { status: bridgeStatus });
     }
-    return res.status(200).json({ received: true, status: result });
+    return res.status(200).json({ received: true, status });
   } catch (error) {
     // Colisão conhecida de dono (Opção C, aprovada pelo Bruno em 23/12/2026):
     // o contato já é lead de outra consultora e a proteção do assertOwner é
