@@ -8,10 +8,11 @@ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
-test('Master pausa os players e cancela o download ao trocar de contato',async()=>{
+test('Master pausa a mídia ao trocar de contato e a mantém ao selecionar o mesmo contato',async()=>{
   const source=html.slice(html.indexOf('let activeConversation=null;'),html.indexOf('async function refreshConversation(conversation)'));
   const mediaSource=html.slice(html.indexOf('async function openMasterMedia('),html.indexOf('function setView(next)'));
   const calls=[];
+  const refreshed=[];
   const elements=new Map();
   const players=[{pause(){calls.push('pausa áudio')}},{pause(){calls.push('pausa vídeo')}}];
   const thread={
@@ -26,7 +27,7 @@ test('Master pausa os players e cancela o download ao trocar de contato',async()
     },
     mediaUrls:new Map([['video','blob:video-ficticio']]),
     URL:{revokeObjectURL(url){assert.equal(url,'blob:video-ficticio');calls.push('liberação da mídia')}},
-    refreshConversation(conversation){assert.equal(conversation.lead.id,LEAD);calls.push('histórico do próximo contato')}
+    refreshConversation(conversation){assert.equal(conversation.lead.id,LEAD);refreshed.push(conversation);calls.push('consulta ao histórico')}
   };
   let downloadSignal,finishDownload;
   context.fetch=(_url,{signal})=>{
@@ -59,8 +60,16 @@ test('Master pausa os players e cancela o download ao trocar de contato',async()
     assert.equal(downloadSignal?.aborted,true);
     await pendingMedia;
   }finally{finishDownload?.({ok:true,blob:async()=>({size:12})});}
-  assert.deepEqual(calls,['pausa áudio','pausa vídeo','liberação da mídia','substituição do histórico','histórico do próximo contato']);
+  assert.deepEqual(calls,['pausa áudio','pausa vídeo','liberação da mídia','substituição do histórico','consulta ao histórico']);
   assert.equal(context.mediaUrls.size,0);
+
+  calls.length=0;
+  context.mediaUrls.set('video','blob:video-ficticio');
+  await selectLead({id:LEAD,display_name:'Nome atualizado',stage:'novo'});
+  assert.deepEqual(calls,['consulta ao histórico'],'Selecionar a conversa ativa preserva a mídia e o histórico.');
+  assert.equal(context.mediaUrls.get('video'),'blob:video-ficticio');
+  assert.equal(refreshed[1],refreshed[0]);
+  assert.equal(refreshed[1].lead.display_name,'Nome atualizado');
 });
 
 test('Master limpa o aviso anterior quando a nova tentativa carrega o vídeo',async()=>{

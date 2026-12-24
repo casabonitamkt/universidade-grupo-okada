@@ -1950,12 +1950,17 @@ function disposeMasterMedia(){
   mediaUrls.clear();
 }
 async function selectLead(lead){
-  musePanel?.reset();
-  disposeMasterMedia();
+  const current=selectedLead===lead.id&&activeConversation?.lead.id===lead.id?activeConversation:null;
+  if(current)current.lead=lead;
+  else{
+    musePanel?.reset();
+    disposeMasterMedia();
+  }
   selectedLead=lead.id;setView('conversations');renderConversations();
   $('conversation-title').textContent=clientName(lead);
   $('conversation-meta').textContent=consultantName(lead.owner_consultant_id)+' · '+(lead.phone||'Sem telefone')+' · '+(labels[lead.stage]||'Novo contato')+(lead.source==='muse'?' · Qualificado pela Muse':'')+(lead.is_builder?' · Construtora':'');
   renderCrmReturnStatus($('conversation-next-contact'),lead);
+  if(current)return refreshConversation(current);
   $('messages').replaceChildren(node('p','Carregando histórico...','empty'));
   $('crm-checklist-panel').hidden=true;
   const conversation={lead,req:++requestCounter,pending:false,historyKey:null,nodes:new Map()};
