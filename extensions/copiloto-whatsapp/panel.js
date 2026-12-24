@@ -434,7 +434,7 @@ async function checkLive(){
       consultantId:active.userId,contact,kind:'sugestao_ao_vivo',suggestion:advice,
       contextSource:'historico_crm',conversationKey,
     }));
-    if(!isCurrent())return;
+    if(!isCurrent()||lastHistory!==history)return;
     $('live-status').textContent=recorded
       ?'Sugestão atualizada com o histórico sincronizado.'
       :'Atenção: a sugestão foi exibida, mas o registro no CRM falhou. Avise a equipe do CRM.';

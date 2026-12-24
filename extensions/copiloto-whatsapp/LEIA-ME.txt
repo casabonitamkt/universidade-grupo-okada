@@ -1,5 +1,8 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.72 para homologação no Chrome
+Versão 0.3.73 para homologação no Chrome
+
+Se uma mensagem nova descartar a sugestão ao vivo durante seu registro
+no CRM, o painel continua indicando a espera pela sincronização.
 
 Quando uma mensagem nova invalida uma orientação manual criada a partir
 do histórico do CRM, o painel aguarda a atualização da última entrada
@@ -149,4 +152,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.72, reative a 0.3.71 e recarregue a aba.
+Para voltar, desative a 0.3.73, reative a 0.3.72 e recarregue a aba.

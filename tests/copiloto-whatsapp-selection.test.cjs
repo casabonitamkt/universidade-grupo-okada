@@ -88,6 +88,8 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   const timers = {};
   let holdAdvice;
   let finishAdvice;
+  let holdGenerationRecord=false;
+  let finishGenerationRecord;
   let heldRequestSignal;
   let holdCancelableAdvice=false;
   let heldAdviceSignal;
@@ -250,6 +252,10 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
           // Registro de auditoria da geração (0.3.62): não é uma geração
           // de IA; o banco confirma a linha gravada.
           generationRecords.push(JSON.parse(options.body));
+          if(holdGenerationRecord){
+            holdGenerationRecord=false;
+            return new Promise(resolve=>{finishGenerationRecord=resolve;});
+          }
           return [{ id: 'registro-fixture' }];
         }
         const { briefing } = JSON.parse(options.body);
@@ -607,7 +613,9 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await timers[30000]();
   assert.equal(briefingCalls,beforeLiveArrival+1,'Mesma versão do histórico não deve gerar outra sugestão.');
   latestCustomerMessage='Já medi a mesa e quero confirmar o tecido.';
-  await timers[30000]();
+  holdGenerationRecord=true;
+  const liveAwaitingRecord=timers[30000]();
+  await flush();
   assert.match(lastBriefing,/Já medi a mesa e quero confirmar o tecido/);
   assert.equal(briefingCalls,beforeLiveArrival+2);
   assert.equal(generationRecords.length,beforeLiveRecords+1);
@@ -617,6 +625,11 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   onRuntimeMessage({type:'okada-incoming-message'},{id:chrome.runtime.id,tab:{id:1}});
   await flush();
   assert.equal(element('live-advice').hidden,true);
+  assert.match(element('live-status').textContent,/aguarde a sincronização/i);
+  finishGenerationRecord([{ id: 'registro-fixture-atrasado' }]);
+  await liveAwaitingRecord;
+  assert.match(element('live-status').textContent,/aguarde a sincronização/i,
+    'A confirmação tardia da auditoria não pode anunciar como atual uma sugestão descartada.');
   const beforeLiveRetry=briefingCalls;
   const beforeLiveRetryRecords=generationRecords.length;
   await timers[30000]();
