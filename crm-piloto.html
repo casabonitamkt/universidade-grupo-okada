@@ -1321,8 +1321,8 @@ if(fullscreenToggle){
 /* Navegação e métricas do CRM: sempre derivadas dos dados reais da conta. */
 let crmView='inicio';
 const viewTitles={inicio:['CRM de Vendas','Seus atendimentos, oportunidades e resultados em um só lugar.'],conversas:['Conversas','Atendimento WhatsApp com histórico e informações do cliente.'],leads:['Leads','Novos contatos e oportunidades em atendimento.'],clientes:['Clientes','Sua carteira de relacionamentos.'],propostas:['Propostas','Contatos classificados na etapa de proposta.'],calendar:['Calendário de compromissos','Veja os próximos passos cadastrados na sua carteira.'],prospeccao:['Meus arquitetos','Sua carteira completa de arquitetos — relacionamento e prospecção.'],followup:['Follow-up','Recupere oportunidades e acompanhe sua carteira.'],busca:['Buscar clientes','Quem procurou um produto e não fechou: encontre na sua carteira e retome um a um.'],resultados:['Resultados','Indicadores comerciais da sua carteira.'],videos:['Vídeos explicativos','Tutoriais do CRM Casa Bonita']};
-function navigateCRM(view){
-  el('conversation-layout').dataset.mobileThread='false';
+function navigateCRM(view,{keepThreadOpen=false}={}){
+  if(!keepThreadOpen)el('conversation-layout').dataset.mobileThread='false';
   setConversationTools(false);
   if(!viewTitles[view])return;
   crmView=view;
@@ -2496,8 +2496,12 @@ function copilotChecklistConfig(){
   if(!copilotConfig.topics)return undefined;
   return {topics:effectiveCopilotItems(copilotConfig.topics),arguments:effectiveCopilotItems(copilotConfig.arguments)};
 }
+const COPILOT_TECHNICAL_MESSAGE_KINDS=new Set(['protocol','reaction','unknown']);
+function copilotCommercialRows(){
+  return renderedMessages.filter(row=>!COPILOT_TECHNICAL_MESSAGE_KINDS.has(row.kind));
+}
 function copilotHistoryRows(){
-  return renderedMessages.map(row=>({id:row.id,direction:row.direction,kind:row.mediaKind?'media':'text',body:row.content}));
+  return copilotCommercialRows().map(row=>({id:row.id,direction:row.direction,kind:row.mediaKind?'media':'text',body:row.content}));
 }
 async function loadCopilotConfig(){
   try{
@@ -2539,7 +2543,7 @@ async function markCopilotOutcome(log,outcome){
 // (copilotCollectionStateLines) e para a varredura exibida no painel
 // (renderCopilotScan) — os dois nunca divergem sobre o que já foi coletado.
 function copilotCollectionFacts(){
-  const incoming=renderedMessages.filter(row=>row.direction==='entrada');
+  const incoming=copilotCommercialRows().filter(row=>row.direction==='entrada');
   const incomingText=incoming.map(row=>row.content||'').join('\n');
   const normalized=incomingText.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
   const attachments=[];
@@ -2608,13 +2612,14 @@ function buildCopilotBriefing(lead){
       +'; resumo do pré-atendimento: '+redactCrmContext(qualification.qualification_summary||'não informado').slice(0,400));
   }
   lines.push(...copilotCollectionStateLines());
+  const history=copilotCommercialRows();
   const messages=[];
-  for(const row of renderedMessages.slice(-12)){
+  for(const row of history.slice(-12)){
     const date=Date.parse(row.eventAt);
     const sentAt=Number.isFinite(date)?' ['+messageClock.format(date)+']':'';
     messages.push((row.direction==='saida'?'Consultor':'Cliente')+sentAt+': '+redactCrmContext(row.content||'').slice(0,240));
   }
-  if(!renderedMessages.length)lines.push('Histórico ainda não carregado; não suponha conversas anteriores.');
+  if(!history.length)lines.push('Histórico ainda não carregado; não suponha conversas anteriores.');
   lines.unshift('Forneça uma próxima ação e uma única mensagem curta para revisão humana. Nunca envie automaticamente.');
   while(messages.length&&lines.concat(messages).join('\n').length>4000)messages.shift();
   return lines.concat(messages).join('\n');
@@ -2624,7 +2629,7 @@ function canUseSuggestion(){
     copilotLastContext===getCopilotContext() && copilotLastHistory===getCopilotHistory();
 }
 function getCopilotHistory(){
-  return JSON.stringify(renderedMessages.slice(-12).map(row=>[row.id,row.direction,row.content,row.eventAt]));
+  return JSON.stringify(copilotCommercialRows().slice(-12).map(row=>[row.id,row.direction,row.content,row.eventAt]));
 }
 function discardOutdatedSuggestion(){
   void markCopilotOutcome(copilotSuggestionLog,'descartada');
@@ -2664,7 +2669,7 @@ function getCopilotContext(){
   const context=redactCrmContext(el('ai-briefing').value.trim());
   return (purpose?purpose+'\n\n'+context:context).slice(0,4500);
 }
-let questionInFlight=false, questionView=0, lastQuestionContext=null;
+let questionInFlight=false, copilotView=0, lastQuestionContext=null;
 let currentTipFeedback=null;
 function setTipFeedback(lead, latest, kind){
   const key=kind&&lead?.id&&latest?.id?lead.id+':'+latest.id+':'+kind:null;
@@ -2707,14 +2712,15 @@ function showCopilotEvidence(leadId,messageId){
 }
 function updateLiveTip(lead){
   const tip=el('ai-live-tip');
-  const latest=renderedMessages.at(-1);
+  const history=copilotCommercialRows();
+  const latest=history.at(-1);
   const incoming=latest?.direction==='entrada'&&!latest.mediaKind
     ? latest.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
     : '';
   const price=/(?:achei caro|mais barato|fora do (?:meu )?orcamento|preco alto)/.test(incoming);
   const distanceConcern=/\b(?:receio|medo|insegur\w*|confi\w*)\b/.test(incoming)&&
     /\b(?:outra cidade|de longe|distancia|longe)\b/.test(incoming);
-  const customerHistory=renderedMessages.filter(row=>row.direction==='entrada'&&!row.mediaKind)
+  const customerHistory=history.filter(row=>row.direction==='entrada'&&!row.mediaKind)
     .map(row=>row.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()).join('\n');
   const earlyStage=['novo','em_atendimento','levantamento'].includes(lead?.stage);
   const specificPiece=/\b(?:sofa|mesa|poltrona|cadeira|estofado|aparador)\b/.test(customerHistory);
@@ -2759,7 +2765,7 @@ function updateLiveTip(lead){
     reminder.textContent='Próximo passo na agenda: '+lead.next_contact_action.trim()+' · '+lead.next_contact_on.split('-').reverse().join('/');
     return;
   }
-  const outgoing=renderedMessages.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
+  const outgoing=history.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
   const date=/\b(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])(?:[/.-]\d{2,4})?\b|\b(?:amanha|segunda-feira|terca-feira|quarta-feira|quinta-feira|sexta-feira|sabado|domingo)\b/;
   const weekday=/\b(?:segunda|terca|quarta|quinta|sexta)\b(?=\s*(?:[.!?,;](?:\s|$)|$)|\s+(?:a tarde|a noite|de manha|as \d))/;
   const hasReturnDate=body=>date.test(body)||weekday.test(body);
@@ -2795,7 +2801,7 @@ async function askCopilot(event){
   if(!selected||questionInFlight)return;
   const question=redactCrmContext(el('ai-question').value.trim());
   if(!question)return;
-  const leadId=selected, generation=questionView, history=getCopilotHistory();
+  const leadId=selected, generation=copilotView, history=getCopilotHistory();
   const context=getCopilotContext();
   const status=el('ai-question-status'), answer=el('ai-answer');
   const instruction='Pergunta do consultor: '+question+
@@ -2809,7 +2815,7 @@ async function askCopilot(event){
     const {data,error}=await sb.functions.invoke('crm-copiloto',{
       body:{briefing:instruction+'\n\n'+context.slice(0,4500-instruction.length-2)}
     });
-    if(selected!==leadId||generation!==questionView)return;
+    if(selected!==leadId||generation!==copilotView)return;
     if(history!==getCopilotHistory()||context!==getCopilotContext()){
       status.textContent='A conversa mudou. Envie a pergunta novamente para usar o contexto atualizado.';
       return;
@@ -2822,10 +2828,10 @@ async function askCopilot(event){
     answer.hidden=false;
     status.textContent='Orientação para o consultor.';
   }catch{
-    if(selected===leadId&&generation===questionView)
+    if(selected===leadId&&generation===copilotView)
       status.textContent='Não foi possível obter a orientação. Tente novamente.';
   }finally{
-    if(generation===questionView){
+    if(generation===copilotView){
       questionInFlight=false;
       el('ai-ask').disabled=!selected;
     }
@@ -2833,17 +2839,29 @@ async function askCopilot(event){
 }
 const COPILOT_CLOSING_LOCK_NOTES={
   supervision:'Supervisão (somente leitura): a análise de fechamento é feita na tela da consultora.',
-  muse:'Neste lead da ponte, o atendimento segue pelo WhatsApp da consultora. A nota de fechamento vale para as conversas conduzidas aqui no CRM.'
+  muse:'Neste lead da ponte, o atendimento segue pelo WhatsApp da consultora. A nota de fechamento vale para as conversas conduzidas aqui no CRM.',
+  history:'Aguarde o histórico comercial da conversa para analisar o atendimento.'
 };
+const COPILOT_CLOSING_RUNNING='Analisando o atendimento…';
+const copilotClosingInFlight=new Set();
+function hasCopilotCommercialHistory(){
+  return renderedMessages.some(row=>!COPILOT_TECHNICAL_MESSAGE_KINDS.has(row.kind));
+}
+function copilotClosingBlockReason(lead){
+  if(isSupervision)return COPILOT_CLOSING_LOCK_NOTES.supervision;
+  if(lead?.source==='muse')return COPILOT_CLOSING_LOCK_NOTES.muse;
+  return lead&&!hasCopilotCommercialHistory()?COPILOT_CLOSING_LOCK_NOTES.history:'';
+}
 function updateCopilotClosingLock(lead){
   const button=el('copilot-closing-run');if(!button)return;
   const status=el('copilot-closing-status');
-  const note=isSupervision?COPILOT_CLOSING_LOCK_NOTES.supervision
-    :lead?.source==='muse'?COPILOT_CLOSING_LOCK_NOTES.muse:'';
-  button.disabled=Boolean(note);
+  const note=copilotClosingBlockReason(lead);
+  const pending=copilotClosingInFlight.has(lead?.id);
+  button.disabled=!lead||Boolean(note)||pending;
   if(!status)return;
   if(note)status.textContent=note;
-  else if(Object.values(COPILOT_CLOSING_LOCK_NOTES).includes(status.textContent))status.textContent='';
+  else if(pending)status.textContent=COPILOT_CLOSING_RUNNING;
+  else if(status.textContent===COPILOT_CLOSING_RUNNING||Object.values(COPILOT_CLOSING_LOCK_NOTES).includes(status.textContent))status.textContent='';
 }
 function updateSuggestion(){
   const lead=leads.find(l=>l.id===selected);
@@ -2853,7 +2871,7 @@ function updateSuggestion(){
     copilotBusy=false;questionInFlight=false;
     el('ai-generate').textContent='✧ Gerar com IA';
     el('ai-purpose').value='resposta';
-    questionView++;
+    copilotView++;
     lastQuestionContext=null;
     el('ai-question').value='';
     el('ai-question-status').textContent='';
@@ -2954,8 +2972,14 @@ async function generateCopilotSuggestion(origin){
   if(!lead)return;
   const leadId=selected,request=++copilotGeneration;
   const briefing=getCopilotContext();
-  const lastMessage=renderedMessages.at(-1);
+  const lastCommercialMessage=copilotCommercialRows().at(-1);
   const history=getCopilotHistory();
+  const checkSuggestionRequest=()=>{
+    if(request!==copilotGeneration||selected!==leadId)return false;
+    if(briefing===getCopilotContext()&&history===getCopilotHistory())return true;
+    discardOutdatedSuggestion();
+    return false;
+  };
   if(el('ai-briefing').value.trim().length<35){el('ai-status').textContent='Informe um contexto comercial com pelo menos 35 caracteres.';return}
   copilotBusy=true;el('ai-generate').disabled=true;
   el('ai-generate').textContent='Analisando…';
@@ -2964,19 +2988,16 @@ async function generateCopilotSuggestion(origin){
     :'Consultando a IA. Nenhuma mensagem será enviada ao cliente.';
   try{
     const {data:{session},error:sessionError}=await sb.auth.getSession();
+    if(!checkSuggestionRequest())return;
     if(sessionError||!session?.access_token)throw new Error('Sessão expirada. Entre novamente na Universidade.');
     // A função exige JWT. O texto foi preparado sem nome, telefone ou identificador do lead.
-    const guidance=followUpGuidance(new Date(),lastMessage?.eventAt);
+    const guidance=followUpGuidance(new Date(),lastCommercialMessage?.eventAt);
     const {data,error}=await sb.functions.invoke('crm-copiloto',{
       body:{briefing:guidance+'\n\n'+briefing.slice(0,4500-guidance.length-2)}
     });
     if(error)throw new Error('Não foi possível acessar a IA. Verifique a função e tente novamente.');
     if(data?.error)throw new Error('IA indisponível ('+String(data.error).slice(0,45)+').');
-    if(request!==copilotGeneration||selected!==leadId)return;
-    if(briefing!==getCopilotContext()||history!==getCopilotHistory()){
-      discardOutdatedSuggestion();
-      return;
-    }
+    if(!checkSuggestionRequest())return;
     const analysis=String(data?.analysis||'').trim();
     const match=analysis.match(/Mensagem para WhatsApp:\s*([\s\S]*?)(?=\n\s*Cuidado:|$)/i);
     const message=(match?.[1]||'').trim().replace(/^["'“”]+|["'“”]+$/g,'');
@@ -3025,6 +3046,10 @@ function maybeAutoGenerateCopilot(lead){
     }
     return;
   }
+  if(lead.source==='zapi'&&!hasCopilotCommercialHistory()){
+    el('ai-status').textContent='Aguardando mensagens sincronizadas. Reabra a conversa para preparar a sugestão automática.';
+    return;
+  }
   void generateCopilotSuggestion('auto');
 }
 
@@ -3068,8 +3093,8 @@ function renderCopilotScan(lead){
   }
   if(lead.next_contact_on&&lead.next_contact_action&&!['ganho','perdido'].includes(lead.stage))
     context.append(node('p','Retorno registrado: '+lead.next_contact_on.split('-').reverse().join('/')+' · '+lead.next_contact_action));
-  const latest=renderedMessages.at(-1);
-  if(!renderedMessages.length){
+  const latest=copilotCommercialRows().at(-1);
+  if(!latest){
     state.append(node('p',lead.source==='muse'
       ?'O histórico deste canal ainda não está conectado ao CRM; a varredura usa os dados do pré-atendimento.'
       :'Histórico ainda não carregado nesta conversa.'));
@@ -3113,7 +3138,7 @@ async function onConversationSettled(lead,manual){
 function copilotResponseTiming(){
   const gaps=[];
   let pendingSince=null;
-  for(const row of renderedMessages){
+  for(const row of copilotCommercialRows()){
     const at=Date.parse(row.eventAt);
     if(!Number.isFinite(at))continue;
     if(row.direction==='entrada'){if(pendingSince===null)pendingSince=at;}
@@ -3143,18 +3168,23 @@ function renderCopilotClosing(data){
       ? 'Copiloto moveu a etapa de '+(STAGE_LABELS[p.from_stage]||p.from_stage)+' para '+(STAGE_LABELS[p.to_stage]||p.to_stage)+'. Desfaça no Início, em “O Copiloto organizou”.'
       : 'Copiloto criou o retorno de '+String(p.next_contact_on||'').split('-').reverse().join('/')+(p.next_contact_action?': '+p.next_contact_action:'')+'. Desfaça no Início, em “O Copiloto organizou”.','small-note'));
   }
-  if(!(data.actions_applied||[]).length)box.append(node('p','Nenhuma ação automática: a conversa não sustentou mudança de etapa nem retorno combinado.','small-note'));
+  if(data.preserved_changes)box.append(node('p','O Copiloto preservou as alterações feitas durante a análise.','small-note'));
+  else if(!(data.actions_applied||[]).length)box.append(node('p','Nenhuma ação automática: a conversa não sustentou mudança de etapa nem retorno combinado.','small-note'));
 }
 el('copilot-closing-run').addEventListener('click',async()=>{
-  if(isSupervision||!selected||isMuseSelection())return;
-  const lead=leads.find(item=>item.id===selected);if(!lead)return;
-  const button=el('copilot-closing-run'),status=el('copilot-closing-status');
-  button.disabled=true;status.textContent='Analisando o atendimento…';
+  const lead=leads.find(item=>item.id===selected);
+  if(!lead||copilotClosingBlockReason(lead)||copilotClosingInFlight.has(lead.id))return;
+  const view=copilotView,status=el('copilot-closing-status');
+  const isCurrent=()=>selected===lead.id&&copilotView===view;
+  copilotClosingInFlight.add(lead.id);
+  updateCopilotClosingLock(lead);
   try{
     const {data:{session},error:sessionError}=await sb.auth.getSession();
+    if(!isCurrent()||!hasCopilotCommercialHistory())return;
     if(sessionError||!session?.access_token)throw new Error('Sessão expirada. Entre novamente.');
     const briefing=buildCopilotBriefing(lead);
     const {data,error}=await sb.functions.invoke('crm-copiloto',{body:{action:'fechamento',lead_id:lead.id,briefing,timing:copilotResponseTiming()}});
+    if(!isCurrent())return;
     if(error||data?.error)throw new Error('A análise não foi concluída agora. Tente novamente.');
     renderCopilotClosing(data);
     for(const a of data.actions_applied||[]){
@@ -3164,8 +3194,12 @@ el('copilot-closing-run').addEventListener('click',async()=>{
     }
     if((data.actions_applied||[]).length){copilotActionsRows=null;copilotActionsLoadedAt=0;copilotActionsSignature='';renderCopilotActions();if(typeof renderReturnAgenda==='function')renderReturnAgenda();}
     status.textContent=data.saved?'Análise registrada. A nota também entra na média do Master.':'Análise gerada, mas não foi possível registrar agora.';
-  }catch(error){status.textContent=error.message||'Falha na análise. Tente novamente.';}
-  finally{button.disabled=false;}
+  }catch(error){
+    if(isCurrent())status.textContent=error.message||'Falha na análise. Tente novamente.';
+  }finally{
+    copilotClosingInFlight.delete(lead.id);
+    if(selected===lead.id)updateCopilotClosingLock(leads.find(item=>item.id===lead.id));
+  }
 });
 el('calendar-prev').addEventListener('click',()=>changeCalendarMonth(-1));
 el('calendar-next').addEventListener('click',()=>changeCalendarMonth(1));
@@ -3173,7 +3207,7 @@ el('calendar-today').addEventListener('click',()=>{calendarDay=calendarToday();r
 document.querySelectorAll('[data-crm-view]').forEach(button=>button.addEventListener('click',()=>navigateCRM(button.dataset.crmView)));
 el('copilot-top').addEventListener('click',()=>{
   const wasOpen=!el('conversation-tools-panel').hidden;
-  navigateCRM('conversas');
+  navigateCRM('conversas',{keepThreadOpen:true});
   setConversationTools(!wasOpen,!wasOpen?'close-conversation-tools':null);
 });
 document.querySelectorAll('[data-open-conversations]').forEach(button=>button.addEventListener('click',()=>navigateCRM('conversas')));
@@ -3953,7 +3987,7 @@ async function refreshMessages(lead,manual=false){
         (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
       const timestamp=Date.parse(m.event_at);
       const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
-      return {id:m.id,direction:m.direction,eventAt:m.event_at,
+      return {id:m.id,direction:m.direction,kind:m.kind,eventAt:m.event_at,
         time,
         content,mediaName:m.media_name,mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
         text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
@@ -3988,6 +4022,7 @@ async function refreshMessages(lead,manual=false){
       }
     }
     renderedMessages=rows;
+    updateCopilotClosingLock(lead);
     if(!isSupervision&&selected===lead.id){
       const freshContext=buildCopilotBriefing(lead);
       if(!copilotDirty)el('ai-briefing').value=freshContext;
