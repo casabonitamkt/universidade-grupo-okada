@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
+const projectUrlPattern = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/;
+const productionHost = 'mjtphztvjnfjlhtxtwjz.supabase.co';
 const browserFiles = [
   'crm-master.html',
   'crm-piloto.html',
@@ -22,6 +24,17 @@ function checkSupabaseHosts(files, expectedHost) {
     const hosts = new Set(matches?.map(host => host.toLowerCase()));
     if (!hosts.delete(expectedHost)) problems.push(file + ' não referencia ' + expectedHost);
     if (hosts.size) problems.push(file + ' ainda referencia ' + [...hosts].sort().join(', '));
+  }
+  return problems;
+}
+
+function checkHomologationTarget(files, expectedHost, backendUrl) {
+  if (expectedHost === productionHost) return ['O projeto de produção não pode ser o destino da homologação.'];
+  const problems = checkSupabaseHosts(files, expectedHost);
+  if (!backendUrl) {
+    problems.push('Informe SUPABASE_URL das APIs da prévia.');
+  } else if (!projectUrlPattern.test(backendUrl) || new URL(backendUrl).hostname !== expectedHost) {
+    problems.push('SUPABASE_URL das APIs deve apontar para ' + expectedHost + '.');
   }
   return problems;
 }
@@ -53,14 +66,35 @@ test('trocar o projeto nas páginas ainda deixa referências antigas no acesso e
   ]);
 });
 
-// To check a preview checkout, set CRM_HOMOLOGATION_SUPABASE_URL to
-// the official URL of its isolated project. The check makes no requests.
+test('a prévia com navegador isolado exige que as APIs usem o mesmo projeto', () => {
+  const host = 'crm-isolado.supabase.co';
+  const files = browserFiles.map(file => [file, 'https://' + host]);
+  assert.deepEqual(checkHomologationTarget(files, host, 'https://' + host + '/'), []);
+  assert.deepEqual(checkHomologationTarget(files, host), ['Informe SUPABASE_URL das APIs da prévia.']);
+  for (const url of ['https://' + productionHost, 'https://' + host + '/rest/v1', 'http://' + host]) {
+    assert.deepEqual(checkHomologationTarget(files, host, url), [
+      'SUPABASE_URL das APIs deve apontar para ' + host + '.',
+    ]);
+  }
+});
+
+test('a homologação rejeita o alvo de produção mesmo quando navegador e API concordam', () => {
+  const url = 'https://' + productionHost;
+  const files = browserFiles.map(file => [file, url]);
+  assert.deepEqual(checkHomologationTarget(files, productionHost, url), [
+    'O projeto de produção não pode ser o destino da homologação.',
+  ]);
+});
+
+// Check a preview checkout against the official isolated URL in
+// CRM_HOMOLOGATION_SUPABASE_URL and the preview API's SUPABASE_URL value.
+// The check reads no credentials and makes no requests.
 if (process.env.CRM_HOMOLOGATION_SUPABASE_URL) {
-  test('o código da prévia aponta apenas para o Supabase de homologação', () => {
+  test('o navegador e as APIs da prévia apontam para o Supabase de homologação', () => {
     const expected = process.env.CRM_HOMOLOGATION_SUPABASE_URL;
-    assert.match(expected, /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/);
+    assert.ok(projectUrlPattern.test(expected), 'Informe a URL oficial do projeto Supabase isolado.');
     const files = browserFiles.map(file => [file, fs.readFileSync(path.join(__dirname, '..', file), 'utf8')]);
-    const problems = checkSupabaseHosts(files, new URL(expected).hostname);
+    const problems = checkHomologationTarget(files, new URL(expected).hostname, process.env.SUPABASE_URL);
     assert.equal(problems.length, 0, problems.join('\n'));
   });
 }
