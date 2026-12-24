@@ -110,12 +110,12 @@ function normalizeEvent(event, expectedInstance) {
     (!m.type || m.type === 'unknown' || (m.type === 'text' && !nestedText?.trim()));
   const hasMediaDownload = typeof m.direct_path === 'string' && m.direct_path.startsWith('/') && m.direct_path.length <= 4096 &&
     typeof m.media_key === 'string' && m.media_key.trim() && m.media_key.length <= 1024;
-  const useConfirmedMedia = sent && m.type === 'unknown' && MEDIA_KINDS.has(p.type) && hasMediaDownload;
+  const useConfirmedMedia = outbound && m.type === 'unknown' && MEDIA_KINDS.has(p.type) && hasMediaDownload;
   const rawKind = useConfirmedText || useConfirmedMedia ? p.type : m.type || p.type;
   const kind = typeof rawKind === 'string' ? rawKind.slice(0, 32) : 'unknown';
   // A confirmação pode trazer a legenda no evento mesmo com a mensagem interna vazia.
   const nestedCaption = typeof m.caption === 'string' ? m.caption : null;
-  const caption = sent && !nestedCaption?.trim() ? p.caption : nestedCaption ?? p.caption;
+  const caption = outbound && !nestedCaption?.trim() ? p.caption : nestedCaption ?? p.caption;
   const rawBody = kind === 'text'
     ? (useConfirmedText ? confirmedText : nestedText ?? p.content)
     : caption;

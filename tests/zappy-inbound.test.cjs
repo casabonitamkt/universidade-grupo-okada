@@ -852,6 +852,46 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal(writes.filter(value => value === id).length, 1);
     assert.equal(completions.filter(value => value === id).length, 1);
   });
+
+  await t.test('completa tipo e legenda do vídeo no eco message.received do aplicativo', async () => {
+    const id = 'fixture-video-confirmado-pelo-app';
+    const first = incompleteEcho(id);
+    assert.equal((await deliver(first)).body.status, 'stored');
+    const initial = { ...saved.get(id) };
+    const confirmation = structuredClone(first);
+    Object.assign(confirmation.payload, {
+      type: 'video', filename: 'exemplo.mp4', caption: 'Legenda fictícia do aplicativo', mime_type: 'video/mp4'
+    });
+    Object.assign(confirmation.payload.message, {
+      caption: '  ', timestamp: '2026-12-12T18:16:00Z',
+      direct_path: '/video-ficticio', media_key: 'fixture-media-key', file_length: 1024
+    });
+
+    const incoming = structuredClone(confirmation);
+    incoming.payload.message.is_from_me = false;
+    const incomingMessage = normalizeEvent(incoming, instance);
+    assert.equal(incomingMessage.kind, 'unknown');
+    assert.equal(incomingMessage.mediaDownload, null);
+
+    const incomplete = structuredClone(confirmation);
+    incomplete.payload.message.media_key = '';
+    assert.equal((await deliver(incomplete)).body.status, 'duplicate');
+    assert.deepEqual(saved.get(id), initial);
+    assert.equal(media.has(initial.id), false);
+
+    const completed = await deliver(confirmation);
+    assert.equal(completed.code, 200);
+    assert.equal(completed.body.status, 'enriched');
+    assert.deepEqual(saved.get(id), {
+      ...initial, kind: 'video', body: 'Legenda fictícia do aplicativo', media_name: 'exemplo.mp4'
+    });
+    assert.equal(media.get(initial.id).media_type, 'video');
+    assert.equal(media.get(initial.id).mime_type, 'video/mp4');
+    assert.equal(media.get(initial.id).file_length, 1024);
+    assert.equal((await deliver(confirmation)).body.status, 'duplicate');
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 1);
+  });
 });
 
 // ---------------------------------------------------------------------------
