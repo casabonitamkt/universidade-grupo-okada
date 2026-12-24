@@ -539,6 +539,30 @@ test('legendas de mídia são apresentadas sem chaves de mídia no navegador',as
   assert.match(item,/sofa.jpg/);
 });
 
+test('o histórico e o contexto do Copiloto mostram a direção da mídia',async()=>{
+  const h=harness();
+  h.messages['lead-1']=[
+    {id:'video-saida',direction:'saida',kind:'video',body:'Vídeo fictício da peça',
+      event_at:'2026-10-30T13:00:00Z'},
+    {id:'video-entrada',direction:'entrada',kind:'video',body:'Vídeo fictício do ambiente',
+      event_at:'2026-10-30T13:01:00Z'},
+    {id:'foto-saida',direction:'saida',kind:'image',body:'Foto fictícia da opção',
+      event_at:'2026-10-30T13:02:00Z'}
+  ];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+
+  const [sentVideo,receivedVideo,sentPhoto]=h.elements.get('messages').children;
+  assert.match(sentVideo.textContent,/Consultor.*Vídeo enviado/s);
+  assert.match(receivedVideo.textContent,/Cliente.*Vídeo recebido/s);
+  assert.match(sentPhoto.textContent,/Consultor.*Imagem enviada/s);
+  assert.equal(h.aiCalls.length,1);
+  const briefing=h.aiCalls[0].options.body.briefing;
+  assert.match(briefing,/Consultor \[[^\n]+\]: 🎬 Vídeo enviado/);
+  assert.match(briefing,/Cliente \[[^\n]+\]: 🎬 Vídeo recebido/);
+});
+
 test('trocar de conversa cancela os dois downloads que bloqueiam a mídia do próximo contato',async()=>{
   const pending=[];
   const success={ok:true,blob:async()=>({size:64,type:'video/mp4'})};

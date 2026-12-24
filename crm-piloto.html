@@ -1244,7 +1244,7 @@
   </main>
   <dialog id="media-image-dialog" class="media-image-dialog" aria-label="Foto ampliada">
     <form method="dialog"><button type="submit" autofocus>Fechar</button></form>
-    <img alt="Imagem recebida">
+    <img alt="Imagem ampliada">
   </dialog>
   <script src="/assets/crm-checklist.js?v=copiloto-fase1"></script>
   <script src="/assets/crm-muse.js?v=1"></script>
@@ -3324,7 +3324,7 @@ function createMediaElement(kind,url,type){
   if(kind==='image'||kind==='sticker'){
     const img=document.createElement('img');
     img.src=url;
-    img.alt=kind==='image'?'Imagem recebida':'Figurinha recebida';
+    img.alt=kind==='image'?'Imagem':'Figurinha';
     img.className='media-preview';
     img.loading='eager';
     if(kind==='sticker')return img;
@@ -3389,7 +3389,7 @@ function renderMessage(row){
     button.onclick=()=>viewMedia(row.id,kind,button,div,generation,leadId);
     div.append(button);
     if(kind==='video'){
-      button.textContent='Abrir vídeo recebido';
+      button.textContent='Abrir vídeo';
       let started=false;
       const load=()=>{
         if(started||button.hidden||!button.isConnected)return;
@@ -3944,7 +3944,7 @@ async function refreshMessages(lead,manual=false){
     if(request!==messageRequest || selected!==lead.id)return;
     if(error)throw error;
     // Consulta as 200 mensagens mais recentes e exibe em ordem cronológica.
-    const MEDIA_NAMES={image:'📷 Imagem recebida',audio:'🎤 Áudio recebido',video:'🎬 Vídeo recebido',document:'📄 Documento recebido',sticker:'Figurinha recebida',location:'📍 Localização recebida',unknown:'Mensagem com formato não identificado'};
+    const MEDIA_NAMES={image:'📷 Imagem',audio:'🎤 Áudio',video:'🎬 Vídeo',document:'📄 Documento',sticker:'Figurinha',location:'📍 Localização'};
     const history=(data||[]).slice().reverse();
     if(!hasClientName(lead)){
       const suggested=findConversationName(history);
@@ -3961,8 +3961,13 @@ async function refreshMessages(lead,manual=false){
   renderConversationReturn(lead);
     el('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
     const rows=history.map(m=>{
+      const name=MEDIA_NAMES[m.kind];
+      const direction=m.direction==='saida'?'enviad':'recebid';
+      const ending=['image','sticker','location'].includes(m.kind)?'a':'o';
+      const mediaLabel=name?name+' '+direction+ending:
+        m.kind==='unknown'?'Mensagem com formato não identificado':'Mensagem '+m.kind;
       const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
-        (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
+        mediaLabel+
         (m.media_name?' • '+m.media_name:'')+
         (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
       const timestamp=Date.parse(m.event_at);
