@@ -606,6 +606,7 @@ const labels={
   perdido:'Venda perdida'
 };
 let consultants=[],leads=[],view='overview',selectedLead=null,partial=false,requestCounter=0;
+let masterSessionVersion=0;
 const mediaUrls=new Map();
 const musePanel=window.CrmMuse?.createPanel({container:$('muse-qualification'),getToken:sessionToken});
 window.CrmMobile?.init({getToken:sessionToken});
@@ -893,6 +894,7 @@ function renderThiagoBuilderAll(){
   }));
 }
 async function loadBuilderProspecting(){
+  const sessionVersion=masterSessionVersion;
   if(!builderOpenWired){builderOpenWired=true;$('master-builder-open')?.addEventListener('click',()=>setView('thiago-builders'));}
   renderThiagoBuilderAll();
   const status=$('master-builder-progress');
@@ -901,6 +903,7 @@ async function loadBuilderProspecting(){
   if(viewStatus)viewStatus.textContent='Carregando…';
   try{
     const result=await api('/api/crm-master?view=builders');
+    if(sessionVersion!==masterSessionVersion)return;
     const contacts=result.contacts||[];
     const progress=contacts.length+' de 5 construtoras distintas · Semana de segunda a domingo, horário de Umuarama.';
     status.textContent=progress;
@@ -913,7 +916,11 @@ async function loadBuilderProspecting(){
       if(lead){entry.type='button';entry.onclick=()=>selectLead(lead);}
       return entry;
     }));
-  }catch(error){status.textContent=error.message;if(viewStatus)viewStatus.textContent=error.message;}
+  }catch(error){
+    if(sessionVersion!==masterSessionVersion)return;
+    status.textContent=error.message;
+    if(viewStatus)viewStatus.textContent=error.message;
+  }
 }
 function fillTable(id,rows){$(''+id).replaceChildren(...rows)}
 function td(text){return node('td',text)}
@@ -1048,8 +1055,9 @@ async function loadDailySummaries(){
     if(request!==dailySummariesRequest)return;
     renderDailySummaries(result);
     void loadCopilotScores();
-  }catch{
+  }catch(error){
     if(request!==dailySummariesRequest)return;
+    if(showMasterAccessError(error))return;
     $('dsm-status').textContent='Falha ao consultar os resumos diários. Clique em Atualizar para tentar novamente.';
   }
 }
@@ -1073,8 +1081,9 @@ async function loadCopilotScores(){
       tbody.append(tr);
     }
     table.append(tbody);box.append(table);
-  }catch{
+  }catch(error){
     if(request!==copilotScoresRequest)return;
+    if(showMasterAccessError(error))return;
     $('csm-status').textContent='Falha ao consultar as notas do Copiloto. Clique em Atualizar para tentar novamente.';
   }
 }
@@ -1913,6 +1922,17 @@ function hasRecentReply(lead,now){
   return lead.crm_last_message_direction==='saida'&&age>=0&&age<=5*60*1000;
 }
 function renderConversations(){
+  const owner=$('conversation-filter').value;
+  const current=selectedLead&&leads.find(lead=>lead.id===selectedLead);
+  if(selectedLead&&(!current||(owner&&current.owner_consultant_id!==owner)))clearMasterConversation();
+  else if(current&&activeConversation?.lead.id===current.id&&activeConversation.lead!==current){
+    const previous=activeConversation.lead;
+    activeConversation.lead=current;
+    renderConversationDetails(current);
+    if(activeConversation.history&&(current.stage!==previous.stage||current.source!==previous.source)){
+      renderConversationReview(current,activeConversation.history);
+    }
+  }
   renderConversationTeam();
   const matches=filtered();$('conversation-count').textContent=matches.length;
   const now=Date.now();
@@ -1931,16 +1951,50 @@ function renderConversations(){
   $('conversation-list').replaceChildren(...(nodes.length?nodes:[node('p','Nenhum contato encontrado.','empty')]));
 }
 let activeConversation=null;
-async function selectLead(lead){
+function pauseMasterMedia(container=$('messages')){
+  container.querySelectorAll('audio,video').forEach(player=>player.pause());
+}
+function clearMasterConversation(){
+  selectedLead=null;activeConversation=null;requestCounter++;
   musePanel?.reset();
-  for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
-  selectedLead=lead.id;setView('conversations');renderConversations();
+  const messages=$('messages');
+  pauseMasterMedia(messages);
+  for(const url of mediaUrls.values())URL.revokeObjectURL(url);
+  mediaUrls.clear();
+  messages.replaceChildren();
+  $('conversation-title').textContent='Histórico do cliente';
+  $('conversation-meta').textContent='Selecione uma conversa para acompanhar o atendimento.';
+  $('crm-checklist-panel').hidden=true;
+  $('crm-checklist').replaceChildren();
+  $('crm-review-summary').textContent='';
+  $('conversation-next-contact').hidden=true;
+  $('conversation-next-contact').replaceChildren();
+  $('conversation-live').hidden=true;
+}
+function renderConversationDetails(lead){
   $('conversation-title').textContent=clientName(lead);
   $('conversation-meta').textContent=consultantName(lead.owner_consultant_id)+' · '+(lead.phone||'Sem telefone')+' · '+(labels[lead.stage]||'Novo contato')+(lead.source==='muse'?' · Qualificado pela Muse':'')+(lead.is_builder?' · Construtora':'');
   renderCrmReturnStatus($('conversation-next-contact'),lead);
+}
+function renderConversationReview(lead,history){
+  renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage,masterCopilotConfig||undefined);
+  $('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
+}
+async function selectLead(lead){
+  musePanel?.reset();
+  pauseMasterMedia();
+  for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
+  const filter=$('conversation-filter');
+  if(filter.value&&filter.value!==lead.owner_consultant_id)filter.value=lead.owner_consultant_id||'';
+  const stage=$('conversation-stage');
+  if(stage.value&&stage.value!==lead.stage)stage.value='';
+  const search=$('search');
+  if(search.value&&!filtered().some(contact=>contact.id===lead.id))search.value='';
+  selectedLead=lead.id;setView('conversations');renderConversations();
+  renderConversationDetails(lead);
   $('messages').replaceChildren(node('p','Carregando histórico...','empty'));
   $('crm-checklist-panel').hidden=true;
-  const conversation={lead,req:++requestCounter,pending:false,historyKey:null,nodes:new Map()};
+  const conversation={lead,req:++requestCounter,pending:false,history:null,historyKey:null,nodes:new Map()};
   activeConversation=conversation;
   $('conversation-live').hidden=false;
   $('conversation-live').textContent='Consultando mensagens…';
@@ -1949,11 +2003,13 @@ async function selectLead(lead){
 async function refreshConversation(conversation){
   if(conversation.pending)return;
   conversation.pending=true;
-  const {lead,req}=conversation;
-  if(selectedLead===lead.id&&view==='conversations')void musePanel?.load(lead);
+  const {id}=conversation.lead;
+  const {req}=conversation;
+  if(selectedLead===id&&view==='conversations')void musePanel?.load(conversation.lead);
   try{
-    const result=await api('/api/crm-master?view=messages&lead_id='+encodeURIComponent(lead.id));
-    if(req!==requestCounter||selectedLead!==lead.id)return;
+    const result=await api('/api/crm-master?view=messages&lead_id='+encodeURIComponent(id));
+    if(req!==requestCounter||selectedLead!==id)return;
+    const {lead}=conversation;
     const history=result.messages||[];
     $('conversation-live').textContent='Atualização automática a cada 15 s · última consulta às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'});
     const historyKey=JSON.stringify(history);
@@ -1970,8 +2026,7 @@ async function refreshConversation(conversation){
     const messages=$('messages');
     const atBottom=conversation.historyKey===null||messages.scrollHeight-messages.scrollTop-messages.clientHeight<40;
     const nextNodes=new Map();
-    renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage,masterCopilotConfig||undefined);
-    $('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
+    renderConversationReview(lead,history);
     const nodes=history.map(m=>{
       const key=JSON.stringify(m);
       const previous=conversation.nodes.get(key);
@@ -1992,15 +2047,21 @@ async function refreshConversation(conversation){
     });
     const wanted=nodes.length?nodes:[node('p',lead.source==='muse'?'Qualificação recebida da Muse. O histórico do canal ainda não está conectado.':'Nenhuma mensagem registrada.','empty')];
     const retained=new Set(wanted);
-    for(const child of [...messages.children])if(!retained.has(child))child.remove();
+    for(const child of [...messages.children]){
+      if(retained.has(child))continue;
+      pauseMasterMedia(child);
+      child.remove();
+    }
     wanted.forEach((child,index)=>{
       if(messages.children[index]!==child)messages.insertBefore(child,messages.children[index]||null);
     });
     if(atBottom)messages.scrollTop=messages.scrollHeight;
     conversation.nodes=nextNodes;
+    conversation.history=history;
     conversation.historyKey=historyKey;
   }catch(e){
     if(req!==requestCounter)return;
+    if(showMasterAccessError(e))return;
     $('conversation-live').textContent='Falha na atualização. Nova tentativa em até 15 s.';
     if(conversation.historyKey===null)$('messages').replaceChildren(node('p',e.message,'empty'));
   }finally{conversation.pending=false}
@@ -2019,20 +2080,51 @@ function populateFilters(){
     sel.value=consultants.some(c=>c.id===prev)?prev:'';
   }
 }
+function clearMasterSession(){
+  masterSessionVersion++;
+  dayExecutionRequest++;
+  dailySummariesRequest++;
+  copilotScoresRequest++;
+  $('master-data').hidden=$('nav').hidden=true;
+  $('refresh').disabled=false;
+  accessPanel?.reset();
+  clearMasterConversation();
+  consultants=[];leads=[];partial=false;
+  monthlyGoals=[];goalsLoaded=false;
+  resetGoalForm();
+  for(const id of ['dsm-days','csm-list','goals-rows','overview-goals','goal-consultant'])$(id).replaceChildren();
+  for(const id of ['dsm-status','csm-status','goals-status'])$(id).textContent='Aguardando consulta.';
+  conversationNames.clear();
+  $('search').value=$('conversation-stage').value='';
+  dayExecutionRecords=dayExecutionDay=null;
+  dayExecutionNotice='Consultando os retornos do dia…';
+  dayFolder='todos';
+  $('master-builder-list').replaceChildren();
+  $('master-builder-progress').textContent='Aguardando consulta.';
+  globalContact=null;globalLabel='';
+  $('global-group').value='todos';
+  $('global-clear').hidden=$('global-nav').hidden=$('global-listings-nav').hidden=true;
+  clearGlobalActivity();resetListings();
+  setView('overview');
+  populateFilters();renderSummary();renderConversations();renderTeamDay();renderCalendar();
+}
+function showMasterAccessError(error){
+  if(error?.status!==401&&error?.status!==403)return false;
+  clearMasterSession();
+  $('status').textContent=error.message;
+  $('master-login').hidden=error.status!==401;
+  return true;
+}
 async function load(){
   if($('refresh').disabled)return;
+  const sessionVersion=masterSessionVersion;
   $('refresh').disabled=true;$('status').textContent='Atualizando dados da equipe...';
   $('master-login').hidden=true;
   try{
     const data=await api('/api/crm-master?view=summary');
+    if(sessionVersion!==masterSessionVersion)return;
     if(!Array.isArray(data?.consultants)||!Array.isArray(data.leads))throw new Error('O CRM não recebeu o resumo da equipe. Toque em Atualizar para tentar novamente.');
     consultants=data.consultants;leads=data.leads.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));partial=Boolean(data.partial);
-    if(selectedLead&&!leads.some(lead=>lead.id===selectedLead)){
-      musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-      for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
-      $('conversation-title').textContent='Histórico do cliente';$('conversation-meta').textContent='Selecione uma conversa para acompanhar o atendimento.';
-      $('messages').replaceChildren();$('crm-checklist-panel').hidden=true;$('conversation-next-contact').hidden=true;$('conversation-live').hidden=true;
-    }
     $('global-nav').hidden=$('global-listings-nav').hidden=data.canViewGlobal!==true;
     if((view==='global'||view==='global-listings')&&$('global-nav').hidden){clearGlobalActivity();resetListings();setView('overview')}
     populateFilters();renderSummary();renderConversations();void loadMonthlyGoals();
@@ -2045,17 +2137,9 @@ async function load(){
     openGlobalOnEntry=false;
     $('status').textContent=consultants.length+' consultor(es) cadastrado(s) · '+businessLeads().length+' lead(s) · atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'})+(partial?' · relatório parcial: limite da consulta':'');
   }catch(e){
-    if(e.status===401||e.status===403){
-      accessPanel?.reset();
-      musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-      for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
-      $('master-data').hidden=true;$('nav').hidden=true;
-      globalRequest++;$('global-nav').hidden=$('global-listings-nav').hidden=true;clearGlobalActivity();resetListings();
-      if(view==='global'||view==='global-listings')setView('overview');
-    }
-    $('status').textContent=e.message;
-    $('master-login').hidden=e.status!==401;
-  }finally{$('refresh').disabled=false}
+    if(sessionVersion!==masterSessionVersion)return;
+    if(!showMasterAccessError(e))$('status').textContent=e.message;
+  }finally{if(sessionVersion===masterSessionVersion)$('refresh').disabled=false}
 }
 
 // ===== Metas mensais e diárias (M3) — tabela crm_monthly_goals =====
@@ -2144,11 +2228,17 @@ function renderGoalsTable(){
   tbody.replaceChildren(...rows);
 }
 async function loadMonthlyGoals(){
+  const sessionVersion=masterSessionVersion;
   try{
     const {data,error}=await sb.from('crm_monthly_goals').select('*').order('reference_month',{ascending:false});
+    if(sessionVersion!==masterSessionVersion)return;
     if(error)throw error;
     monthlyGoals=data||[];goalsLoaded=true;
-  }catch{goalsLoaded=true;monthlyGoals=[];const st=$('goals-status');if(st)st.textContent='Não foi possível consultar as metas agora.';}
+  }catch{
+    if(sessionVersion!==masterSessionVersion)return;
+    goalsLoaded=true;monthlyGoals=[];
+    const st=$('goals-status');if(st)st.textContent='Não foi possível consultar as metas agora.';
+  }
   renderGoalsTable();renderGoalsProgress();
 }
 function fillGoalForm(g){
@@ -2168,7 +2258,9 @@ function resetGoalForm(){
 }
 async function deleteGoal(g){
   if(!confirm('Excluir a meta de '+goalScopeLabel(g)+' · '+goalMetrics[g.metric]+' ('+goalMonthLabel(String(g.reference_month).slice(0,7))+')?'))return;
+  const sessionVersion=masterSessionVersion;
   const {error}=await sb.from('crm_monthly_goals').delete().eq('id',g.id);
+  if(sessionVersion!==masterSessionVersion)return;
   $('goal-form-status').textContent=error?'Não foi possível excluir: '+error.message:'Meta excluída.';
   if(!error){resetGoalForm();await loadMonthlyGoals()}
 }
@@ -2189,7 +2281,9 @@ $('goal-form').addEventListener('submit',async event=>{
     payload.consultant_id=c.id;payload.consultant_slug=slug;
   }else{payload.consultant_id=null;payload.consultant_slug=null}
   const id=$('goal-id').value;
+  const sessionVersion=masterSessionVersion;
   const {error}=id?await sb.from('crm_monthly_goals').update(payload).eq('id',id):await sb.from('crm_monthly_goals').insert(payload);
+  if(sessionVersion!==masterSessionVersion)return;
   if(error){$('goal-form-status').textContent='Não foi possível salvar: '+error.message;return}
   resetGoalForm();$('goal-form-status').textContent='Meta salva.';
   await loadMonthlyGoals();
@@ -2219,13 +2313,9 @@ let lastGlobalUser=null;
 sb.auth.onAuthStateChange((event,session)=>{
   const user=session?.user?.id||null;
   if(event==='SIGNED_OUT'||!user||(lastGlobalUser && lastGlobalUser!==user)){
-    accessPanel?.reset();
-    musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-    for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
-    globalRequest++;globalContact=null;globalLabel='';
-    $('global-group').value='todos';
-    $('global-nav').hidden=$('global-listings-nav').hidden=true;clearGlobalActivity();resetListings();
-    if(view==='global'||view==='global-listings')setView('overview');
+    clearMasterSession();
+    $('master-login').hidden=Boolean(user);
+    $('status').textContent=user?'Atualize para carregar a carteira da conta atual.':'Faça login na Universidade e volte a esta página.';
   }
   lastGlobalUser=user;
 });
