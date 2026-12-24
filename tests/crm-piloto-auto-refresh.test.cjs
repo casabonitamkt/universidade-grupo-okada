@@ -790,6 +790,42 @@ test('Copiloto da Zappy aguarda histórico comercial antes de gerar automaticame
   assert.equal(h.aiCalls.length,1,'a reabertura reaproveita a sugestão já gerada');
 });
 
+test('Copiloto mantém a sugestão da Zappy após eventos técnicos e descarta após texto confirmado',async()=>{
+  const h=harness();
+  h.leads[0].source='zapi';
+  h.messages['lead-1'][0].body='Achei caro para o sofá que estou procurando.';
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const suggestion=h.elements.get('suggestion-text').textContent;
+  const briefing=h.elements.get('ai-briefing').value;
+  assert.equal(h.elements.get('suggestion-copy').disabled,false);
+  assert.match(h.elements.get('ai-live-tip').textContent,/objeção de preço/);
+
+  const echo={id:'eco-late',direction:'saida',kind:'unknown',event_at:'2026-10-30T12:03:00Z'};
+  h.messages['lead-1'].push(
+    {id:'reaction',direction:'entrada',kind:'reaction',event_at:'2026-10-30T12:01:00Z'},
+    {id:'protocol',direction:'saida',kind:'protocol',event_at:'2026-10-30T12:02:00Z'},
+    echo
+  );
+  await h.intervals[0].cb();
+  await settle();
+
+  assert.equal(h.elements.get('suggestion-text').textContent,suggestion);
+  assert.equal(h.elements.get('suggestion-copy').disabled,false);
+  assert.equal(h.elements.get('ai-briefing').value,briefing);
+  assert.match(h.elements.get('ai-live-tip').textContent,/objeção de preço/);
+  assert.match(h.elements.get('messages').textContent,/Mensagem com formato não identificado/);
+  assert.equal(h.aiCalls.length,1);
+
+  Object.assign(echo,{kind:'text',body:'Enviei as opções com as medidas.'});
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(h.elements.get('suggestion-copy').disabled,true);
+  assert.match(h.elements.get('ai-briefing').value,/Enviei as opções com as medidas/);
+  assert.equal(h.aiCalls.length,1);
+});
+
 test('Copiloto da Zappy aceita contexto fornecido manualmente sem histórico sincronizado',async()=>{
   const h=harness();
   h.leads[0].source='zapi';

@@ -2496,8 +2496,12 @@ function copilotChecklistConfig(){
   if(!copilotConfig.topics)return undefined;
   return {topics:effectiveCopilotItems(copilotConfig.topics),arguments:effectiveCopilotItems(copilotConfig.arguments)};
 }
+const COPILOT_TECHNICAL_MESSAGE_KINDS=new Set(['protocol','reaction','unknown']);
+function copilotCommercialRows(){
+  return renderedMessages.filter(row=>!COPILOT_TECHNICAL_MESSAGE_KINDS.has(row.kind));
+}
 function copilotHistoryRows(){
-  return renderedMessages.map(row=>({id:row.id,direction:row.direction,kind:row.mediaKind?'media':'text',body:row.content}));
+  return copilotCommercialRows().map(row=>({id:row.id,direction:row.direction,kind:row.mediaKind?'media':'text',body:row.content}));
 }
 async function loadCopilotConfig(){
   try{
@@ -2539,7 +2543,7 @@ async function markCopilotOutcome(log,outcome){
 // (copilotCollectionStateLines) e para a varredura exibida no painel
 // (renderCopilotScan) — os dois nunca divergem sobre o que já foi coletado.
 function copilotCollectionFacts(){
-  const incoming=renderedMessages.filter(row=>row.direction==='entrada');
+  const incoming=copilotCommercialRows().filter(row=>row.direction==='entrada');
   const incomingText=incoming.map(row=>row.content||'').join('\n');
   const normalized=incomingText.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
   const attachments=[];
@@ -2608,13 +2612,14 @@ function buildCopilotBriefing(lead){
       +'; resumo do pré-atendimento: '+redactCrmContext(qualification.qualification_summary||'não informado').slice(0,400));
   }
   lines.push(...copilotCollectionStateLines());
+  const history=copilotCommercialRows();
   const messages=[];
-  for(const row of renderedMessages.slice(-12)){
+  for(const row of history.slice(-12)){
     const date=Date.parse(row.eventAt);
     const sentAt=Number.isFinite(date)?' ['+messageClock.format(date)+']':'';
     messages.push((row.direction==='saida'?'Consultor':'Cliente')+sentAt+': '+redactCrmContext(row.content||'').slice(0,240));
   }
-  if(!renderedMessages.length)lines.push('Histórico ainda não carregado; não suponha conversas anteriores.');
+  if(!history.length)lines.push('Histórico ainda não carregado; não suponha conversas anteriores.');
   lines.unshift('Forneça uma próxima ação e uma única mensagem curta para revisão humana. Nunca envie automaticamente.');
   while(messages.length&&lines.concat(messages).join('\n').length>4000)messages.shift();
   return lines.concat(messages).join('\n');
@@ -2624,7 +2629,7 @@ function canUseSuggestion(){
     copilotLastContext===getCopilotContext() && copilotLastHistory===getCopilotHistory();
 }
 function getCopilotHistory(){
-  return JSON.stringify(renderedMessages.slice(-12).map(row=>[row.id,row.direction,row.content,row.eventAt]));
+  return JSON.stringify(copilotCommercialRows().slice(-12).map(row=>[row.id,row.direction,row.content,row.eventAt]));
 }
 function discardOutdatedSuggestion(){
   void markCopilotOutcome(copilotSuggestionLog,'descartada');
@@ -2707,14 +2712,15 @@ function showCopilotEvidence(leadId,messageId){
 }
 function updateLiveTip(lead){
   const tip=el('ai-live-tip');
-  const latest=renderedMessages.at(-1);
+  const history=copilotCommercialRows();
+  const latest=history.at(-1);
   const incoming=latest?.direction==='entrada'&&!latest.mediaKind
     ? latest.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
     : '';
   const price=/(?:achei caro|mais barato|fora do (?:meu )?orcamento|preco alto)/.test(incoming);
   const distanceConcern=/\b(?:receio|medo|insegur\w*|confi\w*)\b/.test(incoming)&&
     /\b(?:outra cidade|de longe|distancia|longe)\b/.test(incoming);
-  const customerHistory=renderedMessages.filter(row=>row.direction==='entrada'&&!row.mediaKind)
+  const customerHistory=history.filter(row=>row.direction==='entrada'&&!row.mediaKind)
     .map(row=>row.content.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()).join('\n');
   const earlyStage=['novo','em_atendimento','levantamento'].includes(lead?.stage);
   const specificPiece=/\b(?:sofa|mesa|poltrona|cadeira|estofado|aparador)\b/.test(customerHistory);
@@ -2759,7 +2765,7 @@ function updateLiveTip(lead){
     reminder.textContent='Próximo passo na agenda: '+lead.next_contact_action.trim()+' · '+lead.next_contact_on.split('-').reverse().join('/');
     return;
   }
-  const outgoing=renderedMessages.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
+  const outgoing=history.slice(-12).filter(row=>row.direction==='saida'&&!row.mediaKind);
   const date=/\b(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])(?:[/.-]\d{2,4})?\b|\b(?:amanha|segunda-feira|terca-feira|quarta-feira|quinta-feira|sexta-feira|sabado|domingo)\b/;
   const weekday=/\b(?:segunda|terca|quarta|quinta|sexta)\b(?=\s*(?:[.!?,;](?:\s|$)|$)|\s+(?:a tarde|a noite|de manha|as \d))/;
   const hasReturnDate=body=>date.test(body)||weekday.test(body);
@@ -2838,7 +2844,6 @@ const COPILOT_CLOSING_LOCK_NOTES={
 };
 const COPILOT_CLOSING_RUNNING='Analisando o atendimento…';
 const copilotClosingInFlight=new Set();
-const COPILOT_TECHNICAL_MESSAGE_KINDS=new Set(['protocol','reaction','unknown']);
 function hasCopilotCommercialHistory(){
   return renderedMessages.some(row=>!COPILOT_TECHNICAL_MESSAGE_KINDS.has(row.kind));
 }
@@ -3088,8 +3093,8 @@ function renderCopilotScan(lead){
   }
   if(lead.next_contact_on&&lead.next_contact_action&&!['ganho','perdido'].includes(lead.stage))
     context.append(node('p','Retorno registrado: '+lead.next_contact_on.split('-').reverse().join('/')+' · '+lead.next_contact_action));
-  const latest=renderedMessages.at(-1);
-  if(!renderedMessages.length){
+  const latest=copilotCommercialRows().at(-1);
+  if(!latest){
     state.append(node('p',lead.source==='muse'
       ?'O histórico deste canal ainda não está conectado ao CRM; a varredura usa os dados do pré-atendimento.'
       :'Histórico ainda não carregado nesta conversa.'));
@@ -3133,8 +3138,7 @@ async function onConversationSettled(lead,manual){
 function copilotResponseTiming(){
   const gaps=[];
   let pendingSince=null;
-  for(const row of renderedMessages){
-    if(COPILOT_TECHNICAL_MESSAGE_KINDS.has(row.kind))continue;
+  for(const row of copilotCommercialRows()){
     const at=Date.parse(row.eventAt);
     if(!Number.isFinite(at))continue;
     if(row.direction==='entrada'){if(pendingSince===null)pendingSince=at;}
