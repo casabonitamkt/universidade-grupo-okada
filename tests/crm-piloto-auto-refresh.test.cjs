@@ -815,6 +815,36 @@ test('preserva o vídeo que permanece no histórico ao chegar a mensagem 201',as
   assert.equal(h.mediaCalls.length,downloads);
 });
 
+test('preserva o vídeo quando o eco da Zappy completa o texto em outro cartão',async()=>{
+  const h=harness();
+  const echo={id:'eco-ficticio',direction:'saida',kind:'unknown',event_at:'2026-10-30T12:02:00Z'};
+  h.messages['lead-1']=[
+    {id:'video-atual',direction:'entrada',kind:'video',event_at:'2026-10-30T12:01:00Z'},
+    echo
+  ];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+
+  const thread=h.elements.get('messages');
+  const video=thread.querySelector('video');
+  assert.ok(video);
+  assert.match(thread.textContent,/Mensagem com formato não identificado/);
+  let pauses=0;
+  video.pause=()=>{pauses++};
+  const downloads=h.mediaCalls.length;
+
+  Object.assign(echo,{kind:'text',body:'Texto fictício confirmado pelo aplicativo.'});
+  await h.intervals[0].cb();
+  await settle();
+
+  assert.match(thread.textContent,/Texto fictício confirmado pelo aplicativo/);
+  assert.doesNotMatch(thread.textContent,/Mensagem com formato não identificado/);
+  assert.equal(thread.querySelector('video'),video,'Completar o eco deve preservar o player existente.');
+  assert.equal(pauses,0);
+  assert.equal(h.mediaCalls.length,downloads);
+});
+
 test('atualização restaura a mídia quando a consulta volta com o mesmo histórico',async()=>{
   let historyUnavailable=false;
   const h=harness({beforeMessageRead:()=>{

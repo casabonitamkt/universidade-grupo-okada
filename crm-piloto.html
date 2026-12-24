@@ -3998,7 +3998,8 @@ async function refreshMessages(lead,manual=false){
         kept.every((old,i)=>{
           const row=rows[i];
           if(row.id!==old.id||row.mediaKind!==old.mediaKind)return false;
-          return row.text===old.text||(row.mediaKind==='video'&&row.direction===old.direction&&row.time===old.time);
+          const canUpdateContent=!row.mediaKind||row.mediaKind==='video';
+          return row.text===old.text||(canUpdateContent&&row.direction===old.direction&&row.time===old.time);
         });
       if(canKeepCards){
         for(let i=0;i<firstKept;i++){
