@@ -1228,6 +1228,39 @@ test('atendidos hoje mantém o envio e Meu Dia deixa a nova resposta em aberto',
   assert.equal(query.embeddedLimits.latest_outgoing,1);
 });
 
+test('Meu Dia usa a mensagem comercial para manter o tempo e a ordem das pendências',async()=>{
+  const h=harness();
+  const now=Date.now();
+  const before=minutes=>new Date(now-minutes*60000).toISOString();
+  const waiting={id:'waiting',display_name:'Cliente esperando há mais tempo',stage:'negociacao',source:'zapi',
+    last_message_at:before(38),commercial_message:[{direction:'entrada',event_at:before(38)}]};
+  const recent={id:'recent',display_name:'Cliente esperando há menos tempo',stage:'negociacao',source:'zapi',
+    last_message_at:before(12),commercial_message:[{direction:'entrada',event_at:before(12)}]};
+  const proposal={id:'proposal',display_name:'Proposta já atrasada',stage:'proposta',source:'zapi',
+    last_message_at:before(49*60),commercial_message:[{direction:'saida',event_at:before(49*60)}]};
+  h.leads.splice(0,h.leads.length,waiting,recent,proposal);
+  await settle();
+  const today=h.elements.get('day-col-today');
+  const late=h.elements.get('day-col-late');
+  assert.deepEqual(today.children.map(card=>card.children[0].textContent),[waiting.display_name,recent.display_name]);
+  assert.match(today.children[0].textContent,/esperando há 38 min/);
+  assert.match(late.textContent,/Proposta já atrasada.*Proposta sem resposta há 2 d/);
+
+  waiting.last_message_at=proposal.last_message_at=before(1);
+  await h.intervals[0].cb();
+  await settle();
+  assert.deepEqual(today.children.map(card=>card.children[0].textContent),[waiting.display_name,recent.display_name]);
+  assert.match(today.children[0].textContent,/esperando há 38 min/);
+  assert.match(late.textContent,/Proposta já atrasada.*Proposta sem resposta há 2 d/);
+
+  waiting.last_message_at=before(2);
+  waiting.commercial_message=[{direction:'entrada',event_at:waiting.last_message_at}];
+  await h.intervals[0].cb();
+  await settle();
+  assert.deepEqual(today.children.map(card=>card.children[0].textContent),[recent.display_name,waiting.display_name]);
+  assert.match(today.children[1].textContent,/esperando há 2 min/);
+});
+
 test('fila de amanhã mostra somente os retornos do próximo dia em Umuarama',async()=>{
   const h=harness();
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());

@@ -1431,8 +1431,9 @@ function leadsAttendedOn(today){
     return Number.isFinite(sent)&&localDate.format(sent)===today;
   });
 }
+const dayActivity=lead=>commercialMessageAt(lead)||leadActivity(lead);
 function dayBucketFor(lead,today,now){
-  const activity=leadActivity(lead);
+  const activity=dayActivity(lead);
   const idleMs=activity?now-Date.parse(activity):null;
   const nextStep=lead.next_contact_action||FOLLOWUP_ACTIONS[lead.stage]||FOLLOWUP_ACTIONS.em_atendimento;
   if(lead.next_contact_on&&lead.next_contact_on<today){
@@ -1669,6 +1670,10 @@ function renderDayStart(today){
   const done=attended.filter(lead=>lead.crm_last_message_direction!=='entrada'||
     ['ganho','perdido'].includes(lead.stage)).length;
   const percent=total?Math.round(done/total*100):100;
+  buckets.late.sort((a,b)=>String(a.sort).localeCompare(String(b.sort))||
+    Date.parse(dayActivity(a.lead)||a.lead.created_at||'')-Date.parse(dayActivity(b.lead)||b.lead.created_at||''));
+  buckets.today.sort((a,b)=>Date.parse(dayActivity(a.lead)||'')-Date.parse(dayActivity(b.lead)||''));
+  buckets.next.sort((a,b)=>String(a.sort||'9999').localeCompare(String(b.sort||'9999')));
   const signature=JSON.stringify([today,greeting,percent,done,total,dayUploadsState,
     ...['late','today','next'].map(key=>buckets[key].map(item=>[item.lead.id,item.reason,item.overdue]))]);
   if(signature===dayStartSignature)return;
@@ -1703,14 +1708,9 @@ function renderDayStart(today){
     });
     return button;
   };
-  const sorters={
-    late:(a,b)=>String(a.sort).localeCompare(String(b.sort))||(Date.parse(a.lead.last_message_at||a.lead.created_at||'')-Date.parse(b.lead.last_message_at||b.lead.created_at||'')),
-    today:(a,b)=>Date.parse(a.lead.last_message_at||'')-Date.parse(b.lead.last_message_at||''),
-    next:(a,b)=>String(a.sort||'9999').localeCompare(String(b.sort||'9999'))
-  };
   const empties={late:'Nada atrasado. Bom sinal.',today:'Nada para hoje por aqui.',next:'Nenhuma próxima pendência.'};
   for(const key of ['late','today','next']){
-    const items=buckets[key].sort(sorters[key]);
+    const items=buckets[key];
     el('day-count-'+key).textContent='· '+items.length;
     const empty=node('p',empties[key]);empty.className='day-empty';
     el('day-col-'+key).replaceChildren(...(items.length?items.map(renderCard):[empty]));
