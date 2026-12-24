@@ -2972,7 +2972,7 @@ async function generateCopilotSuggestion(origin){
   if(!lead)return;
   const leadId=selected,request=++copilotGeneration;
   const briefing=getCopilotContext();
-  const lastMessage=renderedMessages.at(-1);
+  const lastCommercialMessage=copilotCommercialRows().at(-1);
   const history=getCopilotHistory();
   const checkSuggestionRequest=()=>{
     if(request!==copilotGeneration||selected!==leadId)return false;
@@ -2991,7 +2991,7 @@ async function generateCopilotSuggestion(origin){
     if(!checkSuggestionRequest())return;
     if(sessionError||!session?.access_token)throw new Error('Sessão expirada. Entre novamente na Universidade.');
     // A função exige JWT. O texto foi preparado sem nome, telefone ou identificador do lead.
-    const guidance=followUpGuidance(new Date(),lastMessage?.eventAt);
+    const guidance=followUpGuidance(new Date(),lastCommercialMessage?.eventAt);
     const {data,error}=await sb.functions.invoke('crm-copiloto',{
       body:{briefing:guidance+'\n\n'+briefing.slice(0,4500-guidance.length-2)}
     });

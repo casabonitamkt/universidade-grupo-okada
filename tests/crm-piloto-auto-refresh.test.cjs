@@ -826,6 +826,35 @@ test('Copiloto mantém a sugestão da Zappy após eventos técnicos e descarta a
   assert.equal(h.aiCalls.length,1);
 });
 
+test('Copiloto calcula o intervalo de retomada pela última mensagem comercial',async()=>{
+  const h=harness();
+  const now=Date.now();
+  const recent=new Date(now-5*60000).toISOString();
+  h.leads[0].source='zapi';
+  h.messages['lead-1'][0].event_at=new Date(now-36*3600000).toISOString();
+  const echo={id:'eco-recente',direction:'saida',kind:'unknown',event_at:recent,body:''};
+  h.messages['lead-1'].push({id:'protocol-recente',direction:'entrada',kind:'protocol',event_at:recent},echo);
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  assert.equal(h.aiCalls.length,1);
+  const interval=/Pelo histórico, a última mensagem foi há 1 dia\(s\)/;
+  assert.match(h.aiCalls[0].options.body.briefing,interval);
+
+  h.elements.get('ai-purpose').value='retomada';
+  await h.elements.get('ai-generate').listeners.click();
+  assert.equal(h.aiCalls.length,2);
+  assert.match(h.aiCalls[1].options.body.briefing,interval);
+
+  Object.assign(echo,{kind:'text',body:'Enviei as opções com as medidas.'});
+  await h.intervals[0].cb();
+  await settle();
+  await h.elements.get('ai-generate').listeners.click();
+  assert.equal(h.aiCalls.length,3);
+  assert.doesNotMatch(h.aiCalls[2].options.body.briefing,interval);
+  assert.match(h.aiCalls[2].options.body.briefing,/Enviei as opções com as medidas/);
+});
+
 test('Copiloto da Zappy aceita contexto fornecido manualmente sem histórico sincronizado',async()=>{
   const h=harness();
   h.leads[0].source='zapi';
