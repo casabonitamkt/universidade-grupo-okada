@@ -285,6 +285,44 @@ test('Master atualiza a legenda sem trocar o player e pausa somente a mídia rem
   assert.equal(caption.hidden,false);
 });
 
+test('Master mostra a direção da mídia quando chega a confirmação do eco',async()=>{
+  const start=html.indexOf('let activeConversation=null;');
+  const end=html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",start);
+  const echo={id:'eco',direction:'saida',kind:'unknown',event_at:'2026-12-24T15:20:00Z',body:''};
+  const previous={id:'entrada',direction:'entrada',kind:'video',event_at:'2026-12-24T15:10:00Z',body:''};
+  const photo={id:'foto',direction:'saida',kind:'image',event_at:'2026-12-24T15:30:00Z',body:''};
+  const history=[previous,echo,photo];
+  const thread={children:[],scrollHeight:10,scrollTop:0,clientHeight:10,
+    insertBefore(card,before){this.children.splice(before?this.children.indexOf(before):this.children.length,0,card)}};
+  const node=(tag,text,className)=>({tag,textContent:text??'',className,children:[],
+    append(...children){this.children.push(...children);},
+    querySelector(selector){return this.children.find(child=>'.'+child.className===selector)||null;},
+    querySelectorAll(){return [];},
+    remove(){thread.children.splice(thread.children.indexOf(this),1);}});
+  const refresh=new Function('thread','history','leadId','node',`
+    const $=id=>id==='messages'?thread:{};
+    const api=async()=>({messages:history});
+    const musePanel=null,view='conversations',selectedLead=leadId,requestCounter=1,masterCopilotConfig=null;
+    const hasClientName=()=>true,renderCrmChecklist=()=>{},conversationClock=new Intl.DateTimeFormat('pt-BR');
+    ${html.slice(start,end)}
+    return refreshConversation;
+  `)(thread,history,LEAD,node);
+  const conversation={lead:{id:LEAD},req:1,pending:false,historyKey:null,nodes:new Map()};
+  const labels=()=>thread.children.map(card=>card.querySelector('.media')?.textContent);
+  await refresh(conversation);
+  assert.match(labels()[0],/Vídeo recebido/);
+  assert.match(labels()[2],/Foto enviada/);
+  assert.equal(labels()[1],'Mensagem com formato não identificado');
+  assert.equal(thread.children[1].querySelector('.media-open'),null);
+
+  Object.assign(echo,{kind:'video',media_name:'arquivo-ficticio.mp4',body:'Legenda confirmada'});
+  await refresh(conversation);
+  assert.equal(thread.children.length,3);
+  assert.match(labels()[1],/Vídeo enviado · arquivo-ficticio.mp4/);
+  assert.equal(thread.children[1].querySelector('.media-caption').textContent,'Legenda confirmada');
+  assert.equal(thread.children[1].querySelector('.media-open').textContent,'Abrir mídia');
+});
+
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
   const h=harness(BRUNO,'global',undefined,rows);

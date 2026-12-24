@@ -669,7 +669,7 @@ function masterMediaElement(kind,url,type){
   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
   const wrapper=node('div');
   if(kind==='image'||kind==='sticker'){
-    const img=node('img');img.src=url;img.alt='Mídia recebida';img.className='media-preview';img.loading='lazy';
+    const img=node('img');img.src=url;img.alt=kind==='image'?'Foto':'Figurinha';img.className='media-preview';img.loading='lazy';
     wrapper.append(img);
   }
   if(kind==='audio'||kind==='video'){
@@ -2000,6 +2000,7 @@ async function refreshConversation(conversation){
     const nextNodes=new Map();
     renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage,masterCopilotConfig||undefined);
     $('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
+    const mediaNames=new Map([['image','📷 Foto'],['audio','🎤 Áudio'],['video','🎬 Vídeo'],['sticker','Figurinha'],['document','📎 Documento']]);
     const nodes=history.map(m=>{
       // A legenda pode chegar em um segundo evento sem alterar o arquivo.
       const key=JSON.stringify(m.kind==='text'?m:{...m,body:undefined});
@@ -2017,11 +2018,16 @@ async function refreshConversation(conversation){
       b.append(node('small',(m.direction==='saida'?'Consultor':'Cliente')+' · '+(Number.isFinite(Date.parse(m.event_at))?conversationClock.format(Date.parse(m.event_at)):'Horário indisponível')));
       if(m.kind==='text')b.append(node('div',m.body||'Mensagem sem texto'));
       else{
-        b.append(node('div',(m.kind==='image'?'📷 Foto':m.kind==='audio'?'🎤 Áudio':m.kind==='video'?'🎬 Vídeo':m.kind==='sticker'?'Figurinha':'📎 '+(m.kind||'Arquivo'))+' recebido'+(m.media_name?' · '+m.media_name:''),'media'));
+        const name=mediaNames.get(m.kind);
+        const direction=m.direction==='saida'?'enviad':'recebid';
+        const ending=['image','sticker'].includes(m.kind)?'a':'o';
+        const label=name?name+' '+direction+ending:
+          m.kind==='unknown'||!m.kind?'Mensagem com formato não identificado':'Mensagem '+m.kind;
+        b.append(node('div',label+(m.media_name?' · '+m.media_name:''),'media'));
         const caption=node('div',m.body||'','media-caption');
         caption.hidden=!m.body;
         b.append(caption);
-        if(['image','audio','video','document','sticker'].includes(m.kind)){
+        if(name){
           const open=node('button','Abrir mídia','media-open');open.type='button';
           open.onclick=()=>openMasterMedia(m.id,m.kind,open,b,lead.id,req);b.append(open);
         }
