@@ -140,6 +140,7 @@ select,input{background:#FFFFFF;color:var(--text);border:1px solid var(--line-st
 audio.media-preview{width:min(100%,380px);height:48px}
 video.media-preview{width:min(100%,580px)}
 .media-link{display:inline-block;margin:7px 0;color:#273328;text-decoration:underline}
+.media-preview[hidden],.media-link[hidden]{display:none}
 .media-pdf-preview{display:block;width:min(100%,420px);height:270px;margin:9px 0;border:0;border-radius:10px;pointer-events:none}
 .media-error{font-size:11px;color:#84400C;margin:5px 0}
 #conversation-team{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
@@ -669,8 +670,16 @@ function masterMediaElement(kind,url,type){
   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
   const wrapper=node('div');
   if(kind==='image'||kind==='sticker'){
-    const img=node('img');img.src=url;img.alt='Mídia recebida';img.className='media-preview';img.loading='lazy';
-    wrapper.append(img);
+    const img=node('img');img.alt='Mídia recebida';img.className='media-preview';img.loading='lazy';
+    const warning=node('p','A imagem não abriu na prévia. Peça ao consultor que abra o arquivo na conversa do WhatsApp.','media-error');
+    warning.hidden=true;warning.setAttribute('role','status');
+    img.addEventListener('error',()=>{
+      img.hidden=true;
+      link.hidden=true;
+      warning.hidden=false;
+    },{once:true});
+    img.src=url;
+    wrapper.append(img,warning);
   }
   if(kind==='audio'||kind==='video'){
     const media=node(kind);media.controls=true;media.preload='metadata';

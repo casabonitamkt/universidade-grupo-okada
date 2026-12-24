@@ -270,13 +270,13 @@ for(const viewer of [
  {file:'crm-piloto.html',start:'createMediaElement',end:'function renderMessage',help:/Abra o arquivo na conversa do WhatsApp/},
  {file:'crm-master.html',start:'masterMediaElement',end:'async function openMasterMedia',help:/Peça ao consultor que abra o arquivo na conversa do WhatsApp/}
 ]){
+ const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
+ const source=html.slice(html.indexOf('function '+viewer.start),html.indexOf(viewer.end));
+ const node=(tag,textContent='',className='')=>({tag,textContent,className,children:[],attributes:{},listeners:{},
+  append(...children){this.children.push(...children)},setAttribute(name,value){this.attributes[name]=value},
+  addEventListener(name,callback){this.listeners[name]=callback}});
+ const create=vm.runInNewContext(source+';'+viewer.start,{node,document:{createElement:node}});
  test(`${viewer.file} orienta pelo WhatsApp quando o navegador não reproduz a mídia baixada`,()=>{
-  const html=fs.readFileSync(path.join(__dirname,'..',viewer.file),'utf8');
-  const source=html.slice(html.indexOf('function '+viewer.start),html.indexOf(viewer.end));
-  const node=(tag,textContent='',className='')=>({tag,textContent,className,children:[],attributes:{},listeners:{},
-   append(...children){this.children.push(...children)},setAttribute(name,value){this.attributes[name]=value},
-   addEventListener(name,callback){this.listeners[name]=callback}});
-  const create=vm.runInNewContext(source+';'+viewer.start,{node,document:{createElement:node}});
   for(const kind of ['audio','video']){
    const element=create(kind,'blob:arquivo-ficticio',kind+'/mp4');
    const media=element.children.find(child=>child.tag===kind);
@@ -290,6 +290,25 @@ for(const viewer of [
    assert.match(visibleNotices()[0].textContent,viewer.help);
    assert.equal(visibleNotices()[0].attributes.role,'status');
    assert.equal(link.textContent,'Abrir arquivo em nova aba');
+  }
+ });
+ test(`${viewer.file} orienta pelo WhatsApp quando a prévia da foto ou figurinha falha após o download`,()=>{
+  for(const kind of ['image','sticker']){
+   const card=create(kind,'blob:imagem-ficticia','image/webp');
+   const descendants=element=>[element,...element.children.flatMap(descendants)];
+   const elements=descendants(card);
+   const img=elements.find(element=>element.tag==='img');
+   const controls=elements.filter(element=>element.tag==='a'||element.tag==='button');
+   const visibleNotice=()=>elements.find(element=>element.className==='media-error'&&!element.hidden);
+   assert.equal(img.src,'blob:imagem-ficticia');
+   assert.equal(visibleNotice(),undefined);
+   assert.ok(controls.every(control=>!control.hidden));
+   img.listeners.error?.();
+   assert.ok(visibleNotice(),'A imagem baixada mas inválida deve exibir a orientação.');
+   assert.match(visibleNotice().textContent,viewer.help);
+   assert.equal(visibleNotice().attributes.role,'status');
+   assert.ok(img.hidden||controls.some(control=>control.hidden&&control.children.includes(img)));
+   assert.ok(controls.every(control=>control.hidden));
   }
  });
 }
