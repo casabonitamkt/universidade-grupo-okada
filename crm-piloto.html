@@ -3528,6 +3528,10 @@ function clearInbox(){
   el('contact-tools').hidden=true;
   el('conversation-return').hidden=true;
   el('send-panel').hidden=true;
+  el('send-content').value='';
+  composerLeadId=null;
+  el('my-goals').hidden=true;
+  el('my-goals-list').replaceChildren();
   selectedLeadId=null;
   el('empty-search').hidden=true;
   renderThreadIdentity(null);
@@ -3536,6 +3540,11 @@ function clearInbox(){
   conversationNames.clear();
   renderBusinessPanels();updateSuggestion();
   resetConversationPanel();
+}
+function clearConsultantSession(hasSession){
+  clearInbox();
+  el('status').textContent=hasSession?'Carregando a carteira da sessão atual.':'Entre na Universidade com sua conta e volte a esta página.';
+  setSync(hasSession?'Consultando a sessão atual.':'Atualização automática pausada: entre na sua conta.');
 }
 function normalizeContactSearch(value){
   return String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
@@ -4265,7 +4274,11 @@ async function loadSupervision(){
     el('prospecting-nav').innerHTML='<span>⌂</span> Meus arquitetos';
     el('prospecting-nav').hidden=false;
     el('architect-portfolio').hidden=false;
-    if(crmView==='prospeccao'){await refreshArchitectPortfolio(consultant.id);await loadArchitectVisits(consultant.id);}
+    if(crmView==='prospeccao'){
+      await refreshArchitectPortfolio(consultant.id);
+      if(portfolioVersion!==architectPortfolioVersion)return;
+      await loadArchitectVisits(consultant.id);
+    }
   }
   if(portfolioVersion!==architectPortfolioVersion)return;
   const current=leads.find(lead=>lead.id===selected);
@@ -4616,16 +4629,19 @@ async function loadConsultantDemo(){
   if(crmView==='prospeccao')renderDemoArchitectPortfolio();
   setSync('Demonstração · os dados são exemplos.');
 }
-async function loadConsultantLeads(owner){
+async function loadConsultantLeads(owner,testOnly=false){
+  const sessionVersion=consultantSessionVersion;
   const pageSize=100;
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
-    const query=sb.from('crm_pilot_leads')
+    let query=sb.from('crm_pilot_leads')
       .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,attack_position,loss_reason,loss_note,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
       .eq('owner_consultant_id',owner)
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
+    if(testOnly)query=query.eq('is_test',true);
     const {data,error}=await (offset?query.range(offset,offset+pageSize-1):query.limit(pageSize));
+    if(sessionVersion!==consultantSessionVersion)return [];
     if(error)throw error;
     const rows=data||[];
     for(const row of rows)contacts.set(row.id,row);
@@ -4633,6 +4649,7 @@ async function loadConsultantLeads(owner){
   }
 }
 let prospectingRefreshPending=false;
+let consultantSessionVersion=0;
 
 // ===== Frase/dica do dia — tabela crm_daily_phrases =====
 // Rotação determinística: itens ativos ordenados por `position`; o índice
@@ -4675,9 +4692,11 @@ function myGoalCount(metric,dayOnly){
 async function loadMyGoals(userId){
   const panel=el('my-goals'),list=el('my-goals-list');
   if(!panel||!list)return;
+  const sessionVersion=consultantSessionVersion;
   try{
     const monthKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date());
     const {data,error}=await sb.from('crm_monthly_goals').select('*').eq('reference_month',monthKey+'-01');
+    if(sessionVersion!==consultantSessionVersion)return;
     if(error)throw error;
     const goals=(data||[]).filter(g=>g.scope==='loja'||g.consultant_id===userId);
     if(!goals.length){panel.hidden=true;return}
@@ -4697,7 +4716,9 @@ async function loadMyGoals(userId){
       list.append(line);
     }
     panel.hidden=false;
-  }catch{panel.hidden=true}
+  }catch{
+    if(sessionVersion===consultantSessionVersion)panel.hidden=true;
+  }
 }
 async function load(){
   if(demoMode)return;
@@ -4705,32 +4726,38 @@ async function load(){
   if(loading||document.hidden)return;
   if(navigator.onLine===false){setSync('Sem internet. Atualizaremos quando a conexão voltar.');return}
   loading=true;
+  const sessionVersion=consultantSessionVersion;
   try{
     if(isSupervision){void loadDailyPhrase();await loadSupervision();return;}
     const {data:{user},error:authError}=await sb.auth.getUser();
+    if(sessionVersion!==consultantSessionVersion)return;
     if(authError||!user){
-      clearInbox();
-      el('status').textContent='Entre na Universidade com sua conta e volte a esta página.';
-      setSync('Atualização automática pausada: entre na sua conta.');
+      clearConsultantSession(false);
       return;
     }
     // Arquiteto orçamentista (Thiago, desde 19/12/2026) não tem mais acesso
     // a clientes: a área dele é a página de frentes (construtoras/licitações).
-    // Exceção temporária (Bruno, 21/12/2026): enquanto profiles.pilot_test_until
-    // estiver no futuro, ele entra no piloto SÓ para a sessão do teste do
-    // Copiloto — e a RLS o limita aos leads de teste dele (is_test = true).
-    // Vencido o prazo, o redirecionamento volta sozinho.
+    let profile;
     try{
-      const {data:profile}=await sb.from('profiles').select('role,pilot_test_until').eq('id',user.id).single();
-      if(profile?.role==='arquiteto'){
-        const testUntil=profile.pilot_test_until?Date.parse(profile.pilot_test_until):NaN;
-        if(!(testUntil>Date.now())){window.location.replace('/arquiteto-tarefas.html');return;}
-      }
+      ({data:profile}=await sb.from('profiles').select('role,pilot_test_until').eq('id',user.id).single());
     }catch{/* se a leitura do perfil falhar, segue o fluxo normal */}
-    renderLeads(await loadConsultantLeads(user.id));
+    if(sessionVersion!==consultantSessionVersion)return;
+    if(profile?.role==='arquiteto'){
+      const testUntil=Date.parse(profile.pilot_test_until||'');
+      if(!(testUntil>Date.now())){
+        clearInbox();
+        window.location.replace('/arquiteto-tarefas.html');return;
+      }
+    }
+    // A frente de construtoras tem permissão própria e fica fora da sessão de teste.
+    const testOnly=profile?.role==='arquiteto'||(!profile?.role&&user.id===THIAGO_PROSPECTING_ID);
+    const portfolio=await loadConsultantLeads(user.id,testOnly);
+    if(sessionVersion!==consultantSessionVersion)return;
+    renderLeads(portfolio);
     void loadMyGoals(user.id);
     void loadDailyPhrase();
     if(openNotificationLead){const target=leads.find(l=>l.id===openNotificationLead);openNotificationLead=null;if(target)await openLead(target);else setSync('O lead da notificação não está mais nesta carteira.');}
+    if(sessionVersion!==consultantSessionVersion)return;
     const builderPortfolio=user.id===THIAGO_PROSPECTING_ID;
     el('prospecting-nav').hidden=false;
     el('prospecting-nav').innerHTML='<span>⌂</span> '+(builderPortfolio?'Construtoras':'Meus arquitetos');
@@ -4738,8 +4765,13 @@ async function load(){
     el('architect-portfolio').hidden=builderPortfolio;
     if(crmView==='prospeccao'){
       if(builderPortfolio)await refreshBuilderReport();
-      else{await refreshArchitectPortfolio(user.id);await loadArchitectVisits(user.id);}
+      else{
+        await refreshArchitectPortfolio(user.id);
+        if(sessionVersion!==consultantSessionVersion)return;
+        await loadArchitectVisits(user.id);
+      }
     }
+    if(sessionVersion!==consultantSessionVersion)return;
     renderBusinessPanels();
     el('status').textContent=leads.length+' contato(s) atribuído(s) à sua conta.'+(user.email?' Conta do CRM · '+user.email:'');
     if(selected){
@@ -4765,6 +4797,7 @@ async function load(){
     setSync('Atualização automática: a cada 15 segundos • Última checagem às '+
       new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   }catch(error){
+    if(sessionVersion!==consultantSessionVersion)return;
     if(isSupervision){clearArchitectPortfolio();renderDayPanelsSafe();}
     if(!leads.length)el('status').textContent='Não foi possível consultar os contatos.';
     setSync('Falha na atualização: '+error.message+'. Tentaremos novamente automaticamente.');
@@ -4888,12 +4921,19 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 window.addEventListener('focus',()=>{if(!document.hidden)load()});
 window.addEventListener('online',()=>load());
 if(isSupervision)el('back-to-master').hidden=false;
-if(isSupervision&&!demoMode){
-  let supervisionUser=null;
+if(!demoMode){
+  let sessionUser=null;
   sb.auth.onAuthStateChange?.((event,session)=>{
     const user=session?.user?.id??null;
-    if(event==='SIGNED_OUT'||(supervisionUser&&user!==supervisionUser))clearArchitectPortfolio();
-    supervisionUser=user;
+    const changed=event==='SIGNED_OUT'||(sessionUser&&user!==sessionUser);
+    sessionUser=user;
+    if(!changed)return;
+    if(isSupervision){
+      clearArchitectPortfolio();
+      return;
+    }
+    consultantSessionVersion++;
+    clearConsultantSession(Boolean(user));
   });
 }
 if(window.location?.hash==='#videos')navigateCRM('videos');
