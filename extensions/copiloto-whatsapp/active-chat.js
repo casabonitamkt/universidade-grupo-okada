@@ -378,6 +378,7 @@ function checkIncomingNotification(){
   const previous=lastNotifiedActivity;
   lastNotifiedActivity=activity;
   if(previous&&activity.lastIncomingId&&activity.lastIncomingId!==previous.lastIncomingId&&
+    !previous.previousIncomingIds.includes(activity.lastIncomingId)&&
     (activity.incoming>=previous.incoming||activity.previousIncomingIds.includes(previous.lastIncomingId))){
     chrome.runtime.sendMessage?.({type:'okada-incoming-message'})?.catch(()=>{});
   }

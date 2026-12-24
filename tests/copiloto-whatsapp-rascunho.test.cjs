@@ -120,6 +120,21 @@ test('detecta a nova entrada quando mensagens antigas saem da janela renderizada
   assert.deepEqual(notifications, ['okada-incoming-message']);
 });
 
+test('preserva a sugestão quando a rolagem amplia a janela para mensagens anteriores', () => {
+  const rows = [1,2,3,4,5].map(n => msgNode('false_5544999999999@c.us_M'+n, { text: 'Mensagem fictícia '+n }));
+  const nodes = rows.slice(2);
+  const { api, notifications } = loadActiveChat(nodes);
+  const { activityHasNewIncoming } = loadGuards();
+  const before = api.readConversationActivity();
+
+  nodes.splice(0, nodes.length, ...rows.slice(0,4));
+  const after = api.readConversationActivity();
+  assert.equal(after.incoming, 4);
+  assert.equal(activityHasNewIncoming(before, after), false, 'Uma entrada já visível antes da última não é nova, mesmo com mais bolhas na tela');
+  api.checkIncomingNotification();
+  assert.deepEqual(notifications, []);
+});
+
 test('visible messages keep direction, kind and caption; quoted inner nodes are skipped', () => {
   const nodes = [
     msgNode('false_5544999999999@c.us_M1', { text: 'preciso de uma mesa de 3 metros' }),

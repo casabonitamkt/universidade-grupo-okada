@@ -133,11 +133,12 @@ function commercialMessageText(message){
 }
 
 // A new incoming message in the followed conversation invalidates any
-// draft generated before it. If the rendered window shrinks, the previous
-// incoming message must still be visible before the new one.
+// draft generated before it. Ignore an earlier incoming message exposed
+// at the end of the window when scrolling back through the conversation.
 function activityHasNewIncoming(base,current){
   if(!base||!current)return false;
   return Boolean(current.lastIncomingId)&&current.lastIncomingId!==base.lastIncomingId&&
+    !base.previousIncomingIds?.includes(current.lastIncomingId)&&
     (current.incoming>=base.incoming||current.previousIncomingIds?.includes(base.lastIncomingId)===true);
 }
 

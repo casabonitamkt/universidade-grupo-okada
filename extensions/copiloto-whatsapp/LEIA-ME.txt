@@ -1,5 +1,8 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.74 para homologação no Chrome
+Versão 0.3.75 para homologação no Chrome
+
+Ao rolar o histórico, uma mensagem anterior já reconhecida pelo
+Copiloto não é confundida com uma nova chegada.
 
 O painel detecta uma nova resposta quando o WhatsApp reduz o histórico
 visível e ainda mostra a entrada anterior antes da nova.
@@ -155,4 +158,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.74, reative a 0.3.73 e recarregue a aba.
+Para voltar, desative a 0.3.75, reative a 0.3.74 e recarregue a aba.
