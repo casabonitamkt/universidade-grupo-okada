@@ -47,6 +47,13 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       this.parentNode.children=this.parentNode.children.filter(child=>child!==this);
       this.parentNode=null;
     }
+    replaceWith(replacement){
+      const parent=this.parentNode;
+      if(!parent)return;
+      parent.children[parent.children.indexOf(this)]=replacement;
+      replacement.parentNode=parent;
+      this.parentNode=null;
+    }
     pause(){}
     focus(){}
     querySelectorAll(selector){
@@ -843,6 +850,39 @@ test('preserva o vídeo quando o eco da Zappy completa o texto em outro cartão'
   assert.equal(thread.querySelector('video'),video,'Completar o eco deve preservar o player existente.');
   assert.equal(pauses,0);
   assert.equal(h.mediaCalls.length,downloads);
+});
+
+test('preserva o vídeo em reprodução quando outro cartão vira um vídeo confirmado',async()=>{
+  const h=harness();
+  const echo={id:'eco-de-video',direction:'saida',kind:'unknown',event_at:'2026-10-30T12:02:00Z'};
+  h.messages['lead-1']=[
+    {id:'video-atual',direction:'entrada',kind:'video',event_at:'2026-10-30T12:01:00Z'},
+    echo
+  ];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const thread=h.elements.get('messages');
+  const initial=thread.children[0];
+  const video=initial.querySelector('video');
+  assert.ok(video);
+  assert.match(thread.children[1].textContent,/Mensagem com formato não identificado/);
+  let pauses=0;
+  video.pause=()=>{pauses++};
+
+  Object.assign(echo,{kind:'video',media_name:'confirmado.mp4',body:'Legenda fictícia confirmada.'});
+  await h.intervals[0].cb();
+  await settle();
+
+  assert.equal(thread.children[0],initial,'Só o cartão confirmado deve ser substituído.');
+  assert.equal(thread.children[0].querySelector('video'),video);
+  assert.equal(pauses,0);
+  assert.equal(thread.children[1].dataset.messageId,echo.id);
+  assert.match(thread.children[1].textContent,/confirmado\.mp4.*Legenda fictícia/s);
+  assert.ok(thread.children[1].querySelector('video'));
+  assert.equal(thread.children.length,2);
+  assert.deepEqual(h.mediaCalls.map(url=>new URL(url,'https://fixture.invalid').searchParams.get('message_id')),
+    ['video-atual','eco-de-video']);
 });
 
 test('atualização restaura a mídia quando a consulta volta com o mesmo histórico',async()=>{
