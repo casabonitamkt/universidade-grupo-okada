@@ -394,7 +394,9 @@ if(typeof MutationObserver==='function'){
     if(records.some(({target,attributeName,oldValue})=>{
       const current=target.getAttribute(attributeName);
       if(oldValue===current)return false;
-      if(attributeName==='aria-selected')return Boolean(target.closest?.('#pane-side'));
+      if(attributeName==='aria-selected'){
+        return (oldValue==='true'||current==='true')&&Boolean(target.closest?.('#pane-side'));
+      }
       if(!target.closest?.('#pane-side [aria-selected="true"]'))return false;
       return chatIdPattern.test(current||'')&&canonicalChatId(current)!==canonicalChatId(oldValue||'');
     }))notifyChatChange();

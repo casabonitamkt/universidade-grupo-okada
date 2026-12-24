@@ -1,5 +1,8 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.75 para homologação no Chrome
+Versão 0.3.76 para homologação no Chrome
+
+A atualização de uma linha não selecionada na lista de conversas
+preserva o rascunho do contato aberto.
 
 Ao rolar o histórico, uma mensagem anterior já reconhecida pelo
 Copiloto não é confundida com uma nova chegada.

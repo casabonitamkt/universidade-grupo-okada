@@ -7,7 +7,7 @@ const verifyNameConfirmation = require('./copiloto-nome-confirmado.cjs');
 
 const folder = path.join(__dirname, '../extensions/copiloto-whatsapp');
 
-test('clicar na conversa já selecionada não invalida o rascunho ou a confirmação pelo nome',()=>{
+test('só a mudança da conversa selecionada invalida o rascunho ou a confirmação pelo nome',()=>{
   const events=new Map(),notifications=[];
   let value='true',jid='5500000000001@c.us',observe,options;
   const title={getAttribute:()=> 'Contato fictício'};
@@ -37,6 +37,15 @@ test('clicar na conversa já selecionada não invalida o rascunho ou a confirma�
   assert.equal(context.confirmSelection().contextKey,key);
   assert.equal(options.attributeOldValue,true);
 
+  // The chat list may mount or recycle rows that were never selected.
+  let otherSelected='false';
+  const recycledRow={getAttribute:()=>otherSelected,closest:()=>recycledRow};
+  observe([{target:recycledRow,attributeName:'aria-selected',oldValue:null}]);
+  otherSelected=null;
+  observe([{target:recycledRow,attributeName:'aria-selected',oldValue:'false'}]);
+  assert.deepEqual(notifications,[]);
+  assert.equal(context.confirmSelection().contextKey,key);
+
   events.get('pointerdown')({target:{closest:()=>other}});
   events.get('click')({target:{closest:()=>other}});
   assert.deepEqual(notifications,['okada-selection-changing']);
@@ -50,6 +59,9 @@ test('clicar na conversa já selecionada não invalida o rascunho ou a confirma�
   jid='1000000000999@lid';
   observe([{target:selected,attributeName:'data-jid',oldValue:'5500000000001@s.whatsapp.net'}]);
   assert.equal(notifications.length,3);
+  otherSelected='true';
+  observe([{target:recycledRow,attributeName:'aria-selected',oldValue:null}]);
+  assert.equal(notifications.length,4);
 });
 
 test('reads a single private chat ID without treating it as a phone', () => {
