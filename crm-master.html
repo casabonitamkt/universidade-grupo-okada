@@ -675,6 +675,9 @@ function masterMediaElement(kind,url,type){
   if(kind==='audio'||kind==='video'){
     const media=node(kind);media.src=url;media.controls=true;media.preload='metadata';
     if(kind==='video')media.playsInline=true;
+    media.addEventListener('play',()=>{
+      if(media.isConnected&&!media.paused)pauseMasterMedia($('messages'),media);
+    });
     media.className='media-preview';wrapper.append(media);
   }
   if(kind==='document'&&type==='application/pdf'){
@@ -1939,8 +1942,10 @@ function renderConversations(){
   $('conversation-list').replaceChildren(...(nodes.length?nodes:[node('p','Nenhum contato encontrado.','empty')]));
 }
 let activeConversation=null;
-function pauseMasterMedia(container=$('messages')){
-  container.querySelectorAll('audio,video').forEach(player=>player.pause());
+function pauseMasterMedia(container=$('messages'),except=null){
+  container.querySelectorAll('audio,video').forEach(player=>{
+    if(player!==except)player.pause();
+  });
 }
 function disposeMasterMedia(){
   pauseMasterMedia();

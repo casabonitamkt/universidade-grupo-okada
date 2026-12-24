@@ -682,6 +682,36 @@ test('pausa o áudio e o vídeo antes de substituir a conversa do consultor',asy
   assert.equal(thread.querySelectorAll('audio,video').length,0);
 });
 
+test('consultor ouve uma mídia por vez na mesma conversa',async()=>{
+  const h=harness();
+  h.messages['lead-1']=[
+    {id:'audio-atual',direction:'entrada',kind:'audio',event_at:'2026-10-30T12:00:00Z'},
+    {id:'video-atual',direction:'entrada',kind:'video',event_at:'2026-10-30T12:01:00Z'}
+  ];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+
+  const [audio,video]=h.elements.get('messages').querySelectorAll('audio,video');
+  const play=player=>{player.paused=false;player.listeners.play?.()};
+  for(const player of [audio,video]){
+    player.paused=true;
+    player.pause=()=>{player.paused=true};
+  }
+  play(audio);
+  audio.currentTime=1;
+  play(video);
+  assert.equal(audio.paused,true);
+  assert.equal(audio.currentTime,1);
+  assert.equal(video.paused,false);
+  play(audio);
+  assert.equal(video.paused,true);
+  assert.equal(audio.paused,false);
+  video.listeners.play?.();
+  assert.equal(audio.paused,false,'Um evento atrasado de um player pausado não interrompe o atual');
+  assert.equal(h.mediaCalls.length,2);
+});
+
 test('consultor pausa o vídeo ao voltar à lista ou sair para outra tela',async()=>{
   const h=harness();
   h.messages['lead-1']=[
