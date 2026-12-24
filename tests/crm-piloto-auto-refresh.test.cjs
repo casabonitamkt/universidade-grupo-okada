@@ -42,6 +42,13 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       this.children.push(...children);
       for(const child of children)if(child instanceof Element)child.parentNode=this;
     }
+    insertBefore(child,reference){
+      if(!reference){this.append(child);return;}
+      const index=this.children.indexOf(reference);
+      assert.ok(index>=0);
+      this.children.splice(index,0,child);
+      child.parentNode=this;
+    }
     remove(){
       if(!this.parentNode)return;
       this.parentNode.children=this.parentNode.children.filter(child=>child!==this);
@@ -636,8 +643,7 @@ test('resposta de um cartão de vídeo removido não toma o lugar do arquivo atu
   const thread=h.elements.get('messages');
   const previousButton=thread.querySelector('.media-open');
   try{
-    h.messages['lead-1'].push({id:'texto-anterior',direction:'entrada',kind:'text',
-      body:'Mensagem anterior registrada depois.',event_at:'2026-10-30T11:59:00Z'});
+    video.event_at='2026-10-30T11:59:00Z';
     await h.intervals[0].cb();
     previousButton.isConnected=false;
     await settle();
@@ -907,6 +913,34 @@ test('preserva o vídeo em reprodução quando outro cartão vira um vídeo conf
   assert.equal(thread.children.length,2);
   assert.deepEqual(h.mediaCalls.map(url=>new URL(url,'https://fixture.invalid').searchParams.get('message_id')),
     ['video-atual','eco-de-video']);
+});
+
+test('preserva áudio e vídeo quando uma mensagem atrasada entra no meio do histórico',async()=>{
+  const h=harness();
+  h.messages['lead-1']=[
+    {id:'audio-1',direction:'entrada',kind:'audio',event_at:'2026-10-30T12:00:00Z'},
+    {id:'video-1',direction:'entrada',kind:'video',event_at:'2026-10-30T12:01:00Z'},
+    {id:'text-1',direction:'saida',kind:'text',body:'Mensagem posterior',event_at:'2026-10-30T12:03:00Z'}
+  ];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const thread=h.elements.get('messages');
+  const audio=thread.querySelector('audio'),video=thread.querySelector('video');
+  assert.ok(audio&&video);
+  let pauses=0;
+  audio.pause=video.pause=()=>{pauses++};
+
+  h.messages['lead-1'].push({id:'late',direction:'entrada',kind:'text',
+    body:'Mensagem atrasada',event_at:'2026-10-30T12:02:00Z'});
+  await h.intervals[0].cb();
+  await settle();
+
+  assert.deepEqual(thread.children.map(card=>card.dataset.messageId),['audio-1','video-1','late','text-1']);
+  assert.equal(thread.querySelector('audio'),audio,'O player de áudio deve permanecer no histórico.');
+  assert.equal(thread.querySelector('video'),video,'O player de vídeo deve permanecer no histórico.');
+  assert.equal(pauses,0);
+  assert.equal(h.mediaCalls.length,2);
 });
 
 test('atualização restaura a mídia quando a consulta volta com o mesmo histórico',async()=>{

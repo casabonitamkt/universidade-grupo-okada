@@ -3995,13 +3995,15 @@ async function refreshMessages(lead,manual=false){
         container.textContent=empty;
       }
     }else{
-      // Ao chegar uma mensagem, a janela das 200 mais recentes pode perder
-      // cartões do início. Mantenha os cartões que ainda aparecem na mesma ordem.
-      const firstKept=renderedMessages.findIndex(old=>old.id===rows[0].id);
+      // A janela das 200 mais recentes pode perder cartões do início ou
+      // receber uma mensagem atrasada entre cartões que já estão na tela.
+      const previousIds=new Set(renderedMessages.map(row=>row.id));
+      const retainedRows=rows.filter(row=>previousIds.has(row.id));
+      const firstKept=renderedMessages.findIndex(old=>old.id===retainedRows[0]?.id);
       const kept=firstKept>0?renderedMessages.slice(firstKept):renderedMessages;
-      const canUpdateCards=firstKept>=0&&rows.length>=kept.length&&
+      const canUpdateCards=firstKept>=0&&retainedRows.length===kept.length&&
         kept.every((old,i)=>{
-          const row=rows[i];
+          const row=retainedRows[i];
           if(row.id!==old.id)return false;
           // Uma confirmação pode transformar um cartão sem mídia em anexo.
           if(row.mediaKind!==old.mediaKind)return !old.mediaKind;
@@ -4016,15 +4018,18 @@ async function refreshMessages(lead,manual=false){
           pendingMedia.delete(card);
           card.remove();
         }
-        kept.forEach((old,i)=>{
-          const row=rows[i];
+        let keptIndex=0;
+        rows.forEach((row,i)=>{
+          const old=kept[keptIndex];
           const card=container.children[i];
+          if(row.id!==old?.id){
+            container.insertBefore(renderMessage(row),card||null);
+            return;
+          }
+          keptIndex++;
           if(row.mediaKind!==old.mediaKind)card.replaceWith(renderMessage(row));
           else if(row.content!==old.content)card.querySelector('.message-body').textContent=row.content;
         });
-        for(const row of rows.slice(kept.length)){
-          container.append(renderMessage(row));
-        }
       }else if(JSON.stringify(rows)!==JSON.stringify(renderedMessages)){
         pauseConversationMedia();
         container.replaceChildren(...rows.map(renderMessage));
