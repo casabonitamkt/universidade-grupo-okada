@@ -819,6 +819,36 @@ test('consultor pausa a mídia removida quando o histórico muda e mantém o pla
   assert.match(thread.textContent,/Mensagem nova/);
 });
 
+test('a legenda confirmada de uma foto preserva os players e a prévia do anexo',async()=>{
+  const h=harness();
+  const photo={id:'foto-eco',kind:'image',direction:'saida',media_name:'foto-ficticia.jpg',
+    body:'',event_at:'2026-10-30T12:03:00Z'};
+  h.messages['lead-1']=[
+    {id:'audio-1',direction:'entrada',kind:'audio',event_at:'2026-10-30T12:01:00Z'},
+    {id:'video-1',direction:'entrada',kind:'video',event_at:'2026-10-30T12:02:00Z'},
+    photo
+  ];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const thread=h.elements.get('messages');
+  const audio=thread.querySelector('audio'),video=thread.querySelector('video'),preview=thread.querySelector('img');
+  assert.ok(audio&&video&&preview);
+  let pauses=0;
+  audio.pause=video.pause=()=>{pauses++};
+
+  photo.body='Legenda da foto confirmada no eco';
+  await h.intervals[0].cb();
+  await settle();
+
+  assert.match(thread.children[2].textContent,/Legenda da foto confirmada no eco/);
+  assert.equal(thread.querySelector('audio'),audio,'O player de áudio deve ser preservado.');
+  assert.equal(thread.querySelector('video'),video,'O player de vídeo deve ser preservado.');
+  assert.equal(thread.querySelector('img'),preview,'A prévia da foto deve ser preservada.');
+  assert.equal(pauses,0);
+  assert.equal(h.mediaCalls.length,3);
+});
+
 test('preserva o vídeo que permanece no histórico ao chegar a mensagem 201',async()=>{
   const h=harness();
   const start=Date.parse('2026-10-30T12:00:00Z');

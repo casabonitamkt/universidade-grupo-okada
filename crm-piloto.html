@@ -4007,7 +4007,8 @@ async function refreshMessages(lead,manual=false){
           if(row.id!==old.id)return false;
           // Uma confirmação pode transformar um cartão sem mídia em anexo.
           if(row.mediaKind!==old.mediaKind)return !old.mediaKind;
-          const canUpdateContent=!row.mediaKind||row.mediaKind==='video';
+          // Atualizar a legenda não exige recriar a prévia do mesmo anexo.
+          const canUpdateContent=!row.mediaKind||row.mediaKind==='video'||row.mediaName===old.mediaName;
           return row.text===old.text||(canUpdateContent&&row.direction===old.direction&&row.time===old.time);
         });
       if(canUpdateCards){
