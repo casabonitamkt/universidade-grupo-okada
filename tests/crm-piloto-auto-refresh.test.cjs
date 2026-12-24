@@ -1150,6 +1150,29 @@ test('fila de resposta inclui conversa lida com última mensagem do cliente',asy
   assert.doesNotMatch(queue.textContent,/Consultor já respondeu|Conversa não lida/);
 });
 
+test('abrir Atendidos hoje no Piloto consulta um envio confirmado sem esperar o próximo ciclo',async()=>{
+  const h=harness();
+  const now=new Date().toISOString();
+  const lead={id:'echo-recent',display_name:'Contato com eco recente',stage:'negociacao',source:'zapi',
+    crm_last_message_direction:'entrada',last_message_at:now,latest_outgoing:[]};
+  h.leads.push(lead);
+  await settle();
+  const filter=h.elements.get('today-queue-filter');
+  const requests=()=>h.requests.filter(request=>request.table==='crm_pilot_leads').length;
+  const before=requests();
+  filter.value='resposta';
+  filter.listeners.change();
+  await settle();
+  assert.equal(requests(),before,'Alterar o filtro Respostas pendentes usa a carteira atual.');
+
+  lead.latest_outgoing=[{event_at:now}];
+  filter.value='atendidos';
+  filter.listeners.change();
+  await settle();
+  assert.equal(requests(),before+1,'Abrir Atendidos hoje deve consultar a carteira uma vez.');
+  assert.match(h.elements.get('today-queue').textContent,/Contato com eco recente.*Mensagem enviada hoje/);
+});
+
 test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a data de Umuarama',async()=>{
   const h=harness();
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());

@@ -1409,7 +1409,12 @@ function openFollowupLead(lead){
 }
 const RESPONSE_PRIORITY_MS=15*60*1000;
 let todayQueueSignature;
-el('today-queue-filter').addEventListener('change',renderReturnAgenda);
+function selectTodayQueueFolder(folder){
+  el('today-queue-filter').value=folder;
+  renderReturnAgenda();
+  if(folder==='atendidos')void load();
+}
+el('today-queue-filter').addEventListener('change',()=>selectTodayQueueFolder(el('today-queue-filter').value));
 /* Início novo (Meu Dia): quadro Atrasadas | Hoje | Próximas com a regra única
    de prioridade, progresso do dia e selos de foto/projeto dos leads da ponte. */
 let dayStartSignature='',dayConsultantName='',dayNameRequested=false,dayOwnerId='';
@@ -2147,7 +2152,7 @@ function renderTodayQueue(today){
       button.className='today-priority';
       button.dataset.folder=key;
       button.append(node('span',label),node('strong','0'));
-      button.onclick=()=>{folderSelect.value=key;renderReturnAgenda();};
+      button.onclick=()=>selectTodayQueueFolder(key);
       priorities.append(button);
     }
   }
@@ -2173,7 +2178,7 @@ function renderTodayQueue(today){
       button.type='button';
       button.className='workspace-button';
       button.dataset.folder=option.value;
-      button.onclick=()=>{folderSelect.value=option.value;renderReturnAgenda();};
+      button.onclick=()=>selectTodayQueueFolder(option.value);
       folderButtons.append(button);
     }
   }
