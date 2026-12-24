@@ -3244,8 +3244,8 @@ const mediaObserver=typeof IntersectionObserver==='function'
       }
     },{root:el('messages'),rootMargin:'120px 0px'})
   : null;
-function pauseConversationMedia(){
-  el('messages').querySelectorAll('audio,video').forEach(player=>player.pause());
+function pauseConversationMedia(container=el('messages')){
+  container.querySelectorAll('audio,video').forEach(player=>player.pause());
 }
 function disposeMedia(){
   pauseConversationMedia();
@@ -3985,19 +3985,28 @@ async function refreshMessages(lead,manual=false){
         container.textContent=empty;
       }
     }else{
-      // A legenda pode chegar depois do vídeo. Atualize o texto no mesmo cartão
-      // para manter o player e a posição de leitura ao acrescentar mensagens.
-      const canKeepCards=renderedMessages.length>0&&rows.length>=renderedMessages.length&&
-        renderedMessages.every((old,i)=>{
+      // Ao chegar uma mensagem, a janela das 200 mais recentes pode perder
+      // cartões do início. Mantenha os cartões que ainda aparecem na mesma ordem.
+      const firstKept=renderedMessages.findIndex(old=>old.id===rows[0].id);
+      const kept=firstKept>0?renderedMessages.slice(firstKept):renderedMessages;
+      const canKeepCards=firstKept>=0&&rows.length>=kept.length&&
+        kept.every((old,i)=>{
           const row=rows[i];
           if(row.id!==old.id||row.mediaKind!==old.mediaKind)return false;
           return row.text===old.text||(row.mediaKind==='video'&&row.direction===old.direction&&row.time===old.time);
         });
       if(canKeepCards){
-        renderedMessages.forEach((old,i)=>{
+        for(let i=0;i<firstKept;i++){
+          const card=container.children[0];
+          pauseConversationMedia(card);
+          mediaObserver?.unobserve(card);
+          pendingMedia.delete(card);
+          card.remove();
+        }
+        kept.forEach((old,i)=>{
           if(rows[i].content!==old.content)container.children[i].querySelector('.message-body').textContent=rows[i].content;
         });
-        for(const row of rows.slice(renderedMessages.length)){
+        for(const row of rows.slice(kept.length)){
           container.append(renderMessage(row));
         }
       }else if(JSON.stringify(rows)!==JSON.stringify(renderedMessages)){

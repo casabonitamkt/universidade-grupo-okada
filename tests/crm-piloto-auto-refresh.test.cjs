@@ -32,7 +32,12 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     getAttribute(name){return this.attrs[name]??null}
     querySelector(tag){return this.querySelectorAll(tag)[0]??null}
     addEventListener(type,cb){this.listeners[type]=cb}
-    replaceChildren(...children){this._text='';this.children=children}
+    replaceChildren(...children){
+      this._text='';
+      for(const child of this.children)child.parentNode=null;
+      this.children=[];
+      this.append(...children);
+    }
     append(...children){
       this.children.push(...children);
       for(const child of children)if(child instanceof Element)child.parentNode=this;
@@ -745,6 +750,39 @@ test('consultor pausa a mídia removida quando o histórico muda e mantém o pla
   assert.equal(pauses,1);
   assert.equal(thread.querySelector('video'),null);
   assert.match(thread.textContent,/Mensagem nova/);
+});
+
+test('preserva o vídeo que permanece no histórico ao chegar a mensagem 201',async()=>{
+  const h=harness();
+  const start=Date.parse('2026-10-30T12:00:00Z');
+  const message=(id,kind,offset)=>({id,kind,direction:'entrada',body:kind==='text'?'Mensagem fictícia '+id:'',
+    event_at:new Date(start+offset*1000).toISOString()});
+  h.messages['lead-1']=[message('audio-antigo','audio',0),
+    ...Array.from({length:198},(_,index)=>message('texto-'+(index+1),'text',index+1)),
+    message('video-atual','video',199)];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const thread=h.elements.get('messages');
+  const audio=thread.querySelector('audio');
+  const video=thread.querySelector('video');
+  assert.ok(audio&&video);
+  let audioPauses=0,videoPauses=0;
+  audio.pause=()=>{audioPauses++};
+  video.pause=()=>{videoPauses++};
+  const downloads=h.mediaCalls.length;
+
+  h.messages['lead-1'].push(message('nova','text',200));
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(thread.children.length,200);
+  assert.equal(thread.children[0].dataset.messageId,'texto-1');
+  assert.equal(thread.children.at(-1).dataset.messageId,'nova');
+  assert.equal(thread.querySelector('video'),video);
+  assert.equal(videoPauses,0);
+  assert.equal(thread.querySelector('audio'),null);
+  assert.equal(audioPauses,1);
+  assert.equal(h.mediaCalls.length,downloads);
 });
 
 test('atualização restaura a mídia quando a consulta volta com o mesmo histórico',async()=>{
