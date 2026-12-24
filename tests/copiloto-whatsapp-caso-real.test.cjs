@@ -32,14 +32,14 @@ const counterpartLead = { id: 'lead-contraparte', phone: '5544999936434', displa
 // ancestral com data-id — estrutura que a página real não tem, e contra a
 // qual o filtro antigo retornava a lista vazia.
 
-function domNode(id, { text = null, media = null, parent = null } = {}) {
+function domNode(id, { text = null, media = null, thumbnail = false, parent = null } = {}) {
   return {
     getAttribute: name => (name === 'data-id' ? id : null),
     parentElement: parent,
     querySelectorAll: selector =>
       selector === 'span.selectable-text' && text !== null ? [{ textContent: text }] : [],
     querySelector: selector => {
-      if (media === 'image' && selector === 'img') return {};
+      if ((media === 'image' || thumbnail) && selector === 'img') return {};
       if (media === 'video' && selector === 'video') return {};
       if (media === 'audio' && selector === 'audio, [data-testid="audio-play"]') return {};
       if (media === 'document' && selector === '[data-testid="document-thumb"], [data-testid="doc-thumb"]') return {};
@@ -125,6 +125,19 @@ function loadPanelHelpers() {
     + '\nglobalThis.__t={decideGenerationContext,buildBriefing,buildGenerationRecord,assessGenerationContext,activityHasNewIncoming};', context);
   return context.__t;
 }
+
+test('o documento com miniatura continua como documento no contexto visível do WhatsApp', () => {
+  const id = 'false_5544987654321@c.us_M4';
+  const document = domNode(id, { media: 'document', thumbnail: true, text: 'Segue o projeto do ambiente' });
+  const received = plain(loadActiveChat([document]).readConversationMessages());
+  assert.deepEqual(received, [{ id, direction: 'entrada', kind: 'document', body: 'Segue o projeto do ambiente' }]);
+  const { decideGenerationContext, buildBriefing } = loadPanelHelpers();
+  const decision = decideGenerationContext([], received);
+  assert.equal(decision.source, 'mensagens_visiveis');
+  const briefing = buildBriefing(counterpartLead, decision.messages);
+  assert.match(briefing, /\[Mídia: document\] Segue o projeto do ambiente/);
+  assert.doesNotMatch(briefing, /O cliente já enviou uma imagem/);
+});
 
 // Mensagens no formato do painel (mais novas primeiro), como vêm do
 // histórico sincronizado e das mensagens visíveis já invertidas.
@@ -305,7 +318,7 @@ test('cenário 8: trocar de conversa com rascunho aberto limpa o rascunho', () =
   assert.match(body, /resetLive\(\)/);
 });
 
-test('a versão de homologação é a 0.3.76', () => {
+test('a versão de homologação é a 0.3.77', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  assert.equal(manifest.version, '0.3.76');
+  assert.equal(manifest.version, '0.3.77');
 });

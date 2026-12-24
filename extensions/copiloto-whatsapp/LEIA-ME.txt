@@ -1,5 +1,8 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.76 para homologação no Chrome
+Versão 0.3.77 para homologação no Chrome
+
+Um documento com miniatura continua identificado como documento quando o
+Copiloto usa as mensagens visíveis no WhatsApp Web.
 
 A atualização de uma linha não selecionada na lista de conversas
 preserva o rascunho do contato aberto.

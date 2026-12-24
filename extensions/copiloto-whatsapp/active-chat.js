@@ -334,8 +334,8 @@ function readConversationMessages(limit=20){
     let kind='text';
     if(node.querySelector?.('video'))kind='video';
     else if(node.querySelector?.('audio, [data-testid="audio-play"]'))kind='audio';
-    else if(node.querySelector?.('img'))kind='image';
     else if(node.querySelector?.('[data-testid="document-thumb"], [data-testid="doc-thumb"]'))kind='document';
+    else if(node.querySelector?.('img'))kind='image';
     if(!body&&kind==='text')continue;
     messages.push({id,direction,kind,body:body.slice(0,1000)});
   }
