@@ -8,6 +8,37 @@ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
+test('Master exibe a prévia da foto PNG após abrir o documento',async()=>{
+  const source=html.slice(html.indexOf('function masterMediaElement('),html.indexOf('function setView('));
+  const node=(tag,text)=>{
+    return {tag,textContent:text,children:[],append(...children){this.children.push(...children)}};
+  };
+  const fetch=async(path,options)=>{
+    assert.equal(path,'/api/crm-media?message_id=foto-documento');
+    assert.equal(options.headers.Authorization,'Bearer fixture-token');
+    assert.equal(options.cache,'no-store');
+    return {ok:true,blob:async()=>({type:'image/png',size:74})};
+  };
+  const open=new Function('node','fetch','leadId',`
+    const sessionToken=async()=> 'fixture-token';
+    const selectedLead=leadId,requestCounter=7,mediaUrls=new Map();
+    const URL={createObjectURL:()=> 'blob:foto-ficticia'};
+    ${source}
+    return openMasterMedia;
+  `)(node,fetch,LEAD);
+
+  const button=node('button','Abrir documento');
+  const card=node('div');card.append(button);
+  await open('foto-documento','document',button,card,LEAD,7);
+  const [photo,link]=card.children[1].children;
+  assert.equal(button.hidden,true);
+  assert.equal(photo.tag,'img');
+  assert.equal(photo.src,'blob:foto-ficticia');
+  assert.equal(link.href,photo.src);
+  assert.equal(link.textContent,'Ampliar foto em nova aba');
+  assert.equal(link.rel,'noopener noreferrer');
+});
+
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
   const h=harness(BRUNO,'global',undefined,rows);

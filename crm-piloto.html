@@ -1287,12 +1287,6 @@ const isMuseSelection=()=>leads.some(lead=>lead.id===selected&&lead.source==='mu
 const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
 const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
-let museSessionUser=null;
-sb.auth.onAuthStateChange?.((event,session)=>{
-  const user=session?.user?.id||null;
-  if(event==='SIGNED_OUT'||(museSessionUser&&museSessionUser!==user))musePanel?.reset();
-  museSessionUser=user;
-});
 const fullscreenToggle=el('fullscreen-toggle');
 if(fullscreenToggle){
   fullscreenToggle.addEventListener('click',async()=>{
@@ -3223,6 +3217,7 @@ const imageDialog=document.getElementById('media-image-dialog');
 const enlargedImage=imageDialog.querySelector('img');
 
 imageDialog.addEventListener('close',()=>{
+  if(imageDialog.open)return;
   const url=enlargedImage.getAttribute('src');
   enlargedImage.removeAttribute('src');
   if(url && !Array.from(mediaUrls.values()).some(media=>media.url===url))URL.revokeObjectURL(url);
@@ -3246,10 +3241,12 @@ function disposeMedia(){
   mediaObserver?.disconnect();
   mediaGeneration++;
   mediaQueue.length=0;
+  const urls=new Set(Array.from(mediaUrls.values(),media=>media.url));
   const displayedUrl=enlargedImage.getAttribute('src');
-  for(const {url} of mediaUrls.values()){
-    if(url!==displayedUrl)URL.revokeObjectURL(url);
-  }
+  if(displayedUrl)urls.add(displayedUrl);
+  enlargedImage.removeAttribute('src');
+  if(imageDialog.open)imageDialog.close();
+  for(const url of urls)URL.revokeObjectURL(url);
   mediaUrls.clear();
 }
 function queueMedia(job){
@@ -3310,10 +3307,10 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
   }finally{button.disabled=false}
 }
 function createMediaElement(kind,url,type){
-  if(kind==='image'||kind==='sticker'){
+  if(kind==='image'||kind==='sticker'||(kind==='document'&&type==='image/png')){
     const img=document.createElement('img');
     img.src=url;
-    img.alt=kind==='image'?'Imagem recebida':'Figurinha recebida';
+    img.alt=kind==='sticker'?'Figurinha recebida':'Imagem recebida';
     img.className='media-preview';
     img.loading='eager';
     if(kind==='sticker')return img;
@@ -4887,6 +4884,15 @@ setInterval(()=>{if(!document.hidden)load()},REFRESH_MS);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 window.addEventListener('focus',()=>{if(!document.hidden)load()});
 window.addEventListener('online',()=>load());
+let crmSessionUser=null;
+sb.auth.onAuthStateChange?.((event,session)=>{
+  const user=session?.user?.id||null;
+  if(event==='SIGNED_OUT'||(crmSessionUser&&crmSessionUser!==user)){
+    musePanel?.reset();
+    disposeMedia();
+  }
+  crmSessionUser=user;
+});
 if(isSupervision)el('back-to-master').hidden=false;
 if(isSupervision&&!demoMode){
   let supervisionUser=null;

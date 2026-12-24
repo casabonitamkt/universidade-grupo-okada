@@ -86,6 +86,39 @@ test('devolve imagem sem expor chave de mídia ao navegador',async()=>{
  assert.equal(JSON.stringify(x.headers).includes('private-unit-key'),false);
  }finally{h.restore()}
 });
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8DA8B+MgBgAHfAD/dPQfSYAAAAASUVORK5CYII=','base64');
+test('PNG recebido como documento mantém a origem e retorna imagem para a prévia',async()=>{
+ for(const user of [owner,master]){
+  const h=setup({kind:'document',mime:'image/png',bytes:png,fileLength:png.length,user});
+  try{
+   const x=res();await handler(req(),x);
+   assert.equal(x.code,200);
+   assert.equal(x.headers['Content-Type'],'image/png');
+   assert.equal(x.headers['X-Content-Type-Options'],'nosniff');
+   assert.equal(x.headers['Cache-Control'],'private, no-store, max-age=0');
+   assert.deepEqual(x.body,png);
+   assert.equal(h.downloads,1);
+  }finally{h.restore()}
+ }
+});
+test('mantém PNG como documento na segunda tentativa com MIME normalizado',async()=>{
+ const h=setup({kind:'document',mime:'image/png; name=foto.png',bytes:png,fileLength:png.length,failFirst:true});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,200);
+  assert.equal(x.headers['Content-Type'],'image/png');
+  assert.deepEqual(x.body,png);
+  assert.equal(h.downloads,2);
+ }finally{h.restore()}
+});
+test('PNG recebido como documento continua restrito à carteira autorizada',async()=>{
+ const h=setup({kind:'document',mime:'image/png',leadOwner:other});
+ try{
+  const x=res();await handler(req(),x);
+  assert.equal(x.code,404);
+  assert.equal(h.downloads,0);
+ }finally{h.restore()}
+});
 test('rejeita mídia maior do que o limite de segurança',()=>{
  assert.equal(handler.decodeMediaAnswer({data:Buffer.alloc(12*1024*1024+1).toString('base64')}),null);
 });
@@ -94,6 +127,7 @@ test('aceita somente formatos seguros para pré-visualização',()=>{
  assert.equal(handler.safeType('image','image/jpeg'),'image/jpeg');
  assert.equal(handler.safeType('audio','audio/ogg; codecs=opus'),'audio/ogg');
  assert.equal(handler.safeType('document','text/html'),null);
+ assert.equal(handler.safeType('document','image/svg+xml'),null);
 });
 
 test('quando provedor rejeita mimetype, tenta uma vez com mime_type normalizado',async()=>{
