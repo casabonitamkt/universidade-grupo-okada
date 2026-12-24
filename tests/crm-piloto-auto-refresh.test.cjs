@@ -1173,7 +1173,7 @@ test('abrir Atendidos hoje no Piloto consulta um envio confirmado sem esperar o 
   assert.match(h.elements.get('today-queue').textContent,/Contato com eco recente.*Mensagem enviada hoje/);
 });
 
-test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a data de Umuarama',async()=>{
+test('atendidos hoje mantém o envio e Meu Dia deixa a nova resposta em aberto',async()=>{
   const h=harness();
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const beforeMidnight=new Date(Date.parse(today+'T00:00:00-03:00')-60000).toISOString();
@@ -1193,24 +1193,32 @@ test('atendidos hoje mantém o envio mesmo após o cliente responder e usa a dat
   assert.match(queue.textContent,/Cliente que respondeu/);
   assert.match(queue.textContent,/Cliente venda concluída/);
   assert.doesNotMatch(queue.textContent,/Cliente enviado ontem|Cliente com confirmação tardia|Atendimento fictício/);
-  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 2 de/);
+  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 1 de/,'O cliente que voltou a escrever ainda aguarda atendimento.');
   h.leads.push({
     id:'outgoing-without-confirmation',display_name:'Cliente com evento sem envio confirmado',
     stage:'negociacao',crm_last_message_direction:'saida',last_message_at:today+'T12:00:00-03:00',latest_outgoing:[]
   });
   await h.intervals[0].cb();
   await settle();
-  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 2 de/);
+  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 1 de/);
   assert.doesNotMatch(queue.textContent,/Cliente com evento sem envio confirmado/);
   const delayed=h.leads.find(lead=>lead.id==='late-confirmation');
   delayed.latest_outgoing=[{event_at:today+'T11:45:00-03:00'}];
   await h.intervals[0].cb();
   await settle();
   assert.match(queue.textContent,/Cliente com confirmação tardia/);
-  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 3 de/);
+  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 1 de/,'O eco de um envio anterior à resposta não fecha a pendência.');
   filter.value='resposta';
   filter.listeners.change();
   assert.match(queue.textContent,/Cliente que respondeu.*Possível resposta pendente/);
+  const replied=h.leads.find(lead=>lead.id==='replied');
+  replied.last_message_at=today+'T12:15:00-03:00';
+  replied.latest_outgoing=[{event_at:replied.last_message_at}];
+  replied.crm_last_message_direction='saida';
+  await h.intervals[0].cb();
+  await settle();
+  assert.doesNotMatch(queue.textContent,/Cliente que respondeu/);
+  assert.match(h.elements.get('day-progress-label').textContent,/Você já concluiu 2 de/);
   const query=h.requests.find(request=>request.table==='crm_pilot_leads');
   assert.deepEqual(query.filter,{column:'owner_consultant_id',value:'consultora-fixture'});
   assert.equal(query.embeddedFilters['latest_outgoing.source'],'eq.zapi');

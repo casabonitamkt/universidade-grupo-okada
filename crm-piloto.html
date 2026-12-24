@@ -1662,10 +1662,12 @@ function renderDayStart(today){
   }
   const museIds=active.filter(lead=>lead.source==='muse').map(lead=>lead.id);
   if(museIds.length&&dayUploadsState==='idle'){dayUploadsState='loading';void loadDayUploads(museIds);}
-  const doneIds=new Set(leadsAttendedOn(today).map(lead=>lead.id));
-  const workIds=new Set([...buckets.late,...buckets.today,...buckets.next].map(item=>item.lead.id));
-  const universe=new Set([...workIds,...doneIds]);
-  const total=universe.size,done=[...doneIds].filter(id=>universe.has(id)).length;
+  const attended=leadsAttendedOn(today);
+  const workIds=[...buckets.late,...buckets.today,...buckets.next].map(item=>item.lead.id);
+  const total=new Set([...workIds,...attended.map(lead=>lead.id)]).size;
+  // Um envio registra o atendimento, mas a resposta posterior reabre a pendência de um contato ativo.
+  const done=attended.filter(lead=>lead.crm_last_message_direction!=='entrada'||
+    ['ganho','perdido'].includes(lead.stage)).length;
   const percent=total?Math.round(done/total*100):100;
   const signature=JSON.stringify([today,greeting,percent,done,total,dayUploadsState,
     ...['late','today','next'].map(key=>buckets[key].map(item=>[item.lead.id,item.reason,item.overdue]))]);
