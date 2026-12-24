@@ -74,7 +74,7 @@ test('activity fingerprint tracks the incoming tail of the open conversation', (
   const { api } = loadActiveChat(nodes);
   assert.deepEqual(plain(api.readConversationActivity()), {
     incoming: 2, lastIncomingId: 'false_5544999999999@c.us_M3', total: 3,
-    lastId: 'false_5544999999999@c.us_M3',
+    lastId: 'false_5544999999999@c.us_M3', previousIncomingIds: ['false_5544999999999@c.us_M1'],
   });
   nodes.push(msgNode('false_5544999999999@c.us_M4', { text: 'e as cadeiras?' }));
   const next = api.readConversationActivity();
@@ -87,7 +87,7 @@ test('a primeira resposta invalida uma orientação criada com a conversa aberta
   const { api, notifications } = loadActiveChat(nodes);
   const { activityHasNewIncoming } = loadGuards();
   const before = api.readConversationActivity();
-  assert.deepEqual(plain(before), { incoming: 0, lastIncomingId: null, total: 0, lastId: null });
+  assert.deepEqual(plain(before), { incoming: 0, lastIncomingId: null, total: 0, lastId: null, previousIncomingIds: [] });
   assert.equal(loadActiveChat([], { open: false }).api.readConversationActivity(), null);
 
   nodes.push(msgNode('true_5544999999999@c.us_M1', { text: 'Olá' }));
@@ -97,6 +97,25 @@ test('a primeira resposta invalida uma orientação criada com a conversa aberta
 
   nodes.push(msgNode('false_5544999999999@c.us_M2', { text: 'Gostaria de uma mesa' }));
   assert.equal(activityHasNewIncoming(before, api.readConversationActivity()), true);
+  api.checkIncomingNotification();
+  assert.deepEqual(notifications, ['okada-incoming-message']);
+});
+
+test('detecta a nova entrada quando mensagens antigas saem da janela renderizada', () => {
+  const rows = [1,2,3,4].map(n => msgNode('false_5544999999999@c.us_M'+n, { text: 'Mensagem fictícia '+n }));
+  const nodes = rows.slice();
+  const { api, notifications } = loadActiveChat(nodes);
+  const { activityHasNewIncoming } = loadGuards();
+  const before = api.readConversationActivity();
+
+  nodes.splice(2);
+  assert.equal(activityHasNewIncoming(before, api.readConversationActivity()), false, 'Rolar para cima não é uma entrada nova');
+
+  const latest = msgNode('false_5544999999999@c.us_M5', { text: 'Resposta nova do cliente' });
+  nodes.splice(0, nodes.length, rows[3], latest);
+  const after = api.readConversationActivity();
+  assert.equal(after.incoming, 2);
+  assert.equal(activityHasNewIncoming(before, after), true, 'A entrada aparece depois da última, mesmo com menos bolhas na tela');
   api.checkIncomingNotification();
   assert.deepEqual(notifications, ['okada-incoming-message']);
 });

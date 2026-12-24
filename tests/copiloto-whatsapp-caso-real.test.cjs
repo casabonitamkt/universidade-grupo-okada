@@ -107,7 +107,7 @@ test('DOM real aninhado: a impressão digital da conversa enxerga a cauda de ent
   const api = loadActiveChat(buildRealConversation());
   assert.deepEqual(plain(api.readConversationActivity()), {
     incoming: 2, lastIncomingId: 'false_5544987654321@c.us_M2', total: 3,
-    lastId: 'true_5544987654321@c.us_M3',
+    lastId: 'true_5544987654321@c.us_M3', previousIncomingIds: ['false_5544987654321@c.us_M1'],
   });
 });
 
@@ -305,7 +305,7 @@ test('cenário 8: trocar de conversa com rascunho aberto limpa o rascunho', () =
   assert.match(body, /resetLive\(\)/);
 });
 
-test('a versão de homologação é a 0.3.73', () => {
+test('a versão de homologação é a 0.3.74', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  assert.equal(manifest.version, '0.3.73');
+  assert.equal(manifest.version, '0.3.74');
 });

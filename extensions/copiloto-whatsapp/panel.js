@@ -133,13 +133,12 @@ function commercialMessageText(message){
 }
 
 // A new incoming message in the followed conversation invalidates any
-// draft generated before it. A smaller rendered window (the consultant
-// scrolled up) is not a new message: the incoming tail must have changed
-// without the rendered incoming count shrinking.
+// draft generated before it. If the rendered window shrinks, the previous
+// incoming message must still be visible before the new one.
 function activityHasNewIncoming(base,current){
   if(!base||!current)return false;
-  return current.incoming>=base.incoming&&Boolean(current.lastIncomingId)&&
-    current.lastIncomingId!==base.lastIncomingId;
+  return Boolean(current.lastIncomingId)&&current.lastIncomingId!==base.lastIncomingId&&
+    (current.incoming>=base.incoming||current.previousIncomingIds?.includes(base.lastIncomingId)===true);
 }
 
 function firstNameOf(displayName){

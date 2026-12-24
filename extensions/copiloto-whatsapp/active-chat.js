@@ -313,12 +313,9 @@ function readConversationActivity(){
   const nodes=messageNodes(main);
   // A conversa aberta e vazia já é uma referência para a primeira resposta.
   if(!nodes.length&&!main?.querySelector('header'))return null;
-  let incoming=0,lastIncomingId=null;
-  for(const node of nodes){
-    const id=node.getAttribute('data-id');
-    if(id.startsWith('false_')){incoming++;lastIncomingId=id;}
-  }
-  return {incoming,lastIncomingId,total:nodes.length,
+  const incomingIds=nodes.map(node=>node.getAttribute('data-id')).filter(id=>id.startsWith('false_'));
+  return {incoming:incomingIds.length,lastIncomingId:incomingIds.at(-1)||null,
+    previousIncomingIds:incomingIds.slice(-21,-1),total:nodes.length,
     lastId:nodes.at(-1)?.getAttribute('data-id')||null};
 }
 
@@ -381,7 +378,7 @@ function checkIncomingNotification(){
   const previous=lastNotifiedActivity;
   lastNotifiedActivity=activity;
   if(previous&&activity.lastIncomingId&&activity.lastIncomingId!==previous.lastIncomingId&&
-    activity.incoming>=previous.incoming){
+    (activity.incoming>=previous.incoming||activity.previousIncomingIds.includes(previous.lastIncomingId))){
     chrome.runtime.sendMessage?.({type:'okada-incoming-message'})?.catch(()=>{});
   }
 }

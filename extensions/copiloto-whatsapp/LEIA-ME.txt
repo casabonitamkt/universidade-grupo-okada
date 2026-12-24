@@ -1,5 +1,8 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.73 para homologação no Chrome
+Versão 0.3.74 para homologação no Chrome
+
+O painel detecta uma nova resposta quando o WhatsApp reduz o histórico
+visível e ainda mostra a entrada anterior antes da nova.
 
 Se uma mensagem nova descartar a sugestão ao vivo durante seu registro
 no CRM, o painel continua indicando a espera pela sincronização.
@@ -152,4 +155,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.73, reative a 0.3.72 e recarregue a aba.
+Para voltar, desative a 0.3.74, reative a 0.3.73 e recarregue a aba.
