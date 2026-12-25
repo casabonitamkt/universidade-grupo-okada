@@ -1354,13 +1354,17 @@ function navigateCRM(view){
     else void load();
   }
 }
-function inactivityHours(lead){return leadActivity(lead)?Math.max(0,(Date.now()-Date.parse(leadActivity(lead)))/3600000):Infinity}
+function inactivityHours(lead){
+  const activity=lead.source==='zapi'&&lead.crm_last_commercial_message_at!==undefined
+    ?lead.crm_last_commercial_message_at:leadActivity(lead);
+  return Math.max(0,(Date.now()-Date.parse(activity))/3600000);
+}
 function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
 
 function followupAlertGroups(){
-  const active=businessLeads().filter(l=>!['ganho','perdido'].includes(l.stage)&&leadActivity(l)&&Number.isFinite(Date.parse(leadActivity(l))));
   const groups={24:[],72:[],168:[]};
-  for(const lead of active){
+  for(const lead of businessLeads()){
+    if(['ganho','perdido'].includes(lead.stage))continue;
     const hours=inactivityHours(lead);
     if(hours>=168)groups[168].push(lead);
     else if(hours>=72)groups[72].push(lead);

@@ -757,6 +757,35 @@ test('contatos sem mensagem ou encerrados não geram falsos alertas de follow-up
   assert.match(h.elements.get('followup-alert-summary').textContent,/Nenhum contato/);
 });
 
+test('os alertas de follow-up contam a atividade comercial e preservam a data da Muse',async()=>{
+  const h=harness();
+  const now=Date.now();
+  const ago=hours=>new Date(now-hours*3600000).toISOString();
+  const onlyTechnical={id:'technical',display_name:'Conversa apenas técnica',source:'zapi',stage:'novo',
+    last_message_at:ago(4*24),commercial_message:[]};
+  const withPastExchange={id:'past',display_name:'Atendimento de oito dias',source:'zapi',stage:'proposta',
+    last_message_at:ago(1),commercial_message:[{direction:'saida',event_at:ago(8*24)}]};
+  const qualification={id:'muse',display_name:'Qualificação recebida',source:'muse',stage:'novo',
+    created_at:ago(4*24),commercial_message:[]};
+  h.leads.splice(0,h.leads.length,onlyTechnical,withPastExchange,qualification);
+  await settle();
+
+  const counts=()=>['followup-home-24','followup-home-72','followup-home-168'].map(id=>String(h.elements.get(id).textContent));
+  assert.deepEqual(counts(),['0','1','1']);
+  assert.equal(String(h.elements.get('followup-total').textContent),'2');
+  assert.equal(String(h.elements.get('fu-3-count').textContent),'1');
+  assert.equal(String(h.elements.get('fu-7-count').textContent),'1');
+  const shortcuts=h.elements.get('followup-alert-quicklist').textContent;
+  assert.match(shortcuts,/Atendimento de oito dias · 8d/);
+  assert.match(shortcuts,/Qualificação recebida · 4d/);
+  assert.doesNotMatch(shortcuts,/Conversa apenas técnica/);
+
+  withPastExchange.commercial_message=[{direction:'entrada',event_at:ago(1)}];
+  await h.intervals[0].cb();
+  await settle();
+  assert.deepEqual(counts(),['0','1','0']);
+});
+
 test('nova tentativa explícita após falha de rede conserva a identidade do envio',async()=>{
   const requests=[];
   const h=harness({send:async request=>{
