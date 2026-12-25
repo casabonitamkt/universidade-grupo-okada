@@ -95,6 +95,20 @@ test('devolve imagem sem expor chave de mídia ao navegador',async()=>{
  assert.equal(JSON.stringify(x.headers).includes('private-unit-key'),false);
  }finally{h.restore()}
 });
+test('abre PNG enviado como documento para o responsável pela conversa e para o Master',async()=>{
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgSDnxHwADwAIsn7GFYgAAAABJRU5ErkJggg==','base64');
+ for(const user of [owner,master]){
+  const h=setup({user,kind:'document',mime:'image/png',bytes:png,fileLength:png.length});
+  try{
+   const x=res();await handler(req(),x);
+   assert.equal(x.code,200);
+   assert.equal(x.headers['Content-Type'],'image/png');
+   assert.equal(x.headers['X-Content-Type-Options'],'nosniff');
+   assert.deepEqual(x.body,png);
+   assert.equal(h.downloads,1);
+  }finally{h.restore()}
+ }
+});
 test('resposta JSON com base64 inválido mantém o erro de formato do provedor',()=>{
  assert.equal(handler.decodeMediaAnswer({data:'inválido!'}),null);
 });
@@ -276,6 +290,15 @@ for(const viewer of [
   append(...children){this.children.push(...children)},setAttribute(name,value){this.attributes[name]=value},
   addEventListener(name,callback){this.listeners[name]=callback}});
  const create=vm.runInNewContext(source+';'+viewer.start,{node,document:{createElement:node}});
+ test(`${viewer.file} oferece o PNG recebido como documento pelo link do arquivo`,()=>{
+  const element=create('document','blob:arquivo-ficticio','image/png');
+  const link=element.tag==='a'?element:element.children.find(child=>child.tag==='a');
+  assert.equal(link.href,'blob:arquivo-ficticio');
+  assert.match(link.textContent,/^Abrir (documento|arquivo em nova aba)$/);
+  assert.equal(link.target,'_blank');
+  assert.equal(link.rel,'noopener noreferrer');
+  assert.equal(element.children.some(child=>child.tag==='iframe'),false);
+ });
  test(`${viewer.file} orienta pelo WhatsApp quando o navegador não reproduz a mídia baixada`,()=>{
   for(const kind of ['audio','video']){
    const element=create(kind,'blob:arquivo-ficticio',kind+'/mp4');
