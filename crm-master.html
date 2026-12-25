@@ -286,6 +286,12 @@ video.media-preview{width:min(100%,580px)}
 .avt-badge-ok{background:#486247;color:#FFFFFF}
 .avt-badge-missing{background:#E4E7E0;color:#526157}
 .avt-badge-incomplete{background:#F3DFA7;color:#6B5310}
+#handoffs-table tbody tr{cursor:pointer}
+#handoffs-table tbody tr:hover{background:#F7F9F3}
+.handoff-sep{align-self:center;font-size:11px;font-weight:700;color:#6B5310;background:#F3DFA7;border-radius:99px;padding:4px 12px}
+.handoff-degraded{border:1px solid var(--line);background:#F7F5EC;border-radius:14px;padding:14px 16px;margin-top:14px}
+.handoff-degraded strong{display:block;margin-bottom:6px}
+.handoff-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .avt-new{font-size:10.5px;font-weight:700;letter-spacing:.05em;color:#486247;text-transform:uppercase}
 
 /* ---------- Metas (formulário) ---------- */
@@ -374,6 +380,7 @@ progress{accent-color:#486247}
 <button type="button" data-view="agendas"><span class="nav-icon" aria-hidden="true">◱ </span><span class="nav-label">Agendas da equipe</span></button>
 <button type="button" data-view="followup"><span class="nav-icon" aria-hidden="true">◷ </span><span class="nav-label">Follow-up</span></button>
 <button type="button" data-view="results"><span class="nav-icon" aria-hidden="true">▥ </span><span class="nav-label">Resultados</span></button>
+<button type="button" data-view="handoffs"><span class="nav-icon" aria-hidden="true">↪ </span><span class="nav-label">Encaminhados pela ponte</span></button>
 <div class="side-caption nav-caption nav-divider" aria-hidden="true">SISTEMA</div>
 <a class="nav-link" href="https://casa-bonita-cadastro-demo.vercel.app/financeiro.html" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true">R$ </span><span class="nav-label">Financeiro</span></a>
 <button id="global-nav" type="button" data-view="global" hidden><span class="nav-icon" aria-hidden="true">⊕ </span><span class="nav-label">Global Digital Ventures</span></button>
@@ -561,6 +568,23 @@ progress{accent-color:#486247}
 <article class="card"><span>Orçamentos em R$</span><strong id="result-proposals-value">—</strong><small id="result-proposals-value-note">Sem valores registrados ainda</small></article>
 <article class="card"><span>Conversão por valor</span><strong id="result-value-conversion">—</strong><small id="result-value-conversion-note">Sem valores registrados ainda</small></article>
 </div><article class="panel"><h2>Etapas registradas no CRM</h2><div id="pipeline"></div></article><p class="note">Dados financeiros não são estimados: ticket médio, orçamentos em R$ e conversão por valor usam somente os valores de proposta e venda registrados nos leads (lançamento manual ou, no futuro, sincronizados do sistema de pedidos). Sem valores registrados, os cartões mostram estado vazio.</p></section>
+<section id="handoffs" class="section" hidden>
+<h2>Encaminhados pela ponte</h2>
+<p class="sub">Somente encaminhamentos concluídos pela ponte (conversa com status de entrega). Cards criados manualmente fora da ponte não entram nesta lista.</p>
+<p class="note" id="handoffs-coverage-note" role="status" hidden></p>
+<div class="toolbar"><input id="handoffs-search" type="search" placeholder="Buscar por nome ou cidade" aria-label="Buscar por nome ou cidade"><select id="handoffs-consultant" aria-label="Filtrar por consultora"><option value="">Todas as consultoras</option><option value="aline">Aline</option><option value="juliana">Juliana</option><option value="grasiele">Grasiele</option></select></div>
+<p class="note" id="handoffs-status" role="status">Consultando os encaminhamentos…</p>
+<div class="panel table-wrap"><table id="handoffs-table"><thead><tr><th>Data e hora do encaminhamento</th><th>Cliente</th><th>Cidade</th><th>Consultora</th><th>Canal</th><th>Conversa com a consultora</th></tr></thead><tbody id="handoffs-rows"></tbody></table></div>
+<p class="note" id="handoffs-total"></p>
+<article class="panel" id="handoff-detail" hidden>
+<div class="handoff-detail-head"><h3 id="handoff-detail-title">Conversa do encaminhamento</h3><button type="button" class="refresh" id="handoff-close">Fechar</button></div>
+<p class="sub" id="handoff-detail-meta"></p>
+<div id="handoff-detail-extra"></div>
+<div id="handoff-messages" class="messages" tabindex="0" aria-label="Mensagens do encaminhamento"></div>
+<div id="handoff-degraded"></div>
+<p class="note">Acesso de supervisão somente leitura.</p>
+</article>
+</section>
 <section id="global" class="section" hidden>
 <article class="panel">
 <h2>Histórico comercial</h2>
@@ -724,7 +748,7 @@ function setView(next){
   if(next!=='conversations')musePanel?.reset();
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
-  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras','architect-visits':'Visitas mensais a arquitetos','thiago-builders':'Thiago · Construtoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
+  const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras','architect-visits':'Visitas mensais a arquitetos','thiago-builders':'Thiago · Construtoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais',handoffs:'Encaminhados pela ponte','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
   $('page-title').textContent=next==='global'?'Global Digital Ventures':titles[next];
   $('page-subtitle').textContent=next==='global-listings'?'Produtos próprios, afiliados e publicações por canal.':next==='global'?'Histórico comercial da operação internacional.':'Acompanhe as consultoras em um único painel.';
   $('status').hidden=globalView;
@@ -738,6 +762,7 @@ function setView(next){
   if(next==='copiloto')void copilotAdminPanel?.load();
   if(next==='team-day'){renderTeamDay();void loadDayExecution();}
   if(next==='daily-summaries')void loadDailySummaries();
+  if(next==='handoffs')void loadHandoffs();
   if(next==='architect-visits')void loadArchitectVisitsMaster();
   if(next==='thiago-builders')void loadBuilderProspecting();
   if(next==='metas')void loadMonthlyGoals();
@@ -1040,6 +1065,147 @@ function toggleMarketingMenu(force){
   btn.setAttribute('aria-expanded',String(open));
 }
 let dailySummariesRequest=0;
+let handoffsData=null,handoffRequest=0,handoffDetailRequest=0;
+const handoffDateTime=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+const handoffDayFmt=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric'});
+const handoffClockFmt=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false});
+const handoffFmt=iso=>{const t=Date.parse(iso);return Number.isFinite(t)?handoffDateTime.format(t):'—'};
+const handoffSince=iso=>{const t=Date.parse(iso);return Number.isFinite(t)?handoffDayFmt.format(t)+', às '+handoffClockFmt.format(t):''};
+const handoffStatusBadge=status=>status==='found'?['Registrada','badge']:status==='unverifiable'?['Leitura interrompida — não confirmável','avt-badge avt-badge-incomplete']:['Sem conversa com a consultora ainda','avt-badge avt-badge-missing'];
+const handoffMediaLabel=m=>{
+  const kind=m.kind||'text';
+  if(kind==='text')return null;
+  if(kind==='audio')return '[áudio]';
+  if(kind==='image')return '[imagem]';
+  if(kind==='video')return '[vídeo]';
+  if(kind==='document')return m.media_name?'[documento — '+m.media_name+']':'[documento]';
+  if(kind==='sticker')return '[figurinha]';
+  return '['+kind+']';
+};
+async function loadHandoffs(){
+  const req=++handoffRequest;
+  $('handoffs-status').textContent='Consultando os encaminhamentos…';
+  try{
+    const data=await api('/api/crm-master?view=handoffs');
+    if(req!==handoffRequest)return;
+    handoffsData=data;
+    $('handoffs-status').textContent='';
+    renderHandoffs();
+  }catch(e){
+    if(req!==handoffRequest)return;
+    $('handoffs-status').textContent=e.message;
+  }
+}
+function renderHandoffs(){
+  if(!handoffsData)return;
+  const items=handoffsData.items||[];
+  const coverage=new Map((handoffsData.zappy_coverage||[]).map(c=>[c.consultant_slug,c.last_message_at]));
+  const affected=[...new Map(items.filter(i=>i.consultant_conversation==='unverifiable').map(i=>[i.consultant_slug,i])).values()];
+  const note=$('handoffs-coverage-note');
+  if(affected.length){
+    note.textContent=affected.map(i=>'Leitura de conversas interrompida: a gravação das conversas de '+String(i.consultant_name||'').split(' ')[0]+' está parada desde '+handoffSince(coverage.get(i.consultant_slug))+'. Encaminhamentos dela depois desse horário podem ter conversa que esta tela ainda não consegue mostrar.').join(' ');
+    note.hidden=false;
+  }else{note.hidden=true;note.textContent=''}
+  const query=normalizeContactSearch($('handoffs-search').value);
+  const slug=$('handoffs-consultant').value;
+  const visible=items.filter(i=>(!slug||i.consultant_slug===slug)&&(!query||normalizeContactSearch((i.display_name||'')+' '+(i.city||'')).includes(query)));
+  const rows=document.createDocumentFragment();
+  for(const item of visible){
+    const tr=node('tr');
+    tr.tabIndex=0;
+    tr.append(node('td',handoffFmt(item.handed_off_at)));
+    tr.append(node('td',item.display_name||''));
+    tr.append(node('td',item.city||'—'));
+    tr.append(node('td',item.consultant_name||''));
+    tr.append(node('td',item.channel==='instagram'?'Instagram':'WhatsApp'));
+    const badgeInfo=handoffStatusBadge(item.consultant_conversation);
+    const td=node('td');td.append(node('span',badgeInfo[0],badgeInfo[1]));tr.append(td);
+    tr.addEventListener('click',()=>void openHandoff(item.lead_id));
+    tr.addEventListener('keydown',e=>{if(e.key==='Enter')void openHandoff(item.lead_id)});
+    rows.append(tr);
+  }
+  $('handoffs-rows').replaceChildren(rows);
+  const by=handoffsData.by_consultant||{};
+  $('handoffs-total').textContent='Total: '+(handoffsData.total??items.length)+' encaminhamentos · Aline '+(by.aline||0)+' · Juliana '+(by.juliana||0)+' · Grasiele '+(by.grasiele||0);
+}
+async function openHandoff(leadId){
+  const req=++handoffDetailRequest;
+  const panel=$('handoff-detail');
+  panel.hidden=false;
+  $('handoff-detail-title').textContent='Conversa do encaminhamento';
+  $('handoff-detail-meta').textContent='Consultando a conversa…';
+  $('handoff-detail-extra').replaceChildren();
+  $('handoff-messages').hidden=false;
+  $('handoff-messages').replaceChildren(node('p','Carregando histórico...','empty'));
+  $('handoff-degraded').replaceChildren();
+  panel.scrollIntoView({behavior:'smooth',block:'start'});
+  try{
+    const data=await api('/api/crm-master?view=handoff-detail&lead_id='+encodeURIComponent(leadId));
+    if(req!==handoffDetailRequest)return;
+    renderHandoffDetail(data);
+  }catch(e){
+    if(req!==handoffDetailRequest)return;
+    $('handoff-detail-meta').textContent=e.message;
+    $('handoff-messages').replaceChildren();
+  }
+}
+function renderHandoffDetail(data){
+  const lead=data.lead||{};
+  $('handoff-detail-title').textContent=lead.display_name||'Cliente';
+  $('handoff-detail-meta').textContent=[lead.city||'Cidade não informada',lead.consultant_name||'',handoffFmt(lead.handed_off_at),lead.channel==='instagram'?'Instagram':'WhatsApp'].filter(Boolean).join(' · ');
+  const extra=$('handoff-detail-extra');
+  extra.replaceChildren();
+  if(lead.product_interest)extra.append(node('p','Produto de interesse: '+lead.product_interest,'note'));
+  if(lead.qualification_summary)extra.append(node('p','Resumo da qualificação: '+lead.qualification_summary,'note'));
+  if(lead.handoff_note)extra.append(node('p','Nota do encaminhamento: '+lead.handoff_note,'note'));
+  const messages=data.messages||[];
+  const box=$('handoff-messages');
+  const degraded=$('handoff-degraded');
+  degraded.replaceChildren();
+  if(!messages.some(m=>m.source==='bridge')){
+    box.hidden=true;
+    box.replaceChildren();
+    const block=node('div',null,'handoff-degraded');
+    block.append(node('strong','Conversa da ponte não localizada para este encaminhamento.'));
+    block.append(node('p','O card e o encaminhamento existem, mas as mensagens do pré-atendimento não foram encontradas. Os dados do cabeçalho acima são os do card.'));
+    degraded.append(block);
+  }else{
+    box.hidden=false;
+    box.replaceChildren();
+    let separated=false;
+    const handoffAt=Date.parse(lead.handed_off_at);
+    for(const m of messages){
+      if(!separated&&Number.isFinite(handoffAt)&&Date.parse(m.at)>=handoffAt){
+        box.append(node('div','Encaminhado para '+lead.consultant_name+' em '+handoffFmt(lead.handed_off_at),'handoff-sep'));
+        separated=true;
+      }
+      const speakerLabel=m.source==='bridge'?(m.speaker==='client'?'Cliente':'Ponte (pré-atendimento)'):(m.speaker==='client'?'Cliente':'Consultora');
+      const bubble=node('div',null,'message'+(m.speaker==='consultant'?' from-consultant':m.speaker==='client'?' from-client':''));
+      bubble.append(node('small',speakerLabel+' · '+(Number.isFinite(Date.parse(m.at))?handoffDateTime.format(Date.parse(m.at)):'Horário indisponível')));
+      const mediaLabel=handoffMediaLabel(m);
+      if(mediaLabel){
+        bubble.append(node('div',mediaLabel,'media'));
+        if(m.text&&m.text!==m.media_name)bubble.append(node('div',m.text));
+      }else{
+        bubble.append(node('div',m.text||'Mensagem sem texto'));
+      }
+      box.append(bubble);
+    }
+    if(!separated)box.append(node('div','Encaminhado para '+lead.consultant_name+' em '+handoffFmt(lead.handed_off_at),'handoff-sep'));
+  }
+  if(data.consultant_conversation_status==='none'){
+    const block=node('div',null,'handoff-degraded');
+    block.append(node('strong','Sem conversa com a consultora registrada ainda.'));
+    block.append(node('p','O encaminhamento foi feito, mas nenhuma conversa entre a cliente e a consultora foi gravada até o momento desta leitura. No recesso, as consultoras retomam os atendimentos na volta, em 04/01/2027.'));
+    degraded.append(block);
+  }
+  if(data.consultant_conversation_status==='unverifiable'){
+    const block=node('div',null,'handoff-degraded');
+    block.append(node('strong','Não é possível confirmar a conversa com a consultora.'));
+    block.append(node('p','A gravação das conversas desta consultora está interrompida desde '+handoffSince(data.zappy_last_message_at)+'. A ausência de mensagens aqui não significa que a conversa não aconteceu.'));
+    degraded.append(block);
+  }
+}
 async function loadDailySummaries(){
   const request=++dailySummariesRequest;
   $('dsm-status').textContent='Consultando os resumos diários…';
@@ -2243,6 +2409,9 @@ $('conversation-stage').addEventListener('change',renderConversations);
 $('day-owner').addEventListener('change',renderTeamDay);
 $('team-return-filter').addEventListener('change',renderTeamReturns);
 $('search').addEventListener('input',renderConversations);
+$('handoffs-search').addEventListener('input',renderHandoffs);
+$('handoffs-consultant').addEventListener('change',renderHandoffs);
+$('handoff-close').addEventListener('click',()=>{$('handoff-detail').hidden=true});
 $('open-filtered').addEventListener('click',()=>{$('conversation-filter').value=$('consultant-filter').value;setView('conversations')});
 load();
 </script></body></html>
