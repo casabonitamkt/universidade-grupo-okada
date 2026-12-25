@@ -3267,6 +3267,7 @@ function pumpMedia(){
 async function viewMedia(messageId,kind,button,container,generation=mediaGeneration,leadId=selected){
   if(isSupervision)return;
   if(!button.isConnected || !leadId || !messageId || selected!==leadId || generation!==mediaGeneration)return;
+  container.querySelector('.media-error')?.remove();
   if(mediaUrls.has(messageId)){
     const {url,type}=mediaUrls.get(messageId);
     container.append(createMediaElement(kind,url,type));
@@ -3283,11 +3284,14 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
     });
     if(!response.ok){
       const data=await response.json().catch(()=>({}));
-      if(data.error==='media_not_available')throw new Error('Arquivo antigo sem dados para abrir.');
-      if(data.error==='media_format_not_supported')throw new Error('Formato não compatível.');
+      if(data.error==='media_not_configured')throw Object.assign(new Error('Prévia de mídia indisponível neste ambiente. Abra o arquivo no WhatsApp.'),{previewUnavailable:true});
+      if(data.error==='media_not_found')throw Object.assign(new Error('Não foi possível abrir esta mídia no CRM. Confira o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
+      if(data.error==='media_sync_pending')throw new Error('A mídia ainda está sendo sincronizada. Aguarde alguns segundos e tente novamente.');
+      if(data.error==='media_not_available')throw Object.assign(new Error('Os dados de download deste arquivo estão indisponíveis. Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
+      if(data.error==='media_format_not_supported')throw Object.assign(new Error('Abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw new Error('A Zappy não disponibilizou esta mídia.');
       if(data.error==='provider_response_unrecognized')throw new Error('Arquivo em formato inesperado.');
-      if(response.status===413||data.error==='media_too_large')throw Object.assign(new Error('Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'),{mediaTooLarge:true});
+      if(response.status===413||data.error==='media_too_large')throw Object.assign(new Error('Este arquivo é grande demais para a prévia do CRM. Abra a mídia na conversa do WhatsApp.'),{previewUnavailable:true});
       if(response.status===401)throw new Error('Sessão expirada. Entre novamente.');
       throw new Error('Não foi possível carregar a mídia (código '+response.status+').');
     }
@@ -3305,41 +3309,55 @@ async function viewMedia(messageId,kind,button,container,generation=mediaGenerat
       const errorEl=node('p',error.message);errorEl.className='media-error';
       container.append(errorEl);
       button.textContent='Tentar abrir novamente';
-      button.hidden=Boolean(error.mediaTooLarge);
+      button.hidden=Boolean(error.previewUnavailable);
     }
   }finally{button.disabled=false}
 }
 function createMediaElement(kind,url,type){
   if(kind==='image'||kind==='sticker'){
     const img=document.createElement('img');
-    img.src=url;
     img.alt=kind==='image'?'Imagem recebida':'Figurinha recebida';
     img.className='media-preview';
     img.loading='eager';
-    if(kind==='sticker')return img;
-
-    const button=document.createElement('button');
-    button.type='button';
-    button.className='media-image-button';
-    button.setAttribute('aria-label','Ampliar foto');
-    button.append(img);
-    button.addEventListener('click',()=>{
-      enlargedImage.src=url;
-      imageDialog.showModal();
-    });
-    return button;
+    let preview=img;
+    if(kind==='image'){
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='media-image-button';
+      button.setAttribute('aria-label','Ampliar foto');
+      button.append(img);
+      button.addEventListener('click',()=>{
+        enlargedImage.src=url;
+        imageDialog.showModal();
+      });
+      preview=button;
+    }
+    const warning=node('p','A imagem não abriu na prévia. Abra o arquivo na conversa do WhatsApp.');
+    warning.className='media-error';
+    warning.hidden=true;warning.setAttribute('role','status');
+    img.addEventListener('error',()=>{
+      preview.hidden=true;
+      warning.hidden=false;
+    },{once:true});
+    img.src=url;
+    const wrapper=document.createElement('div');
+    wrapper.append(preview,warning);
+    return wrapper;
   }
   if(kind==='audio'||kind==='video'){
     const element=document.createElement(kind);
-    element.src=url;element.controls=true;element.preload='metadata';
+    element.controls=true;element.preload='metadata';
     if(kind==='video')element.playsInline=true;
     element.className='media-preview';
     const fallback=node('a','Abrir arquivo em nova aba');
     fallback.className='media-link';fallback.href=url;fallback.target='_blank';fallback.rel='noopener noreferrer';
-    element.addEventListener('error',()=>{fallback.textContent='A reprodução falhou. Tente abrir o arquivo em nova aba.';});
+    const warning=node('p','A reprodução falhou no navegador. Abra o arquivo na conversa do WhatsApp.');
+    warning.className='media-error';warning.hidden=true;warning.setAttribute('role','status');
+    element.addEventListener('error',()=>{warning.hidden=false;},{once:true});
+    element.src=url;
     // Mantém o player como item principal e oferece acesso direto ao arquivo.
     const media=document.createElement('div');
-    media.append(element,fallback);
+    media.append(element,warning,fallback);
     return media;
   }
   const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
@@ -3947,10 +3965,11 @@ async function refreshMessages(lead,manual=false){
   renderConversationReturn(lead);
     el('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
     const rows=history.map(m=>{
+      const emptyBody=m.kind==='unknown'?'Confira a conversa no WhatsApp.':'Arquivo disponível no WhatsApp';
       const content=m.kind==='text'?(m.body||'Mensagem sem texto'):
         (MEDIA_NAMES[m.kind]||'Mensagem '+m.kind)+
         (m.media_name?' • '+m.media_name:'')+
-        (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
+        '\n'+(m.body||emptyBody);
       const timestamp=Date.parse(m.event_at);
       const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
       return {id:m.id,direction:m.direction,eventAt:m.event_at,

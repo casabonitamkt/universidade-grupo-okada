@@ -72,14 +72,23 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     },
     from:table=>{
       if(table==='architect_portfolio')return {
-        select(fields){assert.equal(fields,'id,architect_name,last_contact_at');return this;},
+        select(fields){this.fields=fields.split(',');return this;},
         eq(column,owner){assert.equal(column,'consultant_id');this.owner=owner;return this;},
-        async order(column){
+        order(column){
           assert.equal(column,'architect_name');
-          const owner=this.owner;
-          requests.push({table,owner});
-          await beforeArchitectRead?.();
-          return {data:architects[owner]||[],error:null};
+          const {owner,fields}=this;
+          let maximum=Infinity;
+          async function read(){
+            requests.push({table,owner});
+            await beforeArchitectRead?.();
+            const data=(architects[owner]||[]).slice(0,maximum).map(row=>
+              Object.fromEntries(fields.map(field=>[field,row[field]])));
+            return {data,error:null};
+          }
+          return {
+            limit(value){maximum=value;return this;},
+            then(resolve,reject){return read().then(resolve,reject);},
+          };
         },
         update(){assert.fail('A supervisão só pode consultar arquitetos');},
       };
@@ -282,29 +291,39 @@ test('Master consulta todos os arquitetos da carteira supervisionada sem oferece
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const supervision={id:'carteira-a'};
   const h=harness({supervision,architects:{
-    'carteira-a':[{id:'a',architect_name:'Arquiteta pendente'},{id:'b',architect_name:'Arquiteta contatada',last_contact_at:today}],
-    'carteira-b':[{id:'c',architect_name:'Arquiteta da outra carteira'}],
+    'carteira-a':[
+      {id:'a',architect_name:'Arquiteta pendente',city:'Cidade da carteira A',phone:'00000000000',is_prospect:true},
+      {id:'b',architect_name:'Arquiteta contatada',last_contact_at:today},
+    ],
+    'carteira-b':[
+      {id:'c',architect_name:'Arquiteta da outra carteira',city:'Cidade da carteira B',phone:'11111111111'},
+    ],
   }});
   await settle();
   const nav=h.elements.get('prospecting-nav');
+  const portfolioReads=()=>h.requests.filter(request=>request.table==='architect_portfolio');
   assert.equal(nav.hidden,false);
-  assert.equal(nav.textContent,'Arquitetos');
-  assert.equal(h.requests.some(request=>request.table==='architect_portfolio'),false);
+  assert.match(nav.innerHTML,/Meus arquitetos/);
+  assert.ok(portfolioReads().length);
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
   nav.listeners.click();
   await settle();
   const list=h.elements.get('architect-list');
   assert.equal(list.children.length,2);
   assert.match(list.textContent,/Arquiteta pendente/);
   assert.match(list.textContent,/Arquiteta contatada/);
-  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Registrar contato/);
-  assert.deepEqual(h.requests.filter(request=>request.table==='architect_portfolio'),[{table:'architect_portfolio',owner:'carteira-a'}]);
+  assert.match(list.textContent,/Cidade da carteira A.*00000000000/);
+  assert.match(list.textContent,/NOVO · PROSPECTAR/);
+  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Cidade da carteira B|11111111111|Registrar contato/);
+  const readsBeforeDenial=portfolioReads().length;
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
 
   supervision.denied=true;
   await h.intervals[0].cb();
   await settle();
   assert.equal(nav.hidden,true);
   assert.equal(list.textContent,'');
-  assert.equal(h.requests.filter(request=>request.table==='architect_portfolio').length,1);
+  assert.equal(portfolioReads().length,readsBeforeDenial);
 });
 
 test('consulta de arquitetos em andamento é descartada ao encerrar a sessão Master',async()=>{
@@ -336,6 +355,20 @@ test('adiciona novas mensagens automaticamente mantendo o contato selecionado e 
   assert.equal(messagesEl.children[0],existing,'Mensagem anterior deve preservar seu nó sem piscar');
   assert.match(messagesEl.children[1].textContent,/Nova mensagem sem clicar/);
   assert.equal(h.elements.get('leads').children[0].attrs['aria-pressed'],'true');
+});
+
+test('evento sem formato identificado orienta a conferir a conversa, sem anunciar um arquivo',async()=>{
+  const h=harness();
+  const event={id:'msg-unknown',direction:'saida',kind:'unknown',body:'',event_at:'2026-10-30T12:01:00Z'};
+  h.messages['lead-1'].push(event);
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const messages=h.elements.get('messages');
+  assert.match(messages.children[0].textContent,/Mensagem original/);
+  assert.match(messages.children[1].textContent,/Mensagem com formato não identificado/);
+  assert.doesNotMatch(messages.children[1].textContent,/Arquivo disponível|Abrir mídia/);
+  assert.match(messages.children[1].textContent,/Confira a conversa no WhatsApp/);
+  assert.deepEqual(h.mediaCalls,[]);
 });
 
 test('consulta novos contatos periodicamente sem redefinir conversa existente',async()=>{
@@ -494,7 +527,9 @@ test('imagem e áudio aparecem automaticamente ao chegar, sem clicar em abrir',a
   for(let i=0;i<5;i++)await settle();
   const items=h.elements.get('messages').children;
   assert.equal(items.length,3);
-  const imageButton=items[1].children.find(n=>n.attrs['aria-label']==='Ampliar foto');
+  const findImageButton=card=>card.children.flatMap(node=>[node,...node.querySelectorAll('button')])
+    .find(node=>node.attrs['aria-label']==='Ampliar foto');
+  const imageButton=findImageButton(items[1]);
   const image=imageButton?.querySelector('img');
   assert.ok(image,'Foto deve ficar visível na conversa e permitir ampliação');
   const audio=items[2].children.map(n=>n.querySelector('audio')).find(Boolean);
@@ -503,7 +538,7 @@ test('imagem e áudio aparecem automaticamente ao chegar, sem clicar em abrir',a
   assert.equal(h.mediaCalls.length,2,'Cada mídia deve ser baixada uma vez');
   h.intervals[0].cb();await settle();
   assert.equal(h.mediaCalls.length,2,'Atualização não deve baixar a mesma mídia novamente');
-  assert.ok(h.elements.get('messages').children[1].children.includes(imageButton));
+  assert.equal(findImageButton(h.elements.get('messages').children[1]),imageButton);
   assert.equal(imageButton.querySelector('img'),image);
 });
 
@@ -552,7 +587,7 @@ test('CRM premium oferece menu, visão geral, follow-up e resultados sem dados f
   assert.match(html,/CRM de Vendas/);
   assert.match(html,/CASA BONITA \| SIERRA/);
   assert.match(html,/Conversão por valor/);
-  assert.match(html,/Aguardando integração de propostas e vendas/);
+  assert.match(html,/id="result-value-conversion-note">Sem valores registrados ainda/);
   assert.match(html,/\.crm-sidebar\{position:fixed/);
 });
 test('indicadores premium derivam de contatos reais, não números de exemplo',async()=>{
@@ -885,7 +920,7 @@ test('conversa informa o retorno atrasado, de hoje e fechado',async()=>{
 test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
   const h=harness({userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}]});
   await settle();
-  assert.equal(h.elements.get('prospecting-nav').textContent,'Construtoras');
+  assert.match(h.elements.get('prospecting-nav').innerHTML,/Construtoras/);
   h.elements.get('prospecting-nav').listeners.click();
   await settle();
   assert.equal(h.elements.get('prospecting-panel').hidden,false);
