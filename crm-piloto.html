@@ -1445,7 +1445,9 @@ function leadsAttendedOn(today){
     return Number.isFinite(sent)&&localDate.format(sent)===today;
   });
 }
-const dayActivity=lead=>commercialMessageAt(lead)||leadActivity(lead);
+const dayActivity=lead=>lead.source==='zapi'
+  ?zappyCommercialActivity(lead)
+  :commercialMessageAt(lead)||leadActivity(lead);
 function dayBucketFor(lead,today,now){
   const activity=dayActivity(lead);
   const idleMs=activity?now-Date.parse(activity):null;

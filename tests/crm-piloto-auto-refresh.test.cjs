@@ -1736,6 +1736,37 @@ test('os alertas de follow-up contam a atividade comercial e preservam a data da
   assert.deepEqual(counts(),['0','1','0']);
 });
 
+test('Meu Dia só sinaliza inatividade da Zappy a partir de uma troca comercial',async()=>{
+  const now=Date.now();
+  const ago=hours=>new Date(now-hours*3600000).toISOString();
+  const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+  const technical={id:'technical',display_name:'Cliente aguardando primeiro contato',source:'zapi',stage:'novo',
+    last_message_at:ago(100),commercial_message:[]};
+  const overdue={...technical,id:'overdue',display_name:'Cliente com retorno vencido',
+    next_contact_on:localDate.format(new Date(ago(48)))};
+  const exchanged={...technical,id:'exchanged',display_name:'Cliente com conversa antiga',last_message_at:ago(1),
+    commercial_message:[{direction:'entrada',event_at:ago(96)}]};
+  const muse={id:'muse',display_name:'Cliente qualificado pela Muse',source:'muse',stage:'novo',created_at:ago(36)};
+  const manual={id:'manual',display_name:'Cliente de origem manual',source:'manual',stage:'novo',last_message_at:ago(36)};
+  const h=harness();
+  h.leads.splice(0,h.leads.length,technical,overdue,exchanged,muse,manual);
+  await settle();
+
+  const column=key=>h.elements.get('day-col-'+key).textContent;
+  assert.match(column('today'),/Cliente aguardando primeiro contato.*Primeiro contato pendente/);
+  assert.doesNotMatch(column('late'),/Cliente aguardando primeiro contato/);
+  assert.match(column('late'),/Cliente com retorno vencido.*Retorno vencido/);
+  assert.match(column('late'),/Cliente com conversa antiga.*Sem movimentação/);
+  assert.match(column('next'),/Cliente qualificado pela Muse.*Sem movimentação/);
+  assert.match(column('next'),/Cliente de origem manual.*Sem movimentação/);
+
+  technical.commercial_message=[{direction:'entrada',event_at:technical.last_message_at}];
+  h.intervals[0].cb();
+  await settle();
+  assert.doesNotMatch(column('today'),/Cliente aguardando primeiro contato/);
+  assert.match(column('late'),/Cliente aguardando primeiro contato.*Sem movimentação/);
+});
+
 test('nova tentativa explícita após falha de rede conserva a identidade do envio',async()=>{
   const requests=[];
   const h=harness({send:async request=>{
