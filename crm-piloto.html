@@ -734,7 +734,7 @@
       <div class="overview-title"><div><span class="eyebrow">VISÃO GERAL</span><h2>Seu dia em um só lugar</h2></div><span class="period-chip">Dados dos contatos atribuídos à sua conta</span></div>
       <div class="crm-kpis">
         <article class="kpi-card"><span>Leads ativos</span><strong id="kpi-active">—</strong><small>Em acompanhamento</small></article>
-        <article class="kpi-card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
+        <article class="kpi-card"><span>Conversas não lidas</span><strong id="kpi-unread">—</strong><small>Última mensagem do cliente</small></article>
         <article class="kpi-card"><span>Em propostas</span><strong id="kpi-proposals">—</strong><small>Etapa registrada</small></article>
         <article class="kpi-card"><span>Fechamentos possíveis</span><strong id="kpi-negotiations">—</strong><small>Em negociação</small></article>
         <article class="kpi-card kpi-highlight"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
@@ -794,7 +794,9 @@
             <span id="thread-avatar" class="inbox-avatar" aria-hidden="true">CB</span>
             <div><h2 id="title">Conversa</h2><span id="thread-context">Selecione um contato</span></div>
           </div>
+          <button id="mark-conversation-read" type="button" class="workspace-button" hidden>Marcar como lida</button>
         </div>
+        <span id="conversation-read-status" class="small-note" role="status"></span>
         <section id="muse-qualification" class="crm-muse-panel" aria-label="Qualificação recebida da Muse" hidden></section>
         <div id="messages" aria-live="polite">Selecione um contato para ler as mensagens.</div>
         <section id="conversation-return" class="conversation-return" aria-label="Próximo passo" hidden>
@@ -1284,9 +1286,13 @@ if(!demoMode)window.CrmMobile?.init({getToken:async()=>{
   const {data,error}=await sb.auth.getSession();return error?null:data?.session?.access_token||null;
 }});
 const isMuseSelection=()=>leads.some(lead=>lead.id===selected&&lead.source==='muse');
-const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
-const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
+const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.display_name||'').startsWith('[TESTE MUSE]'));
+const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
+function commercialMessageAt(lead){
+  if(lead.source==='zapi'&&lead.crm_last_commercial_message_at===null)return null;
+  return lead.crm_last_commercial_message_at??lead.last_message_at;
+}
 let museSessionUser=null;
 sb.auth.onAuthStateChange?.((event,session)=>{
   const user=session?.user?.id||null;
@@ -1353,11 +1359,19 @@ function navigateCRM(view){
     else void load();
   }
 }
-function inactivityHours(lead){return leadActivity(lead)?Math.max(0,(Date.now()-Date.parse(leadActivity(lead)))/3600000):Infinity}
+const followupActivity=lead=>lead.source==='muse'
+  ?lead.crm_last_commercial_message_at??lead.created_at:commercialMessageAt(lead);
+function inactivityHours(lead){return Math.max(0,(Date.now()-Date.parse(followupActivity(lead)))/3600000)}
 function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
+function hasUnreadIncoming(lead){
+  if(!lead.crm_last_message_direction&&lead.source!=='zapi')return isUnread(lead);
+  if(lead.crm_last_message_direction!=='entrada')return false;
+  const receivedAt=Date.parse(commercialMessageAt(lead));
+  return Number.isFinite(receivedAt)&&(!lead.last_read_at||receivedAt>Date.parse(lead.last_read_at));
+}
 
 function followupAlertGroups(){
-  const active=businessLeads().filter(l=>!['ganho','perdido'].includes(l.stage)&&leadActivity(l)&&Number.isFinite(Date.parse(leadActivity(l))));
+  const active=businessLeads().filter(l=>!['ganho','perdido'].includes(l.stage));
   const groups={24:[],72:[],168:[]};
   for(const lead of active){
     const hours=inactivityHours(lead);
@@ -1376,7 +1390,7 @@ function renderFollowupAlerts(groups){
     const card=document.querySelector('[data-followup-alert="'+hours+'"]');
     if(card)card.classList.toggle('is-clear',groups[hours].length===0);
   }
-  el('followup-alert-summary').textContent=total?total+' contato(s) para revisão, classificados pela última movimentação.':'Nenhum contato com movimentação antiga nas faixas de 24h, 3 ou 7 dias.';
+  el('followup-alert-summary').textContent=total?total+' contato(s) para revisão, pela última mensagem comercial ou qualificação da Muse.':'Nenhum contato com movimentação antiga nas faixas de 24h, 3 ou 7 dias.';
   const top=[...groups[168],...groups[72],...groups[24]].slice(0,3);
   const links=top.map(lead=>{
     const button=document.createElement('button');button.type='button';button.className='followup-quicklink';
@@ -1418,8 +1432,15 @@ function dayAgeText(ms){
   if(!Number.isFinite(minutes)||minutes<0)return '';
   return minutes<1?'menos de 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' h':Math.floor(minutes/1440)+' d';
 }
+function leadsAttendedOn(today){
+  const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+  return businessLeads().filter(lead=>{
+    const sent=Date.parse(lead.latest_outgoing?.[0]?.event_at);
+    return Number.isFinite(sent)&&localDate.format(sent)===today;
+  });
+}
 function dayBucketFor(lead,today,now){
-  const activity=leadActivity(lead);
+  const activity=followupActivity(lead);
   const idleMs=activity?now-Date.parse(activity):null;
   const nextStep=lead.next_contact_action||FOLLOWUP_ACTIONS[lead.stage]||FOLLOWUP_ACTIONS.em_atendimento;
   if(lead.next_contact_on&&lead.next_contact_on<today){
@@ -1649,11 +1670,7 @@ function renderDayStart(today){
   }
   const museIds=active.filter(lead=>lead.source==='muse').map(lead=>lead.id);
   if(museIds.length&&dayUploadsState==='idle'){dayUploadsState='loading';void loadDayUploads(museIds);}
-  const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
-  const doneIds=new Set(businessLeads().filter(lead=>{
-    const sent=Date.parse(lead.last_message_at);
-    return lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today;
-  }).map(lead=>lead.id));
+  const doneIds=new Set(leadsAttendedOn(today).map(lead=>lead.id));
   const workIds=new Set([...buckets.late,...buckets.today,...buckets.next].map(item=>item.lead.id));
   const universe=new Set([...workIds,...doneIds]);
   const total=universe.size,done=[...doneIds].filter(id=>universe.has(id)).length;
@@ -1693,8 +1710,8 @@ function renderDayStart(today){
     return button;
   };
   const sorters={
-    late:(a,b)=>String(a.sort).localeCompare(String(b.sort))||(Date.parse(a.lead.last_message_at||a.lead.created_at||'')-Date.parse(b.lead.last_message_at||b.lead.created_at||'')),
-    today:(a,b)=>Date.parse(a.lead.last_message_at||'')-Date.parse(b.lead.last_message_at||''),
+    late:(a,b)=>String(a.sort).localeCompare(String(b.sort))||(Date.parse(followupActivity(a.lead)||a.lead.created_at)-Date.parse(followupActivity(b.lead)||b.lead.created_at)),
+    today:(a,b)=>Date.parse(followupActivity(a.lead))-Date.parse(followupActivity(b.lead)),
     next:(a,b)=>String(a.sort||'9999').localeCompare(String(b.sort||'9999'))
   };
   const empties={late:'Nada atrasado. Bom sinal.',today:'Nada para hoje por aqui.',next:'Nenhuma próxima pendência.'};
@@ -2129,12 +2146,12 @@ function renderTodayQueue(today){
   const tomorrow=nextDay.toISOString().slice(0,10);
   const folderSelect=el('today-queue-filter');
   const suggestions=active.filter(lead=>lead.crm_last_message_direction==='saida'&&
-    !lead.next_contact_on&&now-Date.parse(lead.last_message_at)>=48*60*60*1000);
+    !lead.next_contact_on&&now-Date.parse(commercialMessageAt(lead))>=48*60*60*1000);
   const suggestedIds=new Set(suggestions.map(lead=>lead.id));
   const suggestionReason='Sem resposta registrada há pelo menos 48 horas e sem retorno agendado';
   const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
   const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
-  const needsProspecting=lead=>lead.source!=='muse'&&lead.stage==='novo'&&!lead.last_message_at;
+  const needsProspecting=lead=>lead.source!=='muse'&&lead.stage==='novo'&&!Number.isFinite(Date.parse(commercialMessageAt(lead)));
   const priorities=el('today-priorities');
   if(!priorities.children.length){
     for(const [key,label] of [['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){
@@ -2190,9 +2207,10 @@ function renderTodayQueue(today){
     const reasons=[];
     if(lead.stage==='orcamento_a_elaborar')reasons.push(['orcamento','Orçamento a elaborar']);
     if(lead.crm_last_message_direction==='entrada'){
-      if(now-Date.parse(lead.last_message_at)>=RESPONSE_PRIORITY_MS)
+      const elapsedMs=now-Date.parse(commercialMessageAt(lead));
+      if(elapsedMs>=RESPONSE_PRIORITY_MS)
         reasons.push(['prioridade-resposta','Prioridade · mensagem do cliente há 15 min ou mais']);
-      const minutes=Math.floor((now-Date.parse(lead.last_message_at))/60000);
+      const minutes=Math.floor(elapsedMs/60000);
       let elapsed='';
       if(Number.isFinite(minutes)&&minutes>=0){
         const age=minutes<1?'menos de 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' h':Math.floor(minutes/1440)+' d';
@@ -2203,18 +2221,15 @@ function renderTodayQueue(today){
     if(needsProposalReturn(lead))
       reasons.push(['proposta','Proposta sem retorno definido']);
     if(suggestedIds.has(lead.id))reasons.push(['sugerido',suggestionReason]);
-    if(isUnread(lead))reasons.push(['nao-lida','Conversa não lida']);
+    if(hasUnreadIncoming(lead))reasons.push(['nao-lida','Conversa não lida']);
     if(!reasons.length||(!filter&&!items.has(lead.id)&&reasons.every(([category])=>category==='nao-lida')))continue;
     if(items.has(lead.id))items.get(lead.id).reasons.push(...reasons);
     else items.set(lead.id,{lead,reasons});
   }
   if(filter==='atendidos'){
     items.clear();
-    const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
-    for(const lead of businessLeads()){
-      const sent=Date.parse(lead.last_message_at);
-      if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&localDate.format(sent)===today)
-        items.set(lead.id,{lead,reasons:[['atendidos','Última mensagem enviada hoje']]});
+    for(const lead of leadsAttendedOn(today)){
+      items.set(lead.id,{lead,reasons:[['atendidos','Mensagem enviada hoje']]});
     }
   }
   if(['prospeccao','construtoras','aguardando'].includes(filter)){
@@ -2236,7 +2251,7 @@ function renderTodayQueue(today){
   const isPriority=({reasons})=>reasons.some(([category])=>category==='prioridade-resposta');
   const visible=[...items.values()].filter(({reasons})=>!filter||reasons.some(([category])=>category===filter))
     .sort((a,b)=>Number(isPriority(b))-Number(isPriority(a))||
-      (isPriority(a)?Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at):0));
+      (isPriority(a)?Date.parse(commercialMessageAt(a.lead))-Date.parse(commercialMessageAt(b.lead)):0));
   const signature=JSON.stringify([filter,items.size,visible.map(({lead,reasons})=>
     [lead.id,clientName(lead),lead.stage,lead.next_contact_action,reasons])]);
   if(signature===todayQueueSignature)return;
@@ -2258,7 +2273,7 @@ function renderTodayQueue(today){
     });
     return button;
   });
-  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='atendidos'?'Nenhum cliente com última mensagem enviada hoje.':filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
+  el('today-queue').replaceChildren(...(rows.length?rows:[node('p',filter==='atendidos'?'Nenhum cliente com envio registrado hoje.':filter==='amanha'?'Nenhum retorno agendado para amanhã.':filter?'Nenhuma pendência neste filtro.':'Nenhuma pendência na fila de hoje.')]));
 }
 function renderReturnAgenda(){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -2392,7 +2407,7 @@ function renderBusinessPanels(){
   const stageCount=stage=>commercial.filter(l=>l.stage===stage).length;
   const won=stageCount('ganho'),proposals=stageCount('proposta'),negotiations=stageCount('negociacao');
   el('kpi-active').textContent=commercial.filter(l=>!['ganho','perdido'].includes(l.stage)).length;
-  el('kpi-unread').textContent=commercial.filter(isUnread).length;
+  el('kpi-unread').textContent=commercial.filter(hasUnreadIncoming).length;
   el('kpi-proposals').textContent=proposals;
   el('kpi-negotiations').textContent=negotiations;
   el('kpi-won').textContent=won;
@@ -2425,7 +2440,9 @@ function renderBusinessPanels(){
     const nodes=matches.map(l=>{
       const b=document.createElement('button');b.type='button';b.className='followup-item';
       const name=node('strong',l.display_name||'Cliente sem nome');
-      const stage=node('small',(STAGE_LABELS[l.stage]||'Novo contato')+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem mensagem registrada'));
+      const date=new Date(followupActivity(l)).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
+      const label=l.source==='muse'&&!l.crm_last_commercial_message_at?'Qualificação recebida em ':'Última mensagem comercial em ';
+      const stage=node('small',(STAGE_LABELS[l.stage]||'Novo contato')+' · '+label+date);
       const action=node('span',FOLLOWUP_ACTIONS[l.stage]||FOLLOWUP_ACTIONS.em_atendimento);
       b.append(name,stage,action);
       b.addEventListener('click',()=>openFollowupLead(l));
@@ -3524,6 +3541,7 @@ function clearInbox(){
   el('crm-checklist').replaceChildren();
   disposeMedia();
   leads=[];selected=null;leadSignature='';renderedMessages=[];messageRequest++;
+  resetReadAction();
   el('leads').replaceChildren();
   el('contact-tools').hidden=true;
   el('conversation-return').hidden=true;
@@ -3885,8 +3903,9 @@ function renderThreadIdentity(lead){
 }
 function renderLeads(next){
   next=next.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));
-  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.source,leadActivity(l),l.last_read_at]));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.source,leadActivity(l),l.last_read_at,l.crm_last_message_direction,l.crm_last_commercial_message_at]));
   leads=next;
+  renderReadAction();
   renderBusinessPanels();updateSuggestion();
   const total=el('conversation-count');if(total)total.textContent=next.length+' conversas';
   if(signature===leadSignature){
@@ -3902,9 +3921,8 @@ function renderLeads(next){
     time.className='lead-time';top.append(name,time);
     const preview=node('span',previewCache.get(l.id)||(l.source==='muse'?'Lead qualificado pela Muse':l.phone?'WhatsApp • '+l.phone:'Sem telefone informado'));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
-    if(isMuseTest(l)){const test=node('span','TESTE FICTÍCIO');test.className='crm-muse-test';stage.append(' ',test);}
-    const active=l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at));
-    if(active){const badge=node('span','Nova atividade');badge.className='lead-new';stage.append(' ',badge)}
+    if(isTestLead(l)){const test=node('span','TESTE FICTÍCIO');test.className='crm-muse-test';stage.append(' ',test);}
+    if(hasUnreadIncoming(l)){const badge=node('span','Não lida');badge.className='lead-new';stage.append(' ',badge)}
     const avatar=node('span',contactInitials(clientName(l)));avatar.className='inbox-avatar';
     avatar.setAttribute('aria-hidden','true');
     const row=document.createElement('span');row.className='inbox-row';row.append(top,preview,stage);
@@ -3917,6 +3935,60 @@ function renderLeads(next){
   el('leads').replaceChildren(...buttons);
   applyContactFilter();
 }
+const pendingReadActions=new Set();
+function readCandidate(){
+  if(isSupervision||demoMode)return null;
+  const lead=leads.find(item=>item.id===selected);
+  if(!lead||!hasUnreadIncoming(lead)||renderedMessages.at(-1)?.eventAt!==lead.last_message_at)return null;
+  const incomingAt=commercialMessageAt(lead);
+  const displayed=renderedMessages.some(row=>row.direction==='entrada'&&row.eventAt===incomingAt&&
+    !['protocol','reaction','unknown'].includes(row.kind));
+  return displayed?lead:null;
+}
+function renderReadAction(){
+  const button=el('mark-conversation-read');
+  const lead=readCandidate();
+  button.hidden=!lead;
+  button.disabled=Boolean(lead&&pendingReadActions.has(lead.id));
+}
+function resetReadAction(){
+  el('mark-conversation-read').hidden=true;
+  el('conversation-read-status').textContent='';
+}
+async function markConversationRead(){
+  const lead=readCandidate();
+  if(!lead||pendingReadActions.has(lead.id))return;
+  const {id,last_message_at:activityAt,last_read_at:previousRead}=lead;
+  const incomingAt=commercialMessageAt(lead);
+  const status=el('conversation-read-status');
+  pendingReadActions.add(id);
+  renderReadAction();
+  status.textContent='Registrando leitura…';
+  try{
+    const update=sb.from('crm_pilot_leads').update({last_read_at:incomingAt})
+      .eq('id',id).eq('last_message_at',activityAt);
+    const unchanged=previousRead?update.eq('last_read_at',previousRead):update.is('last_read_at',null);
+    const {data,error}=await unchanged.select('last_read_at').maybeSingle();
+    if(error)throw error;
+    if(!data){
+      if(selected===id)status.textContent='A conversa foi atualizada. Confira a última mensagem.';
+      void load();
+      return;
+    }
+    const current=leads.find(item=>item.id===id);
+    if(current&&(!current.last_read_at||Date.parse(current.last_read_at)<Date.parse(data.last_read_at))){
+      current.last_read_at=data.last_read_at;
+      renderLeads(leads.slice());
+    }
+    if(selected===id)status.textContent='Leitura registrada no CRM.';
+  }catch{
+    if(selected===id)status.textContent='Não foi possível registrar a leitura. Tente novamente.';
+  }finally{
+    pendingReadActions.delete(id);
+    renderReadAction();
+  }
+}
+el('mark-conversation-read').addEventListener('click',markConversationRead);
 const messageClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 async function refreshMessages(lead,manual=false){
   void musePanel?.load(lead);
@@ -3953,7 +4025,7 @@ async function refreshMessages(lead,manual=false){
         (m.body?'\n'+m.body:'\nArquivo disponível no WhatsApp');
       const timestamp=Date.parse(m.event_at);
       const time=Number.isFinite(timestamp)?messageClock.format(timestamp):'Horário indisponível';
-      return {id:m.id,direction:m.direction,eventAt:m.event_at,
+      return {id:m.id,direction:m.direction,kind:m.kind,eventAt:m.event_at,
         time,
         content,mediaName:m.media_name,mediaKind:!isSupervision&&['image','audio','video','document','sticker'].includes(m.kind)?m.kind:null,
         text:(m.direction==='entrada'?'Cliente':'Consultor')+' • '+time+'\n'+content};
@@ -3988,6 +4060,7 @@ async function refreshMessages(lead,manual=false){
       }
     }
     renderedMessages=rows;
+    renderReadAction();
     if(!isSupervision&&selected===lead.id){
       const freshContext=buildCopilotBriefing(lead);
       if(!copilotDirty)el('ai-briefing').value=freshContext;
@@ -3999,7 +4072,11 @@ async function refreshMessages(lead,manual=false){
     return true;
   }catch(error){
     if(request!==messageRequest||selected!==lead.id)return;
-    if(manual)el('messages').textContent='Falha ao carregar mensagens: '+error.message;
+    if(manual){
+      renderedMessages=[];
+      resetReadAction();
+      el('messages').textContent='Falha ao carregar mensagens: '+error.message;
+    }
     setSync('Falha ao consultar a conversa. A próxima atualização tentará novamente.');
     return false;
   }
@@ -4215,6 +4292,7 @@ async function openLead(lead){
     disposeMedia();
     musePanel?.reset();
     selected=lead.id;renderedMessages=[];
+    resetReadAction();
     setReturnEditor(false);
     el('return-editor-status').textContent='';
     el('crm-checklist-panel').hidden=true;
@@ -4254,7 +4332,7 @@ async function loadSupervision(){
   renderLeads((result.leads||[]).filter(lead=>lead.owner_consultant_id===supervisionId));
   el('status').textContent='Supervisão de '+consultant.full_name+' · somente leitura'+(result.partial?' · carteira parcial':'');
   el('supervision-execution').hidden=false;
-  const testLeadIds=new Set(leads.filter(isMuseTest).map(lead=>lead.id));
+  const testLeadIds=new Set(leads.filter(isTestLead).map(lead=>lead.id));
   const tasks=execution&&!execution.partial&&Array.isArray(execution.tasks)?execution.tasks.filter(task=>!testLeadIds.has(task.lead_id)):null;
   const done=tasks?.filter(task=>task.completed_at).length;
   el('supervision-execution-status').textContent=tasks?
@@ -4604,7 +4682,7 @@ async function loadConsultantDemo(){
   }
   const now=new Date().toISOString();
   renderLeads([
-    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',stage:'proposta',last_message_at:now,crm_last_message_direction:'saida'},
+    {id:'demo-sofa',display_name:'Cliente exemplo · Sofá',stage:'proposta',last_message_at:now,crm_last_message_direction:'saida',latest_outgoing:[{event_at:now}]},
     {id:'demo-orcamento',display_name:'Cliente exemplo · Sala de jantar',stage:'orcamento_a_elaborar',last_message_at:now,crm_last_message_direction:'entrada'},
     {id:'demo-prospeccao',display_name:'Cliente exemplo · Prospecção',stage:'novo'}
   ]);
@@ -4621,14 +4699,29 @@ async function loadConsultantLeads(owner){
   const contacts=new Map();
   for(let offset=0;;offset+=pageSize){
     const query=sb.from('crm_pilot_leads')
-      .select('id,display_name,phone,stage,source,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,attack_position,loss_reason,loss_note,crm_last_message_direction,proposal_value,sale_value,value_source,external_order_ref')
+      .select('id,display_name,phone,stage,source,is_test,created_at,notes,last_message_at,last_read_at,next_contact_on,next_contact_action,is_builder,attack_position,loss_reason,loss_note,proposal_value,sale_value,value_source,external_order_ref,commercial_message:crm_pilot_messages(direction,event_at),latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey(event_at)')
       .eq('owner_consultant_id',owner)
+      .eq('latest_outgoing.source','zapi')
+      .eq('latest_outgoing.direction','saida')
+      .not('latest_outgoing.kind','in','(protocol,reaction,unknown)')
+      .order('event_at',{ascending:false,referencedTable:'latest_outgoing'})
+      .limit(1,{referencedTable:'latest_outgoing'})
+      .eq('commercial_message.source','zapi')
+      .not('commercial_message.kind','in','(protocol,reaction,unknown)')
+      .order('event_at',{ascending:false,referencedTable:'commercial_message'})
+      .order('created_at',{ascending:false,referencedTable:'commercial_message'})
+      .order('id',{ascending:false,referencedTable:'commercial_message'})
+      .limit(1,{referencedTable:'commercial_message'})
       .order('last_message_at',{ascending:false,nullsFirst:false})
       .order('id',{ascending:true});
     const {data,error}=await (offset?query.range(offset,offset+pageSize-1):query.limit(pageSize));
     if(error)throw error;
     const rows=data||[];
-    for(const row of rows)contacts.set(row.id,row);
+    for(const {commercial_message,...row} of rows){
+      const latest=commercial_message?.[0];
+      contacts.set(row.id,{...row,crm_last_message_direction:latest?.direction??null,
+        crm_last_commercial_message_at:latest?.event_at??null});
+    }
     if(rows.length<pageSize)return [...contacts.values()];
   }
 }
@@ -4662,8 +4755,8 @@ const myGoalMetrics={leads_atendidos:'Leads atendidos',propostas_enviadas:'Propo
 function myGoalCount(metric,dayOnly){
   const monthKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date());
   const dayKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
-  return leads.filter(l=>{
-    if(l.is_test===true||!l.created_at)return false;
+  return businessLeads().filter(l=>{
+    if(!l.created_at)return false;
     const created=new Date(l.created_at);
     if(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(created)!==monthKey)return false;
     if(dayOnly&&new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(created)!==dayKey)return false;
@@ -4752,6 +4845,7 @@ async function load(){
         disposeMedia();
         musePanel?.reset();
         selected=null;el('conversation-layout').dataset.mobileThread='false';messageRequest++;renderedMessages=[];
+        resetReadAction();
         el('crm-checklist-panel').hidden=true;
         el('crm-checklist').replaceChildren();
         el('contact-tools').hidden=true;
