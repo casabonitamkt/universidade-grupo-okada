@@ -53,7 +53,8 @@ function setup(options={}){
    if(options.failFirst&&downloads===1){assert.equal(request.mimetype,options.mime||'image/png');return json(400,{error:'invalid_mimetype'})}
    if(options.failFirst){assert.equal(request.mime_type,(options.mime||'image/png').split(';')[0]);assert.equal(Object.hasOwn(request,'mimetype'),false)}
    else {assert.equal(request.mimetype,options.mime||'image/png');assert.equal(Object.hasOwn(request,'mime_type'),false)}
-   if(options.downloadResponse)return options.downloadResponse;
+   if(options.downloadResponse)return typeof options.downloadResponse==='function'
+    ?options.downloadResponse():options.downloadResponse;
    const bytes=options.bytes||Buffer.from('image-binary');
    const data=bytes.toString('base64');
    return json(200,options.dataUrl?{media:{base64:'data:'+options.mime+';base64,'+data}}:{data});
@@ -337,6 +338,12 @@ for(const viewer of [
 }
 
 const mediaScenarios=[
+ {name:'recusa vídeo anunciado sem bytes na resposta binária',kind:'video',mime:'video/mp4',
+  status:502,error:'provider_response_unrecognized',downloads:1,hideRetry:false,
+  downloadResponse:()=>new Response(new Uint8Array(0),{headers:{'content-type':'video/mp4'}})},
+ {name:'recusa vídeo quando a Zappy responde sem conteúdo',kind:'video',mime:'video/mp4',
+  status:502,error:'provider_response_unrecognized',downloads:1,hideRetry:false,
+  downloadResponse:()=>new Response(null,{status:204})},
  {name:'aguarda metadados de um vídeo recente e permite abrir após a sincronização',kind:'video',mime:'video/mp4',
   messageAgeMs:1000,missingMetadataReads:1,status:409,error:'media_sync_pending',downloads:0,hideRetry:false,retryStatus:200},
  {name:'orienta a abertura de uma foto antiga sem dados de download',kind:'image',mime:'image/jpeg',
@@ -429,6 +436,7 @@ for(const viewer of mediaViewers){
      media_sync_pending:/ainda está sendo sincronizada.*tente novamente/i,
      media_format_not_supported:viewer.help,
      media_too_large:/grande demais para a prévia.*WhatsApp/,
+     provider_response_unrecognized:/formato inesperado/,
      media_temporarily_unavailable:/código 503/
     }[scenario.error];
     assert.match(notices[0].message,expected,viewer.file);

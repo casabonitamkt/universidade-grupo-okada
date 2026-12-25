@@ -168,7 +168,7 @@ module.exports=async function handler(req,res){
     }
     const content=isJson?decodeMediaAnswer(await z.json()):await readBinaryMedia(z.body);
     if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
-    if(!content){
+    if(!content?.length){
       console.error('crm_media_response_unrecognized',{kind:msg.kind,contentType:z.headers.get('content-type')?.split(';',1)[0]||'unknown'});
       return response(res,502,{error:'provider_response_unrecognized'});
     }
