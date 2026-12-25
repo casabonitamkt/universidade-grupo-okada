@@ -26,7 +26,7 @@ const outgoingOnly = [
 ];
 const withIncoming = [
   { id: 'm2', direction: 'saida', kind: 'text', body: 'boa tarde' },
-  { id: 'm1', direction: 'entrada', kind: 'text', body: 'sou de Umuarama, preciso de uma mesa de 3 metros' },
+  { id: 'm1', direction: 'entrada', kind: 'text', body: 'quero uma mesa de 3 metros' },
 ];
 
 test('conversa só com mensagens de saída é bloqueada: aviso e nenhuma geração válida', () => {
@@ -61,7 +61,7 @@ test('histórico vazio não é a conversa falsa: a geração segue e declara a i
 
 test('a linha de auditoria carrega sugestão, fonte do contexto e conversa', () => {
   const { buildGenerationRecord } = loadHelpers();
-  const contact = { id: 'lead-1', phone: '5544999999999', display_name: 'Cliente Teste' };
+  const contact = { id: 'lead-1', phone: '5523960000004', display_name: 'Cliente Teste' };
   const manual = buildGenerationRecord({
     consultantId: 'user-1', contact, purpose: 'resposta', kind: 'orientacao_manual',
     suggestion: 'Situação: ... Mensagem para WhatsApp: ...', contextSource: 'mensagens_visiveis',
@@ -75,7 +75,7 @@ test('a linha de auditoria carrega sugestão, fonte do contexto e conversa', () 
   assert.equal(manual.action_type, 'orientacao_manual');
   assert.equal(manual.action_payload.context_source, 'mensagens_visiveis');
   assert.equal(manual.action_payload.conversation_key, 'ctx-abc');
-  assert.equal(manual.action_payload.contact_phone, '5544999999999');
+  assert.equal(manual.action_payload.contact_phone, '5523960000004');
   assert.match(manual.action_payload.suggestion, /Mensagem para WhatsApp/);
 
   const live = buildGenerationRecord({
@@ -157,18 +157,14 @@ test('o fluxo ao vivo trava sem mensagem de cliente e registra a sugestão', () 
   assert.match(live, /o registro no CRM falhou/);
 });
 
-test('a versão de homologação é a 0.3.78', () => {
+test('a versão de homologação é a 0.3.79', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  assert.equal(manifest.version, '0.3.78');
+  assert.equal(manifest.version, '0.3.79');
 });
 
 // ---------- item 0: o caminho da conversa vinculada manualmente ----------
-// Reprodução do reteste das 16:04 (21/12): conversa aberta no número
-// particular do Thiago, lead da contraparte com o telefone do Bruno
-// cadastrado, contato selecionado à mão e botão Vincular. Na 0.3.60 esse
-// caminho gerou a saudação genérica: o casamento automático é só pelo
-// telefone cadastrado e o Vincular nem criava vínculo para conversa com
-// telefone.
+// Cenário fictício. O número da conversa aberta difere do cadastro,
+// por isso o atendimento usa o vínculo manual.
 
 function loadLinkHelpers() {
   const source = read('panel.js');
@@ -181,31 +177,31 @@ function loadLinkHelpers() {
   return context.module.exports;
 }
 
-const counterpartLead = { id: 'lead-contraparte', phone: '5544999936434', display_name: '[TESTE MUSE] Contraparte Homologação' };
-const thiagoPersonalPhone = '5544987654321';
+const counterpartLead = { id: 'lead-contraparte', phone: '5523960000003', display_name: '[TESTE MUSE] Contato fictício' };
+const alternateFixturePhone = '5523960000001';
 
 test('o casamento automático nunca atribui a conversa do particular ao lead da contraparte', () => {
   const { matchFollowedContact } = loadLinkHelpers();
   // Mesmo com o id vinculado informado, havendo telefone na conversa o
   // casamento é só pelo telefone cadastrado — e o do lead é outro número.
   const { contact } = matchFollowedContact(
-    { phone: thiagoPersonalPhone }, [counterpartLead], counterpartLead.id, null);
+    { phone: alternateFixturePhone }, [counterpartLead], counterpartLead.id, null);
   assert.equal(contact, null);
 });
 
 test('o vínculo manual vale só para o contato e a conversa vinculados', () => {
   const { contactPhoneKey, manualLinkMatches } = loadLinkHelpers();
-  const link = { contactId: counterpartLead.id, phone: contactPhoneKey(thiagoPersonalPhone) };
-  assert.equal(manualLinkMatches(link, counterpartLead.id, thiagoPersonalPhone), true);
-  // A conversa do Bruno (telefone cadastrado no lead) não herda o vínculo.
+  const link = { contactId: counterpartLead.id, phone: contactPhoneKey(alternateFixturePhone) };
+  assert.equal(manualLinkMatches(link, counterpartLead.id, alternateFixturePhone), true);
+  // A conversa do número cadastrado não herda o vínculo.
   assert.equal(manualLinkMatches(link, counterpartLead.id, counterpartLead.phone), false);
   // Outro contato selecionado não usa o vínculo.
-  assert.equal(manualLinkMatches(link, 'outro-lead', thiagoPersonalPhone), false);
-  assert.equal(manualLinkMatches(null, counterpartLead.id, thiagoPersonalPhone), false);
+  assert.equal(manualLinkMatches(link, 'outro-lead', alternateFixturePhone), false);
+  assert.equal(manualLinkMatches(null, counterpartLead.id, alternateFixturePhone), false);
   // Celular brasileiro sem o nono dígito casa com o vínculo normalizado.
   assert.equal(manualLinkMatches(
-    { contactId: counterpartLead.id, phone: contactPhoneKey('5544998765432') },
-    counterpartLead.id, '554498765432'), true);
+    { contactId: counterpartLead.id, phone: contactPhoneKey('5523960000002') },
+    counterpartLead.id, '552360000002'), true);
 });
 
 function loadBriefing() {
@@ -223,11 +219,11 @@ test('com o vínculo manual, o briefing do cenário 9 usa a fala do cliente; sem
   const context = loadBriefing();
   const visible = [
     { id: 'm2', direction: 'entrada', kind: 'image', body: '' },
-    { id: 'm1', direction: 'entrada', kind: 'text', body: 'Olá, boa tarde, sou de Umuarama PR, preciso de uma mesa de 3 metros com tampo de vidro e pintura em laca bege, com 8 cadeiras em madeira com couro sintético marrom, e decorações tipo vaso, esculturas, centros de mesa' },
+    { id: 'm1', direction: 'entrada', kind: 'text', body: 'Quero uma mesa de 3 metros com tampo de madeira e seis lugares.' },
   ];
   const briefing = context.__t.buildBriefing(
     { display_name: counterpartLead.display_name, stage: 'novo' }, visible,
-    { purpose: 'resposta', question: '', attendantName: 'Thiago Gomes' });
+    { purpose: 'resposta', question: '', attendantName: 'Consultora Modelo' });
   assert.match(briefing, /mesa de 3 metros/);
   assert.match(briefing, /O cliente já escreveu nesta conversa/);
   assert.doesNotMatch(briefing, /Histórico indisponível/);
@@ -235,7 +231,7 @@ test('com o vínculo manual, o briefing do cenário 9 usa a fala do cliente; sem
   // que produzia a abertura genérica.
   const empty = context.__t.buildBriefing(
     { display_name: counterpartLead.display_name, stage: 'novo' }, [],
-    { purpose: 'resposta', question: '', attendantName: 'Thiago Gomes' });
+    { purpose: 'resposta', question: '', attendantName: 'Consultora Modelo' });
   assert.match(empty, /Histórico indisponível/);
 });
 

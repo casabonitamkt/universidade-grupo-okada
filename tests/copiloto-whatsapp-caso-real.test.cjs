@@ -8,22 +8,12 @@ const folder = path.join(__dirname, '../extensions/copiloto-whatsapp');
 const read = file => fs.readFileSync(path.join(folder, file), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
 
-// =====================================================================
-// Reprodução controlada do caso real de 21/12/2026 (homologação):
-// - cenário 9A: conversa seguida pelo telefone cadastrado (número do
-//   Bruno), histórico sincronizado no CRM com a fala do cliente;
-// - cenário 9B: conversa vinculada manualmente (número particular do
-//   Thiago), lead da contraparte SEM histórico no CRM (provado no banco:
-//   0 mensagens) e as mensagens do cenário visíveis no WhatsApp;
-// - cenário 10: rascunho pronto + mensagem nova do aparador na mesma
-//   conversa → a cópia tem que ser recusada;
-// - a geração das 16:33: sem contexto de nenhuma fonte, saiu genérica e
-//   foi registrada como historico_crm — o vazio agora bloqueia.
-// =====================================================================
+// Cenários fictícios da extensão para histórico sincronizado,
+// histórico visível após vínculo manual e rascunho após mensagem nova.
 
-const scenarioText = 'Olá, boa tarde, sou de Umuarama PR, preciso de uma mesa de 3 metros com tampo de vidro e pintura em laca bege, com 8 cadeiras em madeira com couro sintético marrom, e decorações tipo vaso, esculturas, centros de mesa';
-const aparadorText = 'Ah, esqueci de falar: também quero um aparador para a entrada';
-const counterpartLead = { id: 'lead-contraparte', phone: '5544999936434', display_name: '[TESTE MUSE] Contraparte Homologação', stage: 'novo' };
+const scenarioText = 'Quero uma mesa de 3 metros com tampo de madeira e seis lugares.';
+const aparadorText = 'Gostaria também de revisar as opções de aparador.';
+const counterpartLead = { id: 'lead-contraparte', phone: '5523960000002', display_name: '[TESTE MUSE] Contato fictício', stage: 'novo' };
 
 // ---------- active-chat.js com o DOM real: envelope dentro de envelope ----------
 // No WhatsApp Web de verdade, o elemento com o data-id da mensagem fica
@@ -56,11 +46,11 @@ function buildRealConversation() {
     all.push(wrapper, inner);
     return wrapper;
   };
-  addMessage('false_5544987654321@c.us_M1', { text: scenarioText });
-  const imageWrapper = addMessage('false_5544987654321@c.us_M2', { media: 'image' });
+  addMessage('false_5523960000001@c.us_M1', { text: scenarioText });
+  const imageWrapper = addMessage('false_5523960000001@c.us_M2', { media: 'image' });
   // Mensagem citada dentro da bolha da imagem: envelope próprio, aninhado.
-  all.push(domNode('false_5544987654321@c.us_M0', { text: 'citado', parent: imageWrapper }));
-  addMessage('true_5544987654321@c.us_M3', { text: 'Boa tarde! Só um instante.' });
+  all.push(domNode('false_5523960000001@c.us_M0', { text: 'citado', parent: imageWrapper }));
+  addMessage('true_5523960000001@c.us_M3', { text: 'Vou conferir os acabamentos da mesa.' });
   return all;
 }
 
@@ -96,17 +86,17 @@ function loadActiveChat(nodes) {
 test('DOM real aninhado: as mensagens visíveis são lidas, com direção e tipo', () => {
   const api = loadActiveChat(buildRealConversation());
   assert.deepEqual(plain(api.readConversationMessages()), [
-    { id: 'false_5544987654321@c.us_M1', direction: 'entrada', kind: 'text', body: scenarioText },
-    { id: 'false_5544987654321@c.us_M2', direction: 'entrada', kind: 'image', body: '' },
-    { id: 'true_5544987654321@c.us_M3', direction: 'saida', kind: 'text', body: 'Boa tarde! Só um instante.' },
+    { id: 'false_5523960000001@c.us_M1', direction: 'entrada', kind: 'text', body: scenarioText },
+    { id: 'false_5523960000001@c.us_M2', direction: 'entrada', kind: 'image', body: '' },
+    { id: 'true_5523960000001@c.us_M3', direction: 'saida', kind: 'text', body: 'Vou conferir os acabamentos da mesa.' },
   ]);
 });
 
 test('DOM real aninhado: a impressão digital da conversa enxerga a cauda de entrada', () => {
   const api = loadActiveChat(buildRealConversation());
   assert.deepEqual(plain(api.readConversationActivity()), {
-    incoming: 2, lastIncomingId: 'false_5544987654321@c.us_M2', total: 3,
-    lastId: 'true_5544987654321@c.us_M3', previousIncomingIds: ['false_5544987654321@c.us_M1'],
+    incoming: 2, lastIncomingId: 'false_5523960000001@c.us_M2', total: 3,
+    lastId: 'true_5523960000001@c.us_M3', previousIncomingIds: ['false_5523960000001@c.us_M1'],
   });
 });
 
@@ -126,10 +116,10 @@ function loadPanelHelpers() {
 }
 
 test('o contexto visível distingue a resposta atual do texto e da foto citados', () => {
-  const id = 'false_5544987654321@c.us_RESPOSTA';
+  const id = 'false_5523960000001@c.us_RESPOSTA';
   const reply = domNode(id);
   const currentContent = domNode(id, { parent: reply });
-  const quote = domNode('true_5544987654321@c.us_CITADA', { parent: currentContent });
+  const quote = domNode('true_5523960000001@c.us_CITADA', { parent: currentContent });
   const citedText = { textContent: 'A opção anterior é azul.', parentElement: quote };
   const citedImage = { parentElement: quote };
   const currentText = { textContent: 'Pode mandar em bege?', parentElement: currentContent };
@@ -148,7 +138,7 @@ test('o contexto visível distingue a resposta atual do texto e da foto citados'
 });
 
 test('o documento com miniatura continua como documento no contexto visível do WhatsApp', () => {
-  const id = 'false_5544987654321@c.us_M4';
+  const id = 'false_5523960000001@c.us_M4';
   const document = domNode(id, { media: 'document', thumbnail: true, text: 'Segue o projeto do ambiente' });
   const received = plain(loadActiveChat([document]).readConversationMessages());
   assert.deepEqual(received, [{ id, direction: 'entrada', kind: 'document', body: 'Segue o projeto do ambiente' }]);
@@ -163,8 +153,8 @@ test('o documento com miniatura continua como documento no contexto visível do 
 // Mensagens no formato do painel (mais novas primeiro), como vêm do
 // histórico sincronizado e das mensagens visíveis já invertidas.
 const visibleNewestFirst = [
-  { id: 'false_5544987654321@c.us_M2', direction: 'entrada', kind: 'image', body: '' },
-  { id: 'false_5544987654321@c.us_M1', direction: 'entrada', kind: 'text', body: scenarioText },
+  { id: 'false_5523960000001@c.us_M2', direction: 'entrada', kind: 'image', body: '' },
+  { id: 'false_5523960000001@c.us_M1', direction: 'entrada', kind: 'text', body: scenarioText },
 ];
 const crmHistoryNewestFirst = [
   { id: 'crm-2', direction: 'entrada', kind: 'image', body: '' },
@@ -177,7 +167,7 @@ test('cenário 9A (conversa seguida, histórico no CRM): fonte historico_crm e b
   assert.equal(decision.blocked, false);
   assert.equal(decision.source, 'historico_crm');
   const briefing = buildBriefing(counterpartLead, decision.messages,
-    { purpose: 'resposta', question: '', attendantName: 'Thiago Gomes' });
+    { purpose: 'resposta', question: '', attendantName: 'Consultora Modelo' });
   assert.match(briefing, /mesa de 3 metros/);
   assert.match(briefing, /O cliente já escreveu nesta conversa/);
   assert.doesNotMatch(briefing, /Histórico indisponível/);
@@ -192,22 +182,22 @@ test('cenário 9A (conversa seguida, histórico no CRM): fonte historico_crm e b
 
 test('cenário 9B (vínculo manual, histórico vazio): fonte mensagens_visiveis e briefing ancorado', () => {
   const { decideGenerationContext, buildBriefing, buildGenerationRecord } = loadPanelHelpers();
-  // O lead da contraparte tinha 0 mensagens no CRM — provado no banco.
+  // O contato fictício usa mensagens visíveis enquanto o CRM está sem histórico.
   const decision = decideGenerationContext([], visibleNewestFirst);
   assert.equal(decision.blocked, false);
   assert.equal(decision.source, 'mensagens_visiveis');
   const briefing = buildBriefing(counterpartLead, decision.messages,
-    { purpose: 'resposta', question: '', attendantName: 'Thiago Gomes' });
+    { purpose: 'resposta', question: '', attendantName: 'Consultora Modelo' });
   assert.match(briefing, /mesa de 3 metros/);
   assert.match(briefing, /O cliente já escreveu nesta conversa/);
   assert.doesNotMatch(briefing, /Histórico indisponível/);
   const record = buildGenerationRecord({
     consultantId: 'user-1', contact: counterpartLead, purpose: 'resposta',
     kind: 'orientacao_manual', suggestion: 'Mensagem para WhatsApp: ...',
-    contextSource: decision.source, conversationKey: 'manual:5544987654321',
+    contextSource: decision.source, conversationKey: 'manual:5523960000001',
   });
   assert.equal(record.action_payload.context_source, 'mensagens_visiveis');
-  assert.equal(record.action_payload.conversation_key, 'manual:5544987654321');
+  assert.equal(record.action_payload.conversation_key, 'manual:5523960000001');
 });
 
 test('o vazio das 16:33 agora bloqueia e o registro diz indisponivel, nunca historico_crm', () => {
@@ -235,8 +225,8 @@ test('seleção manual sem vínculo e sem conversa lida cai no mesmo bloqueio, n
 test('conversa "(Eu)" do caso real: as falas do cenário como saída são bloqueadas', () => {
   const { assessGenerationContext } = loadPanelHelpers();
   const selfChat = [
-    { id: 'true_5544999999999@c.us_M2', direction: 'saida', kind: 'text', body: aparadorText },
-    { id: 'true_5544999999999@c.us_M1', direction: 'saida', kind: 'text', body: scenarioText },
+    { id: 'true_5523960000003@c.us_M2', direction: 'saida', kind: 'text', body: aparadorText },
+    { id: 'true_5523960000003@c.us_M1', direction: 'saida', kind: 'text', body: scenarioText },
   ];
   assert.deepEqual({ ...assessGenerationContext(selfChat) },
     { blocked: true, reason: 'sem-mensagem-de-cliente' });
@@ -267,7 +257,7 @@ test('cenário 10 completo: gerar do 9B, chegar o aparador, e a cópia fica recu
   assert.equal(copy.visibleDraftStale(counterpartLead, storedHistory, visibleNewestFirst), false);
   // Chega a mensagem nova do aparador (mais nova primeiro, como o painel lê).
   const afterAparador = [
-    { id: 'false_5544987654321@c.us_M4', direction: 'entrada', kind: 'text', body: aparadorText },
+    { id: 'false_5523960000001@c.us_M4', direction: 'entrada', kind: 'text', body: aparadorText },
     ...visibleNewestFirst,
   ];
   assert.equal(copy.visibleDraftStale(counterpartLead, storedHistory, afterAparador), true);
@@ -276,8 +266,8 @@ test('cenário 10 completo: gerar do 9B, chegar o aparador, e a cópia fica recu
   const baseline = api.readConversationActivity();
   const nodes = buildRealConversation();
   const container = nodes[0];
-  const wrapper = domNode('false_5544987654321@c.us_M4', { text: aparadorText, parent: container });
-  nodes.push(wrapper, domNode('false_5544987654321@c.us_M4', { parent: wrapper }));
+  const wrapper = domNode('false_5523960000001@c.us_M4', { text: aparadorText, parent: container });
+  nodes.push(wrapper, domNode('false_5523960000001@c.us_M4', { parent: wrapper }));
   const current = loadActiveChat(nodes).readConversationActivity();
   assert.equal(panel.activityHasNewIncoming(baseline, current), true);
 });
@@ -339,7 +329,7 @@ test('cenário 8: trocar de conversa com rascunho aberto limpa o rascunho', () =
   assert.match(body, /resetLive\(\)/);
 });
 
-test('a versão de homologação é a 0.3.78', () => {
+test('a versão de homologação é a 0.3.79', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  assert.equal(manifest.version, '0.3.78');
+  assert.equal(manifest.version, '0.3.79');
 });

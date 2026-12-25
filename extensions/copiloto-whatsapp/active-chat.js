@@ -80,8 +80,14 @@ function readActiveChat(){
     !rowKeys.some(id=>matchedHistory.rowKeys.has(id));
   const selectionChanged=matchedHistory&&(matchedHistory.label!==label||rowIdentityChanged||
     (row&&matchedHistory.row&&row!==matchedHistory.row));
-  const oldHistory=selectionChanged&&remoteKeys.some(id=>matchedHistory.ids.has(id));
-  if(oldHistory&&!rowKeys.some(id=>remoteKeys.includes(id)))return {reason:'changing'};
+  const oldHistory=selectionChanged?remoteKeys.filter(id=>matchedHistory.ids.has(id)):[];
+  if(oldHistory.length){
+    const currentRowHasHistory=rowKeys.some(id=>remoteKeys.includes(id));
+    const sameRowIdentity=rowKeys.some(id=>matchedHistory.rowKeys.has(id));
+    // The new row and its first message can appear before the old cards are removed.
+    if(!currentRowHasHistory||(!sameRowIdentity&&oldHistory.some(id=>!rowKeys.includes(id))))
+      return {reason:'changing'};
+  }
   const ids=[...new Set([...rowIds,...remoteIds])];
   if(ids.some(id=>/@(?:g\.us|broadcast|newsletter)$/.test(id)))return {reason:'unsupported'};
   const phones=new Set(ids.map(phoneFromChatId).filter(Boolean));
@@ -354,7 +360,7 @@ function readConversationMessages(limit=20){
 }
 
 function withActivity(chat){
-  if(!chat||typeof chat!=='object')return chat;
+  if(!chat||typeof chat!=='object'||chat.reason==='changing')return chat;
   const activity=readConversationActivity();
   return activity?{...chat,activity}:chat;
 }
@@ -364,7 +370,10 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(message?.type==='okada-follow-chat')reply(withActivity(scopeNameConfirmation(followActiveChat())));
   if(message?.type==='okada-verify-chat')reply(withActivity(scopeNameConfirmation(followActiveChat(false))));
   if(message?.type==='okada-active-chat')reply(withActivity(scopeNameConfirmation(readActiveChat())));
-  if(message?.type==='okada-conversation-messages')reply({messages:readConversationMessages()});
+  if(message?.type==='okada-conversation-messages'){
+    const chat=readActiveChat();
+    reply({messages:chat.reason==='changing'?[]:readConversationMessages()});
+  }
   if(message?.type==='okada-chat-diagnostic')reply(readChatDiagnostic());
 });
 function notifyChatChange(){

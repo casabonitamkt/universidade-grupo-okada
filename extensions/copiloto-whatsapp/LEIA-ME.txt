@@ -1,5 +1,5 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.78 para homologação no Chrome
+Versão 0.3.79 para homologação no Chrome
 
 Ao ler uma resposta no WhatsApp Web, o Copiloto usa o texto e a mídia
 que pertencem à mensagem atual. O trecho citado permanece na conversa.

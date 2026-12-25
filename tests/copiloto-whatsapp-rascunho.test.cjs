@@ -16,7 +16,7 @@ function msgNode(id, { text = null, media = null, quoted = false, viaMsgText = f
   // envelope. O filtro de nós de topo distingue os dois casos pelo id do
   // ancestral, não por qualquer data-id.
   const parentElement = quoted
-    ? { getAttribute: name => (name === 'data-id' ? 'false_5544999999999@c.us_M1' : null), parentElement: null }
+    ? { getAttribute: name => (name === 'data-id' ? 'false_5523960000001@c.us_M1' : null), parentElement: null }
     : { getAttribute: () => null, parentElement: null };
   return {
     getAttribute: name => (name === 'data-id' ? id : null),
@@ -34,8 +34,9 @@ function msgNode(id, { text = null, media = null, quoted = false, viaMsgText = f
 }
 
 function loadActiveChat(nodes, { open = true } = {}) {
+  const header = { querySelector: () => ({ getAttribute: () => 'Contato de teste' }), querySelectorAll: () => [] };
   const main = {
-    querySelector: selector => (selector === 'header' && open ? {} : null),
+    querySelector: selector => (selector === 'header' && open ? header : null),
     querySelectorAll: selector => (selector === '[data-id]' ? nodes : []),
   };
   let listener;
@@ -66,19 +67,19 @@ function loadActiveChat(nodes, { open = true } = {}) {
 
 test('activity fingerprint tracks the incoming tail of the open conversation', () => {
   const nodes = [
-    msgNode('false_5544999999999@c.us_M1', { text: 'quero uma mesa' }),
-    msgNode('true_5544999999999@c.us_M2', { text: 'claro' }),
-    msgNode('false_5544999999999@c.us_M3', { media: 'image' }),
+    msgNode('false_5523960000001@c.us_M1', { text: 'quero uma mesa' }),
+    msgNode('true_5523960000001@c.us_M2', { text: 'claro' }),
+    msgNode('false_5523960000001@c.us_M3', { media: 'image' }),
   ];
   const { api } = loadActiveChat(nodes);
   assert.deepEqual(plain(api.readConversationActivity()), {
-    incoming: 2, lastIncomingId: 'false_5544999999999@c.us_M3', total: 3,
-    lastId: 'false_5544999999999@c.us_M3', previousIncomingIds: ['false_5544999999999@c.us_M1'],
+    incoming: 2, lastIncomingId: 'false_5523960000001@c.us_M3', total: 3,
+    lastId: 'false_5523960000001@c.us_M3', previousIncomingIds: ['false_5523960000001@c.us_M1'],
   });
-  nodes.push(msgNode('false_5544999999999@c.us_M4', { text: 'e as cadeiras?' }));
+  nodes.push(msgNode('false_5523960000001@c.us_M4', { text: 'e as cadeiras?' }));
   const next = api.readConversationActivity();
   assert.equal(next.incoming, 3);
-  assert.equal(next.lastIncomingId, 'false_5544999999999@c.us_M4');
+  assert.equal(next.lastIncomingId, 'false_5523960000001@c.us_M4');
 });
 
 test('a primeira resposta invalida uma orientação criada com a conversa aberta e vazia', () => {
@@ -89,19 +90,19 @@ test('a primeira resposta invalida uma orientação criada com a conversa aberta
   assert.deepEqual(plain(before), { incoming: 0, lastIncomingId: null, total: 0, lastId: null, previousIncomingIds: [] });
   assert.equal(loadActiveChat([], { open: false }).api.readConversationActivity(), null);
 
-  nodes.push(msgNode('true_5544999999999@c.us_M1', { text: 'Olá' }));
+  nodes.push(msgNode('true_5523960000001@c.us_M1', { text: 'Olá' }));
   assert.equal(activityHasNewIncoming(before, api.readConversationActivity()), false);
   api.checkIncomingNotification();
   assert.deepEqual(notifications, []);
 
-  nodes.push(msgNode('false_5544999999999@c.us_M2', { text: 'Gostaria de uma mesa' }));
+  nodes.push(msgNode('false_5523960000001@c.us_M2', { text: 'Gostaria de uma mesa' }));
   assert.equal(activityHasNewIncoming(before, api.readConversationActivity()), true);
   api.checkIncomingNotification();
   assert.deepEqual(notifications, ['okada-incoming-message']);
 });
 
 test('detecta a nova entrada quando mensagens antigas saem da janela renderizada', () => {
-  const rows = [1,2,3,4].map(n => msgNode('false_5544999999999@c.us_M'+n, { text: 'Mensagem fictícia '+n }));
+  const rows = [1,2,3,4].map(n => msgNode('false_5523960000001@c.us_M'+n, { text: 'Mensagem fictícia '+n }));
   const nodes = rows.slice();
   const { api, notifications } = loadActiveChat(nodes);
   const { activityHasNewIncoming } = loadGuards();
@@ -110,7 +111,7 @@ test('detecta a nova entrada quando mensagens antigas saem da janela renderizada
   nodes.splice(2);
   assert.equal(activityHasNewIncoming(before, api.readConversationActivity()), false, 'Rolar para cima não é uma entrada nova');
 
-  const latest = msgNode('false_5544999999999@c.us_M5', { text: 'Resposta nova do cliente' });
+  const latest = msgNode('false_5523960000001@c.us_M5', { text: 'Resposta nova do cliente' });
   nodes.splice(0, nodes.length, rows[3], latest);
   const after = api.readConversationActivity();
   assert.equal(after.incoming, 2);
@@ -120,7 +121,7 @@ test('detecta a nova entrada quando mensagens antigas saem da janela renderizada
 });
 
 test('preserva a sugestão quando a rolagem amplia a janela para mensagens anteriores', () => {
-  const rows = [1,2,3,4,5].map(n => msgNode('false_5544999999999@c.us_M'+n, { text: 'Mensagem fictícia '+n }));
+  const rows = [1,2,3,4,5].map(n => msgNode('false_5523960000001@c.us_M'+n, { text: 'Mensagem fictícia '+n }));
   const nodes = rows.slice(2);
   const { api, notifications } = loadActiveChat(nodes);
   const { activityHasNewIncoming } = loadGuards();
@@ -136,30 +137,30 @@ test('preserva a sugestão quando a rolagem amplia a janela para mensagens anter
 
 test('visible messages keep direction, kind and caption; quoted inner nodes are skipped', () => {
   const nodes = [
-    msgNode('false_5544999999999@c.us_M1', { text: 'preciso de uma mesa de 3 metros' }),
-    msgNode('false_5544999999999@c.us_M2', { media: 'image' }),
-    msgNode('false_5544999999999@c.us_M3', { media: 'image', text: 'foto do piso' }),
-    msgNode('true_5544999999999@c.us_M4', { text: 'boa tarde' }),
-    msgNode('false_5544999999999@c.us_M0', { text: 'citado', quoted: true }),
-    msgNode('false_5544999999999@c.us_M5', { text: 'via msg-text', viaMsgText: true }),
+    msgNode('false_5523960000001@c.us_M1', { text: 'preciso de uma mesa de 3 metros' }),
+    msgNode('false_5523960000001@c.us_M2', { media: 'image' }),
+    msgNode('false_5523960000001@c.us_M3', { media: 'image', text: 'foto do piso' }),
+    msgNode('true_5523960000001@c.us_M4', { text: 'boa tarde' }),
+    msgNode('false_5523960000001@c.us_M0', { text: 'citado', quoted: true }),
+    msgNode('false_5523960000001@c.us_M5', { text: 'via msg-text', viaMsgText: true }),
   ];
   const { api } = loadActiveChat(nodes);
   assert.deepEqual(plain(api.readConversationMessages()), [
-    { id: 'false_5544999999999@c.us_M1', direction: 'entrada', kind: 'text', body: 'preciso de uma mesa de 3 metros' },
-    { id: 'false_5544999999999@c.us_M2', direction: 'entrada', kind: 'image', body: '' },
-    { id: 'false_5544999999999@c.us_M3', direction: 'entrada', kind: 'image', body: 'foto do piso' },
-    { id: 'true_5544999999999@c.us_M4', direction: 'saida', kind: 'text', body: 'boa tarde' },
-    { id: 'false_5544999999999@c.us_M5', direction: 'entrada', kind: 'text', body: 'via msg-text' },
+    { id: 'false_5523960000001@c.us_M1', direction: 'entrada', kind: 'text', body: 'preciso de uma mesa de 3 metros' },
+    { id: 'false_5523960000001@c.us_M2', direction: 'entrada', kind: 'image', body: '' },
+    { id: 'false_5523960000001@c.us_M3', direction: 'entrada', kind: 'image', body: 'foto do piso' },
+    { id: 'true_5523960000001@c.us_M4', direction: 'saida', kind: 'text', body: 'boa tarde' },
+    { id: 'false_5523960000001@c.us_M5', direction: 'entrada', kind: 'text', body: 'via msg-text' },
   ]);
 });
 
 test('the panel can pull the visible messages through the conversation-messages message', () => {
-  const nodes = [msgNode('false_5544999999999@c.us_M1', { text: 'sou de Umuarama' })];
+  const nodes = [msgNode('false_5523960000001@c.us_M1', { text: 'Gostaria de ver as cores disponíveis' })];
   const { listener } = loadActiveChat(nodes);
   let reply;
   listener({ type: 'okada-conversation-messages' }, { id: 'fixture-extension' }, value => { reply = value; });
   assert.deepEqual(plain(reply), {
-    messages: [{ id: 'false_5544999999999@c.us_M1', direction: 'entrada', kind: 'text', body: 'sou de Umuarama' }],
+    messages: [{ id: 'false_5523960000001@c.us_M1', direction: 'entrada', kind: 'text', body: 'Gostaria de ver as cores disponíveis' }],
   });
 });
 
@@ -196,11 +197,11 @@ test('a new incoming message after generation marks the draft stale', () => {
 test('suggestions never keep raw [nome] or [seu nome] placeholders', () => {
   const { sanitizePlaceholders } = loadGuards();
   const failing = 'Olá, [nome]! Sou [seu nome] da Casa Bonita. Para indicar a melhor solução, você está buscando um projeto completo para o seu espaço ou só um móvel específico?';
-  const filled = sanitizePlaceholders(failing, { contactName: 'Bruno Colamzi', attendantName: 'Thiago Gomes' });
-  assert.equal(filled.startsWith('Olá, Bruno! Sou Thiago da Casa Bonita.'), true);
+  const filled = sanitizePlaceholders(failing, { contactName: 'Exemplo Compradora', attendantName: 'Consultora Modelo' });
+  assert.equal(filled.startsWith('Olá, Exemplo! Sou Consultora da Casa Bonita.'), true);
   assert.equal(filled.includes('['), false);
-  const anonymous = sanitizePlaceholders(failing, { contactName: 'Bruno Colamzi' });
-  assert.equal(anonymous.startsWith('Olá, Bruno! Sou da Casa Bonita.'), true);
+  const anonymous = sanitizePlaceholders(failing, { contactName: 'Exemplo Compradora' });
+  assert.equal(anonymous.startsWith('Olá, Exemplo! Sou da Casa Bonita.'), true);
   assert.equal(anonymous.includes('['), false);
   assert.equal(sanitizePlaceholders('Veja [endereço] e [nome]', { contactName: 'Ana' }), 'Veja e Ana');
 });
@@ -221,14 +222,14 @@ function loadBriefing() {
 test('briefing answers the substantive client message instead of reopening generically', () => {
   const context = loadBriefing();
   const briefing = context.__t.buildBriefing(
-    { display_name: 'Bruno Colamzi', stage: 'novo' },
+    { display_name: 'Exemplo Compradora', stage: 'novo' },
     [
       { id: 'm2', direction: 'entrada', kind: 'image', body: '' },
-      { id: 'm1', direction: 'entrada', kind: 'text', body: 'sou de Umuarama, preciso de uma mesa de 3 metros com tampo de vidro e 8 cadeiras' },
+      { id: 'm1', direction: 'entrada', kind: 'text', body: 'quero uma mesa de 3 metros com tampo de madeira' },
     ],
-    { purpose: 'resposta', question: '', attendantName: 'Thiago Gomes' });
-  assert.match(briefing, /Cliente: Bruno Colamzi/);
-  assert.match(briefing, /Consultor que está atendendo: Thiago Gomes/);
+    { purpose: 'resposta', question: '', attendantName: 'Consultora Modelo' });
+  assert.match(briefing, /Cliente: Exemplo Compradora/);
+  assert.match(briefing, /Consultor que está atendendo: Consultora Modelo/);
   assert.match(briefing, /Nunca escreva marcadores entre colchetes/);
   assert.match(briefing, /O cliente já escreveu nesta conversa/);
   assert.match(briefing, /mesa de 3 metros/);
