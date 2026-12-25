@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const handler=require('../api/crm-master.js');
+const {normalizeEvent}=require('../api/zappy-inbound.js');
 const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
@@ -374,10 +375,16 @@ test('Master atualiza a legenda sem trocar o player e pausa somente a mídia rem
   assert.equal(caption.hidden,false);
 });
 
-test('Master mostra a direção da mídia quando chega a confirmação do eco',async()=>{
+test('o eco recebido da Zappy libera o vídeo enviado no mesmo cartão do Master',async()=>{
   const start=html.indexOf('let activeConversation=null;');
   const end=html.indexOf("setInterval(()=>{\n  if(view!=='conversations'",start);
-  const echo={id:'eco',direction:'saida',kind:'unknown',event_at:'2026-12-24T15:20:00Z',body:''};
+  const instance='instancia-ficticia';
+  const event={event:'message.received',payload:{instance_id:instance,message:{
+    id:'eco-ficticio',type:'unknown',is_from_me:true,to:'5500000000000',
+    timestamp:'2026-12-24T15:20:00Z'
+  }}};
+  const initial=normalizeEvent(event,instance);
+  const echo={id:initial.messageId,direction:initial.direction,kind:initial.kind,event_at:initial.eventAt,body:initial.body};
   const previous={id:'entrada',direction:'entrada',kind:'video',event_at:'2026-12-24T15:10:00Z',body:''};
   const photo={id:'foto',direction:'saida',kind:'image',event_at:'2026-12-24T15:30:00Z',body:''};
   const history=[previous,echo,photo];
@@ -410,12 +417,17 @@ test('Master mostra a direção da mídia quando chega a confirmação do eco',a
   assert.equal(thread.children[1],unidentified);
   assert.equal(unidentified.querySelector('.media-caption').textContent,echo.body);
 
-  Object.assign(echo,{kind:'video',media_name:'arquivo-ficticio.mp4',body:'Legenda confirmada'});
+  Object.assign(event.payload,{type:'video',filename:'arquivo-ficticio.mp4',caption:'Legenda confirmada'});
+  Object.assign(event.payload.message,{direct_path:'/arquivo-ficticio',media_key:'chave-ficticia'});
+  const confirmation=normalizeEvent(event,instance);
+  assert.equal(confirmation.messageId,echo.id);
+  Object.assign(echo,{kind:confirmation.kind,media_name:confirmation.mediaName,body:confirmation.body});
   await refresh(conversation);
   assert.equal(thread.children.length,3);
   assert.match(labels()[1],/Vídeo enviado · arquivo-ficticio.mp4/);
   assert.equal(thread.children[1].querySelector('.media-caption').textContent,'Legenda confirmada');
   assert.equal(thread.children[1].querySelector('.media-open').textContent,'Abrir mídia');
+  assert.equal(confirmation.mediaDownload?.direct_path,'/arquivo-ficticio');
 });
 
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
