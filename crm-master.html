@@ -632,6 +632,10 @@ const copilotAdminPanel=window.CrmCopilotAdmin?.create({container:$('copiloto'),
 const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.display_name||'').startsWith('[TESTE MUSE]'));
 const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
+const conversationMessageAt=lead=>lead.source==='zapi'&&lead.crm_last_commercial_message_at!==undefined
+  ?lead.crm_last_commercial_message_at
+  :lead.last_message_at;
+const conversationActivity=lead=>lead.source==='zapi'?conversationMessageAt(lead):leadActivity(lead);
 const node=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n};
 const number=x=>Number(x||0);
 const count=(arr,stage)=>arr.filter(l=>l.stage===stage).length;
@@ -1949,12 +1953,13 @@ function findConversationName(history){
 }
 const conversationClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 function hasRecentReply(lead,now){
-  const age=now-Date.parse(lead.last_message_at);
+  const age=now-Date.parse(conversationMessageAt(lead));
   return lead.crm_last_message_direction==='saida'&&age>=0&&age<=5*60*1000;
 }
 function renderConversations(){
   renderConversationTeam();
-  const matches=filtered();$('conversation-count').textContent=matches.length;
+  const matches=filtered().sort((a,b)=>(Date.parse(conversationActivity(b))||0)-(Date.parse(conversationActivity(a))||0));
+  $('conversation-count').textContent=matches.length;
   const now=Date.now();
   const nodes=matches.map(l=>{
     const b=node('button',null,'conversation-button');b.type='button';b.setAttribute('aria-pressed',String(selectedLead===l.id));
@@ -1964,7 +1969,7 @@ function renderConversations(){
     if(isTestLead(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
     if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
     const recent=hasRecentReply(l,now);
-    const timestamp=Date.parse(leadActivity(l));
+    const timestamp=Date.parse(conversationActivity(l));
     if(Number.isFinite(timestamp))b.append(node('small',(recent?'Respondido há pouco':l.source==='muse'&&!l.last_message_at?'Entrada da qualificação':'Última mensagem')+' · '+conversationClock.format(timestamp),recent?'recent-reply':undefined));
     b.onclick=()=>selectLead(l);return b;
   });
