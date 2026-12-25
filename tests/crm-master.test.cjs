@@ -479,9 +479,35 @@ test('Master exibe a data e o selo de resposta com base na última mensagem come
   render();
   assert.match(descriptions('recente').at(-1),/Última mensagem.*11:55:00/);
 });
+function renderMasterSummary(leads,now){
+  const FixedDate=class extends Date {static now(){return now;}};
+  const elements=new Map();
+  const node=(tag,text,cls)=>({tag,text,cls,style:{},children:[],
+    append(...children){this.children.push(...children);},
+    replaceChildren(...children){this.children=children;}});
+  const element=id=>{
+    if(!elements.has(id))elements.set(id,node('div'));
+    return elements.get(id);
+  };
+  const leadDefinitions=html.slice(html.indexOf('const isTestLead='),html.indexOf('const node='));
+  const summaryDefinitions=html.slice(html.indexOf('const number='),html.indexOf('function normalizeContactSearch'));
+  const summary=html.slice(html.indexOf('function renderSummary'),html.indexOf('function renderConversationTeam'));
+  const unread=new Function('leads','node','$','Date',`
+    const consultants=[],labels={},partial=false,view='overview';
+    const renderTeamReturns=()=>{},renderGoalsProgress=()=>{},fillTable=()=>{};
+    const td=value=>node('td',value),groupTeamReturns=()=>({});
+    const clientName=lead=>lead.id;
+    ${leadDefinitions}
+    ${summaryDefinitions}
+    ${summary}
+    renderSummary();
+    return unread;
+  `)(leads,node,element,FixedDate);
+  return {element,unread};
+}
+
 test('Master alinha resumo e faixas de inatividade pela última conversa comercial',()=>{
   const now=Date.parse('2026-12-25T15:00:00Z');
-  const FixedDate=class extends Date {static now(){return now;}};
   const hoursAgo=hours=>new Date(now-hours*3600000).toISOString();
   const zappy=(id,hours,technicalHours=hours,extra={})=>({
     id,source:'zapi',stage:'negociacao',last_message_at:hoursAgo(technicalHours),
@@ -497,28 +523,7 @@ test('Master alinha resumo e faixas de inatividade pela última conversa comerci
     {id:'Sem data de importação',source:'zapi',stage:'novo'},
     {id:'Qualificação Muse',source:'muse',stage:'novo',created_at:hoursAgo(73)}
   ];
-  const elements=new Map();
-  const node=(tag,text,cls)=>({tag,text,cls,style:{},children:[],
-    append(...children){this.children.push(...children);},
-    replaceChildren(...children){this.children=children;}});
-  const element=id=>{
-    if(!elements.has(id))elements.set(id,node('div'));
-    return elements.get(id);
-  };
-  const leadDefinitions=html.slice(html.indexOf('const isTestLead='),html.indexOf('const node='));
-  const summaryDefinitions=html.slice(html.indexOf('const number='),html.indexOf('function normalizeContactSearch'));
-  const summary=html.slice(html.indexOf('function renderSummary'),html.indexOf('function renderConversationTeam'));
-  const render=new Function('leads','node','$','Date',`
-    const consultants=[],labels={},partial=false,view='overview';
-    const renderTeamReturns=()=>{},renderGoalsProgress=()=>{},fillTable=()=>{};
-    const td=value=>node('td',value),groupTeamReturns=()=>({});
-    const clientName=lead=>lead.id;
-    ${leadDefinitions}
-    ${summaryDefinitions}
-    ${summary}
-    return renderSummary;
-  `)(leads,node,element,FixedDate);
-  render();
+  const {element}=renderMasterSummary(leads,now);
   const names=id=>element(id).children.map(button=>button.children[0].text);
   assert.match(element('overview-activity').textContent,/ · 4 contato\(s\) ativos sem movimentação/);
   assert.deepEqual(names('fu24'),['Um dia']);
@@ -526,6 +531,44 @@ test('Master alinha resumo e faixas de inatividade pela última conversa comerci
   assert.deepEqual(names('fu168'),['Sete dias','Histórico antigo']);
   assert.match(element('fu72').children[0].children[1].text,/22\/12\/2026$/);
   assert.equal(element('fu72-count').textContent+element('fu168-count').textContent,4);
+});
+
+test('Master conta somente entradas comerciais sem leitura e mantém respostas pendentes',async()=>{
+  const time='2026-12-25T12:00:00Z';
+  const now=Date.parse('2026-12-25T13:00:00Z');
+  const base={source:'zapi',stage:'negociacao',owner_consultant_id:THIAGO,last_message_at:'2026-12-25T12:06:00Z'};
+  const row=(id,direction,last_read_at)=>({...base,id,last_read_at,
+    commercial_message:direction?[{direction,event_at:time}]:[]});
+  const h=harness(BRUNO,'summary',undefined,[],[
+    row('lida','entrada',time),
+    row('entrada posterior à leitura','entrada','2026-12-25T11:59:00Z'),
+    row('entrada sem leitura','entrada',null),
+    row('última saída','saida',null),
+    row('somente evento técnico',null,null),
+    {...row('teste','entrada',null),is_test:true}
+  ]);
+  const res=mockRes();
+  try{
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    assert.ok(h.calls.every(call=>call.method==='GET'));
+  }finally{h.restore();}
+  const {element,unread}=renderMasterSummary(res.data.leads,now);
+  assert.equal(element('kpi-unread').textContent,2);
+  assert.match(element('overview-activity').textContent,/^2 contato\(s\) com mensagem não lida/);
+
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(unread);
+  const active=res.data.leads.filter(lead=>!lead.is_test);
+  const rows=tasks(active,'2026-12-25',THIAGO,now);
+  const ids=folder=>rows.filter(row=>row.folders.includes(folder)).map(row=>row.lead.id);
+  assert.deepEqual(ids('naoLida'),['entrada posterior à leitura','entrada sem leitura']);
+  assert.deepEqual(ids('resposta'),['lida','entrada posterior à leitura','entrada sem leitura']);
+
+  const legacy={...base,crm_last_message_direction:'entrada'};
+  assert.equal(unread(legacy),true);
+  assert.equal(unread({...legacy,crm_last_commercial_message_at:null}),false);
+  assert.equal(unread({...legacy,last_message_at:'inválida'}),false);
 });
 
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{

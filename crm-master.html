@@ -401,7 +401,7 @@ progress{accent-color:#486247}
 <div class="cards">
 <article class="card"><span>Consultores cadastrados</span><strong id="kpi-consultants">—</strong><small>Consultoras comerciais ativas</small></article>
 <article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos reais, sem testes</small></article>
-<article class="card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
+<article class="card"><span>Conversas não lidas</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
 <article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
@@ -639,7 +639,12 @@ const conversationActivity=lead=>lead.source==='zapi'?conversationMessageAt(lead
 const node=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n};
 const number=x=>Number(x||0);
 const count=(arr,stage)=>arr.filter(l=>l.stage===stage).length;
-const unread=l=>Boolean(l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at)));
+const unread=lead=>{
+  const {crm_last_commercial_message_at:messageAt=lead.last_message_at}=lead;
+  const received=Date.parse(messageAt);
+  return lead.crm_last_message_direction==='entrada'&&Number.isFinite(received)&&
+    (!lead.last_read_at||received>Date.parse(lead.last_read_at));
+};
 const consultantName=id=>consultants.find(c=>c.id===id)?.full_name||'Consultor não identificado';
 function groupInactiveConversations(contacts,now=Date.now()){
   const groups={fu24:[],fu72:[],fu168:[]};
@@ -1876,7 +1881,8 @@ function renderSummary(){
   const total=commercial.length,won=count(commercial,'ganho');
   $('kpi-consultants').textContent=consultants.length;
   $('kpi-leads').textContent=total;
-  $('kpi-unread').textContent=commercial.filter(unread).length;
+  const unreadCount=commercial.filter(unread).length;
+  $('kpi-unread').textContent=unreadCount;
   $('kpi-proposals').textContent=commercial.filter(l=>['proposta','followup','negociacao','ganho'].includes(l.stage)).length;
   $('kpi-won').textContent=won;
   const newLeads=count(commercial,'novo');
@@ -1918,7 +1924,7 @@ function renderSummary(){
   fillTable('overview-consultants',overview);fillTable('consultants-table',table);
   const inactive=groupInactiveConversations(commercial);
   const inactiveAtLeastThreeDays=inactive.fu72.length+inactive.fu168.length;
-  $('overview-activity').textContent=commercial.filter(unread).length+' contato(s) com nova atividade · '+inactiveAtLeastThreeDays+' contato(s) ativos sem movimentação há pelo menos 3 dias.';
+  $('overview-activity').textContent=unreadCount+' contato(s) com mensagem não lida · '+inactiveAtLeastThreeDays+' contato(s) ativos sem movimentação há pelo menos 3 dias.';
   renderGoalsProgress();
   const pipeline=[];
   for(const [stage,label] of Object.entries(labels)){
