@@ -608,6 +608,61 @@ test('trocar de conversa cancela os dois downloads que bloqueiam a mídia do pr�
   }finally{for(const item of pending)item.resolve(success);}
 });
 
+test('Piloto permite reabrir vídeos ao voltar à conversa preservada pelo navegador',async()=>{
+  const pending=[];
+  let downloads=0;
+  const success=fixtureUrl=>({ok:true,blob:async()=>({size:64,type:'video/mp4',fixtureUrl})});
+  const h=harness({mediaDownload(id,signal){
+    downloads++;
+    if(id==='video-pendente'&&downloads<=2)return new Promise(resolve=>pending.push({resolve,signal}));
+    return success('blob:video-'+downloads);
+  }});
+  h.messages['lead-1']=[
+    {id:'msg-texto',direction:'entrada',kind:'text',body:'Mensagem preservada',event_at:'2026-10-30T12:00:00Z'},
+    {id:'video-aberto',direction:'entrada',kind:'video',body:'Legenda do vídeo',event_at:'2026-10-30T12:01:00Z'},
+    {id:'video-pendente',direction:'entrada',kind:'video',event_at:'2026-10-30T12:02:00Z'}
+  ];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const thread=h.elements.get('messages');
+  const [text,oldCard]=thread.children;
+  const player=oldCard.querySelector('video');
+  let pauses=0;
+  player.pause=()=>pauses++;
+  const draft=h.elements.get('send-content');
+  draft.value='Rascunho preservado';
+
+  try{
+    assert.equal(downloads,2);
+    assert.equal(pending.length,1);
+    h.windowListeners.pagehide({persisted:true});
+    assert.equal(pauses,1);
+    assert.equal(pending[0].signal.aborted,true);
+    assert.equal(h.revokedMedia.length,1);
+    h.windowListeners.focus();
+    await settle();
+    assert.equal(downloads,2);
+    const [restoredText,restoredVideo,restoredPending]=thread.children;
+    assert.equal(restoredText,text);
+    assert.equal(draft.value,'Rascunho preservado');
+    assert.equal(restoredVideo.querySelector('video'),null,'O vídeo anterior apontava para um arquivo já revogado.');
+    assert.match(restoredVideo.textContent,/Legenda do vídeo/);
+    for(const card of [restoredVideo,restoredPending]){
+      const button=card.querySelector('.media-open');
+      assert.equal(button.hidden,false);
+      assert.ok(!button.disabled);
+      assert.equal(button.textContent,'Abrir vídeo');
+      await button.onclick();
+      assert.ok(card.querySelector('video'));
+    }
+    pending[0].resolve(success('blob:video-obsoleto'));
+    await settle();
+    assert.equal(restoredPending.querySelector('video').src,'blob:video-4');
+    assert.equal(downloads,4);
+  }finally{for(const item of pending)item.resolve(success('blob:limpeza'));}
+});
+
 test('nova tentativa de abrir vídeo substitui a falha anterior e limpa o aviso quando carrega',async()=>{
   const responses=[
     {ok:false,status:502,json:async()=>({error:'provider_download_unavailable'})},

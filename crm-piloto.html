@@ -3374,22 +3374,22 @@ function createMediaElement(kind,url,type){
   card.append(preview,a);
   return card;
 }
-function renderMessage(row){
+function renderMessage(row,loadVisibleMedia=true){
   const div=document.createElement('div');div.className='message'+(row.direction==='saida'?' from-consultant':' from-client');
   div.dataset.messageId=String(row.id);
   const head=node('div',(row.direction==='saida'?'Consultor':'Cliente')+' • '+row.time);head.className='message-head';
   const body=node('div',row.content);body.className='message-body';div.append(head,body);
   if(row.mediaKind){
     const kind=row.mediaKind;
-    const autoDisplay=['image','audio','video','sticker'].includes(kind)||
-      (kind==='document'&&/\.pdf$/i.test(row.mediaName?.trim()||''));
-    const button=node('button',autoDisplay?'Carregando mídia...':'Abrir documento');
+    const autoDisplay=loadVisibleMedia&&(['image','audio','video','sticker'].includes(kind)||
+      (kind==='document'&&/\.pdf$/i.test(row.mediaName?.trim()||'')));
+    const button=node('button',kind==='video'?'Abrir vídeo':autoDisplay?'Carregando mídia...':
+      kind==='document'?'Abrir documento':'Abrir mídia');
     button.className='media-open';button.type='button';
     const generation=mediaGeneration,leadId=selected;
     button.onclick=()=>viewMedia(row.id,kind,button,div,generation,leadId);
     div.append(button);
-    if(kind==='video'){
-      button.textContent='Abrir vídeo';
+    if(autoDisplay&&kind==='video'){
       let started=false;
       const load=()=>{
         if(started||button.hidden||!button.isConnected)return;
@@ -4035,7 +4035,7 @@ async function refreshMessages(lead,manual=false){
         });
       }else if(JSON.stringify(rows)!==JSON.stringify(renderedMessages)){
         pauseConversationMedia();
-        container.replaceChildren(...rows.map(renderMessage));
+        container.replaceChildren(...rows.map(row=>renderMessage(row)));
       }
     }
     renderedMessages=rows;
@@ -4832,7 +4832,16 @@ async function load(){
     }
   }
 }
-window.addEventListener('pagehide',()=>{disposeMedia();musePanel?.dispose();});
+window.addEventListener('pagehide',event=>{
+  disposeMedia();
+  musePanel?.dispose();
+  if(!event.persisted)return;
+  const cards=el('messages').children;
+  renderedMessages.forEach((row,index)=>{
+    const card=cards[index];
+    if(row.mediaKind&&card?.dataset.messageId===String(row.id))card.replaceWith(renderMessage(row,false));
+  });
+});
 el('send-button').addEventListener('click',sendMessage);
 el('send-content').addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
