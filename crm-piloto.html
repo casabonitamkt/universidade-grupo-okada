@@ -2159,7 +2159,10 @@ function renderTodayQueue(today){
   const suggestionReason='Sem resposta registrada há pelo menos 48 horas e sem retorno agendado';
   const unansweredProposals=suggestions.filter(lead=>lead.stage==='proposta');
   const needsProposalReturn=lead=>lead.stage==='proposta'&&(!lead.next_contact_on||!lead.next_contact_action?.trim());
-  const needsProspecting=lead=>lead.source!=='muse'&&lead.stage==='novo'&&!lead.last_message_at;
+  const needsProspecting=lead=>{
+    const messageAt=lead.source==='zapi'?zappyCommercialActivity(lead):lead.last_message_at;
+    return lead.source!=='muse'&&lead.stage==='novo'&&!messageAt;
+  };
   const priorities=el('today-priorities');
   if(!priorities.children.length){
     for(const [key,label] of [['resposta','Responder clientes'],['retorno-hoje','Retornos de hoje'],['atrasado','Retornos vencidos'],['amanha','Retornos de amanhã'],['proposta','Propostas sem retorno'],['proposta-sem-resposta','Propostas sem resposta há 48 h'],['prospeccao','Clientes para prospectar'],['construtoras','Construtoras para prospectar'],['sugerido','Follow-ups sugeridos']]){

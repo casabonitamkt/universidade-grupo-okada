@@ -2541,6 +2541,39 @@ test('cards abrem propostas e prospecção e não tratam mensagem apenas não li
   assert.match(queue.textContent,/Só não lido/);
 });
 
+test('Meu Dia mantém primeiro contato após evento técnico e atualiza as filas com a primeira mensagem comercial',async()=>{
+  const stamp='2026-10-30T12:20:00Z';
+  const base={source:'zapi',stage:'novo',last_message_at:stamp};
+  const customer={...base,id:'technical-customer',display_name:'Cliente com evento técnico',commercial_message:[]};
+  const builder={...base,id:'technical-builder',display_name:'Construtora com evento técnico',is_builder:true,commercial_message:[]};
+  const contacted={...base,id:'contacted',display_name:'Cliente já atendido',
+    commercial_message:[{direction:'saida',event_at:stamp}]};
+  const muse={...base,id:'muse-lead',display_name:'Qualificação Muse',source:'muse',last_message_at:null};
+  const h=harness();
+  h.leads.splice(0,h.leads.length,customer,builder,contacted,muse);
+  await settle();
+
+  const card=folder=>h.elements.get('today-priorities').children.find(item=>item.dataset.folder===folder);
+  const queue=h.elements.get('today-queue');
+  assert.equal(card('prospeccao').children[1].textContent,'1');
+  assert.equal(card('construtoras').children[1].textContent,'1');
+  card('construtoras').onclick();
+  assert.match(queue.textContent,/Construtora com evento técnico/);
+  assert.doesNotMatch(queue.textContent,/Cliente com evento técnico/);
+  card('prospeccao').onclick();
+  assert.match(queue.textContent,/Cliente com evento técnico/);
+  assert.doesNotMatch(queue.textContent,/Cliente já atendido|Qualificação Muse/);
+
+  customer.commercial_message=[{direction:'entrada',event_at:stamp}];
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(card('prospeccao').children[1].textContent,'0');
+  assert.equal(card('construtoras').children[1].textContent,'1');
+  assert.doesNotMatch(queue.textContent,/Cliente com evento técnico/);
+  card('resposta').onclick();
+  assert.match(queue.textContent,/Cliente com evento técnico/);
+});
+
 test('a leitura comercial da Zappy atualiza contador, selo e filtro sem mudar a data bruta',async()=>{
   const h=harness();
   const lastSeen='2026-10-30T12:10:00Z';

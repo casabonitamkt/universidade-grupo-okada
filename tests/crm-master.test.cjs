@@ -533,6 +533,12 @@ test('Master alinha resumo e faixas de inatividade pela última conversa comerci
   assert.equal(element('fu72-count').textContent+element('fu168-count').textContent,4);
 });
 
+const conversationMessageDate=html.slice(html.indexOf('const conversationMessageAt='),html.indexOf('const conversationActivity='));
+function loadMasterDayTasks(unread=()=>false){
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  return new Function('unread',conversationMessageDate+source+';return getTeamDayTasks;')(unread);
+}
+
 test('Master conta somente entradas comerciais sem leitura e mantém respostas pendentes',async()=>{
   const time='2026-12-25T12:00:00Z';
   const now=Date.parse('2026-12-25T13:00:00Z');
@@ -557,8 +563,7 @@ test('Master conta somente entradas comerciais sem leitura e mantém respostas p
   assert.equal(element('kpi-unread').textContent,2);
   assert.match(element('overview-activity').textContent,/^2 contato\(s\) com mensagem não lida/);
 
-  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(unread);
+  const tasks=loadMasterDayTasks(unread);
   const active=res.data.leads.filter(lead=>!lead.is_test);
   const rows=tasks(active,'2026-12-25',THIAGO,now);
   const ids=folder=>rows.filter(row=>row.folders.includes(folder)).map(row=>row.lead.id);
@@ -795,8 +800,7 @@ test('Master conta contatos com pendência uma vez por consultor',()=>{
 });
 
 test('Master destaca proposta sem resposta pelo mesmo critério da fila do consultor',()=>{
-  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const tasks=loadMasterDayTasks();
   const now=Date.parse('2026-12-04T15:00:00Z');
   const proposal={stage:'proposta',owner_consultant_id:THIAGO,crm_last_message_direction:'saida',last_message_at:'2026-12-02T15:00:00Z'};
   const rows=tasks([proposal,{...proposal,last_message_at:'2026-12-02T15:01:00Z'},
@@ -818,8 +822,7 @@ test('Master mede respostas prioritárias pela última mensagem comercial e pres
     const res=mockRes();
     await handler(h.request,res);
     assert.equal(res.statusCode,200);
-    const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-    const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+    const tasks=loadMasterDayTasks();
     const rows=tasks(res.data.leads,'2026-12-19',THIAGO,Date.parse('2026-12-19T15:00:00Z'));
     assert.deepEqual(rows.filter(item=>item.priority).map(item=>item.lead.id),['first','second']);
     assert.ok(rows.some(item=>item.lead.id==='recent'&&item.folders.includes('resposta')&&!item.priority));
@@ -837,8 +840,7 @@ test('Master mede respostas prioritárias pela última mensagem comercial e pres
 
 
 test('Master mantém o atendimento do dia mesmo quando a última mensagem é do cliente',()=>{
-  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const tasks=loadMasterDayTasks();
   const base={stage:'negociacao',owner_consultant_id:THIAGO,crm_last_message_direction:'entrada',last_message_at:'2026-12-05T15:00:00Z'};
   const rows=tasks([
     {...base,id:'replied',latest_outgoing:[{event_at:'2026-12-05T03:00:00Z'}]},
@@ -850,6 +852,34 @@ test('Master mantém o atendimento do dia mesmo quando a última mensagem é do 
   ],'2026-12-05',THIAGO,Date.parse('2026-12-05T16:00:00Z'));
   assert.deepEqual(rows.filter(row=>row.folders.includes('atendidos')).map(row=>row.lead.id),['replied','closed']);
   assert.ok(rows.find(row=>row.lead.id==='replied').folders.includes('resposta'));
+});
+
+test('Master mantém clientes e construtoras sem troca comercial nas filas de primeiro contato',async()=>{
+  const stamp='2026-12-25T12:00:00Z';
+  const base={source:'zapi',stage:'novo',owner_consultant_id:THIAGO,last_message_at:stamp};
+  const commercial_message=[{direction:'entrada',event_at:stamp}];
+  const h=harness(BRUNO,'summary',undefined,[],[
+    {...base,id:'cliente',commercial_message:[]},
+    {...base,id:'construtora',is_builder:true,commercial_message:[]},
+    {...base,id:'em contato',commercial_message},
+    {...base,id:'muse',source:'muse',last_message_at:null},
+    {...base,id:'manual',source:'manual',last_message_at:null},
+    {...base,id:'em atendimento',stage:'negociacao'},
+    {...base,id:'outra carteira',owner_consultant_id:MARKETING}
+  ]);
+  const res=mockRes();
+  try{
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    assert.ok(h.calls.every(call=>call.method==='GET'));
+  }finally{h.restore();}
+  const legacy={...base,id:'histórico anterior à data comercial'};
+  const tasks=loadMasterDayTasks();
+  const rows=tasks([...res.data.leads,legacy],'2026-12-25',THIAGO,Date.parse('2026-12-25T13:00:00Z'));
+  const ids=folder=>rows.filter(row=>row.folders.includes(folder)).map(row=>row.lead.id);
+  assert.deepEqual(ids('prospeccao'),['cliente','manual']);
+  assert.deepEqual(ids('construtoras'),['construtora']);
+  assert.deepEqual(ids('resposta'),['em contato']);
 });
 
 test('Atendidos hoje no Master consulta a carteira ao abrir a pasta',()=>{
@@ -888,6 +918,7 @@ test('Atendidos hoje no Master consulta a carteira ao abrir a pasta',()=>{
       leads=[{...lead,latest_outgoing:[{event_at:today+'T15:00:00Z'}]}];
       renderTeamDay();
     };
+    ${conversationMessageDate}
     ${folders}
     ${render}
     renderTeamDay();
@@ -918,8 +949,7 @@ test('consulta Master limita os dados do atendimento à data do último envio po
 });
 
 test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
-  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
-  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const tasks=loadMasterDayTasks();
   const base={stage:'negociacao',owner_consultant_id:THIAGO};
   const rows=tasks([
     {...base,id:'atrasado',next_contact_on:'2026-12-04'},
