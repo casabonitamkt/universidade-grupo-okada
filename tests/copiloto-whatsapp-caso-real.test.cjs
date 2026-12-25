@@ -36,14 +36,13 @@ function domNode(id, { text = null, media = null, thumbnail = false, parent = nu
   return {
     getAttribute: name => (name === 'data-id' ? id : null),
     parentElement: parent,
-    querySelectorAll: selector =>
-      selector === 'span.selectable-text' && text !== null ? [{ textContent: text }] : [],
-    querySelector: selector => {
-      if ((media === 'image' || thumbnail) && selector === 'img') return {};
-      if (media === 'video' && selector === 'video') return {};
-      if (media === 'audio' && selector === 'audio, [data-testid="audio-play"]') return {};
-      if (media === 'document' && selector === '[data-testid="document-thumb"], [data-testid="doc-thumb"]') return {};
-      return null;
+    querySelectorAll: selector => {
+      if (selector === 'span.selectable-text' && text !== null) return [{ textContent: text }];
+      if ((media === 'image' || thumbnail) && selector === 'img') return [{}];
+      if (media === 'video' && selector === 'video') return [{}];
+      if (media === 'audio' && selector === 'audio, [data-testid="audio-play"]') return [{}];
+      if (media === 'document' && selector === '[data-testid="document-thumb"], [data-testid="doc-thumb"]') return [{}];
+      return [];
     },
   };
 }
@@ -125,6 +124,28 @@ function loadPanelHelpers() {
     + '\nglobalThis.__t={decideGenerationContext,buildBriefing,buildGenerationRecord,assessGenerationContext,activityHasNewIncoming};', context);
   return context.__t;
 }
+
+test('o contexto visível distingue a resposta atual do texto e da foto citados', () => {
+  const id = 'false_5544987654321@c.us_RESPOSTA';
+  const reply = domNode(id);
+  const currentContent = domNode(id, { parent: reply });
+  const quote = domNode('true_5544987654321@c.us_CITADA', { parent: currentContent });
+  const citedText = { textContent: 'A opção anterior é azul.', parentElement: quote };
+  const citedImage = { parentElement: quote };
+  const currentText = { textContent: 'Pode mandar em bege?', parentElement: currentContent };
+  reply.querySelectorAll = selector => {
+    if (selector === 'span.selectable-text') return [citedText, currentText];
+    if (selector === 'img') return [citedImage];
+    return [];
+  };
+  reply.querySelector = selector => reply.querySelectorAll(selector)[0] || null;
+  const messages = plain(loadActiveChat([reply, currentContent, quote]).readConversationMessages());
+  assert.deepEqual(messages, [{ id, direction: 'entrada', kind: 'text', body: 'Pode mandar em bege?' }]);
+  const { buildBriefing } = loadPanelHelpers();
+  const briefing = buildBriefing(counterpartLead, messages);
+  assert.match(briefing, /Cliente: Pode mandar em bege/);
+  assert.doesNotMatch(briefing, /A opção anterior é azul|O cliente já enviou uma imagem/);
+});
 
 test('o documento com miniatura continua como documento no contexto visível do WhatsApp', () => {
   const id = 'false_5544987654321@c.us_M4';
@@ -318,7 +339,7 @@ test('cenário 8: trocar de conversa com rascunho aberto limpa o rascunho', () =
   assert.match(body, /resetLive\(\)/);
 });
 
-test('a versão de homologação é a 0.3.77', () => {
+test('a versão de homologação é a 0.3.78', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  assert.equal(manifest.version, '0.3.77');
+  assert.equal(manifest.version, '0.3.78');
 });

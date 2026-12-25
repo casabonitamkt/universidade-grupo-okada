@@ -290,16 +290,16 @@ function readChatDiagnostic(){
 // returned an empty list on the real page while passing the flat test
 // fixtures: the panel then saw no visible messages and no activity at
 // all (the homologation failures of 21/12/2026).
+const messageEnvelopePattern=/^(true|false)_/;
 function messageNodes(main=document.querySelector('#main')){
   if(!main)return [];
-  const envelope=/^(true|false)_/;
   const nodes=[];
   for(const node of main.querySelectorAll('[data-id]')){
     const id=node.getAttribute('data-id')||'';
-    if(!envelope.test(id))continue;
+    if(!messageEnvelopePattern.test(id))continue;
     let nested=false;
     for(let parent=node.parentElement;parent&&parent!==main;parent=parent.parentElement){
-      if(envelope.test(parent.getAttribute?.('data-id')||'')){nested=true;break;}
+      if(messageEnvelopePattern.test(parent.getAttribute?.('data-id')||'')){nested=true;break;}
     }
     if(!nested)nodes.push(node);
   }
@@ -319,6 +319,17 @@ function readConversationActivity(){
     lastId:nodes.at(-1)?.getAttribute('data-id')||null};
 }
 
+function messageContentParts(root,id,selector){
+  return [...root.querySelectorAll(selector)].filter(part=>{
+    // A duplicate wrapper for this message can contain its actual content.
+    for(let node=part;node&&node!==root;node=node.parentElement){
+      const nestedId=node.getAttribute?.('data-id')||'';
+      if(nestedId!==id&&messageEnvelopePattern.test(nestedId))return false;
+    }
+    return true;
+  });
+}
+
 // Visible messages of the open conversation, oldest first. The panel uses
 // them only when the CRM has no synchronized history for the contact yet,
 // so a substantive first message from the client is never answered with a
@@ -328,14 +339,14 @@ function readConversationMessages(limit=20){
   for(const node of messageNodes()){
     const id=node.getAttribute('data-id');
     const direction=id.startsWith('false_')?'entrada':'saida';
-    const parts=[...(node.querySelectorAll?.('span.selectable-text')||[])].map(part=>part.textContent||'');
-    let body=parts.join('').trim();
-    if(!body)body=(node.querySelector?.('[data-testid="msg-text"]')?.textContent||'').trim();
+    const parts=selector=>messageContentParts(node,id,selector);
+    let body=parts('span.selectable-text').map(part=>part.textContent||'').join('').trim();
+    if(!body)body=(parts('[data-testid="msg-text"]')[0]?.textContent||'').trim();
     let kind='text';
-    if(node.querySelector?.('video'))kind='video';
-    else if(node.querySelector?.('audio, [data-testid="audio-play"]'))kind='audio';
-    else if(node.querySelector?.('[data-testid="document-thumb"], [data-testid="doc-thumb"]'))kind='document';
-    else if(node.querySelector?.('img'))kind='image';
+    if(parts('video').length)kind='video';
+    else if(parts('audio, [data-testid="audio-play"]').length)kind='audio';
+    else if(parts('[data-testid="document-thumb"], [data-testid="doc-thumb"]').length)kind='document';
+    else if(parts('img').length)kind='image';
     if(!body&&kind==='text')continue;
     messages.push({id,direction,kind,body:body.slice(0,1000)});
   }

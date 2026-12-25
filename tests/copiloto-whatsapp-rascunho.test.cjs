@@ -21,15 +21,14 @@ function msgNode(id, { text = null, media = null, quoted = false, viaMsgText = f
   return {
     getAttribute: name => (name === 'data-id' ? id : null),
     parentElement,
-    querySelectorAll: selector =>
-      selector === 'span.selectable-text' && text !== null && !viaMsgText ? [{ textContent: text }] : [],
-    querySelector: selector => {
-      if (viaMsgText && text !== null && selector === '[data-testid="msg-text"]') return { textContent: text };
-      if (media === 'image' && selector === 'img') return {};
-      if (media === 'video' && selector === 'video') return {};
-      if (media === 'audio' && selector === 'audio, [data-testid="audio-play"]') return {};
-      if (media === 'document' && selector === '[data-testid="document-thumb"], [data-testid="doc-thumb"]') return {};
-      return null;
+    querySelectorAll: selector => {
+      if (selector === 'span.selectable-text' && text !== null && !viaMsgText) return [{ textContent: text }];
+      if (viaMsgText && text !== null && selector === '[data-testid="msg-text"]') return [{ textContent: text }];
+      if (media === 'image' && selector === 'img') return [{}];
+      if (media === 'video' && selector === 'video') return [{}];
+      if (media === 'audio' && selector === 'audio, [data-testid="audio-play"]') return [{}];
+      if (media === 'document' && selector === '[data-testid="document-thumb"], [data-testid="doc-thumb"]') return [{}];
+      return [];
     },
   };
 }
