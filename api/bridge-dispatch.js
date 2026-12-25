@@ -37,6 +37,7 @@ const integration = require('../lib/muse-integration.cjs');
 const replyDelay = require('../lib/reply-delay.cjs');
 const { sendInstagramText, sendInstagramAudio } = require('../lib/instagram-bridge.cjs');
 const { sendCloudText, sendCloudVoiceNote } = require('../lib/whatsapp-cloud-bridge.cjs');
+const bridgeAudio = require('../lib/bridge-audio.cjs');
 const { sendZappyText } = require('../lib/zappy-bridge.cjs');
 
 const PENDING_TABLE = 'crm_bridge_pending_sends';
@@ -225,6 +226,25 @@ module.exports = async function handler(req, res) {
   }
 
   console.info('bridge_dispatch_result', 'sent=' + summary.sent, 'failed=' + summary.failed, 'cancelled=' + summary.cancelled, 'suppressed=' + summary.suppressed);
+  // Relatório diário de áudios da etapa piloto (Etapa 2 da proposta de
+  // áudio, 24/12/2026): quando houve qualquer atividade de áudio no
+  // dia, o resumo do dia entra na resposta e na linha estruturada de
+  // log 'bridge_audio_out_daily' — é o registro diário de áudios
+  // sintetizados × falhados × enviados. Sem atividade, nada muda.
+  try {
+    const audioReport = bridgeAudio.audioOutDailyReport(env);
+    if (audioReport.synthesized || audioReport.synthesis_failed || audioReport.send_failed || audioReport.capped) {
+      console.info('bridge_audio_out_daily',
+        'date=' + audioReport.date,
+        'cap=' + audioReport.cap,
+        'synthesized=' + audioReport.synthesized,
+        'synthesis_failed=' + audioReport.synthesis_failed,
+        'sent=' + audioReport.sent,
+        'send_failed=' + audioReport.send_failed,
+        'capped=' + audioReport.capped);
+      summary = { ...summary, audio_out: audioReport };
+    }
+  } catch { /* relatório nunca quebra o despachante */ }
   return json(res, 200, summary);
 };
 
