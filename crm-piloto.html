@@ -1288,6 +1288,9 @@ const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.d
 const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
 const commercialMessageAt=lead=>lead.crm_last_commercial_message_at??lead.last_message_at;
+// Uma data nula da Zappy indica que a consulta não encontrou mensagem comercial.
+const zappyCommercialActivity=lead=>lead.crm_last_commercial_message_at===undefined
+  ?lead.last_message_at:lead.crm_last_commercial_message_at;
 let museSessionUser=null;
 sb.auth.onAuthStateChange?.((event,session)=>{
   const user=session?.user?.id||null;
@@ -1355,11 +1358,13 @@ function navigateCRM(view){
   }
 }
 function inactivityHours(lead){
-  const activity=lead.source==='zapi'&&lead.crm_last_commercial_message_at!==undefined
-    ?lead.crm_last_commercial_message_at:leadActivity(lead);
+  const activity=lead.source==='zapi'?zappyCommercialActivity(lead):leadActivity(lead);
   return Math.max(0,(Date.now()-Date.parse(activity))/3600000);
 }
-function isUnread(lead){return Boolean(lead.last_message_at&&(!lead.last_read_at||Date.parse(lead.last_message_at)>Date.parse(lead.last_read_at)))}
+function isUnread(lead){
+  const activity=lead.source==='zapi'?zappyCommercialActivity(lead):lead.last_message_at;
+  return Boolean(activity&&(!lead.last_read_at||Date.parse(activity)>Date.parse(lead.last_read_at)));
+}
 
 function followupAlertGroups(){
   const groups={24:[],72:[],168:[]};
@@ -3898,7 +3903,7 @@ function renderThreadIdentity(lead){
 }
 function renderLeads(next){
   next=next.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));
-  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.source,leadActivity(l),l.last_read_at,isTestLead(l)]));
+  const signature=JSON.stringify(next.map(l=>[l.id,clientName(l),l.phone,l.stage,l.source,leadActivity(l),isUnread(l),isTestLead(l)]));
   leads=next;
   renderBusinessPanels();updateSuggestion();
   const total=el('conversation-count');if(total)total.textContent=next.length+' conversas';
@@ -3916,8 +3921,7 @@ function renderLeads(next){
     const preview=node('span',previewCache.get(l.id)||(l.source==='muse'?'Lead qualificado pela Muse':l.phone?'WhatsApp • '+l.phone:'Sem telefone informado'));preview.className='lead-preview';
     const stage=node('span',STAGE_LABELS[l.stage]||l.stage||'Novo contato');stage.className='lead-stage';
     if(isTestLead(l)){const test=node('span','TESTE FICTÍCIO');test.className='crm-muse-test';stage.append(' ',test);}
-    const active=l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at));
-    if(active){const badge=node('span','Nova atividade');badge.className='lead-new';stage.append(' ',badge)}
+    if(isUnread(l)){const badge=node('span','Nova atividade');badge.className='lead-new';stage.append(' ',badge)}
     const avatar=node('span',contactInitials(clientName(l)));avatar.className='inbox-avatar';
     avatar.setAttribute('aria-hidden','true');
     const row=document.createElement('span');row.className='inbox-row';row.append(top,preview,stage);

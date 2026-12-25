@@ -1485,6 +1485,41 @@ test('cards abrem propostas e prospecção e não tratam mensagem apenas não li
   assert.match(queue.textContent,/Só não lido/);
 });
 
+test('a leitura comercial da Zappy atualiza contador, selo e filtro sem mudar a data bruta',async()=>{
+  const h=harness();
+  const lastSeen='2026-10-30T12:10:00Z';
+  const newest='2026-10-30T12:20:00Z';
+  const technical={id:'technical',display_name:'Só evento técnico',source:'zapi',stage:'em_atendimento',
+    last_message_at:newest,commercial_message:[]};
+  const alreadyRead={id:'read',display_name:'Conversa já lida',source:'zapi',stage:'em_atendimento',
+    last_message_at:newest,last_read_at:lastSeen,commercial_message:[{direction:'entrada',event_at:lastSeen}]};
+  const muse={id:'muse',display_name:'Atividade Muse',source:'muse',stage:'em_atendimento',
+    last_message_at:newest,last_read_at:lastSeen};
+  h.leads.splice(0,h.leads.length,technical,alreadyRead,muse);
+  await settle();
+
+  const count=()=>h.elements.get('kpi-unread').textContent;
+  const badge=id=>h.elements.get('leads').children.find(button=>button.dataset.leadId===id).textContent;
+  const queue=h.elements.get('today-queue');
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='nao-lida';
+  filter.listeners.change();
+  assert.equal(count(),'1');
+  assert.match(badge('muse'),/Nova atividade/);
+  assert.doesNotMatch(badge('technical'),/Nova atividade/);
+  assert.doesNotMatch(badge('read'),/Nova atividade/);
+  assert.match(queue.textContent,/Atividade Muse/);
+  assert.doesNotMatch(queue.textContent,/Só evento técnico|Conversa já lida/);
+
+  alreadyRead.commercial_message=[{direction:'entrada',event_at:newest}];
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(count(),'2');
+  assert.match(badge('read'),/Nova atividade/);
+  assert.match(queue.textContent,/Conversa já lida/);
+  assert.doesNotMatch(queue.textContent,/Só evento técnico/);
+});
+
 test('contexto revisável do Copiloto indica autor e horário local da última troca',async()=>{
   const h=harness();
   h.messages['lead-1']=[
