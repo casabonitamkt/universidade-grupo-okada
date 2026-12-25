@@ -40,6 +40,7 @@
     <label for="contact">Contato no CRM</label>
     <input id="search" type="search" aria-label="Buscar contato pelo nome" placeholder="Buscar pelo nome">
     <select id="contact"><option value="">Selecione um contato</option></select>
+    <p id="whatsapp-contact-name" class="note" role="status" hidden></p>
     <section aria-labelledby="live-heading">
       <h2 id="live-heading">Sugestões ao vivo</h2>
       <label><input id="live-enabled" type="checkbox" checked> Acompanhar contato selecionado</label>
@@ -59,7 +60,7 @@
     <label for="question">Pergunta para o Copiloto (opcional)</label>
     <textarea id="question" maxlength="500" rows="3" placeholder="Ex.: Como tratar esta objeção?"></textarea>
     <button id="generate" class="primary" type="button" disabled>Gerar orientação</button>
-    <p class="note">Confirme se este é o contato aberto no WhatsApp. A orientação usa as mensagens sincronizadas no CRM.</p>
+    <p class="note">Confirme se este é o contato aberto no WhatsApp. A orientação usa as mensagens sincronizadas no CRM ou, enquanto não há sincronização, as mensagens visíveis na conversa aberta.</p>
 
     <section id="result" hidden>
       <h2>Rascunho para revisar</h2>
