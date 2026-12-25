@@ -667,7 +667,7 @@ async function api(path){
 function masterMediaElement(kind,url,type){
   const link=node('a',kind==='image'?'Ampliar foto em nova aba':'Abrir arquivo em nova aba','media-link');
   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-  const wrapper=node('div');
+  const wrapper=node('div',null,'master-media-loaded');
   if(kind==='image'||kind==='sticker'){
     const img=node('img');img.src=url;img.alt=kind==='image'?'Foto':'Figurinha';img.className='media-preview';img.loading='lazy';
     wrapper.append(img);
@@ -722,7 +722,7 @@ async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
       card.append(node('p',error.message,'media-error'));button.textContent='Tentar abrir novamente';
       button.hidden=Boolean(error.mediaTooLarge);
     }
-  }finally{button.disabled=false}
+  }finally{if(!signal.aborted)button.disabled=false}
 }
 function setView(next){
   const globalView=next==='global'||next==='global-listings';
@@ -1954,6 +1954,16 @@ function disposeMasterMedia(){
   for(const url of mediaUrls.values())URL.revokeObjectURL(url);
   mediaUrls.clear();
 }
+function resetMasterMediaButtons(){
+  for(const button of $('messages').querySelectorAll('.media-open')){
+    const preview=button.parentElement.querySelector('.master-media-loaded');
+    if(!preview&&!button.disabled)continue;
+    preview?.remove();
+    button.hidden=false;
+    button.disabled=false;
+    button.textContent='Abrir mídia';
+  }
+}
 async function selectLead(lead){
   const current=selectedLead===lead.id&&activeConversation?.lead.id===lead.id?activeConversation:null;
   if(current)current.lead=lead;
@@ -2256,7 +2266,10 @@ $('marketing-menu').addEventListener('click',()=>toggleMarketingMenu(false));
 document.addEventListener('click',event=>{const menu=$('marketing-menu');if(menu&&!menu.hidden&&!event.target.closest('.mkt-menu-wrap'))toggleMarketingMenu(false);});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=$('marketing-menu');if(menu&&!menu.hidden)toggleMarketingMenu(false);}});
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
-window.addEventListener('pagehide',()=>{musePanel?.dispose();accessPanel?.dispose();disposeMasterMedia();});
+window.addEventListener('pagehide',event=>{
+  musePanel?.dispose();accessPanel?.dispose();disposeMasterMedia();
+  if(event.persisted)resetMasterMediaButtons();
+});
 $('global-more').addEventListener('click',()=>loadGlobalActivity(true));
 $('global-group').addEventListener('change',()=>loadGlobalActivity());
 $('global-clear').addEventListener('click',()=>{globalContact=null;globalLabel='';void loadGlobalActivity()});

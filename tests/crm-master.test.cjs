@@ -219,6 +219,89 @@ test('Master pausa a conversa antes de abrir outra seção e mantém o históric
   assert.deepEqual(calls,[history]);
 });
 
+test('Master restaura a abertura de vídeo após voltar a uma página preservada pelo navegador',async()=>{
+  const mediaSource=html.slice(html.indexOf('function masterMediaElement('),html.indexOf('function setView(next)'));
+  const cleanupSource=html.slice(html.indexOf('function pauseMasterMedia('),html.indexOf('async function selectLead('));
+  const eventsSource=html.slice(html.indexOf("window.addEventListener('pageshow'"),
+    html.indexOf("$('global-more').addEventListener"));
+  const handlers=new Map(),revoked=[],players=[];
+  const makeNode=(tag,textContent,className)=>({
+    tag,textContent,className,children:[],isConnected:true,hidden:false,disabled:false,paused:false,
+    append(...children){for(const child of children){child.parentElement=this;this.children.push(child);}},
+    querySelector(selector){return this.children.find(child=>'.'+child.className===selector);},
+    remove(){const siblings=this.parentElement.children;siblings.splice(siblings.indexOf(this),1);},
+    pause(){this.paused=true;},addEventListener(){}
+  });
+  const button=makeNode('button','Abrir mídia','media-open');
+  const pendingButton=makeNode('button','Abrir mídia','media-open');
+  const card=makeNode('div'),pendingCard=makeNode('div'),text=makeNode('p','Mensagem preservada');
+  card.append(text,button);
+  pendingCard.append(pendingButton);
+  const thread={
+    querySelectorAll(selector){
+      if(selector==='audio,video')return players;
+      assert.equal(selector,'.media-open');
+      return [button,pendingButton];
+    }
+  };
+  const file=name=>({size:32,type:'video/mp4',url:'blob:'+name});
+  const held=new Map();
+  let downloads=0,loads=0;
+  const fetch=async()=>{
+    downloads++;
+    if(downloads===2||downloads===4)return new Promise(resolve=>held.set(downloads,resolve));
+    return {ok:true,blob:async()=>file('video-'+downloads)};
+  };
+  const open=new Function('h',`
+    const {thread,makeNode,players,handlers,revoked,fetch,leadId}=h;
+    const $=()=>thread,sessionToken=async()=> 'sessao-ficticia';
+    const musePanel=null,accessPanel=null,requestCounter=1,selectedLead=leadId;
+    const window={addEventListener:(name,listener)=>handlers.set(name,listener)};
+    const node=(...args)=>{const element=makeNode(...args);if(element.tag==='video')players.push(element);return element;};
+    const URL={createObjectURL:blob=>blob.url,revokeObjectURL:url=>revoked.push(url)};
+    const load=h.load,mediaUrls=new Map();
+    let mediaDownloadController=new AbortController();
+    ${mediaSource}
+    ${cleanupSource}
+    ${eventsSource}
+    return openMasterMedia;
+  `)({thread,makeNode,players,handlers,revoked,fetch,leadId:LEAD,load:()=>loads++});
+
+  await open('video-a','video',button,card,LEAD,1);
+  const pending=open('video-b','video',pendingButton,pendingCard,LEAD,1);
+  await Promise.resolve();
+  let retry;
+  try{
+    assert.equal(button.hidden,true);
+    assert.equal(pendingButton.disabled,true);
+    handlers.get('pagehide')({persisted:true});
+    handlers.get('pageshow')({persisted:true});
+    assert.equal(loads,1);
+    assert.equal(downloads,2);
+    assert.equal(players[0].paused,true);
+    assert.deepEqual(revoked,['blob:video-1']);
+    assert.equal(card.children.length,2,'O cartão precisa retirar a prévia que apontava para o vídeo revogado.');
+    assert.deepEqual(card.children,[text,button]);
+    assert.equal(button.hidden,false);
+    assert.equal(pendingButton.disabled,false);
+    assert.equal(pendingButton.textContent,'Abrir mídia');
+    await open('video-a','video',button,card,LEAD,1);
+    assert.equal(players[1].src,'blob:video-3');
+    retry=open('video-b','video',pendingButton,pendingCard,LEAD,1);
+    await Promise.resolve();
+    held.get(2)({ok:true,blob:async()=>file('antigo')});
+    await pending;
+    assert.deepEqual(pendingCard.children,[pendingButton]);
+    assert.equal(pendingButton.disabled,true);
+  }finally{
+    held.get(2)?.({ok:true,blob:async()=>file('antigo')});
+    held.get(4)?.({ok:true,blob:async()=>file('video-4')});
+    await Promise.all([pending,retry]);
+  }
+  assert.equal(players[2].src,'blob:video-4');
+  assert.equal(downloads,4);
+});
+
 test('Master pausa a mídia antes de liberar o arquivo ao encerrar a sessão',()=>{
   const source=html.slice(html.indexOf('let lastGlobalUser='),html.indexOf("$('calendar-owner').addEventListener"));
   const start=html.indexOf('function disposeMasterMedia()');
