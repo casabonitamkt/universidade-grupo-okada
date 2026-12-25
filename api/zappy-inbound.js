@@ -211,15 +211,16 @@ async function completeOutboundMessage(record, message, leadId, config) {
   const hasBody = Boolean(message.body.trim());
   const confirmedText = message.kind === 'text' && hasBody;
   const completesUnknown = record.kind === 'unknown' && (confirmedText || message.mediaDownload);
-  const fillsCaption = record.kind === message.kind && MEDIA_KINDS.has(record.kind) &&
-    hasBody && typeof record.body === 'string' && !record.body.trim();
-  if (!completesUnknown && !fillsCaption) return 'duplicate';
+  const fillsBody = record.kind === message.kind && hasBody &&
+    (confirmedText || MEDIA_KINDS.has(record.kind)) &&
+    (record.body === null || (typeof record.body === 'string' && !record.body.trim()));
+  if (!completesUnknown && !fillsBody) return 'duplicate';
 
   // O primeiro evento confirmado completa o registro sem alterar seu horário.
   const filters = new URLSearchParams({
     id: 'eq.' + record.id, lead_id: 'eq.' + leadId, direction: 'eq.saida', kind: 'eq.' + record.kind, select: 'id'
   });
-  if (fillsCaption) filters.set('body', 'eq.' + record.body);
+  if (fillsBody) filters.set('body', record.body === null ? 'is.null' : 'eq.' + record.body);
   const fields = completesUnknown ? {
     kind: message.kind,
     ...(message.body ? { body: message.body } : {}),

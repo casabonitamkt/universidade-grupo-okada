@@ -359,6 +359,7 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
   const completions = [];
   const expectedDirections = new Map();
   let concurrentEcho;
+  let parallelMessageUpdate;
   let failMediaWriteFor;
   let parallelMediaUpdate;
   t.mock.method(console, 'info', (name, details) => logs.push({ name, ...details }));
@@ -428,8 +429,14 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
       assert.equal(url.searchParams.get('kind'), 'eq.' + record.kind);
       const changes = JSON.parse(options.body);
       if (record.kind !== 'unknown') {
-        assert.equal(url.searchParams.get('body'), 'eq.' + record.body);
+        const expectedBody = record.body === null ? 'is.null' : 'eq.' + record.body;
+        assert.equal(url.searchParams.get('body'), expectedBody);
         assert.deepEqual(Object.keys(changes), ['body']);
+        if (parallelMessageUpdate?.id === record.external_message_id) {
+          record.body = parallelMessageUpdate.body;
+          parallelMessageUpdate = undefined;
+          return Response.json([]);
+        }
       }
       completions.push(record.external_message_id);
       Object.assign(record, changes);
@@ -571,6 +578,40 @@ test('distingue a origem de envios assinados e grava cada mensagem uma vez', asy
     assert.equal((await deliver(confirmation)).body.status, 'duplicate');
     assert.equal(writes.filter(value => value === id).length, 1);
     assert.equal(completions.filter(value => value === id).length, 1);
+  });
+
+  await t.test('preenche a saída já classificada como texto quando o eco do aplicativo traz o corpo', async () => {
+    for (const [suffix, blank] of [['empty', ''], ['spaces', '   '], ['legacy-null', null]]) {
+      const id = 'fixture-text-body-' + suffix;
+      const initial = incompleteEcho(id);
+      Object.assign(initial.payload.message, { type: 'text', text: blank });
+      assert.equal((await deliver(initial)).body.status, 'stored');
+      if (blank === null) saved.get(id).body = null;
+      const original = { ...saved.get(id) };
+      assert.equal(original.kind, 'text');
+
+      const confirmation = incompleteEcho(id);
+      Object.assign(confirmation.payload, { type: 'text', content: text });
+      Object.assign(confirmation.payload.message, { type: 'text', text: '', timestamp: '2026-12-12T18:16:00Z' });
+      assert.equal((await deliver(confirmation)).body.status, 'enriched');
+      assert.deepEqual(saved.get(id), { ...original, body: text });
+      assert.equal((await deliver(confirmEcho(id, 'Outro corpo em um reenvio'))).body.status, 'duplicate');
+      assert.deepEqual(saved.get(id), { ...original, body: text });
+      assert.equal(writes.filter(value => value === id).length, 1);
+      assert.equal(completions.filter(value => value === id).length, 1);
+    }
+  });
+
+  await t.test('preserva o texto preenchido por outro eco durante a confirmação', async () => {
+    const id = 'fixture-text-body-concurrent';
+    const initial = incompleteEcho(id);
+    initial.payload.message.type = 'text';
+    assert.equal((await deliver(initial)).body.status, 'stored');
+    parallelMessageUpdate = { id, body: 'Primeiro texto fictício confirmado' };
+    assert.equal((await deliver(confirmEcho(id))).body.status, 'duplicate');
+    assert.equal(saved.get(id).body, 'Primeiro texto fictício confirmado');
+    assert.equal(writes.filter(value => value === id).length, 1);
+    assert.equal(completions.filter(value => value === id).length, 0);
   });
 
   await t.test('preserva registros de outro lead ou direção com o mesmo identificador', async () => {
