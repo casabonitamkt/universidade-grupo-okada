@@ -9,7 +9,7 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='consultora-fixture',userRole='consultant',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog,mediaDownload}={}){
+function harness({send,generate,clipboard,userId='consultora-fixture',userRole='consultant',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog,beforeSessionRead,mediaDownload,mobile=false}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
@@ -96,6 +96,7 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
     addEventListener:(type,handler)=>{documentListeners[type]=handler}
   };
   const window={location:{search:supervision?'?supervisao='+supervision.id:'',replace:target=>redirects.push(target)},
+    matchMedia:()=>({matches:mobile}),
     addEventListener:(type,handler)=>{windowListeners[type]=handler}};
   const navigator={onLine:true,clipboard};
   const localStorage={getItem:()=>null,removeItem:()=>{}};
@@ -103,11 +104,14 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
   let onAuthChange;
   const supabase={createClient:()=>({
     auth:{getUser:async()=>({data:{user:navigator.signedOut?null:{id:userId}},error:null}),
-      getSession:async()=>({data:{session:navigator.signedOut?null:{access_token:'unit-token'}},error:null}),
+      async getSession(){
+        if(beforeSessionRead)await beforeSessionRead();
+        return {data:{session:navigator.signedOut?null:{access_token:'unit-token'}},error:null};
+      },
       onAuthStateChange(callback){onAuthChange=callback;}},
     functions:{invoke:async(name,options)=>{
       aiCalls.push({name,options});
-      if(generate)return generate();
+      if(generate)return generate(options);
       return {data:{analysis:'Situação:\nCliente pediu uma referência.\nObjetivo comercial:\nIdentificar modelo.\nMensagem para WhatsApp:\nVocê consegue enviar a referência do sofá?\nCuidado:\nNão presumir modelo.'},error:null};
     }},
     rpc:async name=>{
@@ -259,6 +263,149 @@ function harness({send,generate,clipboard,userId='consultora-fixture',userRole='
     authChange:(event,session)=>{navigator.signedOut=!session;onAuthChange?.(event,session);}};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('trocar de conversa enquanto a sessão carrega cancela a análise do Copiloto antes da requisição',async()=>{
+  let releaseSession;
+  let holdNextSession=false;
+  const waitingSession=new Promise(resolve=>{releaseSession=resolve});
+  const h=harness({beforeSessionRead:()=>{
+    if(!holdNextSession)return;
+    holdNextSession=false;
+    return waitingSession;
+  }});
+  h.leads.push({id:'lead-2',display_name:'Segundo contato fictício',stage:'novo'});
+  h.messages['lead-2']=[{...h.messages['lead-1'][0],id:'other-message',body:'Histórico exclusivo do segundo contato'}];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const button=h.elements.get('copilot-closing-run');
+  holdNextSession=true;
+  const pending=button.listeners.click();
+  await h.elements.get('leads').children[1].onclick();
+  releaseSession();
+  await pending;
+  assert.deepEqual(h.aiCalls.filter(call=>call.options.body.action==='fechamento'),[]);
+  assert.equal(h.elements.get('copilot-closing-status').textContent,'');
+});
+
+test('análise atrasada de outro contato não ocupa o painel nem libera a análise atual',async()=>{
+  const finish=new Map();
+  const h=harness({generate:({body})=>body.action==='fechamento'
+    ? new Promise(resolve=>finish.set(body.lead_id,resolve))
+    : {data:{analysis:'Orientação fictícia'},error:null}});
+  h.leads.push({id:'lead-2',display_name:'Segundo contato fictício',stage:'novo'});
+  h.messages['lead-2']=[{...h.messages['lead-1'][0],id:'other-message',body:'Histórico exclusivo do segundo contato'}];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const button=h.elements.get('copilot-closing-run');
+  const first=button.listeners.click();
+  await settle();
+  await h.elements.get('leads').children[1].onclick();
+  const second=button.listeners.click();
+  await settle();
+  const calls=h.aiCalls.filter(call=>call.options.body.action==='fechamento');
+  assert.deepEqual(calls.map(call=>call.options.body.lead_id),['lead-1','lead-2']);
+  assert.doesNotMatch(calls[0].options.body.briefing,/Histórico exclusivo do segundo contato/);
+  assert.match(calls[1].options.body.briefing,/Histórico exclusivo do segundo contato/);
+
+  const reply=(summary,preserved_changes=false)=>({data:{summary,score:90,obtained_points:90,applicable_points:100,saved:true,preserved_changes},error:null});
+  finish.get('lead-1')(reply('Conclusão do primeiro contato'));
+  await first;
+  const result=h.elements.get('copilot-closing-result');
+  assert.equal(result.hidden,true);
+  assert.equal(button.disabled,true);
+  assert.equal(h.elements.get('copilot-closing-status').textContent,'Analisando o atendimento…');
+  finish.get('lead-2')(reply('Conclusão do segundo contato',true));
+  await second;
+  assert.equal(result.hidden,false);
+  assert.match(result.textContent,/Conclusão do segundo contato/);
+  assert.match(result.textContent,/preservou as alterações/);
+  assert.doesNotMatch(result.textContent,/Conclusão do primeiro contato/);
+  assert.equal(button.disabled,false);
+});
+
+test('fechamento aguarda o histórico comercial e habilita após sincronizar um vídeo',async()=>{
+  let releaseHistory;
+  const waitingHistory=new Promise(resolve=>{releaseHistory=resolve});
+  const h=harness({
+    beforeMessageRead:()=>waitingHistory,
+    generate:()=>({data:{summary:'Análise fictícia',score:85,obtained_points:85,applicable_points:100,saved:true},error:null}),
+  });
+  h.leads[0].source='zapi';
+  h.messages['lead-1']=[{id:'protocol',direction:'saida',kind:'protocol',event_at:'2026-10-30T12:00:00Z'}];
+  await settle();
+  const opening=h.elements.get('leads').children[0].onclick();
+  const button=h.elements.get('copilot-closing-run');
+  const status=h.elements.get('copilot-closing-status');
+  assert.equal(button.disabled,true);
+  await button.listeners.click();
+  assert.equal(h.aiCalls.length,0);
+  releaseHistory();
+  await opening;
+  assert.equal(button.disabled,true);
+  assert.match(status.textContent,/histórico comercial/);
+  await button.listeners.click();
+  assert.equal(h.aiCalls.length,0);
+
+  h.messages['lead-1'].push({
+    id:'video',direction:'entrada',kind:'video',body:'Vídeo fictício do ambiente',event_at:'2026-10-30T12:05:00Z',
+  });
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(button.disabled,false);
+  assert.equal(status.textContent,'');
+  assert.equal(h.aiCalls.length,0);
+  await button.listeners.click();
+  assert.equal(h.aiCalls.length,1);
+  const request=h.aiCalls[0].options.body;
+  assert.equal(request.action,'fechamento');
+  assert.equal(request.lead_id,'lead-1');
+  assert.match(request.briefing,/Vídeo fictício do ambiente/);
+});
+
+test('atualizar o histórico não libera novo fechamento enquanto a análise está pendente',async()=>{
+  let releaseClosing;
+  const waitingClosing=new Promise(resolve=>{releaseClosing=resolve});
+  const h=harness({generate:({body})=>body.action==='fechamento'
+    ? waitingClosing
+    : {data:{analysis:'Orientação fictícia'},error:null}});
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const button=h.elements.get('copilot-closing-run');
+  const pending=button.listeners.click();
+  await settle();
+  h.messages['lead-1'].push({id:'new-message',kind:'text',direction:'entrada',body:'Nova mensagem fictícia',event_at:'2026-10-30T12:01:00Z'});
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(button.disabled,true);
+  await button.listeners.click();
+  assert.equal(h.aiCalls.filter(call=>call.options.body.action==='fechamento').length,1);
+  releaseClosing({data:{summary:'Análise fictícia',score:90,obtained_points:90,applicable_points:100,saved:true},error:null});
+  await pending;
+  assert.equal(button.disabled,false);
+});
+
+for(const [name,hasReply] of [['mede até a resposta comercial',true],['deixa o tempo em aberto sem resposta comercial',false]]){
+  test(`fechamento ${name} ao ignorar reações, protocolo e formato desconhecido`,async()=>{
+    const h=harness({generate:({body})=>({data:body.action==='fechamento'
+      ? {score:90,obtained_points:90,applicable_points:100,saved:true}
+      : {analysis:'Orientação fictícia'},error:null})});
+    h.messages['lead-1']=[
+      {id:'reaction',kind:'reaction',direction:'entrada',body:'',event_at:'2026-10-30T11:45:00Z'},
+      {id:'question',kind:'text',direction:'entrada',body:'Pergunta fictícia',event_at:'2026-10-30T12:00:00Z'},
+      {id:'receipt',kind:'protocol',direction:'saida',body:'',event_at:'2026-10-30T12:02:00Z'},
+      {id:'unknown',kind:'unknown',direction:'saida',body:'',event_at:'2026-10-30T12:04:00Z'},
+    ];
+    if(hasReply)h.messages['lead-1'].push({id:'reply',kind:'audio',direction:'saida',body:'',event_at:'2026-10-30T12:35:00Z'});
+    await settle();
+    await h.elements.get('leads').children[0].onclick();
+    await h.elements.get('copilot-closing-run').listeners.click();
+    const request=h.aiCalls.find(call=>call.options.body.action==='fechamento');
+    assert.ok(request);
+    const timing=request.options.body.timing;
+    if(hasReply)assert.deepEqual({...timing},{count:1,avg_minutes:35,max_minutes:35});
+    else assert.equal(timing,null);
+  });
+}
 
 test('um registro atrasado do Copiloto não toma o lugar da sugestão de outra conversa',async()=>{
   let releaseFirst;
@@ -1339,6 +1486,166 @@ test('seleção de contato varre a conversa e gera a sugestão uma vez, sem envi
   assert.equal(h.aiCalls.length,1);
   assert.equal(h.elements.get('suggestion-text').textContent,'Você consegue enviar a referência do sofá?');
 });
+test('Copiloto da Zappy aguarda histórico comercial antes de gerar automaticamente',async()=>{
+  const h=harness();
+  h.leads[0].source='zapi';
+  h.messages['lead-1']=[];
+  await settle();
+  const openConversation=()=>h.elements.get('leads').children[0].onclick();
+
+  await openConversation();
+  await settle();
+  assert.equal(h.aiCalls.length,0,'a abertura sem histórico não deve consultar a IA');
+  assert.match(h.elements.get('ai-status').textContent,/Aguardando mensagens sincronizadas/);
+
+  h.messages['lead-1'].push({id:'protocol-1',direction:'entrada',kind:'protocol',event_at:'2026-10-30T12:00:00Z'});
+  await openConversation();
+  await settle();
+  assert.equal(h.aiCalls.length,0,'eventos técnicos não bastam para gerar a sugestão');
+
+  h.messages['lead-1'].push({id:'msg-1',direction:'entrada',kind:'text',body:'Gostaria de um sofá para a sala.',event_at:'2026-10-30T12:02:00Z'});
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(h.aiCalls.length,0,'a sincronização em segundo plano não deve consultar a IA');
+
+  await openConversation();
+  await settle();
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/Gostaria de um sofá para a sala/);
+  assert.match(h.elements.get('ai-status').textContent,/gerada automaticamente/);
+
+  await openConversation();
+  await settle();
+  assert.equal(h.aiCalls.length,1,'a reabertura reaproveita a sugestão já gerada');
+});
+
+test('Copiloto mantém a sugestão da Zappy após eventos técnicos e descarta após texto confirmado',async()=>{
+  const h=harness();
+  h.leads[0].source='zapi';
+  h.messages['lead-1'][0].body='Achei caro para o sofá que estou procurando.';
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const suggestion=h.elements.get('suggestion-text').textContent;
+  const briefing=h.elements.get('ai-briefing').value;
+  assert.equal(h.elements.get('suggestion-copy').disabled,false);
+  assert.match(h.elements.get('ai-live-tip').textContent,/objeção de preço/);
+
+  const echo={id:'eco-late',direction:'saida',kind:'unknown',event_at:'2026-10-30T12:03:00Z'};
+  h.messages['lead-1'].push(
+    {id:'reaction',direction:'entrada',kind:'reaction',event_at:'2026-10-30T12:01:00Z'},
+    {id:'protocol',direction:'saida',kind:'protocol',event_at:'2026-10-30T12:02:00Z'},
+    echo
+  );
+  await h.intervals[0].cb();
+  await settle();
+
+  assert.equal(h.elements.get('suggestion-text').textContent,suggestion);
+  assert.equal(h.elements.get('suggestion-copy').disabled,false);
+  assert.equal(h.elements.get('ai-briefing').value,briefing);
+  assert.match(h.elements.get('ai-live-tip').textContent,/objeção de preço/);
+  assert.match(h.elements.get('messages').textContent,/Mensagem com formato não identificado/);
+  assert.equal(h.aiCalls.length,1);
+
+  Object.assign(echo,{kind:'text',body:'Enviei as opções com as medidas.'});
+  await h.intervals[0].cb();
+  await settle();
+  assert.equal(h.elements.get('suggestion-copy').disabled,true);
+  assert.match(h.elements.get('ai-briefing').value,/Enviei as opções com as medidas/);
+  assert.equal(h.aiCalls.length,1);
+});
+
+test('Copiloto acompanha a confirmação de vídeo no celular sem fechar a conversa ou pausar o player',async()=>{
+  const h=harness({mobile:true});
+  const now=Date.now(),previous=new Date(now-36*3600000).toISOString(),recent=new Date(now-5*60000).toISOString();
+  const lead=h.leads[0];
+  Object.assign(lead,{source:'zapi',last_message_at:recent,
+    commercial_message:[{direction:'entrada',event_at:previous}]});
+  const echo={id:'eco-video',direction:'saida',kind:'unknown',body:'',event_at:recent};
+  h.messages[lead.id]=[
+    {id:'pedido',direction:'entrada',kind:'text',body:'Quero revisar as medidas da mesa.',
+      event_at:new Date(Date.parse(previous)-1000).toISOString()},
+    {id:'historico',direction:'entrada',kind:'video',body:'Vídeo fictício do ambiente',event_at:previous},
+    echo
+  ];
+  await settle();
+  h.elements.get('close-conversation-tools').listeners.click();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  const thread=h.elements.get('messages'),layout=h.elements.get('conversation-layout');
+  const original=thread.querySelector('video');
+  let pauses=0;
+  original.pause=()=>pauses++;
+  h.elements.get('copilot-top').listeners.click();
+  assert.equal(layout.dataset.mobileThread,'true');
+  assert.equal(h.elements.get('conversation-tools-panel').hidden,false);
+  assert.equal(pauses,0);
+  const interval=/Pelo histórico, a última mensagem foi há 1 dia\(s\)/;
+  assert.match(h.aiCalls[0].options.body.briefing,interval);
+
+  Object.assign(echo,{kind:'video',body:'Legenda fictícia do eco'});
+  lead.commercial_message=[{direction:'saida',event_at:recent}];
+  h.intervals[0].cb();
+  await settle();
+  assert.equal(layout.dataset.mobileThread,'true');
+  assert.equal(thread.querySelector('video'),original);
+  assert.equal(thread.querySelectorAll('video').length,2);
+  assert.equal(pauses,0);
+  h.elements.get('ai-purpose').value='retomada';
+  await h.elements.get('ai-generate').listeners.click();
+  const confirmed=h.aiCalls.at(-1).options.body.briefing;
+  assert.match(confirmed,/Legenda fictícia do eco/);
+  assert.doesNotMatch(confirmed,interval);
+});
+
+test('Copiloto calcula o intervalo de retomada pela última mensagem comercial',async()=>{
+  const h=harness();
+  const now=Date.now();
+  const recent=new Date(now-5*60000).toISOString();
+  h.leads[0].source='zapi';
+  h.messages['lead-1'][0].event_at=new Date(now-36*3600000).toISOString();
+  const echo={id:'eco-recente',direction:'saida',kind:'unknown',event_at:recent,body:''};
+  h.messages['lead-1'].push({id:'protocol-recente',direction:'entrada',kind:'protocol',event_at:recent},echo);
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  assert.equal(h.aiCalls.length,1);
+  const interval=/Pelo histórico, a última mensagem foi há 1 dia\(s\)/;
+  assert.match(h.aiCalls[0].options.body.briefing,interval);
+
+  h.elements.get('ai-purpose').value='retomada';
+  await h.elements.get('ai-generate').listeners.click();
+  assert.equal(h.aiCalls.length,2);
+  assert.match(h.aiCalls[1].options.body.briefing,interval);
+
+  Object.assign(echo,{kind:'text',body:'Enviei as opções com as medidas.'});
+  await h.intervals[0].cb();
+  await settle();
+  await h.elements.get('ai-generate').listeners.click();
+  assert.equal(h.aiCalls.length,3);
+  assert.doesNotMatch(h.aiCalls[2].options.body.briefing,interval);
+  assert.match(h.aiCalls[2].options.body.briefing,/Enviei as opções com as medidas/);
+});
+
+test('Copiloto da Zappy aceita contexto fornecido manualmente sem histórico sincronizado',async()=>{
+  const h=harness();
+  h.leads[0].source='zapi';
+  h.messages['lead-1']=[];
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  assert.equal(h.aiCalls.length,0);
+
+  const briefing=h.elements.get('ai-briefing');
+  briefing.value='Atendi o cliente na loja e combinamos de revisar as medidas do sofá.';
+  briefing.listeners.input();
+  await h.elements.get('ai-generate').listeners.click();
+  await settle();
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/combinamos de revisar as medidas do sofá/);
+  assert.match(h.elements.get('ai-status').textContent,/Sugestão gerada\./);
+});
+
 test('clique explícito gera nova sugestão e separa mensagem do diagnóstico para revisão',async()=>{
   const h=harness();await settle();
   h.elements.get('leads').children[0].onclick();await settle();
@@ -1742,6 +2049,77 @@ test('dica ao vivo e roteiro rápido apoiam objeção de confiança por distânc
   assert.equal(h.aiCalls.length,1);
 });
 
+test('troca de conversa antes da autenticação cancela a sugestão automática anterior',async()=>{
+  let releaseSession;
+  const sessionPending=new Promise(resolve=>{releaseSession=resolve});
+  let delayNextSession=false;
+  let firstHistoryRead=true;
+  const h=harness({beforeMessageRead:()=>{
+    if(!firstHistoryRead)return;
+    firstHistoryRead=false;
+    delayNextSession=true;
+  },beforeSessionRead:()=>{
+    if(!delayNextSession)return;
+    delayNextSession=false;
+    return sessionPending;
+  }});
+  h.leads[0].source='zapi';
+  h.leads.push({id:'lead-2',display_name:'Segundo contato fictício',stage:'novo',source:'zapi'});
+  h.messages['lead-2']=[{...h.messages['lead-1'][0],id:'msg-2',body:'Estou pesquisando uma mesa de jantar.'}];
+  await settle();
+  const open=id=>h.elements.get('leads').children.find(button=>button.dataset.leadId===id).onclick();
+
+  await open('lead-1');
+  await settle();
+  assert.equal(delayNextSession,false);
+  assert.equal(h.aiCalls.length,0);
+  await open('lead-2');
+  await settle();
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/mesa de jantar/);
+
+  releaseSession();
+  await settle();
+  assert.equal(h.aiCalls.length,1,'a conversa anterior saiu da fila antes de chamar a IA');
+  assert.match(h.elements.get('ai-status').textContent,/gerada automaticamente/);
+  assert.equal(h.elements.get('ai-generate').disabled,false);
+  assert.equal(h.elements.get('send-content').value,'');
+});
+
+test('histórico atualizado antes da autenticação evita enviar contexto antigo à IA',async()=>{
+  let releaseSession;
+  const sessionPending=new Promise(resolve=>{releaseSession=resolve});
+  let delayNextSession=false;
+  let firstHistoryRead=true;
+  const h=harness({beforeMessageRead:()=>{
+    if(!firstHistoryRead)return;
+    firstHistoryRead=false;
+    delayNextSession=true;
+  },beforeSessionRead:()=>{
+    if(!delayNextSession)return;
+    delayNextSession=false;
+    return sessionPending;
+  }});
+  h.leads[0].source='zapi';
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  await settle();
+  assert.equal(delayNextSession,false);
+  h.messages['lead-1'].push({id:'msg-2',direction:'entrada',kind:'text',body:'Prefiro uma medida menor.',event_at:'2026-10-30T12:02:00Z'});
+  h.intervals[0].cb();
+  await settle();
+
+  releaseSession();
+  await settle();
+  assert.equal(h.aiCalls.length,0,'o histórico mudou antes de chamar a IA');
+  assert.match(h.elements.get('ai-status').textContent,/contexto mudou/);
+  const button=h.elements.get('ai-generate');
+  assert.equal(button.disabled,false);
+  await button.listeners.click();
+  assert.equal(h.aiCalls.length,1);
+  assert.match(h.aiCalls[0].options.body.briefing,/Prefiro uma medida menor/);
+});
+
 test('uma resposta pendente de outra conversa não bloqueia nem sobrescreve o Copiloto atual',async()=>{
   const pending=[];
   const h=harness({generate:()=>new Promise(resolve=>pending.push(resolve))});
@@ -2072,6 +2450,41 @@ test('dados e Copiloto abrem sob demanda e fecham com Escape',async()=>{
   panel.listeners.keydown({key:'Escape',preventDefault(){}});
   assert.equal(panel.hidden,true);
   assert.equal(trigger.getAttribute('aria-expanded'),'false');
+});
+
+test('abrir e fechar o Copiloto mantém a conversa no celular até voltar à lista',async()=>{
+  const h=harness();
+  h.leads.push({id:'lead-2',display_name:'Segundo contato fictício',source:'zapi',stage:'novo'});
+  h.messages['lead-2']=[{id:'other',direction:'entrada',kind:'text',body:'Outro histórico',event_at:'2026-10-30T12:05:00Z'}];
+  await settle();
+  for(const id of ['copilot-top','close-conversation-tools','search'])h.elements.get(id).focus=()=>{};
+  const layout=h.document.getElementById('conversation-layout');
+  const panel=h.elements.get('conversation-tools-panel');
+  const trigger=h.elements.get('copilot-top');
+  const close=h.elements.get('close-conversation-tools');
+  close.listeners.click();
+  await h.elements.get('leads').children[0].onclick();
+  assert.equal(layout.dataset.mobileThread,'true');
+
+  trigger.listeners.click();
+  assert.equal(layout.dataset.mobileThread,'true');
+  assert.equal(panel.hidden,false);
+  assert.equal(trigger.getAttribute('aria-expanded'),'true');
+  assert.match(h.elements.get('messages').textContent,/Mensagem original/);
+  trigger.listeners.click();
+  assert.equal(layout.dataset.mobileThread,'true');
+  assert.equal(panel.hidden,true);
+
+  trigger.listeners.click();
+  h.elements.get('back-to-contact-list').listeners.click();
+  assert.equal(layout.dataset.mobileThread,'false');
+  assert.equal(panel.hidden,true);
+  trigger.listeners.click();
+  assert.equal(layout.dataset.mobileThread,'false');
+  await h.elements.get('leads').children[1].onclick();
+  assert.equal(layout.dataset.mobileThread,'true');
+  assert.equal(panel.hidden,false);
+  assert.match(h.elements.get('contact-summary').textContent,/Segundo contato fictício/);
 });
 
 test('lista de conversas mostra a data e hora de Umuarama perto da meia-noite UTC',async()=>{
