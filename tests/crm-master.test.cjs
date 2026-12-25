@@ -19,6 +19,53 @@ test('Master conta somente última mensagem recebida sem leitura registrada',()=
   assert.equal(unread({...lead,crm_last_message_direction:'entrada',last_read_at:'2026-12-08T10:20:00Z'}),true);
   assert.equal(unread({...lead,last_message_at:'invalid',crm_last_message_direction:'entrada'}),false);
 });
+test('Master exibe a data e o selo de resposta com base na última mensagem comercial',async()=>{
+  let now=Date.parse('2026-12-24T15:00:00Z');
+  const FixedDate=class extends Date {static now(){return now;}};
+  const recentRaw='2026-12-24T14:59:00Z';
+  const zappy={source:'zapi',stage:'negociacao',owner_consultant_id:THIAGO,last_message_at:recentRaw};
+  const row=(id,event_at,direction='saida')=>({...zappy,id,display_name:id,
+    commercial_message:event_at?[{event_at,direction}]:[]});
+  const rows=[
+    row('antiga','2026-12-24T14:40:00Z'),
+    row('recente','2026-12-24T14:55:00Z'),
+    row('recebida','2026-12-24T14:58:00Z','entrada'),
+    row('tecnica',null),
+    {id:'muse',display_name:'muse',source:'muse',created_at:'2026-12-24T14:00:00Z'}
+  ];
+  const h=harness(BRUNO,'summary',undefined,[],rows),response=mockRes();
+  try{
+    await handler(h.request,response);
+    assert.equal(response.statusCode,200);
+  }finally{h.restore();}
+  const contacts=response.data.leads;
+  const legacy={...zappy,id:'legado',display_name:'legado',crm_last_message_direction:'saida'};
+  const element={replaceChildren(...children){this.children=children;}};
+  const node=(tag,text,cls)=>({tag,text,cls,children:[],setAttribute(){},
+    append(...children){this.children.push(...children);}});
+  const timing=html.slice(html.indexOf('const businessLeads='),html.indexOf('const node='));
+  const conversation=html.slice(html.indexOf('const conversationClock='),html.indexOf('let activeConversation='));
+  const render=new Function('contacts','element','node','Date',`
+    const $=()=>element, filtered=()=>contacts, labels={}, selectedLead=null;
+    const renderConversationTeam=()=>{}, isTestLead=()=>false, hasClientName=()=>true;
+    const clientName=lead=>lead.display_name, consultantName=()=> 'Consultora fictícia';
+    ${timing}
+    ${conversation}
+    return renderConversations;
+  `)([...contacts,legacy],element,node,FixedDate);
+  const descriptions=id=>element.children.find(card=>card.children[0].text===id).children.map(child=>child.text);
+  render();
+  assert.match(descriptions('antiga').at(-1),/Última mensagem.*11:40:00/);
+  assert.match(descriptions('recente').at(-1),/Respondido há pouco.*11:55:00/);
+  assert.match(descriptions('recebida').at(-1),/Última mensagem.*11:58:00/);
+  assert.equal(descriptions('tecnica').length,2);
+  assert.match(descriptions('muse').at(-1),/Entrada da qualificação.*11:00:00/);
+  assert.match(descriptions('legado').at(-1),/Respondido há pouco.*11:59:00/);
+
+  now+=1000;
+  render();
+  assert.match(descriptions('recente').at(-1),/Última mensagem.*11:55:00/);
+});
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
   const h=harness(BRUNO,'global',undefined,rows);

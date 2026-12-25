@@ -628,7 +628,9 @@ void loadMasterCopilotConfig();
 const copilotAdminPanel=window.CrmCopilotAdmin?.create({container:$('copiloto'),client:sb,onChange:()=>{masterCopilotConfig=null;void loadMasterCopilotConfig();}});
 const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.display_name||'').startsWith('[TESTE MUSE]'));
 const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
-const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
+const conversationMessageAt=lead=>lead.source==='zapi'&&lead.crm_last_commercial_message_at!==undefined
+  ?lead.crm_last_commercial_message_at:lead.last_message_at;
+const leadActivity=lead=>conversationMessageAt(lead)||(lead.source==='muse'?lead.created_at:null);
 const node=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n};
 const number=x=>Number(x||0);
 const count=(arr,stage)=>arr.filter(l=>l.stage===stage).length;
@@ -1930,7 +1932,7 @@ function findConversationName(history){
 }
 const conversationClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 function hasRecentReply(lead,now){
-  const age=now-Date.parse(lead.last_message_at);
+  const age=now-Date.parse(conversationMessageAt(lead));
   return lead.crm_last_message_direction==='saida'&&age>=0&&age<=5*60*1000;
 }
 function renderConversations(){
