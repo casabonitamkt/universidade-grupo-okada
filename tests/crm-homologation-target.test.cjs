@@ -28,13 +28,16 @@ function checkSupabaseHosts(files, expectedHost) {
   return problems;
 }
 
-function checkHomologationTarget(files, expectedHost, backendUrl) {
+function checkHomologationTarget(files, expectedHost, backendUrl, previewEnv = {}) {
   if (expectedHost === productionHost) return ['O projeto de produção não pode ser o destino da homologação.'];
   const problems = checkSupabaseHosts(files, expectedHost);
   if (!backendUrl) {
     problems.push('Informe SUPABASE_URL das APIs da prévia.');
   } else if (!projectUrlPattern.test(backendUrl) || new URL(backendUrl).hostname !== expectedHost) {
     problems.push('SUPABASE_URL das APIs deve apontar para ' + expectedHost + '.');
+  }
+  for (const flag of ['BRIDGE_WHATSAPP_ENABLED', 'BRIDGE_WHATSAPP_CLOUD_ENABLED']) {
+    if (previewEnv[flag] === 'true') problems.push('Desative ' + flag + ' na prévia de homologação.');
   }
   return problems;
 }
@@ -86,15 +89,28 @@ test('a homologação rejeita o alvo de produção mesmo quando navegador e API 
   ]);
 });
 
+test('a homologação recusa uma ponte que pode responder automaticamente mesmo com Supabase isolado', () => {
+  const host = 'crm-isolado.supabase.co';
+  const url = 'https://' + host;
+  const files = browserFiles.map(file => [file, url]);
+  const bridges = ['BRIDGE_WHATSAPP_ENABLED', 'BRIDGE_WHATSAPP_CLOUD_ENABLED'];
+  for (const flag of bridges) {
+    assert.deepEqual(checkHomologationTarget(files, host, url, { [flag]: 'true' }), [
+      'Desative ' + flag + ' na prévia de homologação.',
+    ]);
+    assert.deepEqual(checkHomologationTarget(files, host, url, { [flag]: 'false' }), []);
+  }
+});
+
 // Check a preview checkout against the official isolated URL in
-// CRM_HOMOLOGATION_SUPABASE_URL and the preview API's SUPABASE_URL value.
-// The check reads no credentials and makes no requests.
+// CRM_HOMOLOGATION_SUPABASE_URL, the preview API's SUPABASE_URL and
+// the two automatic reply flags from that preview. This makes no requests.
 if (process.env.CRM_HOMOLOGATION_SUPABASE_URL) {
-  test('o navegador e as APIs da prévia apontam para o Supabase de homologação', () => {
+  test('a prévia usa o Supabase isolado e mantém as respostas automáticas desativadas', () => {
     const expected = process.env.CRM_HOMOLOGATION_SUPABASE_URL;
     assert.ok(projectUrlPattern.test(expected), 'Informe a URL oficial do projeto Supabase isolado.');
     const files = browserFiles.map(file => [file, fs.readFileSync(path.join(__dirname, '..', file), 'utf8')]);
-    const problems = checkHomologationTarget(files, new URL(expected).hostname, process.env.SUPABASE_URL);
+    const problems = checkHomologationTarget(files, new URL(expected).hostname, process.env.SUPABASE_URL, process.env);
     assert.equal(problems.length, 0, problems.join('\n'));
   });
 }
