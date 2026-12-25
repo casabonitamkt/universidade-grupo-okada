@@ -496,7 +496,7 @@ test('os filtros da Global percorrem toda a base antes de paginar',async()=>{
     assert.ok(h.calls.every(c=>!c.url.includes('gdv_contact_activity')));
   }finally{h.restore()}
 });
-function harness(userId,view='summary',leadId,globalRows=[]){
+function harness(userId,view='summary',leadId,globalRows=[],portfolioRows){
   const oldEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
   process.env.SUPABASE_URL='https://test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='service-test';
   const oldFetch=global.fetch;const calls=[];
@@ -513,7 +513,11 @@ function harness(userId,view='summary',leadId,globalRows=[]){
     }
     else if(['/rest/v1/gdv_contact_activity','/rest/v1/gdv_listings'].includes(u.pathname))data=globalRows;
     else if(u.pathname==='/rest/v1/crm_pilot_leads'&&u.searchParams.get('id'))data=leadId===LEAD?[{id:LEAD,owner_consultant_id:THIAGO}]:[];
-    else if(u.pathname==='/rest/v1/crm_pilot_leads')data=[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
+    else if(u.pathname==='/rest/v1/crm_pilot_leads'){
+      const rows=portfolioRows??[{id:LEAD,owner_consultant_id:THIAGO,display_name:'Cliente real',stage:'novo'}];
+      const columns=new Set(u.searchParams.get('select').split(',').map(column=>column.split(':',1)[0]));
+      data=rows.map(row=>Object.fromEntries(Object.entries(row).filter(([column])=>columns.has(column))));
+    }
     else if(u.pathname==='/rest/v1/rpc/crm_thiago_builder_prospecting')data=[{lead_id:LEAD,display_name:'Construtora exemplo'}];
     else if(u.pathname==='/rest/v1/crm_pilot_messages')data=[{id:'m1',lead_id:LEAD,kind:'text',body:'Teste'}];
     return {ok:true,json:async()=>data};
@@ -531,6 +535,24 @@ test('CRM Master mantém interface de quatro consultores e acesso separado',()=>
   assert.match(html,/id="result-conversion"/);
   assert.match(html,/id="result-proposals-value-note">Sem valores registrados ainda/);
   assert.doesNotMatch(html,/SUPABASE_SERVICE_ROLE_KEY/);
+});
+test('Master lê a marca de teste da carteira e a aplica aos indicadores',async()=>{
+  const definitions=html.split('\n').filter(line=>
+    /^(const isMuseTest=|const isTestLead=|const businessLeads=)/.test(line)).join('\n');
+  const portfolio=[
+    {id:'regular',source:'zapi'},
+    {id:'flagged',source:'muse',is_test:true,display_name:'Contato sem prefixo'},
+    {id:'legacy-test',source:'muse',display_name:'[TESTE MUSE] Contato antigo'},
+    {id:'simulation',source:'simulador',is_test:true}
+  ];
+  const h=harness(BRUNO,'summary',undefined,[],portfolio),res=mockRes();
+  try{
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    assert.equal(res.data.leads.length,portfolio.length);
+    const filtered=new Function('leads',definitions+';return businessLeads();')(res.data.leads);
+    assert.deepEqual(filtered.map(lead=>lead.id),['regular']);
+  }finally{h.restore()}
 });
 test('Master exige sessão e não aceita POST',async()=>{
   const res=mockRes();
@@ -642,6 +664,117 @@ test('Master destaca proposta sem resposta pelo mesmo critério da fila do consu
   assert.deepEqual(rows.filter(row=>row.folders.includes('propostaSemResposta')).map(row=>row.lead),[proposal]);
 });
 
+test('Master mede respostas prioritárias pela última mensagem comercial e preserva a ordem de espera',async()=>{
+  const base={stage:'negociacao',owner_consultant_id:THIAGO,last_message_at:'2026-12-19T14:58:00Z'};
+  const row=(id,direction,event_at)=>({...base,id,crm_last_message_direction:direction,commercial_message:[{direction,event_at}]});
+  const h=harness(BRUNO,'summary',undefined,[],[
+    row('second','entrada','2026-12-19T14:40:00Z'),
+    row('first','entrada','2026-12-19T14:30:00Z'),
+    row('recent','entrada','2026-12-19T14:56:00Z'),
+    {...base,id:'technical-only',crm_last_message_direction:'saida',commercial_message:[]}
+  ]);
+  try{
+    const res=mockRes();
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+    const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+    const rows=tasks(res.data.leads,'2026-12-19',THIAGO,Date.parse('2026-12-19T15:00:00Z'));
+    assert.deepEqual(rows.filter(item=>item.priority).map(item=>item.lead.id),['first','second']);
+    assert.ok(rows.some(item=>item.lead.id==='recent'&&item.folders.includes('resposta')&&!item.priority));
+    assert.ok(!rows.some(item=>item.lead.id==='technical-only'));
+    assert.equal(res.data.leads[0].last_message_at,base.last_message_at);
+
+    const params=new URL(h.calls.at(-1).url).searchParams;
+    assert.match(params.get('select'),/commercial_message:crm_pilot_messages\(direction,event_at\)/);
+    assert.equal(params.get('commercial_message.source'),'eq.zapi');
+    assert.equal(params.get('commercial_message.kind'),'not.in.(protocol,reaction,unknown)');
+    assert.equal(params.get('commercial_message.order'),'event_at.desc,created_at.desc,id.desc');
+    assert.equal(params.get('commercial_message.limit'),'1');
+  }finally{h.restore()}
+});
+
+
+test('Master mantém o atendimento do dia mesmo quando a última mensagem é do cliente',()=>{
+  const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));
+  const tasks=new Function('unread',source+';return getTeamDayTasks;')(()=>false);
+  const base={stage:'negociacao',owner_consultant_id:THIAGO,crm_last_message_direction:'entrada',last_message_at:'2026-12-05T15:00:00Z'};
+  const rows=tasks([
+    {...base,id:'replied',latest_outgoing:[{event_at:'2026-12-05T03:00:00Z'}]},
+    {...base,id:'older',latest_outgoing:[{event_at:'2026-12-05T02:59:59Z'}]},
+    {...base,id:'incoming',latest_outgoing:[]},
+    {...base,id:'protocol-only',crm_last_message_direction:'saida',last_message_at:'2026-12-05T12:45:00Z',latest_outgoing:[]},
+    {...base,id:'closed',stage:'ganho',latest_outgoing:[{event_at:'2026-12-05T12:00:00Z'}]},
+    {...base,id:'other',owner_consultant_id:MARKETING,latest_outgoing:[{event_at:'2026-12-05T12:00:00Z'}]},
+  ],'2026-12-05',THIAGO,Date.parse('2026-12-05T16:00:00Z'));
+  assert.deepEqual(rows.filter(row=>row.folders.includes('atendidos')).map(row=>row.lead.id),['replied','closed']);
+  assert.ok(rows.find(row=>row.lead.id==='replied').folders.includes('resposta'));
+});
+
+test('Atendidos hoje no Master consulta a carteira ao abrir a pasta',()=>{
+  const folders=html.slice(html.indexOf('const dayFolders='),html.indexOf('function summarizeDayExecution('));
+  const render=html.slice(html.indexOf('function renderTeamDay('),html.indexOf('const calendarToday='));
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{
+      value:'',replaceChildren(...children){this.children=children;},querySelector(){return null;},
+      contains(){return false;}
+    });
+    return elements.get(id);
+  };
+  const node=(tag,text)=>({
+    tag,textContent:text,children:[],setAttribute(){},
+    append(...children){this.children.push(...children);}
+  });
+  const today='2026-12-22';
+  const calls=[];
+  new Function('$','node','today','calls',`
+    const RealDate=globalThis.Date;
+    class Date extends RealDate{
+      constructor(...args){super(...(args.length?args:[today+'T18:00:00Z']));}
+      static now(){return RealDate.parse(today+'T18:00:00Z');}
+    }
+    const partial=false,dayExecutionDay=null,dayExecutionRecords=null;
+    const document={activeElement:null};
+    const lead={id:'fixture',display_name:'Contato fictício',stage:'novo',
+      crm_last_message_direction:'entrada',last_message_at:today+'T16:00:00Z',latest_outgoing:[]};
+    let leads=[lead];
+    const businessLeads=()=>leads,unread=()=>false,isTestLead=()=>false;
+    const renderDayExecution=()=>{},renderDayWorkload=()=>{},countPendingContacts=()=>new Map();
+    const clientName=contact=>contact.display_name,consultantName=()=> 'Consultora fictícia';
+    const load=async()=>{
+      calls.push('summary');
+      leads=[{...lead,latest_outgoing:[{event_at:today+'T15:00:00Z'}]}];
+      renderTeamDay();
+    };
+    ${folders}
+    ${render}
+    renderTeamDay();
+  `)($,node,today,calls);
+  const select=name=>$('day-folders').children.find(button=>button.textContent.startsWith(name)).onclick();
+  select('Pendências');
+  assert.deepEqual(calls,[]);
+  select('Atendidos hoje');
+  assert.deepEqual(calls,['summary']);
+  assert.match($('day-title').textContent,/1 contatos/);
+  assert.equal($('day-tasks').children[0].children[0].textContent,'Contato fictício');
+});
+
+test('consulta Master limita os dados do atendimento à data do último envio por lead',async()=>{
+  const h=harness(BRUNO),res=mockRes();
+  try{
+    await handler(h.request,res);
+    assert.equal(res.statusCode,200);
+    const query=new URL(h.calls.find(call=>call.url.includes('/crm_pilot_leads?')).url).searchParams;
+    assert.match(query.get('select'),/latest_outgoing:crm_pilot_messages!crm_pilot_messages_lead_id_fkey\(event_at\)/);
+    assert.equal(query.get('owner_consultant_id'),'in.('+THIAGO+')');
+    assert.equal(query.get('latest_outgoing.source'),'eq.zapi');
+    assert.equal(query.get('latest_outgoing.direction'),'eq.saida');
+    assert.equal(query.get('latest_outgoing.kind'),'not.in.(protocol,reaction,unknown)');
+    assert.equal(query.get('latest_outgoing.order'),'event_at.desc');
+    assert.equal(query.get('latest_outgoing.limit'),'1');
+  }finally{h.restore()}
+});
 
 test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   const source=html.slice(html.indexOf('function getTeamDayTasks'),html.indexOf('function summarizeDayExecution'));

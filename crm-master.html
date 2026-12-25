@@ -629,8 +629,8 @@ async function loadMasterCopilotConfig(){
 }
 void loadMasterCopilotConfig();
 const copilotAdminPanel=window.CrmCopilotAdmin?.create({container:$('copiloto'),client:sb,onChange:()=>{masterCopilotConfig=null;void loadMasterCopilotConfig();}});
-const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
-const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
+const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.display_name||'').startsWith('[TESTE MUSE]'));
+const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
 const node=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n};
 const number=x=>Number(x||0);
@@ -963,13 +963,16 @@ const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Cli
 let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
+  const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+  const lastCommercialAt=lead=>Date.parse(lead.crm_last_commercial_message_at??lead.last_message_at);
   const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   for(const lead of contacts){
     if(owner&&lead.owner_consultant_id!==owner)continue;
     const reasons=[];
     const folders=[];
-    const sent=Date.parse(lead.last_message_at);
-    if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(sent)===today)folders.push('atendidos');
+    const sent=lastCommercialAt(lead);
+    const latestOutgoing=Date.parse(lead.latest_outgoing?.[0]?.event_at);
+    if(Number.isFinite(latestOutgoing)&&localDate.format(latestOutgoing)===today)folders.push('atendidos');
     if(['ganho','perdido'].includes(lead.stage)){
       if(folders.length)tasks.push({lead,reasons,folders,priority:false,dueDate:''});
       continue;
@@ -998,7 +1001,7 @@ function getTeamDayTasks(contacts,today,owner,now){
       }
     }
     const waiting=lead.crm_last_message_direction==='entrada';
-    const priority=waiting&&now-Date.parse(lead.last_message_at)>=15*60*1000;
+    const priority=waiting&&now-sent>=15*60*1000;
     if(waiting)folders.push('resposta');
     if(priority)folders.push('prioridade');
     if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
@@ -1009,7 +1012,7 @@ function getTeamDayTasks(contacts,today,owner,now){
   }
   return tasks.sort((a,b)=>{
     if(a.priority!==b.priority)return Number(b.priority)-Number(a.priority);
-    if(a.priority)return Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at);
+    if(a.priority)return lastCommercialAt(a.lead)-lastCommercialAt(b.lead);
     if(!a.dueDate||!b.dueDate)return Number(Boolean(b.dueDate))-Number(Boolean(a.dueDate));
     return a.dueDate.localeCompare(b.dueDate);
   });
@@ -1587,28 +1590,36 @@ function renderTeamDay(){
   link.hidden=!owner;
   if(owner)link.href='/crm-piloto.html?supervisao='+encodeURIComponent(owner);
   const teamItems=getTeamDayTasks(businessLeads(),today,'',Date.now());
-  const testLeadIds=new Set(leads.filter(isMuseTest).map(lead=>lead.id));
+  const testLeadIds=new Set(leads.filter(isTestLead).map(lead=>lead.id));
   const commercialExecution=dayExecutionDay===today&&dayExecutionRecords
     ?Object.fromEntries(Object.entries(dayExecutionRecords).map(([consultant,tasks])=>[consultant,tasks.filter(task=>!testLeadIds.has(task.lead_id))])):null;
   renderDayExecution(owner,commercialExecution,countPendingContacts(teamItems));
   const items=owner?teamItems.filter(({lead})=>lead.owner_consultant_id===owner):teamItems;
   renderDayWorkload(items);
   const visible=items.filter(item=>item.folders.includes(dayFolder));
-  $('day-folders').replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
+  const folders=$('day-folders');
+  const folderFocused=folders.contains(document.activeElement);
+  folders.replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
     const button=node('button',label+' · '+items.filter(item=>item.folders.includes(key)).length,'refresh');
     button.type='button';
     button.setAttribute('aria-pressed',String(dayFolder===key));
-    button.onclick=()=>{dayFolder=key;renderTeamDay();$('day-folders').querySelector('[aria-pressed="true"]')?.focus();};
+    button.onclick=()=>{
+      dayFolder=key;
+      renderTeamDay();
+      folders.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+      if(key==='atendidos')void load();
+    };
     return button;
   }));
+  if(folderFocused)folders.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
   $('day-title').textContent=dayFolders[dayFolder]+' · '+today.split('-').reverse().join('/')+' · '+visible.length+' contatos';
   $('day-status').textContent=(partial?'Lista parcial pelo limite da consulta. ':'')+
-    (dayFolder==='atendidos'?'Clientes cuja última mensagem registrada foi enviada pelo consultor hoje.':'Um cliente pode aparecer em mais de uma pasta.');
+    (dayFolder==='atendidos'?'Clientes com pelo menos um envio do consultor registrado hoje.':'Um cliente pode aparecer em mais de uma pasta.');
   const buttons=visible.map(({lead,reasons})=>{
     const button=node('button',null,'follow-button');
     button.type='button';
     button.append(node('strong',clientName(lead)),
-      node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Última mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
+      node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
     if(lead.next_contact_action&&(lead.next_contact_on<=today||dayFolder==='amanha'))
       button.append(node('span',lead.next_contact_action));
     else if(dayFolder==='aguardando'||dayFolder==='sugerido')button.append(node('span','Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'));
@@ -1950,7 +1961,7 @@ function renderConversations(){
     const suggested=!hasClientName(l)&&conversationNames.get(l.id);
     b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(labels[l.stage]||'Novo contato')));
     if(l.source==='muse')b.append(node('small','Lead qualificado pela Muse'));
-    if(isMuseTest(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
+    if(isTestLead(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
     if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
     const recent=hasRecentReply(l,now);
     const timestamp=Date.parse(leadActivity(l));
