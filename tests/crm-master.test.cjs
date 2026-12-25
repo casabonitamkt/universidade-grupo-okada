@@ -479,6 +479,55 @@ test('Master exibe a data e o selo de resposta com base na última mensagem come
   render();
   assert.match(descriptions('recente').at(-1),/Última mensagem.*11:55:00/);
 });
+test('Master alinha resumo e faixas de inatividade pela última conversa comercial',()=>{
+  const now=Date.parse('2026-12-25T15:00:00Z');
+  const FixedDate=class extends Date {static now(){return now;}};
+  const hoursAgo=hours=>new Date(now-hours*3600000).toISOString();
+  const zappy=(id,hours,technicalHours=hours,extra={})=>({
+    id,source:'zapi',stage:'negociacao',last_message_at:hoursAgo(technicalHours),
+    crm_last_commercial_message_at:hours===null?null:hoursAgo(hours),...extra
+  });
+  const leads=[
+    zappy('Um dia',24),zappy('Três dias',72,1),zappy('Sete dias',168,1),
+    zappy('Somente evento técnico',null,200),
+    zappy('Histórico antigo',200,200,{crm_last_commercial_message_at:undefined}),
+    zappy('Recente',23),zappy('Encerrado',200,200,{stage:'perdido'}),
+    zappy('Fixture',200,200,{is_test:true}),
+    {id:'Sem data',source:'zapi',stage:'novo'},
+    {id:'Sem data de importação',source:'zapi',stage:'novo'},
+    {id:'Qualificação Muse',source:'muse',stage:'novo',created_at:hoursAgo(73)}
+  ];
+  const elements=new Map();
+  const node=(tag,text,cls)=>({tag,text,cls,style:{},children:[],
+    append(...children){this.children.push(...children);},
+    replaceChildren(...children){this.children=children;}});
+  const element=id=>{
+    if(!elements.has(id))elements.set(id,node('div'));
+    return elements.get(id);
+  };
+  const leadDefinitions=html.slice(html.indexOf('const isTestLead='),html.indexOf('const node='));
+  const summaryDefinitions=html.slice(html.indexOf('const number='),html.indexOf('function normalizeContactSearch'));
+  const summary=html.slice(html.indexOf('function renderSummary'),html.indexOf('function renderConversationTeam'));
+  const render=new Function('leads','node','$','Date',`
+    const consultants=[],labels={},partial=false,view='overview';
+    const renderTeamReturns=()=>{},renderGoalsProgress=()=>{},fillTable=()=>{};
+    const td=value=>node('td',value),groupTeamReturns=()=>({});
+    const clientName=lead=>lead.id;
+    ${leadDefinitions}
+    ${summaryDefinitions}
+    ${summary}
+    return renderSummary;
+  `)(leads,node,element,FixedDate);
+  render();
+  const names=id=>element(id).children.map(button=>button.children[0].text);
+  assert.match(element('overview-activity').textContent,/ · 4 contato\(s\) ativos sem movimentação/);
+  assert.deepEqual(names('fu24'),['Um dia']);
+  assert.deepEqual(names('fu72'),['Três dias','Qualificação Muse']);
+  assert.deepEqual(names('fu168'),['Sete dias','Histórico antigo']);
+  assert.match(element('fu72').children[0].children[1].text,/22\/12\/2026$/);
+  assert.equal(element('fu72-count').textContent+element('fu168-count').textContent,4);
+});
+
 test('carteira Global usa a tabela própria e uma página estável por contato',async()=>{
   const rows=Array.from({length:26},(_,i)=>({id:99-i,contact_id:LEAD,contact_label:'Contato de teste'}));
   const h=harness(BRUNO,'global',undefined,rows);
