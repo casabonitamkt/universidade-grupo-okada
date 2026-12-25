@@ -8,12 +8,13 @@ const html=fs.readFileSync(path.join(__dirname,'..','crm-master.html'),'utf8');
 const BRUNO='4215da90-7c48-4c6b-bd96-af504c9557b5',FERNANDA='2846416e-03af-432d-b2d2-26431d5d069f';
 const THIAGO='c6e732c0-30d8-4d70-85b1-573a853f71e8',MARKETING='b9354276-76f9-43f2-ae67-2af2a35e9a80';
 const LEAD='11111111-1111-4111-8111-111111111111';
-test('Master pausa o áudio ao iniciar um vídeo na mesma conversa',()=>{
+test('Master pausa o áudio e orienta abrir a mídia no WhatsApp se o vídeo falhar',()=>{
   const players=[];
   const thread={querySelectorAll:()=>players};
-  const node=tag=>({
-    tag, paused:true, isConnected:true, currentTime:0, listeners:{},
-    append(){},
+  const node=(tag,textContent,className)=>({
+    tag,textContent,className,paused:true,isConnected:true,currentTime:0,listeners:{},children:[],
+    append(...children){this.children.push(...children)},
+    setAttribute(){},
     addEventListener(type,callback){this.listeners[type]=callback},
     play(){this.paused=false;this.listeners.play?.()},
     pause(){this.paused=true}
@@ -30,13 +31,18 @@ test('Master pausa o áudio ao iniciar um vídeo na mesma conversa',()=>{
     return element;
   },id=>{assert.equal(id,'messages');return thread});
   createMedia('audio','blob:audio','audio/ogg');
-  createMedia('video','blob:video','video/mp4');
+  const card=createMedia('video','blob:video','video/mp4');
   const [audio,video]=players;
   audio.play();audio.currentTime=1;
   video.play();
   assert.equal(audio.paused,true);
   assert.equal(audio.currentTime,1);
   assert.equal(video.paused,false);
+  const warning=card.children.find(child=>child.className==='media-error');
+  assert.equal(warning?.hidden,true);
+  video.listeners.error();
+  assert.equal(warning.hidden,false);
+  assert.match(warning.textContent,/WhatsApp/);
   audio.play();
   assert.equal(video.paused,true);
   assert.equal(audio.paused,false);
@@ -230,7 +236,7 @@ test('Master restaura a abertura de vídeo após voltar a uma página preservada
     append(...children){for(const child of children){child.parentElement=this;this.children.push(child);}},
     querySelector(selector){return this.children.find(child=>'.'+child.className===selector);},
     remove(){const siblings=this.parentElement.children;siblings.splice(siblings.indexOf(this),1);},
-    pause(){this.paused=true;},addEventListener(){}
+    pause(){this.paused=true;},addEventListener(){},setAttribute(){}
   });
   const button=makeNode('button','Abrir mídia','media-open');
   const pendingButton=makeNode('button','Abrir mídia','media-open');
@@ -397,6 +403,12 @@ test('Master mostra a direção da mídia quando chega a confirmação do eco',a
   assert.match(labels()[2],/Foto enviada/);
   assert.equal(labels()[1],'Mensagem com formato não identificado');
   assert.equal(thread.children[1].querySelector('.media-open'),null);
+  const unidentified=thread.children[1];
+  assert.match(unidentified.querySelector('.media-caption').textContent,/Confira a conversa no WhatsApp/i);
+  echo.body='Legenda fictícia que chegou depois';
+  await refresh(conversation);
+  assert.equal(thread.children[1],unidentified);
+  assert.equal(unidentified.querySelector('.media-caption').textContent,echo.body);
 
   Object.assign(echo,{kind:'video',media_name:'arquivo-ficticio.mp4',body:'Legenda confirmada'});
   await refresh(conversation);
@@ -635,6 +647,30 @@ test('Master filtra retornos vencidos por consultor e exclui os de hoje',()=>{
   const tomorrow=rows.filter(row=>row.folders.includes('amanha'));
   assert.deepEqual(tomorrow.map(row=>row.lead.id),['amanha']);
   assert.ok(tomorrow[0].reasons.includes('Retorno amanhã · 06/12/2026'));
+});
+
+test('Master mostra evento sem formato identificado sem anunciar um anexo',async()=>{
+  const start=html.indexOf('async function refreshConversation');
+  const source=html.slice(start,html.indexOf('setInterval(',start));
+  const node=(tag,text,className)=>({
+    tag,text,className,children:[],
+    append(...children){this.children.push(...children)},
+    insertBefore(child,before){this.children.splice(before?this.children.indexOf(before):this.children.length,0,child)}
+  });
+  const elements=new Map();
+  const find=id=>{if(!elements.has(id))elements.set(id,node('div'));return elements.get(id)};
+  const event={id:'msg-unknown',direction:'entrada',kind:'unknown',body:'',event_at:'2026-12-18T15:30:00Z'};
+  const refresh=require('node:vm').runInNewContext(source+';refreshConversation',{
+    $:find,node,selectedLead:LEAD,requestCounter:1,view:'conversations',musePanel:null,
+    api:async()=>({messages:[event]}),hasClientName:()=>true,renderCrmChecklist(){},
+    masterCopilotConfig:null,conversationClock:{format:()=> '12:30'}
+  });
+  await refresh({lead:{id:LEAD},req:1,nodes:new Map(),historyKey:null});
+  const message=find('messages').children[0];
+  assert.match(message.children[0].text,/Cliente · 12:30/);
+  assert.match(message.children[1].text,/Mensagem com formato não identificado/);
+  assert.match(message.children[2].text,/Peça ao consultor que confira a conversa no WhatsApp/);
+  assert.ok(message.children.every(child=>child.tag!=='button'));
 });
 
 test('detalhe de execução mostra ação vigente apenas no retorno pendente da mesma data',()=>{

@@ -3,6 +3,8 @@
 // Acesso permitido apenas ao dono da conversa, validado com sessão do Supabase no servidor.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BYTES=12*1024*1024;
+const MEDIA_SYNC_GRACE_MS=15000;
+const MEDIA_TOO_LARGE=Symbol('media_too_large');
 function response(res,status,data){
   res.setHeader('Cache-Control','private, no-store, max-age=0');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -39,17 +41,35 @@ function decodeMediaAnswer(payload){
     .find(v=>typeof v==='string'&&v.length>0);
   if(!candidate)return null;
   const raw=candidate.replace(/^data:[^,]*;base64,/i,'');
-  if(raw.length>Math.ceil(MAX_BYTES*4/3)+16||raw.length%4===1
-      ||!/^[A-Za-z0-9+/]*={0,2}$/.test(raw))return null;
+  if(raw.length>Math.ceil(MAX_BYTES*4/3)+16)return MEDIA_TOO_LARGE;
+  if(raw.length%4===1||!/^[A-Za-z0-9+/]*={0,2}$/.test(raw))return null;
+  if(Buffer.byteLength(raw,'base64')>MAX_BYTES)return MEDIA_TOO_LARGE;
   const buf=Buffer.from(raw,'base64');
-  if(buf.length===0||buf.length>MAX_BYTES)return null;
-  return buf;
+  return buf.length?buf:null;
+}
+async function readBinaryMedia(body){
+  if(!body)return Buffer.alloc(0);
+  const reader=body.getReader();
+  const chunks=[];
+  let size=0;
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)return Buffer.concat(chunks,size);
+      size+=value.byteLength;
+      if(size>MAX_BYTES){
+        void reader.cancel().catch(()=>{});
+        return MEDIA_TOO_LARGE;
+      }
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock()}
 }
 const MIME={
   image:['image/jpeg','image/png','image/gif','image/webp'],
   audio:['audio/ogg','audio/mpeg','audio/mp4','audio/wav','audio/webm','audio/aac'],
   video:['video/mp4','video/webm','video/quicktime'],
-  document:['application/pdf','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  document:['application/pdf','image/png','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   sticker:['image/webp','image/png']
 };
 function safeType(kind,provided){
@@ -77,7 +97,7 @@ module.exports=async function handler(req,res){
     // Verifica propriedade ANTES de consultar metadados privados ou chamar o provedor.
     const isMaster=await authorizedMaster(cfg,owner);
     const messages=await db(cfg,'crm_pilot_messages?'+new URLSearchParams({
-      select:'id,lead_id,kind,instance_id',id:'eq.'+id,limit:'1'
+      select:'id,lead_id,kind,instance_id,created_at',id:'eq.'+id,limit:'1'
     }));
     const msg=messages[0];
     if(!msg||!MIME[msg.kind]||msg.instance_id!==cfg.instance)return response(res,404,{error:'media_not_found'});
@@ -96,6 +116,10 @@ module.exports=async function handler(req,res){
       select:'media_type,mime_type,file_length,download_metadata',message_id:'eq.'+id,limit:'1'
     }));
     const media=mediaRows[0],meta=media?.download_metadata;
+    // A mensagem pode ficar visível antes de o CRM gravar os metadados do anexo.
+    const messageAgeMs=Date.now()-Date.parse(msg.created_at);
+    if(!media&&messageAgeMs>=0&&messageAgeMs<MEDIA_SYNC_GRACE_MS)
+      return response(res,409,{error:'media_sync_pending'});
     if(!meta||media.media_type!==msg.kind||typeof meta.direct_path!=='string'
       ||typeof meta.media_key!=='string'||!meta.direct_path.startsWith('/'))
       return response(res,404,{error:'media_not_available'});
@@ -126,22 +150,24 @@ module.exports=async function handler(req,res){
       // Compatibilidade com versões que esperam mime_type sem parâmetros de codec.
       z=await download({...common,media_type:msg.kind,mime_type:mime});
     }
+    if(z.status===413){
+      void z.body?.cancel().catch(()=>{});
+      return response(res,413,{error:'media_too_large'});
+    }
     if(!z.ok){
       // Não registrar corpo do provedor, URLs, chaves, telefones ou dados do cliente.
       console.error('crm_media_provider_failure',{status:z.status,kind:msg.kind,contract:'legacy_then_documented'});
       return response(res,502,{error:'provider_download_unavailable',provider_status:z.status});
     }
+    const isJson=z.headers.get('content-type')?.toLowerCase().startsWith('application/json');
+    const bodyLimit=isJson?Math.ceil(MAX_BYTES*4/3)+2048:MAX_BYTES;
     const len=Number(z.headers.get('content-length')||'0');
-    if(len>Math.ceil(MAX_BYTES*4/3)+2048)return response(res,413,{error:'media_too_large'});
-    let content;
-    if(z.headers.get('content-type')?.toLowerCase().startsWith('application/json')){
-      const result=await z.json();
-      content=decodeMediaAnswer(result);
-    }else{
-      const arr=await z.arrayBuffer();
-      if(arr.byteLength>MAX_BYTES)return response(res,413,{error:'media_too_large'});
-      content=Buffer.from(arr);
+    if(len>bodyLimit){
+      void z.body?.cancel().catch(()=>{});
+      return response(res,413,{error:'media_too_large'});
     }
+    const content=isJson?decodeMediaAnswer(await z.json()):await readBinaryMedia(z.body);
+    if(content===MEDIA_TOO_LARGE)return response(res,413,{error:'media_too_large'});
     if(!content){
       console.error('crm_media_response_unrecognized',{kind:msg.kind,contentType:z.headers.get('content-type')?.split(';',1)[0]||'unknown'});
       return response(res,502,{error:'provider_response_unrecognized'});

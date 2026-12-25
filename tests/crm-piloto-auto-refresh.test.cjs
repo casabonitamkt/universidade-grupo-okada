@@ -409,6 +409,20 @@ test('adiciona novas mensagens automaticamente mantendo o contato selecionado e 
   assert.equal(h.elements.get('leads').children[0].attrs['aria-pressed'],'true');
 });
 
+test('evento sem formato identificado orienta a conferir a conversa, sem anunciar um arquivo',async()=>{
+  const h=harness();
+  const event={id:'msg-unknown',direction:'saida',kind:'unknown',body:'',event_at:'2026-10-30T12:01:00Z'};
+  h.messages['lead-1'].push(event);
+  await settle();
+  await h.elements.get('leads').children[0].onclick();
+  const messages=h.elements.get('messages');
+  assert.match(messages.children[0].textContent,/Mensagem original/);
+  assert.match(messages.children[1].textContent,/Mensagem com formato não identificado/);
+  assert.doesNotMatch(messages.children[1].textContent,/Arquivo disponível|Abrir mídia/);
+  assert.match(messages.children[1].textContent,/Confira a conversa no WhatsApp/);
+  assert.deepEqual(h.mediaCalls,[]);
+});
+
 test('consulta novos contatos periodicamente sem redefinir conversa existente',async()=>{
   const h=harness();await settle();
   h.elements.get('leads').children[0].onclick();await settle();
@@ -684,7 +698,7 @@ test('nova tentativa de abrir vídeo substitui a falha anterior e limpa o aviso 
   assert.match(message.querySelector('.media-error').textContent,/503/);
   button.onclick();
   await settle();
-  assert.equal(message.querySelector('.media-error'),null);
+  assert.equal(message.querySelectorAll('.media-error').filter(notice=>!notice.hidden).length,0);
   assert.ok(message.querySelector('video'));
   assert.equal(button.hidden,true);
   assert.equal(h.mediaCalls.length,3);
@@ -1106,7 +1120,9 @@ test('imagem e áudio aparecem automaticamente ao chegar, sem clicar em abrir',a
   for(let i=0;i<5;i++)await settle();
   const items=h.elements.get('messages').children;
   assert.equal(items.length,3);
-  const imageButton=items[1].children.find(n=>n.attrs['aria-label']==='Ampliar foto');
+  const findImageButton=card=>card.children.flatMap(node=>[node,...node.querySelectorAll('button')])
+    .find(node=>node.attrs['aria-label']==='Ampliar foto');
+  const imageButton=findImageButton(items[1]);
   const image=imageButton?.querySelector('img');
   assert.ok(image,'Foto deve ficar visível na conversa e permitir ampliação');
   const audio=items[2].children.map(n=>n.querySelector('audio')).find(Boolean);
@@ -1115,7 +1131,7 @@ test('imagem e áudio aparecem automaticamente ao chegar, sem clicar em abrir',a
   assert.equal(h.mediaCalls.length,2,'Cada mídia deve ser baixada uma vez');
   h.intervals[0].cb();await settle();
   assert.equal(h.mediaCalls.length,2,'Atualização não deve baixar a mesma mídia novamente');
-  assert.ok(h.elements.get('messages').children[1].children.includes(imageButton));
+  assert.equal(findImageButton(h.elements.get('messages').children[1]),imageButton);
   assert.equal(imageButton.querySelector('img'),image);
 });
 
