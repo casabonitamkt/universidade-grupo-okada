@@ -39,6 +39,10 @@ function checkHomologationTarget(files, expectedHost, backendUrl, previewEnv = {
   for (const flag of ['BRIDGE_WHATSAPP_ENABLED', 'BRIDGE_WHATSAPP_CLOUD_ENABLED']) {
     if (previewEnv[flag] === 'true') problems.push('Desative ' + flag + ' na prévia de homologação.');
   }
+  // O despachante de filas aceita estas credenciais mesmo com as pontes desativadas.
+  for (const key of ['BRIDGE_DISPATCH_SECRET', 'CRON_SECRET']) {
+    if (previewEnv[key]) problems.push('Remova ' + key + ' da prévia de homologação.');
+  }
   return problems;
 }
 
@@ -102,9 +106,21 @@ test('a homologação recusa uma ponte que pode responder automaticamente mesmo 
   }
 });
 
+test('a homologação recusa credenciais que permitem despachar uma fila mesmo com as pontes desativadas', () => {
+  const host = 'crm-isolado.supabase.co';
+  const url = 'https://' + host;
+  const files = browserFiles.map(file => [file, url]);
+  const env = { BRIDGE_WHATSAPP_ENABLED: 'false', BRIDGE_WHATSAPP_CLOUD_ENABLED: 'false' };
+  for (const key of ['BRIDGE_DISPATCH_SECRET', 'CRON_SECRET']) {
+    const problems = checkHomologationTarget(files, host, url, { ...env, [key]: 'credencial-ficticia' });
+    assert.deepEqual(problems, ['Remova ' + key + ' da prévia de homologação.']);
+    assert.deepEqual(checkHomologationTarget(files, host, url, { ...env, [key]: '' }), []);
+  }
+});
+
 // Check a preview checkout against the official isolated URL in
 // CRM_HOMOLOGATION_SUPABASE_URL, the preview API's SUPABASE_URL and
-// the two automatic reply flags from that preview. This makes no requests.
+// the automatic reply flags and dispatcher credentials of that preview. This makes no requests.
 if (process.env.CRM_HOMOLOGATION_SUPABASE_URL) {
   test('a prévia usa o Supabase isolado e mantém as respostas automáticas desativadas', () => {
     const expected = process.env.CRM_HOMOLOGATION_SUPABASE_URL;
