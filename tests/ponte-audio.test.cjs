@@ -382,6 +382,32 @@ test('processEvent: turno de áudio transcrito marca prefers_audio e libera repl
   } finally { restore(); }
 });
 
+test('processEvent: ESPELHO ESTRITO — áudio→escrita→áudio→escrita na mesma conversa', async () => {
+  const db = createFakeDb();
+  const { restore } = installFetch({
+    db,
+    anthropic: async () => ({ text: replyJson(MARIA_REPLY, { name: 'Maria', city: 'Maringá', product_interest: 'sofá' }) }),
+  });
+  try {
+    // Turno 1: áudio → reply_audio true, marca true.
+    let r = await bridge.processEvent(CFG, waEvent({ has_audio: true, audio_transcribed: true, text: TRANSCRIPT }));
+    assert.equal(r.reply_audio, true);
+    assert.equal(db.tables.crm_bridge_conversations[0].collected.prefers_audio, true);
+    // Turno 2: escrita → o espelho vira na hora: reply_audio false, marca false.
+    r = await bridge.processEvent(CFG, waEvent({ text: 'Prefiro um sofá de canto, por favor' }));
+    assert.equal(r.reply_audio, false);
+    assert.equal(db.tables.crm_bridge_conversations[0].collected.prefers_audio, false);
+    // Turno 3: áudio de novo → volta a áudio.
+    r = await bridge.processEvent(CFG, waEvent({ has_audio: true, audio_transcribed: true, text: TRANSCRIPT }));
+    assert.equal(r.reply_audio, true);
+    assert.equal(db.tables.crm_bridge_conversations[0].collected.prefers_audio, true);
+    // Turno 4: escrita de novo → volta a escrita (a marca nunca gruda).
+    r = await bridge.processEvent(CFG, waEvent({ text: 'Obrigada pelas informações' }));
+    assert.equal(r.reply_audio, false);
+    assert.equal(db.tables.crm_bridge_conversations[0].collected.prefers_audio, false);
+  } finally { restore(); }
+});
+
 test('processEvent: turno de texto comum nunca libera reply_audio', async () => {
   const db = createFakeDb();
   const { restore } = installFetch({
@@ -476,7 +502,10 @@ test('WhatsApp: transcrição vazia cai no comportamento atual (marcador + pedir
     assert.equal(userMsg.text, '[áudio do cliente]');
     assert.ok(JSON.stringify(anthropicCalls[0]).includes('audio_transcrito=nao'));
     const conv = db.tables.crm_bridge_conversations[0];
-    assert.equal(conv.collected.prefers_audio, undefined);
+    // Espelho estrito (24/12/2026): o turno FOI de áudio, então a marca
+    // reflete o canal do turno mesmo sem transcrição — antes do espelho
+    // estrito, a marca só nascia com a transcrição e aqui era undefined.
+    assert.equal(conv.collected.prefers_audio, true);
     const sends = calls.filter(c => c.kind === 'wa_send');
     assert.equal(sends.length, 1);
     assert.equal(sends[0].payload.type, 'text');
