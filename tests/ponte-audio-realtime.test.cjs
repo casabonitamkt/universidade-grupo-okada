@@ -120,7 +120,7 @@ test('realtime: sessão completa devolve o PCM concatenado e a transcrição fal
   assert.ok(ws.url.startsWith('wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini'));
   assert.equal(ws.protocols[0], 'realtime');
   const update = ws.sent.find(m => m.type === 'session.update');
-  assert.equal(update.session.audio.output.voice, 'marin'); // default da proposta
+  assert.equal(update.session.audio.output.voice, 'coral'); // default aprovado pelo Bruno (26/12/2026)
   assert.deepEqual(update.session.audio.output.format, { type: 'audio/pcm', rate: 24000 });
   const create = ws.sent.find(m => m.type === 'response.create');
   assert.deepEqual(create.response.input, []);
