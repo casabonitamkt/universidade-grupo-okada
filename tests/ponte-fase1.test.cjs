@@ -510,13 +510,18 @@ test('varredor: falha do re-notify não derruba o card nem a varredura', async (
 // faltando (sem produto e sem prova — Caso B). Nome + produto sem
 // foto/projeto NÃO recebe retomada: vira card em +2h como hoje (guarda
 // negativa). Horários: 2026-12-18T17:00Z = 14:00 em America/Sao_Paulo.
+// Parâmetros de 26/12/2026 (decisão do Bruno, substituindo os de 25/12):
+// gatilho = última mensagem DA PONTE + 12h; janela 08h–19h SP; teto de
+// 24h contado da última mensagem DO CLIENTE.
 // ---------------------------------------------------------------------------
 const RESUME_ENV_ON = { BRIDGE_COLLECTION_RESUME_ENABLED: 'true' };
 
 function seedResumeConversation(db, over = {}) {
   const now = over.now || new Date('2026-12-18T17:00:00.000Z'); // 14:00 SP
-  const idleMs = over.idleMs ?? 5 * 60 * 60 * 1000;
+  const idleMs = over.idleMs ?? 13 * 60 * 60 * 1000; // última mensagem do CLIENTE (teto de 24h)
+  const bridgeIdleMs = over.bridgeIdleMs ?? idleMs - 30 * 60 * 1000; // última mensagem DA PONTE (gatilho de 12h)
   const lastClientAt = new Date(now.getTime() - idleMs).toISOString();
+  const lastBridgeAt = new Date(now.getTime() - bridgeIdleMs).toISOString();
   const conv = {
     id: 'conv-resume', channel: 'whatsapp', channel_account_id: 'acc',
     external_contact_id: '5544999990010', external_conversation_id: '5544999990010',
@@ -529,6 +534,11 @@ function seedResumeConversation(db, over = {}) {
   db.tables.crm_bridge_messages.push(
     { id: 'rm1', conversation_id: conv.id, role: 'user', text: 'Oi, tudo bem?', created_at: lastClientAt },
   );
+  if (!over.noBridge) {
+    db.tables.crm_bridge_messages.push(
+      { id: 'rm2', conversation_id: conv.id, role: 'assistant', text: 'Olá! Conte-me o que procura para a sua casa.', created_at: lastBridgeAt },
+    );
+  }
   return { conv, now };
 }
 
@@ -579,9 +589,8 @@ test('retomada (b): travada sem produto e sem prova → retomada pede só o prod
   assert.equal(conv.collected.resume_sent_at, now.toISOString());
   assert.deepEqual(conv.collected.resume_missing, ['product_or_proof']);
   assert.equal(conv.collected.sweep_alert, undefined);
-  const history = db.tables.crm_bridge_messages.filter(m => m.conversation_id === conv.id && m.role === 'assistant');
-  assert.equal(history.length, 1);
-  assert.equal(history[0].text, row.text, 'a retomada entra no histórico como mensagem da assistente');
+  const history = db.tables.crm_bridge_messages.filter(m => m.conversation_id === conv.id && m.role === 'assistant' && m.text === row.text);
+  assert.equal(history.length, 1, 'a retomada entra no histórico como mensagem da assistente');
   const result = summary.results.find(r => r.conversation_id === conv.id);
   assert.equal(result.action, 'resume');
 });
@@ -603,10 +612,14 @@ test('retomada (c): nunca se repete na mesma conversa', async () => {
   assert.equal(conv.collected.resume_sent_at, now.toISOString());
 });
 
-test('retomada (d): fora da janela 10h–18h SP não sai; sai na primeira passagem dentro da janela', async () => {
+test('retomada (d): vencida fora da janela 08h–19h SP não sai; sai na abertura da janela seguinte', async () => {
   const db = createFakeDb();
   const night = new Date('2026-12-19T00:00:00.000Z'); // 21:00 SP de 18/12
-  const { conv } = seedResumeConversation(db, { now: night });
+  // Às 21:00 SP a retomada já venceu (a ponte falou há exatas 12h), mas a
+  // janela fechou às 19:00 → adia, sem gravar a trava.
+  const { conv } = seedResumeConversation(db, {
+    now: night, idleMs: (12 * 60 + 30) * 60 * 1000, bridgeIdleMs: 12 * 60 * 60 * 1000,
+  });
   const sent = [];
   const s1 = await sweep.runSweep(resumeDeps(db, night, sent));
   assert.equal(s1.resumes, 0);
@@ -615,7 +628,7 @@ test('retomada (d): fora da janela 10h–18h SP não sai; sai na primeira passag
   assert.equal(s1.alerts, 1, 'o alerta interno segue o fluxo normal fora da janela');
   const r1 = s1.results.find(r => r.conversation_id === conv.id);
   assert.equal(r1.resume_action, 'resume_deferred');
-  const morning = new Date('2026-12-19T13:30:00.000Z'); // 10:30 SP de 19/12; silêncio de 18,5h (≤24h)
+  const morning = new Date('2026-12-19T11:00:00.000Z'); // 08:00 SP de 19/12, abertura da janela; silêncio do cliente de 23,5h (≤24h)
   const s2 = await sweep.runSweep(resumeDeps(db, morning, sent));
   assert.equal(s2.resumes, 1);
   assert.equal(sent.length, 1);
@@ -651,9 +664,12 @@ test('retomada (f): conversa já handed_off (card emitido) não recebe retomada'
   assert.equal(conv.collected.resume_sent_at, undefined);
 });
 
-test('retomada guarda: silêncio de 3h59 (antes das 4h) não dispara', async () => {
+test('retomada guarda: ponte falou há 11h59m59s (antes das 12h) não dispara', async () => {
   const db = createFakeDb();
-  const { conv, now } = seedResumeConversation(db, { idleMs: (3 * 60 + 59) * 60 * 1000 });
+  const { conv, now } = seedResumeConversation(db, {
+    idleMs: (12 * 60 + 29) * 60 * 1000 + 59 * 1000,
+    bridgeIdleMs: (11 * 60 + 59) * 60 * 1000 + 59 * 1000,
+  });
   const sent = [];
   const summary = await sweep.runSweep(resumeDeps(db, now, sent));
   assert.equal(summary.resumes, 0);
@@ -662,9 +678,50 @@ test('retomada guarda: silêncio de 3h59 (antes das 4h) não dispara', async () 
   assert.equal(conv.collected.resume_sent_at, undefined);
 });
 
-test('retomada guarda: silêncio >24h não dispara (resume_expired) e segue só o alerta', async () => {
+test('retomada guarda: exatamente 12h após a última mensagem da ponte dispara', async () => {
   const db = createFakeDb();
-  const { conv, now } = seedResumeConversation(db, { idleMs: 25 * 60 * 60 * 1000 });
+  const { conv, now } = seedResumeConversation(db, {
+    idleMs: (12 * 60 + 30) * 60 * 1000,
+    bridgeIdleMs: 12 * 60 * 60 * 1000,
+  });
+  const sent = [];
+  const summary = await sweep.runSweep(resumeDeps(db, now, sent));
+  assert.equal(summary.resumes, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(conv.collected.resume_sent_at, now.toISOString());
+});
+
+test('retomada: o gatilho é a mensagem DA PONTE — cliente em silêncio há 20h, ponte falou há 5h → não dispara', async () => {
+  const db = createFakeDb();
+  const { conv, now } = seedResumeConversation(db, {
+    idleMs: 20 * 60 * 60 * 1000,
+    bridgeIdleMs: 5 * 60 * 60 * 1000,
+  });
+  const sent = [];
+  const summary = await sweep.runSweep(resumeDeps(db, now, sent));
+  assert.equal(summary.resumes, 0);
+  assert.equal(sent.length, 0);
+  assert.equal(summary.alerts, 1);
+  assert.equal(conv.collected.resume_sent_at, undefined);
+});
+
+test('retomada: sem nenhuma mensagem da ponte não há gatilho — segue só o alerta', async () => {
+  const db = createFakeDb();
+  const { conv, now } = seedResumeConversation(db, { noBridge: true });
+  const sent = [];
+  const summary = await sweep.runSweep(resumeDeps(db, now, sent));
+  assert.equal(summary.resumes, 0);
+  assert.equal(sent.length, 0);
+  assert.equal(summary.alerts, 1);
+  assert.equal(conv.collected.resume_sent_at, undefined);
+});
+
+test('retomada guarda: silêncio do cliente >24h não dispara (resume_expired) e segue só o alerta', async () => {
+  const db = createFakeDb();
+  const { conv, now } = seedResumeConversation(db, {
+    idleMs: 25 * 60 * 60 * 1000,
+    bridgeIdleMs: (24 * 60 + 30) * 60 * 1000,
+  });
   const sent = [];
   const summary = await sweep.runSweep(resumeDeps(db, now, sent));
   assert.equal(summary.resumes, 0);
@@ -673,6 +730,40 @@ test('retomada guarda: silêncio >24h não dispara (resume_expired) e segue só 
   assert.equal(conv.collected.resume_sent_at, undefined);
   const result = summary.results.find(r => r.conversation_id === conv.id);
   assert.equal(result.resume_action, 'resume_expired');
+});
+
+test('retomada guarda: silêncio do cliente de exatamente 24h ainda dispara (o teto é >24h)', async () => {
+  const db = createFakeDb();
+  const { conv, now } = seedResumeConversation(db, {
+    idleMs: 24 * 60 * 60 * 1000,
+    bridgeIdleMs: (23 * 60 + 30) * 60 * 1000,
+  });
+  const sent = [];
+  const summary = await sweep.runSweep(resumeDeps(db, now, sent));
+  assert.equal(summary.resumes, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(conv.collected.resume_sent_at, now.toISOString());
+});
+
+test('retomada: passagem às 18:59 SP (janela aberta) envia; às 19:00 SP (janela fechada) adia', async () => {
+  const dbOpen = createFakeDb();
+  const evening = new Date('2026-12-18T21:59:00.000Z'); // 18:59 SP
+  seedResumeConversation(dbOpen, { now: evening });
+  const sentOpen = [];
+  const sOpen = await sweep.runSweep(resumeDeps(dbOpen, evening, sentOpen));
+  assert.equal(sOpen.resumes, 1);
+  assert.equal(sentOpen.length, 1);
+
+  const dbClosed = createFakeDb();
+  const closed = new Date('2026-12-18T22:00:00.000Z'); // 19:00 SP
+  const { conv: convClosed } = seedResumeConversation(dbClosed, { now: closed });
+  const sentClosed = [];
+  const sClosed = await sweep.runSweep(resumeDeps(dbClosed, closed, sentClosed));
+  assert.equal(sClosed.resumes, 0);
+  assert.equal(sentClosed.length, 0);
+  assert.equal(convClosed.collected.resume_sent_at, undefined, 'adiar não grava a trava');
+  const rClosed = sClosed.results.find(r => r.conversation_id === convClosed.id);
+  assert.equal(rClosed.resume_action, 'resume_deferred');
 });
 
 test('retomada guarda: canal desconhecido não dispara (resume_skipped_channel)', async () => {
@@ -745,9 +836,14 @@ test('retomada unidades: resumeTextFor, janela SP e RESUME_FIELDS protegidos', (
   assert.equal(sweep.resumeTextFor({}).startsWith('Olá,'), false, 'sem nome, sem saudação nominal');
   assert.equal(sweep.resumeWindowOpen(new Date('2026-12-18T17:00:00.000Z')), true); // 14:00 SP
   assert.equal(sweep.resumeWindowOpen(new Date('2026-12-19T00:00:00.000Z')), false); // 21:00 SP
-  assert.equal(sweep.resumeWindowOpen(new Date('2026-12-19T12:59:00.000Z')), false); // 09:59 SP
-  assert.equal(sweep.resumeWindowOpen(new Date('2026-12-19T13:00:00.000Z')), true); // 10:00 SP
-  assert.equal(sweep.resumeWindowOpen(new Date('2026-12-18T21:00:00.000Z')), false); // 18:00 SP
+  assert.equal(sweep.resumeWindowOpen(new Date('2026-12-19T10:59:00.000Z')), false); // 07:59 SP
+  assert.equal(sweep.resumeWindowOpen(new Date('2026-12-19T11:00:00.000Z')), true); // 08:00 SP
+  assert.equal(sweep.resumeWindowOpen(new Date('2026-12-18T21:59:00.000Z')), true); // 18:59 SP
+  assert.equal(sweep.resumeWindowOpen(new Date('2026-12-18T22:00:00.000Z')), false); // 19:00 SP
+  assert.equal(sweep.RESUME_IDLE_MS, 12 * 60 * 60 * 1000, 'gatilho: 12h após a última mensagem da ponte');
+  assert.equal(sweep.RESUME_MAX_IDLE_MS, 24 * 60 * 60 * 1000, 'teto: 24h da última mensagem do cliente');
+  assert.equal(sweep.RESUME_WINDOW_START_HOUR, 8);
+  assert.equal(sweep.RESUME_WINDOW_END_HOUR, 19);
   assert.equal(sweep.resumeEnabled({ BRIDGE_COLLECTION_RESUME_ENABLED: 'true' }), true);
   assert.equal(sweep.resumeEnabled({ BRIDGE_COLLECTION_RESUME_ENABLED: 'TRUE' }), false);
   assert.equal(sweep.resumeEnabled({}), false);
