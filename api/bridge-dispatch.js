@@ -75,12 +75,12 @@ async function sendByChannel(env, row) {
     // Áudio bidirecional (23/12/2026): linha marcada send_as_audio sai
     // como mensagem de voz; se a síntese ou o envio do áudio falhar, o
     // TEXTO sai — a resposta nunca se perde por causa da voz.
-    if (row.send_as_audio && await sendInstagramAudio(env, accountId, senderId, row.text)) return;
+    if (row.send_as_audio && await sendInstagramAudio(env, accountId, senderId, row.text, { clientName: row.client_name || null })) return;
     await sendInstagramText(env, accountId, senderId, row.text);
     return;
   }
   if (row.channel === 'whatsapp_cloud') {
-    if (row.send_as_audio && await sendCloudVoiceNote(env, row.recipient, row.text)) return;
+    if (row.send_as_audio && await sendCloudVoiceNote(env, row.recipient, row.text, { clientName: row.client_name || null })) return;
     await sendCloudText(env, row.recipient, row.text);
     return;
   }
@@ -170,7 +170,7 @@ async function dispatchDue(env, deps = {}) {
   let cancelled = 0;
   let suppressed = 0;
   const rows = await restImpl(config, query(PENDING_TABLE, {
-    select: 'id,channel,recipient,text,attempts,send_as_audio',
+    select: 'id,channel,recipient,text,attempts,send_as_audio,client_name',
     status: 'eq.pending',
     send_after: 'lte.' + now.toISOString(),
     order: 'send_after.asc',
