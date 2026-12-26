@@ -134,11 +134,13 @@ select,input{background:#FFFFFF;color:var(--text);border:1px solid var(--line-st
 .message.from-client{background:#FFFFFF;color:#202A22}
 .message.out,.message.from-consultant{background:#E3EDD8;color:#202A22;border-color:#B9C8B2}
 .media-open{display:block;margin:8px 0 3px;border:1px solid #839780;background:#FFFFFF;color:#273328;border-radius:999px;padding:7px 13px;font:inherit;font-size:12px}
+.media-open[hidden]{display:none}
 .media-open:disabled{opacity:.55;cursor:wait}
 .media-preview{display:block;max-width:100%;max-height:360px;margin:8px 0;border-radius:10px;object-fit:contain}
 audio.media-preview{width:min(100%,380px);height:48px}
 video.media-preview{width:min(100%,580px)}
 .media-link{display:inline-block;margin:7px 0;color:#273328;text-decoration:underline}
+.media-preview[hidden],.media-link[hidden]{display:none}
 .media-pdf-preview{display:block;width:min(100%,420px);height:270px;margin:9px 0;border:0;border-radius:10px;pointer-events:none}
 .media-error{font-size:11px;color:#84400C;margin:5px 0}
 #conversation-team{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
@@ -406,7 +408,7 @@ progress{accent-color:#486247}
 <div class="cards">
 <article class="card"><span>Consultores cadastrados</span><strong id="kpi-consultants">—</strong><small>Consultoras comerciais ativas</small></article>
 <article class="card"><span>Leads na carteira</span><strong id="kpi-leads">—</strong><small>Contatos reais, sem testes</small></article>
-<article class="card"><span>Novas atividades</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
+<article class="card"><span>Conversas não lidas</span><strong id="kpi-unread">—</strong><small>Desde a última leitura</small></article>
 <article class="card"><span>Propostas e negociação</span><strong id="kpi-proposals">—</strong><small>Etapas informadas</small></article>
 <article class="card gold"><span>Vendas registradas no CRM</span><strong id="kpi-won">—</strong><small>Quantidade registrada</small></article>
 </div>
@@ -474,7 +476,7 @@ progress{accent-color:#486247}
 <article class="panel"><h3>Próximos dias <span id="master-upcoming-count" class="badge">0</span></h3><div id="master-upcoming" class="follow-list"></div></article>
 <article class="panel"><h3>Sem data combinada <span id="master-undated-count" class="badge">0</span></h3><div id="master-undated" class="follow-list"></div></article>
 </div>
-<h3 class="group-title">Conversas sem movimentação</h3><p class="sub">Faixas exclusivas pela última mensagem, sem presumir que o cliente aguarda retorno.</p><div class="follow-grid">
+<h3 class="group-title">Conversas sem movimentação</h3><p class="sub">As faixas consideram contatos com data de atividade. Na Zappy, vale a última mensagem comercial. Na Muse, a data da qualificação é usada quando não há mensagem.</p><div class="follow-grid">
 <article class="panel"><h3>24 horas a 3 dias <span class="badge" id="fu24-count">0</span></h3><div id="fu24" class="follow-list"></div></article>
 <article class="panel"><h3>3 a 7 dias <span class="badge" id="fu72-count">0</span></h3><div id="fu72" class="follow-list"></div></article>
 <article class="panel"><h3>Mais de 7 dias <span class="badge" id="fu168-count">0</span></h3><div id="fu168" class="follow-list"></div></article>
@@ -631,6 +633,7 @@ const labels={
 };
 let consultants=[],leads=[],view='overview',selectedLead=null,partial=false,requestCounter=0;
 const mediaUrls=new Map();
+let mediaDownloadController=new AbortController();
 const musePanel=window.CrmMuse?.createPanel({container:$('muse-qualification'),getToken:sessionToken});
 window.CrmMobile?.init({getToken:sessionToken});
 const accessPanel=window.CrmAccess?.create({container:$('access'),getToken:sessionToken});
@@ -650,15 +653,35 @@ async function loadMasterCopilotConfig(){
 }
 void loadMasterCopilotConfig();
 const copilotAdminPanel=window.CrmCopilotAdmin?.create({container:$('copiloto'),client:sb,onChange:()=>{masterCopilotConfig=null;void loadMasterCopilotConfig();}});
-const isMuseTest=lead=>lead.source==='muse'&&(lead.is_test===true||String(lead.display_name||'').startsWith('[TESTE MUSE]'));
-const businessLeads=()=>leads.filter(lead=>!isMuseTest(lead));
+const isTestLead=lead=>lead.is_test===true||(lead.source==='muse'&&String(lead.display_name||'').startsWith('[TESTE MUSE]'));
+const businessLeads=()=>leads.filter(lead=>!isTestLead(lead));
 const leadActivity=lead=>lead.last_message_at||(lead.source==='muse'?lead.created_at:null);
+const conversationMessageAt=lead=>lead.source==='zapi'&&lead.crm_last_commercial_message_at!==undefined
+  ?lead.crm_last_commercial_message_at
+  :lead.last_message_at;
+const conversationActivity=lead=>lead.source==='zapi'?conversationMessageAt(lead):leadActivity(lead);
 const node=(tag,content,cls)=>{const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n};
 const number=x=>Number(x||0);
 const count=(arr,stage)=>arr.filter(l=>l.stage===stage).length;
-const unread=l=>Boolean(l.last_message_at&&(!l.last_read_at||Date.parse(l.last_message_at)>Date.parse(l.last_read_at)));
+const unread=lead=>{
+  const {crm_last_commercial_message_at:messageAt=lead.last_message_at}=lead;
+  const received=Date.parse(messageAt);
+  return lead.crm_last_message_direction==='entrada'&&Number.isFinite(received)&&
+    (!lead.last_read_at||received>Date.parse(lead.last_read_at));
+};
 const consultantName=id=>consultants.find(c=>c.id===id)?.full_name||'Consultor não identificado';
-const activityHours=l=>leadActivity(l)?Math.max(0,(Date.now()-Date.parse(leadActivity(l)))/3600000):Infinity;
+function groupInactiveConversations(contacts,now=Date.now()){
+  const groups={fu24:[],fu72:[],fu168:[]};
+  for(const lead of contacts){
+    if(['ganho','perdido'].includes(lead.stage))continue;
+    const at=Date.parse(conversationActivity(lead));
+    const hours=(now-at)/3600000;
+    if(hours>=168)groups.fu168.push({lead,at});
+    else if(hours>=72)groups.fu72.push({lead,at});
+    else if(hours>=24)groups.fu24.push({lead,at});
+  }
+  return groups;
+}
 function normalizeContactSearch(value){
   return String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
 }
@@ -690,15 +713,31 @@ async function api(path){
 function masterMediaElement(kind,url,type){
   const link=node('a',kind==='image'?'Ampliar foto em nova aba':'Abrir arquivo em nova aba','media-link');
   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-  const wrapper=node('div');
+  const wrapper=node('div',null,'master-media-loaded');
   if(kind==='image'||kind==='sticker'){
-    const img=node('img');img.src=url;img.alt='Mídia recebida';img.className='media-preview';img.loading='lazy';
-    wrapper.append(img);
+    const img=node('img');img.alt=kind==='image'?'Foto':'Figurinha';img.className='media-preview';img.loading='lazy';
+    const warning=node('p','A imagem não abriu na prévia. Peça ao consultor que abra o arquivo na conversa do WhatsApp.','media-error');
+    warning.hidden=true;warning.setAttribute('role','status');
+    img.addEventListener('error',()=>{
+      img.hidden=true;
+      link.hidden=true;
+      warning.hidden=false;
+    },{once:true});
+    img.src=url;
+    wrapper.append(img,warning);
   }
   if(kind==='audio'||kind==='video'){
-    const media=node(kind);media.src=url;media.controls=true;media.preload='metadata';
+    const media=node(kind);media.controls=true;media.preload='metadata';
     if(kind==='video')media.playsInline=true;
-    media.className='media-preview';wrapper.append(media);
+    media.addEventListener('play',()=>{
+      if(media.isConnected&&!media.paused)pauseMasterMedia($('messages'),media);
+    });
+    media.className='media-preview';
+    const warning=node('p','A reprodução falhou no navegador. Peça ao consultor que abra o arquivo na conversa do WhatsApp.','media-error');
+    warning.hidden=true;warning.setAttribute('role','status');
+    media.addEventListener('error',()=>{warning.hidden=false;},{once:true});
+    media.src=url;
+    wrapper.append(media,warning);
   }
   if(kind==='document'&&type==='application/pdf'){
     const preview=node('iframe');
@@ -711,41 +750,51 @@ function masterMediaElement(kind,url,type){
   return wrapper;
 }
 async function openMasterMedia(messageId,kind,button,card,leadId,requestId){
-  if(!messageId||!['image','audio','video','document','sticker'].includes(kind))return;
+  if(!messageId||!['image','audio','video','document','sticker'].includes(kind)||selectedLead!==leadId||requestCounter!==requestId)return;
+  card.querySelector('.media-error')?.remove();
+  const {signal}=mediaDownloadController;
   button.disabled=true;button.textContent='Carregando mídia…';
   try{
     const token=await sessionToken();
+    if(signal.aborted||!button.isConnected)return;
     const r=await fetch('/api/crm-media?message_id='+encodeURIComponent(messageId),{
-      headers:{Authorization:'Bearer '+token},cache:'no-store'
+      headers:{Authorization:'Bearer '+token},cache:'no-store',signal
     });
     if(!r.ok){
       const data=await r.json().catch(()=>({}));
-      if(data.error==='media_not_available')throw Error('Este arquivo não tem dados de download disponíveis.');
+      if(data.error==='media_not_configured')throw Object.assign(new Error('Prévia de mídia indisponível neste ambiente. Peça ao consultor que abra o arquivo no WhatsApp.'),{previewUnavailable:true});
+      if(data.error==='media_not_found')throw Object.assign(new Error('Não foi possível abrir esta mídia no CRM. Peça ao consultor que confira o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
+      if(data.error==='media_sync_pending')throw Error('A mídia ainda está sendo sincronizada. Aguarde alguns segundos e tente novamente.');
+      if(data.error==='media_not_available')throw Object.assign(new Error('Os dados de download deste arquivo estão indisponíveis. Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
       if(data.error==='provider_download_unavailable')throw Error('A Zappy não disponibilizou este arquivo.');
       if(data.error==='provider_response_unrecognized')throw Error('A Zappy retornou um formato inesperado.');
-      if(data.error==='media_format_not_supported')throw Error('Este formato não é compatível com a prévia.');
-      if(r.status===413||data.error==='media_too_large')throw Object.assign(Error('Este arquivo é grande demais para a prévia do CRM. O consultor pode abrir a mídia no WhatsApp.'),{mediaTooLarge:true});
+      if(data.error==='media_format_not_supported')throw Object.assign(new Error('Peça ao consultor que abra o arquivo na conversa do WhatsApp.'),{previewUnavailable:true});
+      if(r.status===413||data.error==='media_too_large')throw Object.assign(Error('Este arquivo é grande demais para a prévia do CRM. O consultor pode abrir a mídia no WhatsApp.'),{previewUnavailable:true});
       if(r.status===401)throw Error('Sessão expirada. Entre novamente na Universidade.');
       throw Error('Não foi possível abrir esta mídia (código '+r.status+').');
     }
     const blob=await r.blob();if(!blob.size)throw Error('Arquivo vazio.');
-    if(selectedLead!==leadId||requestCounter!==requestId)return;
+    // A atualização pode substituir o cartão sem trocar de conversa ou de mensagem.
+    if(signal.aborted||!button.isConnected||selectedLead!==leadId||requestCounter!==requestId)return;
     const previous=mediaUrls.get(messageId);if(previous)URL.revokeObjectURL(previous);
     const url=URL.createObjectURL(blob);mediaUrls.set(messageId,url);
     card.append(masterMediaElement(kind,url,blob.type));button.hidden=true;
   }catch(error){
-    if(button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
+    if(!signal.aborted&&button.isConnected&&selectedLead===leadId&&requestCounter===requestId){
       card.append(node('p',error.message,'media-error'));button.textContent='Tentar abrir novamente';
-      button.hidden=Boolean(error.mediaTooLarge);
+      button.hidden=Boolean(error.previewUnavailable);
     }
-  }finally{button.disabled=false}
+  }finally{if(!signal.aborted)button.disabled=false}
 }
 function setView(next){
   const globalView=next==='global'||next==='global-listings';
   if(globalView && $('global-nav').hidden)return;
   if(next!=='global-listings')listingRequest++;
   if(next!=='global')globalRequest++;
-  if(next!=='conversations')musePanel?.reset();
+  if(next!=='conversations'){
+    if(view==='conversations')pauseMasterMedia();
+    musePanel?.reset();
+  }
   view=next;for(const b of document.querySelectorAll('[data-view]')){const active=b.dataset.view===next;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   for(const section of document.querySelectorAll('.section'))section.hidden=section.id!==next;
   const titles={access:'Acessos da equipe',overview:'CRM Master',consultants:'Equipe de vendas',conversations:'Conversas dos consultores','team-day':'Meu dia da equipe','daily-summaries':'Resumo diário das consultoras','architect-visits':'Visitas mensais a arquitetos','thiago-builders':'Thiago · Construtoras',metas:'Metas mensais e diárias',marketing:'Marketing · Janeiro',followup:'Follow-up da equipe',calendar:'Calendário de compromissos',agendas:'Agendas da equipe',results:'Resultados comerciais',handoffs:'Encaminhados pela ponte','global-listings':'Anúncios da Global',copiloto:'Copiloto · Temas e argumentos'};
@@ -959,13 +1008,16 @@ const dayFolders={todos:'Pendências',atendidos:'Atendidos hoje',prospeccao:'Cli
 let dayFolder='todos';
 function getTeamDayTasks(contacts,today,owner,now){
   const tasks=[];
+  const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
+  const lastCommercialAt=lead=>Date.parse(lead.crm_last_commercial_message_at??lead.last_message_at);
   const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   for(const lead of contacts){
     if(owner&&lead.owner_consultant_id!==owner)continue;
     const reasons=[];
     const folders=[];
-    const sent=Date.parse(lead.last_message_at);
-    if(lead.crm_last_message_direction==='saida'&&Number.isFinite(sent)&&new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(sent)===today)folders.push('atendidos');
+    const sent=lastCommercialAt(lead);
+    const latestOutgoing=Date.parse(lead.latest_outgoing?.[0]?.event_at);
+    if(Number.isFinite(latestOutgoing)&&localDate.format(latestOutgoing)===today)folders.push('atendidos');
     if(['ganho','perdido'].includes(lead.stage)){
       if(folders.length)tasks.push({lead,reasons,folders,priority:false,dueDate:''});
       continue;
@@ -980,7 +1032,7 @@ function getTeamDayTasks(contacts,today,owner,now){
     }
     if(dueDate)reasons.push((dueDate===today?'Retorno hoje':'Retorno atrasado')+' · '+dueDate.split('-').reverse().join('/'));
     if(lead.stage==='orcamento_a_elaborar'){folders.push('orcamento');reasons.push('Orçamento a elaborar');}
-    if(lead.source!=='muse'&&lead.stage==='novo'&&!lead.last_message_at){
+    if(lead.source!=='muse'&&lead.stage==='novo'&&!conversationMessageAt(lead)){
       folders.push(lead.is_builder?'construtoras':'prospeccao');
       reasons.push(lead.is_builder?'Construtora sem contato registrado':'Cliente sem contato registrado');
     }
@@ -994,7 +1046,7 @@ function getTeamDayTasks(contacts,today,owner,now){
       }
     }
     const waiting=lead.crm_last_message_direction==='entrada';
-    const priority=waiting&&now-Date.parse(lead.last_message_at)>=15*60*1000;
+    const priority=waiting&&now-sent>=15*60*1000;
     if(waiting)folders.push('resposta');
     if(priority)folders.push('prioridade');
     if(waiting)reasons.push(priority?'Resposta pendente há 15 min ou mais':'Possível resposta pendente');
@@ -1005,7 +1057,7 @@ function getTeamDayTasks(contacts,today,owner,now){
   }
   return tasks.sort((a,b)=>{
     if(a.priority!==b.priority)return Number(b.priority)-Number(a.priority);
-    if(a.priority)return Date.parse(a.lead.last_message_at)-Date.parse(b.lead.last_message_at);
+    if(a.priority)return lastCommercialAt(a.lead)-lastCommercialAt(b.lead);
     if(!a.dueDate||!b.dueDate)return Number(Boolean(b.dueDate))-Number(Boolean(a.dueDate));
     return a.dueDate.localeCompare(b.dueDate);
   });
@@ -1724,28 +1776,36 @@ function renderTeamDay(){
   link.hidden=!owner;
   if(owner)link.href='/crm-piloto.html?supervisao='+encodeURIComponent(owner);
   const teamItems=getTeamDayTasks(businessLeads(),today,'',Date.now());
-  const testLeadIds=new Set(leads.filter(isMuseTest).map(lead=>lead.id));
+  const testLeadIds=new Set(leads.filter(isTestLead).map(lead=>lead.id));
   const commercialExecution=dayExecutionDay===today&&dayExecutionRecords
     ?Object.fromEntries(Object.entries(dayExecutionRecords).map(([consultant,tasks])=>[consultant,tasks.filter(task=>!testLeadIds.has(task.lead_id))])):null;
   renderDayExecution(owner,commercialExecution,countPendingContacts(teamItems));
   const items=owner?teamItems.filter(({lead})=>lead.owner_consultant_id===owner):teamItems;
   renderDayWorkload(items);
   const visible=items.filter(item=>item.folders.includes(dayFolder));
-  $('day-folders').replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
+  const folders=$('day-folders');
+  const folderFocused=folders.contains(document.activeElement);
+  folders.replaceChildren(...Object.entries(dayFolders).map(([key,label])=>{
     const button=node('button',label+' · '+items.filter(item=>item.folders.includes(key)).length,'refresh');
     button.type='button';
     button.setAttribute('aria-pressed',String(dayFolder===key));
-    button.onclick=()=>{dayFolder=key;renderTeamDay();$('day-folders').querySelector('[aria-pressed="true"]')?.focus();};
+    button.onclick=()=>{
+      dayFolder=key;
+      renderTeamDay();
+      folders.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+      if(key==='atendidos')void load();
+    };
     return button;
   }));
+  if(folderFocused)folders.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
   $('day-title').textContent=dayFolders[dayFolder]+' · '+today.split('-').reverse().join('/')+' · '+visible.length+' contatos';
   $('day-status').textContent=(partial?'Lista parcial pelo limite da consulta. ':'')+
-    (dayFolder==='atendidos'?'Clientes cuja última mensagem registrada foi enviada pelo consultor hoje.':'Um cliente pode aparecer em mais de uma pasta.');
+    (dayFolder==='atendidos'?'Clientes com pelo menos um envio do consultor registrado hoje.':'Um cliente pode aparecer em mais de uma pasta.');
   const buttons=visible.map(({lead,reasons})=>{
     const button=node('button',null,'follow-button');
     button.type='button';
     button.append(node('strong',clientName(lead)),
-      node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Última mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
+      node('small',[consultantName(lead.owner_consultant_id),dayFolder==='atendidos'?'Mensagem enviada hoje':dayFolder==='amanha'?'Retorno amanhã':reasons.join(' · ')].filter(Boolean).join(' · ')));
     if(lead.next_contact_action&&(lead.next_contact_on<=today||dayFolder==='amanha'))
       button.append(node('span',lead.next_contact_action));
     else if(dayFolder==='aguardando'||dayFolder==='sugerido')button.append(node('span','Confira o histórico e combine um próximo passo se o retorno já estiver no prazo.'));
@@ -1987,7 +2047,8 @@ function renderSummary(){
   const total=commercial.length,won=count(commercial,'ganho');
   $('kpi-consultants').textContent=consultants.length;
   $('kpi-leads').textContent=total;
-  $('kpi-unread').textContent=commercial.filter(unread).length;
+  const unreadCount=commercial.filter(unread).length;
+  $('kpi-unread').textContent=unreadCount;
   $('kpi-proposals').textContent=commercial.filter(l=>['proposta','followup','negociacao','ganho'].includes(l.stage)).length;
   $('kpi-won').textContent=won;
   const newLeads=count(commercial,'novo');
@@ -2027,7 +2088,9 @@ function renderSummary(){
     full.append(td(c?returns.overdue.length:'—'),td(c?returns.due.length:'—'));table.push(full);
   }
   fillTable('overview-consultants',overview);fillTable('consultants-table',table);
-  $('overview-activity').textContent=commercial.filter(unread).length+' contato(s) com nova atividade · '+commercial.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=72).length+' contato(s) ativos sem movimentação há pelo menos 3 dias.';
+  const inactive=groupInactiveConversations(commercial);
+  const inactiveAtLeastThreeDays=inactive.fu72.length+inactive.fu168.length;
+  $('overview-activity').textContent=unreadCount+' contato(s) com mensagem não lida · '+inactiveAtLeastThreeDays+' contato(s) ativos sem movimentação há pelo menos 3 dias.';
   renderGoalsProgress();
   const pipeline=[];
   for(const [stage,label] of Object.entries(labels)){
@@ -2035,10 +2098,15 @@ function renderSummary(){
     const track=node('div',null,'track'),fill=node('div',null,'fill');fill.style.width=(total?100*count(commercial,stage)/total:0)+'%';track.append(fill);row.append(track,node('strong',count(commercial,stage)));pipeline.push(row);
   }
   $('pipeline').replaceChildren(...pipeline);
-  for(const [start,end,id,countId] of [[24,72,'fu24','fu24-count'],[72,168,'fu72','fu72-count'],[168,Infinity,'fu168','fu168-count']]){
-    const matches=commercial.filter(l=>!['ganho','perdido'].includes(l.stage)&&activityHours(l)>=start&&activityHours(l)<end);
-    $(countId).textContent=matches.length;
-    const buttons=matches.map(l=>{const b=node('button',null,'follow-button');b.type='button';b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(l.last_message_at?new Date(l.last_message_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem mensagens')));b.onclick=()=>{setView('conversations');selectLead(l)};return b});
+  for(const [id,matches] of Object.entries(inactive)){
+    $(id+'-count').textContent=matches.length;
+    const buttons=matches.map(({lead,at})=>{
+      const button=node('button',null,'follow-button');button.type='button';
+      const date=new Date(at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
+      button.append(node('strong',clientName(lead)),node('small',consultantName(lead.owner_consultant_id)+' · '+date));
+      button.onclick=()=>{setView('conversations');selectLead(lead);};
+      return button;
+    });
     $(id).replaceChildren(...(buttons.length?buttons:[node('p','Nenhum contato nesta faixa.','empty')]));
   }
 }
@@ -2075,35 +2143,63 @@ function findConversationName(history){
 }
 const conversationClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
 function hasRecentReply(lead,now){
-  const age=now-Date.parse(lead.last_message_at);
+  const age=now-Date.parse(conversationMessageAt(lead));
   return lead.crm_last_message_direction==='saida'&&age>=0&&age<=5*60*1000;
 }
 function renderConversations(){
   renderConversationTeam();
-  const matches=filtered();$('conversation-count').textContent=matches.length;
+  const matches=filtered().sort((a,b)=>(Date.parse(conversationActivity(b))||0)-(Date.parse(conversationActivity(a))||0));
+  $('conversation-count').textContent=matches.length;
   const now=Date.now();
   const nodes=matches.map(l=>{
     const b=node('button',null,'conversation-button');b.type='button';b.setAttribute('aria-pressed',String(selectedLead===l.id));
     const suggested=!hasClientName(l)&&conversationNames.get(l.id);
     b.append(node('strong',clientName(l)),node('small',consultantName(l.owner_consultant_id)+' · '+(labels[l.stage]||'Novo contato')));
     if(l.source==='muse')b.append(node('small','Lead qualificado pela Muse'));
-    if(isMuseTest(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
+    if(isTestLead(l))b.append(node('small','TESTE FICTÍCIO','crm-muse-test'));
     if(suggested)b.append(node('small','Nome sugerido pelo histórico'));
     const recent=hasRecentReply(l,now);
-    const timestamp=Date.parse(leadActivity(l));
+    const timestamp=Date.parse(conversationActivity(l));
     if(Number.isFinite(timestamp))b.append(node('small',(recent?'Respondido há pouco':l.source==='muse'&&!l.last_message_at?'Entrada da qualificação':'Última mensagem')+' · '+conversationClock.format(timestamp),recent?'recent-reply':undefined));
     b.onclick=()=>selectLead(l);return b;
   });
   $('conversation-list').replaceChildren(...(nodes.length?nodes:[node('p','Nenhum contato encontrado.','empty')]));
 }
 let activeConversation=null;
+function pauseMasterMedia(container=$('messages'),except=null){
+  container.querySelectorAll('audio,video').forEach(player=>{
+    if(player!==except)player.pause();
+  });
+}
+function disposeMasterMedia(){
+  pauseMasterMedia();
+  mediaDownloadController.abort();
+  mediaDownloadController=new AbortController();
+  for(const url of mediaUrls.values())URL.revokeObjectURL(url);
+  mediaUrls.clear();
+}
+function resetMasterMediaButtons(){
+  for(const button of $('messages').querySelectorAll('.media-open')){
+    const preview=button.parentElement.querySelector('.master-media-loaded');
+    if(!preview&&!button.disabled)continue;
+    preview?.remove();
+    button.hidden=false;
+    button.disabled=false;
+    button.textContent='Abrir mídia';
+  }
+}
 async function selectLead(lead){
-  musePanel?.reset();
-  for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
+  const current=selectedLead===lead.id&&activeConversation?.lead.id===lead.id?activeConversation:null;
+  if(current)current.lead=lead;
+  else{
+    musePanel?.reset();
+    disposeMasterMedia();
+  }
   selectedLead=lead.id;setView('conversations');renderConversations();
   $('conversation-title').textContent=clientName(lead);
   $('conversation-meta').textContent=consultantName(lead.owner_consultant_id)+' · '+(lead.phone||'Sem telefone')+' · '+(labels[lead.stage]||'Novo contato')+(lead.source==='muse'?' · Qualificado pela Muse':'')+(lead.is_builder?' · Construtora':'');
   renderCrmReturnStatus($('conversation-next-contact'),lead);
+  if(current)return refreshConversation(current);
   $('messages').replaceChildren(node('p','Carregando histórico...','empty'));
   $('crm-checklist-panel').hidden=true;
   const conversation={lead,req:++requestCounter,pending:false,historyKey:null,nodes:new Map()};
@@ -2138,17 +2234,36 @@ async function refreshConversation(conversation){
     const nextNodes=new Map();
     renderCrmChecklist($('crm-checklist'),history,$('crm-review-summary'),lead.stage,masterCopilotConfig||undefined);
     $('crm-checklist-panel').hidden=lead.source==='muse'&&history.length===0;
+    const mediaNames=new Map([['image','📷 Foto'],['audio','🎤 Áudio'],['video','🎬 Vídeo'],['sticker','Figurinha'],['document','📎 Documento']]);
     const nodes=history.map(m=>{
-      const key=JSON.stringify(m);
+      const unidentified=m.kind==='unknown'||!m.kind;
+      const captionText=m.body||(unidentified?'Peça ao consultor que confira a conversa no WhatsApp.':'');
+      // A legenda pode chegar em um segundo evento sem alterar o arquivo.
+      const key=JSON.stringify(m.kind==='text'?m:{...m,body:undefined});
       const previous=conversation.nodes.get(key);
-      if(previous){nextNodes.set(key,previous);return previous;}
+      if(previous){
+        const caption=previous.querySelector('.media-caption');
+        if(caption&&caption.textContent!==captionText){
+          caption.textContent=captionText;
+          caption.hidden=!captionText;
+        }
+        nextNodes.set(key,previous);
+        return previous;
+      }
       const b=node('div',null,'message'+(m.direction==='saida'?' out':''));
       b.append(node('small',(m.direction==='saida'?'Consultor':'Cliente')+' · '+(Number.isFinite(Date.parse(m.event_at))?conversationClock.format(Date.parse(m.event_at)):'Horário indisponível')));
       if(m.kind==='text')b.append(node('div',m.body||'Mensagem sem texto'));
       else{
-        b.append(node('div',(m.kind==='image'?'📷 Foto':m.kind==='audio'?'🎤 Áudio':m.kind==='video'?'🎬 Vídeo':m.kind==='sticker'?'Figurinha':'📎 '+(m.kind||'Arquivo'))+' recebido'+(m.media_name?' · '+m.media_name:''),'media'));
-        if(m.body)b.append(node('div',m.body));
-        if(['image','audio','video','document','sticker'].includes(m.kind)){
+        const name=mediaNames.get(m.kind);
+        const direction=m.direction==='saida'?'enviad':'recebid';
+        const ending=['image','sticker'].includes(m.kind)?'a':'o';
+        const label=name?name+' '+direction+ending:
+          unidentified?'Mensagem com formato não identificado':'Mensagem '+m.kind;
+        b.append(node('div',label+(m.media_name?' · '+m.media_name:''),'media'));
+        const caption=node('div',captionText,'media-caption');
+        caption.hidden=!captionText;
+        b.append(caption);
+        if(name){
           const open=node('button','Abrir mídia','media-open');open.type='button';
           open.onclick=()=>openMasterMedia(m.id,m.kind,open,b,lead.id,req);b.append(open);
         }
@@ -2158,7 +2273,11 @@ async function refreshConversation(conversation){
     });
     const wanted=nodes.length?nodes:[node('p',lead.source==='muse'?'Qualificação recebida da Muse. O histórico do canal ainda não está conectado.':'Nenhuma mensagem registrada.','empty')];
     const retained=new Set(wanted);
-    for(const child of [...messages.children])if(!retained.has(child))child.remove();
+    for(const child of [...messages.children]){
+      if(retained.has(child))continue;
+      pauseMasterMedia(child);
+      child.remove();
+    }
     wanted.forEach((child,index)=>{
       if(messages.children[index]!==child)messages.insertBefore(child,messages.children[index]||null);
     });
@@ -2195,7 +2314,7 @@ async function load(){
     consultants=data.consultants;leads=data.leads.slice().sort((a,b)=>(Date.parse(leadActivity(b))||0)-(Date.parse(leadActivity(a))||0));partial=Boolean(data.partial);
     if(selectedLead&&!leads.some(lead=>lead.id===selectedLead)){
       musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-      for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
+      disposeMasterMedia();
       $('conversation-title').textContent='Histórico do cliente';$('conversation-meta').textContent='Selecione uma conversa para acompanhar o atendimento.';
       $('messages').replaceChildren();$('crm-checklist-panel').hidden=true;$('conversation-next-contact').hidden=true;$('conversation-live').hidden=true;
     }
@@ -2214,7 +2333,7 @@ async function load(){
     if(e.status===401||e.status===403){
       accessPanel?.reset();
       musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-      for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
+      disposeMasterMedia();
       $('master-data').hidden=true;$('nav').hidden=true;
       globalRequest++;$('global-nav').hidden=$('global-listings-nav').hidden=true;clearGlobalActivity();resetListings();
       if(view==='global'||view==='global-listings')setView('overview');
@@ -2373,7 +2492,10 @@ $('marketing-menu').addEventListener('click',()=>toggleMarketingMenu(false));
 document.addEventListener('click',event=>{const menu=$('marketing-menu');if(menu&&!menu.hidden&&!event.target.closest('.mkt-menu-wrap'))toggleMarketingMenu(false);});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=$('marketing-menu');if(menu&&!menu.hidden)toggleMarketingMenu(false);}});
 window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
-window.addEventListener('pagehide',()=>{musePanel?.dispose();accessPanel?.dispose();for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();});
+window.addEventListener('pagehide',event=>{
+  musePanel?.dispose();accessPanel?.dispose();disposeMasterMedia();
+  if(event.persisted)resetMasterMediaButtons();
+});
 $('global-more').addEventListener('click',()=>loadGlobalActivity(true));
 $('global-group').addEventListener('change',()=>loadGlobalActivity());
 $('global-clear').addEventListener('click',()=>{globalContact=null;globalLabel='';void loadGlobalActivity()});
@@ -2387,7 +2509,7 @@ sb.auth.onAuthStateChange((event,session)=>{
   if(event==='SIGNED_OUT'||!user||(lastGlobalUser && lastGlobalUser!==user)){
     accessPanel?.reset();
     musePanel?.reset();selectedLead=null;activeConversation=null;requestCounter++;
-    for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();
+    disposeMasterMedia();
     globalRequest++;globalContact=null;globalLabel='';
     $('global-group').value='todos';
     $('global-nav').hidden=$('global-listings-nav').hidden=true;clearGlobalActivity();resetListings();
