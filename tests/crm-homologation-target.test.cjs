@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const projectUrlPattern = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/;
 const productionHost = 'mjtphztvjnfjlhtxtwjz.supabase.co';
@@ -45,6 +46,91 @@ function checkHomologationTarget(files, expectedHost, backendUrl, previewEnv = {
   }
   return problems;
 }
+
+const productionCrmOrigins = [
+  'https://universidade-grupo-okada.vercel.app',
+  'https://universidade.lojacasabonitamoveis.com.br',
+];
+
+function checkCopilotCrmOrigin(expectedOrigin, { manifest, panelHtml, panelJs }) {
+  const url = URL.canParse(expectedOrigin) ? new URL(expectedOrigin) : null;
+  if (!url || url.protocol !== 'https:' || url.username || url.password ||
+      expectedOrigin.replace(/\/$/, '') !== url.origin) {
+    return ['Informe a origem HTTPS exata da prévia do CRM.'];
+  }
+  if (productionCrmOrigins.includes(url.origin)) {
+    return ['A origem de produção não pode ser o CRM da homologação.'];
+  }
+
+  const crmPage = url.origin + '/crm-piloto.html';
+  const problems = [];
+  if (!manifest.host_permissions?.includes(url.origin + '/*')) {
+    problems.push('O manifesto do Copiloto não permite a origem exata da prévia.');
+  }
+  const crmScripts = manifest.content_scripts?.filter(script => script.js.includes('active-crm.js')) ?? [];
+  if (!crmScripts.some(script => script.matches.includes(crmPage))) {
+    problems.push('O manifesto não carrega active-crm.js no Piloto da prévia.');
+  }
+
+  // Execute apenas a seleção de script, sem carregar o painel nem efetuar requisições.
+  const route = panelJs.match(/^function connectionScript\([^)]*\)\{[\s\S]*?^}/m)?.[0];
+  if (!route || vm.runInNewContext(route + '\nconnectionScript(crmPage);', { URL, crmPage }, { timeout: 1000 }) !== 'active-crm.js') {
+    problems.push('O painel não acompanha a conversa aberta no Piloto da prévia.');
+  }
+  const crmLink = panelHtml.match(/<a\b[^>]*\bhref=(["'])([^"']+)\1[^>]*>\s*Abrir CRM\s*<\/a>/i)?.[2];
+  if (crmLink !== crmPage) {
+    problems.push('O atalho Abrir CRM precisa apontar para o Piloto da prévia.');
+  }
+  return problems;
+}
+
+function copilotCrmFixture(origin) {
+  const page = origin + '/crm-piloto.html';
+  const host = new URL(origin).hostname;
+  return {
+    manifest: {
+      host_permissions: [origin + '/*'],
+      content_scripts: [{ matches: [page], js: ['active-crm.js'] }],
+    },
+    panelHtml: '<a href="' + page + '">Abrir CRM</a>',
+    panelJs: `function connectionScript(tabUrl){
+  const url=new URL(tabUrl);
+  if(url.protocol==='https:'&&url.hostname===${JSON.stringify(host)}&&url.pathname==='/crm-piloto.html')return 'active-crm.js';
+}`,
+  };
+}
+
+test('a origem do CRM da homologação precisa coincidir nos quatro pontos do Copiloto', () => {
+  const origin = 'https://crm-previa-ficticia.vercel.app';
+  const other = 'https://crm-outra-previa-ficticia.vercel.app';
+  const expected = copilotCrmFixture(origin);
+  const stale = copilotCrmFixture(other);
+  assert.deepEqual(checkCopilotCrmOrigin(origin, expected), []);
+  assert.deepEqual(checkCopilotCrmOrigin(origin, stale), [
+    'O manifesto do Copiloto não permite a origem exata da prévia.',
+    'O manifesto não carrega active-crm.js no Piloto da prévia.',
+    'O painel não acompanha a conversa aberta no Piloto da prévia.',
+    'O atalho Abrir CRM precisa apontar para o Piloto da prévia.',
+  ]);
+  assert.deepEqual(checkCopilotCrmOrigin(origin, { ...expected, panelHtml: stale.panelHtml }), [
+    'O atalho Abrir CRM precisa apontar para o Piloto da prévia.',
+  ]);
+});
+
+test('a verificação da origem rejeita produção e não aceita permissão para qualquer prévia', () => {
+  const origin = 'https://crm-previa-ficticia.vercel.app';
+  const expected = copilotCrmFixture(origin);
+  assert.deepEqual(checkCopilotCrmOrigin(productionCrmOrigins[0], expected), [
+    'A origem de produção não pode ser o CRM da homologação.',
+  ]);
+  assert.deepEqual(checkCopilotCrmOrigin(origin + '/crm-piloto.html', expected), [
+    'Informe a origem HTTPS exata da prévia do CRM.',
+  ]);
+  assert.deepEqual(checkCopilotCrmOrigin(origin, {
+    ...expected,
+    manifest: { ...expected.manifest, host_permissions: ['https://*.vercel.app/*'] },
+  }), ['O manifesto do Copiloto não permite a origem exata da prévia.']);
+});
 
 test('todos os pontos de acesso do navegador podem usar o mesmo projeto isolado', () => {
   const host = 'crm-isolado.supabase.co';
@@ -128,5 +214,19 @@ if (process.env.CRM_HOMOLOGATION_SUPABASE_URL) {
     const files = browserFiles.map(file => [file, fs.readFileSync(path.join(__dirname, '..', file), 'utf8')]);
     const problems = checkHomologationTarget(files, new URL(expected).hostname, process.env.SUPABASE_URL, process.env);
     assert.equal(problems.length, 0, problems.join('\n'));
+  });
+}
+
+// Optional check for the exact HTTPS origin of a dedicated CRM preview.
+if (process.env.CRM_HOMOLOGATION_CRM_URL) {
+  test('o Copiloto acompanha a conversa na origem dedicada do CRM', () => {
+    const folder = path.join(__dirname, '..', 'extensions', 'copiloto-whatsapp');
+    const read = file => fs.readFileSync(path.join(folder, file), 'utf8');
+    const problems = checkCopilotCrmOrigin(process.env.CRM_HOMOLOGATION_CRM_URL, {
+      manifest: JSON.parse(read('manifest.json')),
+      panelHtml: read('panel.html'),
+      panelJs: read('panel.js'),
+    });
+    assert.deepEqual(problems, [], problems.join('\n'));
   });
 }
