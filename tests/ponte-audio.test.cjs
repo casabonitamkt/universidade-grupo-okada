@@ -668,3 +668,108 @@ test('Direct: sendInstagramAudio devolve false quando o upload falha (fallback �
     assert.equal(ok, false);
   } finally { restore(); }
 });
+
+// ---------------------------------------------------------------------------
+// WhatsApp (adaptador): portão do áudio de saída em PRODUÇÃO (26/12/2026)
+// ---------------------------------------------------------------------------
+// Diagnóstico que motivou o conserto: com BRIDGE_WHATSAPP_CLOUD_LIVE=true,
+// TODA conversa entra is_test=false — o portão audioOutActive(env, is_test)
+// nunca abria para o teste do Bruno (nem com BRIDGE_AUDIO_OUT=true) e a
+// única alternativa seria BRIDGE_AUDIO_OUT_LIVE=true, que abriria a voz
+// para todos os clientes (proibido). O conserto: os números de
+// BRIDGE_WHATSAPP_CLOUD_TEST_PHONES contam como "teste" SOMENTE para o
+// portão do áudio de saída; a semântica de is_test da coleta/ingestão
+// (a conversa continua nascendo is_test=false em LIVE) NÃO muda.
+const waAudioWebhookFrom = phone => ({
+  object: 'whatsapp_business_account',
+  entry: [{
+    changes: [{
+      field: 'messages',
+      value: {
+        metadata: { phone_number_id: '962779933595006' },
+        contacts: [{ wa_id: phone, profile: { name: 'Maria Teste' } }],
+        messages: [{
+          from: phone, id: 'wamid.1', type: 'audio',
+          audio: { id: 'media-1', mime_type: 'audio/ogg; codecs=opus' },
+        }],
+      },
+    }],
+  }],
+});
+
+// Envs idênticas às de produção na ativação do teste: LIVE ligado,
+// transcrição LIVE ligada, áudio de saída ligado SEM o LIVE dele.
+const liveAudioEnv = (over = {}) => waEnv({
+  BRIDGE_WHATSAPP_CLOUD_LIVE: 'true',
+  BRIDGE_AUDIO_IN: 'true', BRIDGE_AUDIO_IN_LIVE: 'true',
+  OPENAI_API_KEY: 'test-openai-key',
+  BRIDGE_AUDIO_OUT: 'true', ELEVENLABS_API_KEY: 'test-eleven-key',
+  BRIDGE_AUDIO_TTS_VOICE_ID: 'voice-teste',
+  ...over,
+});
+
+test('LIVE + número de teste: portão do áudio ABRE — resposta sai como nota de voz', async () => {
+  const db = createFakeDb();
+  const { calls, restore } = installFetch({
+    db,
+    sttText: TRANSCRIPT,
+    anthropic: async () => ({ text: replyJson(MARIA_REPLY, { name: 'Maria', city: 'Maringá', product_interest: 'sofá' }) }),
+  });
+  try {
+    const code = await waCloud.maybeWhatsAppCloudReply(waAudioWebhookFrom('5544999990000'), liveAudioEnv());
+    assert.equal(code, 'replied');
+    assert.equal(calls.filter(c => c.kind === 'tts').length, 1);
+    const sends = calls.filter(c => c.kind === 'wa_send');
+    assert.equal(sends.length, 1);
+    assert.equal(sends[0].payload.type, 'audio');
+    assert.deepEqual(sends[0].payload.audio, { id: 'uploaded-1', voice: true });
+    // Coleta/ingestão inalteradas: em LIVE a conversa continua nascendo
+    // is_test=false — o "teste" valeu SÓ para o portão do áudio de saída.
+    const conv = db.tables.crm_bridge_conversations[0];
+    assert.equal(conv.is_test, false);
+    assert.equal(conv.collected.city, 'Maringá');
+    assert.equal(conv.collected.product_interest, 'sofá');
+    assert.equal(conv.collected.prefers_audio, true);
+  } finally { restore(); }
+});
+
+test('LIVE + cliente real (fora da lista de teste): portão FECHADO — resposta sai em texto, sem TTS', async () => {
+  const db = createFakeDb();
+  const { calls, restore } = installFetch({
+    db,
+    sttText: TRANSCRIPT,
+    anthropic: async () => ({ text: replyJson(MARIA_REPLY, { name: 'Maria', city: 'Maringá', product_interest: 'sofá' }) }),
+  });
+  try {
+    const code = await waCloud.maybeWhatsAppCloudReply(waAudioWebhookFrom('5544988776655'), liveAudioEnv());
+    assert.equal(code, 'replied');
+    assert.equal(calls.filter(c => c.kind === 'tts').length, 0);
+    assert.equal(calls.filter(c => c.kind === 'wa_upload').length, 0);
+    const sends = calls.filter(c => c.kind === 'wa_send');
+    assert.equal(sends.length, 1);
+    assert.equal(sends[0].payload.type, 'text');
+    assert.equal(sends[0].payload.text.body, MARIA_REPLY);
+    const conv = db.tables.crm_bridge_conversations[0];
+    assert.equal(conv.is_test, false);
+    assert.equal(conv.collected.city, 'Maringá');
+  } finally { restore(); }
+});
+
+test('LIVE + número de teste SEM BRIDGE_AUDIO_OUT: portão segue fechado — a flag continua mandando', async () => {
+  const db = createFakeDb();
+  const { calls, restore } = installFetch({
+    db,
+    sttText: TRANSCRIPT,
+    anthropic: async () => ({ text: replyJson(MARIA_REPLY, { name: 'Maria', city: 'Maringá', product_interest: 'sofá' }) }),
+  });
+  try {
+    const env = liveAudioEnv();
+    delete env.BRIDGE_AUDIO_OUT;
+    const code = await waCloud.maybeWhatsAppCloudReply(waAudioWebhookFrom('5544999990000'), env);
+    assert.equal(code, 'replied');
+    assert.equal(calls.filter(c => c.kind === 'tts').length, 0);
+    const sends = calls.filter(c => c.kind === 'wa_send');
+    assert.equal(sends.length, 1);
+    assert.equal(sends[0].payload.type, 'text');
+  } finally { restore(); }
+});
