@@ -220,7 +220,7 @@ Bruno; o aceite final é dela, no app). Plano completo:
 
 ### Arquivos desta fase
 
-- `supabase/migrations/20261217_consultant_coexistence.sql` — tabelas
+- `supabase/migrations/20261217192557_consultant_coexistence.sql` — tabelas
   `crm_consultant_channels` (número → consultora, com o termômetro
   `last_echo_at`), `crm_consultant_conversations`,
   `crm_consultant_messages` (dedup por `wamid`),
