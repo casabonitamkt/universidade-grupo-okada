@@ -37,7 +37,10 @@ function checkHomologationTarget(files, expectedHost, backendUrl, previewEnv = {
   } else if (!projectUrlPattern.test(backendUrl) || new URL(backendUrl).hostname !== expectedHost) {
     problems.push('SUPABASE_URL das APIs deve apontar para ' + expectedHost + '.');
   }
-  for (const flag of ['BRIDGE_WHATSAPP_ENABLED', 'BRIDGE_WHATSAPP_CLOUD_ENABLED']) {
+  const automaticMessagingFlags = [
+    'BRIDGE_WHATSAPP_ENABLED', 'BRIDGE_WHATSAPP_CLOUD_ENABLED', 'BRIDGE_COLLECTION_RESUME_ENABLED',
+  ];
+  for (const flag of automaticMessagingFlags) {
     if (previewEnv[flag] === 'true') problems.push('Desative ' + flag + ' na prévia de homologação.');
   }
   // O despachante de filas aceita estas credenciais mesmo com as pontes desativadas.
@@ -190,6 +193,18 @@ test('a homologação recusa uma ponte que pode responder automaticamente mesmo 
     ]);
     assert.deepEqual(checkHomologationTarget(files, host, url, { [flag]: 'false' }), []);
   }
+});
+
+test('a homologação recusa a retomada da coleta mesmo com as pontes desativadas', () => {
+  const host = 'crm-isolado.supabase.co';
+  const url = 'https://' + host;
+  const files = browserFiles.map(file => [file, url]);
+  const env = { BRIDGE_WHATSAPP_ENABLED: 'false', BRIDGE_WHATSAPP_CLOUD_ENABLED: 'false' };
+  assert.deepEqual(checkHomologationTarget(files, host, url, env), []);
+  assert.deepEqual(checkHomologationTarget(files, host, url, { ...env, BRIDGE_COLLECTION_RESUME_ENABLED: 'false' }), []);
+  assert.deepEqual(checkHomologationTarget(files, host, url, { ...env, BRIDGE_COLLECTION_RESUME_ENABLED: 'true' }), [
+    'Desative BRIDGE_COLLECTION_RESUME_ENABLED na prévia de homologação.',
+  ]);
 });
 
 test('a homologação recusa credenciais que permitem despachar uma fila mesmo com as pontes desativadas', () => {
