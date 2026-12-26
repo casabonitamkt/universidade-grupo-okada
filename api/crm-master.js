@@ -79,6 +79,119 @@ async function verifyMaster(cfg,token){
   const profile=await rest(cfg,'profiles',{select:'id,role',id:'eq.'+user.id,limit:'1'});
   return profile[0]?.id===user.id && profile[0]?.role==='admin' ? user.id : false;
 }
+
+// ===== Encaminhados pela ponte (relatório gerencial, somente leitura) =====
+// Universo: conversa crm_bridge_conversations status='handed_off', is_test=false,
+// com lead ligado a uma das três consultoras comerciais (Aline, Juliana, Grasiele).
+// A conversa cliente x consultora vive no lead source='zapi' do mesmo telefone:
+// a junção é por sufixo de 8 dígitos + guarda de dono (ver loadHandoffs).
+const HANDOFF_SLUGS=['aline','juliana','grasiele'];
+function phoneSuffix8(phone){
+  const digits=String(phone||'').replace(/\D/g,'');
+  return digits.length>=8?digits.slice(-8):null;
+}
+// Guarda de dono + casamento por sufixo: devolve só os leads zapi do MESMO
+// telefone (sufixo de 8 dígitos) E da MESMA consultora do card da ponte.
+// Candidato de outro dono é descartado por completo (falso positivo Kauã x Thiago).
+function matchZappyLeads(cardPhone,ownerConsultantId,zappyLeads){
+  const suffix=phoneSuffix8(cardPhone);
+  if(!suffix||!ownerConsultantId)return [];
+  return zappyLeads.filter(z=>z.owner_consultant_id===ownerConsultantId&&phoneSuffix8(z.phone)===suffix);
+}
+// Estado da conversa com a consultora: found | none | unverifiable.
+// unverifiable: sem mensagens, mas a gravação Zappy da consultora parou ANTES
+// do encaminhamento — a ausência pode ser falha de gravação, não de conversa.
+function handoffConversationStatus(messageCount,coverageLastAt,handedOffAt){
+  if(messageCount>0)return 'found';
+  if(coverageLastAt&&handedOffAt&&coverageLastAt<handedOffAt)return 'unverifiable';
+  return 'none';
+}
+async function loadHandoffs(cfg){
+  const convs=(await rest(cfg,'crm_bridge_conversations',{
+    select:'id,lead_id,channel,collected',status:'eq.handed_off',is_test:'eq.false',
+    lead_id:'not.is.null',order:'updated_at.desc',limit:'200'
+  })).filter(c=>UUID.test(c.lead_id||''));
+  const leadIds=[...new Set(convs.map(c=>c.lead_id))];
+  if(!leadIds.length)return {items:[],coverage:{},convsByLead:new Map(),zappyLeads:[]};
+  const leads=await rest(cfg,'crm_pilot_leads',{
+    select:'id,display_name,phone,owner_consultant_id,created_at',
+    id:'in.('+leadIds.join(',')+')',limit:'200'
+  });
+  const leadById=new Map(leads.map(l=>[l.id,l]));
+  const consultantRows=(await rest(cfg,'crm_muse_consultants',{
+    select:'slug,consultant_id',limit:'20'
+  })).filter(r=>HANDOFF_SLUGS.includes(r.slug)&&UUID.test(r.consultant_id||''));
+  const slugByConsultant=new Map(consultantRows.map(r=>[r.consultant_id,r.slug]));
+  const consultantIds=consultantRows.map(r=>r.consultant_id);
+  const people=consultantIds.length?await rest(cfg,'profiles',{
+    select:'id,full_name',id:'in.('+consultantIds.join(',')+')',limit:'10'
+  }):[];
+  const nameById=new Map(people.map(p=>[p.id,p.full_name]));
+  const details=await rest(cfg,'crm_muse_lead_details',{
+    select:'lead_id,city,channel,product_interest,qualification_summary',
+    lead_id:'in.('+leadIds.join(',')+')',limit:'200'
+  });
+  const detailByLead=new Map(details.map(d=>[d.lead_id,d]));
+  const zappyLeads=await rest(cfg,'crm_pilot_leads',{
+    select:'id,phone,owner_consultant_id',source:'eq.zapi',
+    owner_consultant_id:'in.('+consultantIds.join(',')+')',limit:'1000'
+  });
+  // Cobertura Zappy por consultora: última mensagem gravada (max event_at)
+  // dos leads zapi dela. NÃO usar crm_consultant_channels (campos NULL).
+  const coverage={};
+  for(const slug of HANDOFF_SLUGS){
+    const cid=consultantRows.find(r=>r.slug===slug)?.consultant_id;
+    const mine=zappyLeads.filter(z=>z.owner_consultant_id===cid);
+    let last=null;
+    if(mine.length){
+      const rows=await rest(cfg,'crm_pilot_messages',{
+        select:'event_at',source:'eq.zapi',lead_id:'in.('+mine.map(z=>z.id).join(',')+')',
+        order:'event_at.desc',limit:'1'
+      });
+      last=rows[0]?.event_at||null;
+    }
+    coverage[slug]=last;
+  }
+  // Mensagens pós-encaminhamento de todos os candidatos, numa leitura só.
+  const candidateIds=[...new Set(convs.flatMap(c=>{
+    const lead=leadById.get(c.lead_id);
+    if(!lead||!slugByConsultant.has(lead.owner_consultant_id))return [];
+    return matchZappyLeads(lead.phone,lead.owner_consultant_id,zappyLeads).map(z=>z.id);
+  }))];
+  const candidateMessages=candidateIds.length?await rest(cfg,'crm_pilot_messages',{
+    select:'lead_id,event_at',source:'eq.zapi',
+    lead_id:'in.('+candidateIds.join(',')+')',order:'event_at.asc',limit:'2000'
+  }):[];
+  const convsByLead=new Map();
+  const items=[];
+  for(const conv of convs){
+    const lead=leadById.get(conv.lead_id);
+    if(!lead)continue;
+    const slug=slugByConsultant.get(lead.owner_consultant_id);
+    if(!slug)continue;
+    if(convsByLead.has(lead.id))continue;
+    convsByLead.set(lead.id,conv);
+    const handedOffAt=lead.created_at;
+    const candidates=matchZappyLeads(lead.phone,lead.owner_consultant_id,zappyLeads);
+    const candIds=new Set(candidates.map(z=>z.id));
+    const count=candidateMessages.filter(m=>candIds.has(m.lead_id)&&m.event_at>=handedOffAt).length;
+    const detail=detailByLead.get(lead.id)||{};
+    items.push({
+      lead_id:lead.id,
+      display_name:lead.display_name,
+      city:detail.city??null,
+      consultant_slug:slug,
+      consultant_name:nameById.get(lead.owner_consultant_id)||slug,
+      handed_off_at:handedOffAt,
+      channel:detail.channel||conv.channel||null,
+      consultant_conversation:handoffConversationStatus(count,coverage[slug],handedOffAt),
+      _detail:detail,
+      _candidates:candidates.map(z=>z.id)
+    });
+  }
+  items.sort((a,b)=>a.handed_off_at<b.handed_off_at?1:a.handed_off_at>b.handed_off_at?-1:(a.lead_id<b.lead_id?-1:1));
+  return {items,coverage,convsByLead,zappyLeads};
+}
 module.exports=async function handler(req,res){
   if(req.method!=='GET')return reply(res,405,{error:'method_not_allowed'});
   const env=process.env;
@@ -94,7 +207,7 @@ module.exports=async function handler(req,res){
   }
   if(!authorized)return reply(res,403,{error:'forbidden'});
   const view=typeof req.query?.view==='string'?req.query.view:'summary';
-  if(!['summary','messages','builders','return-execution','marketing','daily-summaries','architect-visits','copilot-scores','global','global-listings'].includes(view))return reply(res,400,{error:'invalid_view'});
+  if(!['summary','messages','builders','return-execution','marketing','daily-summaries','architect-visits','copilot-scores','global','global-listings','handoffs','handoff-detail'].includes(view))return reply(res,400,{error:'invalid_view'});
   try{
     if((view==='global'||view==='global-listings') && authorized!==GLOBAL_DIRECTOR_ID)
       return reply(res,403,{error:'forbidden'});
@@ -253,6 +366,66 @@ module.exports=async function handler(req,res){
       return reply(res,200,{day,month:day.slice(0,7),scores});
     }
     if(view==='builders')return reply(res,200,{contacts:await rest(cfg,'rpc/crm_thiago_builder_prospecting',{})});
+    if(view==='handoffs'){
+      const {items,coverage}=await loadHandoffs(cfg);
+      const byConsultant={aline:0,juliana:0,grasiele:0};
+      for(const item of items)byConsultant[item.consultant_slug]+=1;
+      const consultantParam=req.query?.consultant;
+      const filtered=typeof consultantParam==='string'&&HANDOFF_SLUGS.includes(consultantParam)
+        ?items.filter(i=>i.consultant_slug===consultantParam):items;
+      return reply(res,200,{
+        view:'handoffs',
+        generated_at:new Date().toISOString(),
+        total:items.length,
+        by_consultant:byConsultant,
+        zappy_coverage:HANDOFF_SLUGS.map(slug=>({consultant_slug:slug,last_message_at:coverage[slug]??null})),
+        items:filtered.map(({_detail,_candidates,...item})=>item)
+      });
+    }
+    if(view==='handoff-detail'){
+      const leadId=typeof req.query?.lead_id==='string'?req.query.lead_id:'';
+      if(!UUID.test(leadId))return reply(res,400,{error:'invalid_lead_id'});
+      const {items,coverage,convsByLead}=await loadHandoffs(cfg);
+      const item=items.find(i=>i.lead_id===leadId);
+      if(!item)return reply(res,404,{error:'handoff_not_found'});
+      const conv=convsByLead.get(leadId);
+      const bridgeRows=conv?await rest(cfg,'crm_bridge_messages',{
+        select:'role,text,created_at',conversation_id:'eq.'+conv.id,
+        order:'created_at.asc',limit:'500'
+      }):[];
+      let consultantRows=[];
+      if(item._candidates.length){
+        consultantRows=await rest(cfg,'crm_pilot_messages',{
+          select:'lead_id,direction,kind,body,media_name,event_at,external_message_id',
+          source:'eq.zapi',lead_id:'in.('+item._candidates.join(',')+')',
+          event_at:'gte.'+item.handed_off_at,order:'event_at.asc',limit:'1000'
+        });
+      }
+      const seenExternal=new Set();
+      const messages=[
+        ...bridgeRows.map(m=>({source:'bridge',speaker:m.role==='user'?'client':'bridge',text:m.text??'',kind:'text',media_name:null,at:m.created_at})),
+        ...consultantRows.filter(m=>{
+          if(!m.external_message_id)return true;
+          if(seenExternal.has(m.external_message_id))return false;
+          seenExternal.add(m.external_message_id);return true;
+        }).map(m=>({source:'consultant',speaker:m.direction==='entrada'?'client':'consultant',
+          text:m.body||m.media_name||'',kind:m.kind||'text',media_name:m.media_name||null,at:m.event_at}))
+      ].sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:(a.source===b.source?0:a.source==='bridge'?-1:1));
+      return reply(res,200,{
+        view:'handoff-detail',
+        lead:{
+          lead_id:item.lead_id,display_name:item.display_name,city:item.city,
+          consultant_slug:item.consultant_slug,consultant_name:item.consultant_name,
+          handed_off_at:item.handed_off_at,channel:item.channel,
+          product_interest:item._detail.product_interest??null,
+          qualification_summary:item._detail.qualification_summary??null,
+          handoff_note:conv?.collected?.handoff_note??null
+        },
+        consultant_conversation_status:item.consultant_conversation,
+        zappy_last_message_at:coverage[item.consultant_slug]??null,
+        messages
+      });
+    }
     // Somente os 4 consultores comerciais registrados, nunca usuários administrativos.
     const consultants=(await rest(cfg,'profiles',{
       select:'id,full_name,store,role',role:'eq.consultant',id:'neq.'+TEST_CONSULTANT_ID,order:'full_name.asc',limit:'4'
@@ -296,3 +469,4 @@ module.exports=async function handler(req,res){
   }
 };
 module.exports.MASTER_IDS=MASTER_IDS;
+module.exports.handoffHelpers={phoneSuffix8,matchZappyLeads,handoffConversationStatus,HANDOFF_SLUGS};
