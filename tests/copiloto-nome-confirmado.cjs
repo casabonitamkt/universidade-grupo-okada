@@ -41,7 +41,7 @@ async function run() {
   }));
   let messages = opaqueMessages('opaque-A-');
   const title = { getAttribute: () => name, click() { clicks++; } };
-  let row = { getAttribute: () => null, querySelectorAll: selector => selector === '[title]' ? [title] : [] };
+  let row = { getAttribute: () => null, querySelectorAll: selector => selector === '[title]' ? [title] : [], contains: () => false };
   const header = {
     querySelector: () => title,
     querySelectorAll: selector => selector === '[title], [dir="auto"]' ? [title, {}] : [],
@@ -65,7 +65,7 @@ async function run() {
   });
   let crmLead = 'bia';
   const crm = createTab('active-crm.js', {
-    querySelector: () => ({ dataset: { leadId: crmLead } }),
+    querySelector: selector => selector.endsWith('.conversation-box')?{getClientRects:()=>[{}]}:{dataset:{leadId:crmLead}},
   });
 
   let activeTab = whatsapp;
@@ -87,7 +87,7 @@ async function run() {
   }
   runScript('panel.js', {
     chrome: {
-      tabs: { query: async () => [{ id: 1 }], sendMessage: (_tab, message) => activeTab(message.type) },
+      tabs: { query: async () => [{ id: 1, url: 'https://web.whatsapp.com/' }], sendMessage: (_tab, message) => activeTab(message.type) },
       storage: {
         session: { get: async key => ({ [key]: { accessToken: 'fixture', userId: account, expiresAt: Date.now() + 60000 } }) },
         local: { get: async () => ({}), set: async values => writtenLinks.push(values) },
@@ -100,8 +100,9 @@ async function run() {
       return accept;
     },
     Option: function () {},
-    URLSearchParams,
+    URL, URLSearchParams,
     AbortSignal,
+    AbortController,
     supabaseUrl: 'https://example.test',
     publicKey: 'fixture',
     setInterval: (fn, ms) => intervals.set(ms, fn),
@@ -160,7 +161,29 @@ async function run() {
   const diagnostic = await whatsapp('okada-chat-diagnostic');
   assert.deepEqual(JSON.parse(JSON.stringify(diagnostic)), {
     status: 'no-phone', header: true, titleCandidates: 2, headerLinks: 0, messageIds: 9,
-    envelopeIds: 0, probeStatus: 'no_phone_after_title_click', selectedRows: 1,
+    envelopeIds: 0, plainReadable: 0, probeStatus: 'no_phone_after_title_click', selectedRows: 1,
+    idShapes: [{ sig: 'hyph:len9-16', n: 9 }], shapesOverflow: 0,
+    plainStages: {
+      candidates: { envelope: 0, legacy: 0, bare: 0, other: 9 },
+      rejected: { nested: 0, window: 0, group: 0, gate: 0, directionNone: 0, directionConflict: 0 },
+      readable: { legacy: 0, bare: 0 },
+      distinctChats: { cus: 0, lid: 0, gus: 0, broadcast: 0, newsletter: 0 },
+      absenceUsed: 0,
+    },
+    directionCensus: {
+      units: 0,
+      rootAncestor: 0, rootDescendant: 0, rootRow: 0, rootNone: 0, rootAmbiguous: 0,
+      classIn: 0, classOut: 0, classBoth: 0, classNone: 0,
+      classSubIn: 0, classSubOut: 0,
+      tailIn: 0, tailOut: 0, tailBoth: 0, tailNone: 0,
+      iconByIcon: 0, iconByTestid: 0, iconAny: 0,
+      iconCheck: 0, iconDblcheck: 0, iconDblcheckAck: 0, iconTime: 0,
+      gapOut: 0, gapIn: 0, gapAmbiguous: 0, gapUnavailable: 0,
+      gapBandLe80: 0, gapBand81to199: 0, gapBandGe200: 0,
+      votesAgree: 0, votesConflict: 0, votesNone: 0,
+      mainMsgContainers: 0, mainClassIn: 0, mainClassOut: 0,
+      mainTailIn: 0, mainTailOut: 0,
+    },
   });
   assert.equal(element('contact').value, '');
   assert.deepEqual(histories, []);
@@ -184,7 +207,7 @@ async function run() {
   assert.equal(element('follow-whatsapp').checked, true);
   latestMessage='2';
   await intervals.get(30000)();
-  assert.deepEqual(histories, ['eq.bia', 'eq.bia']);
+  assert.deepEqual(histories, ['eq.bia', 'eq.bia', 'eq.bia', 'eq.bia']);
   assert.deepEqual(writtenLinks, []);
   console.log('PASS acompanha a conversa confirmada e atualiza a sugestão quando o histórico muda');
 
@@ -199,7 +222,7 @@ async function run() {
   assert.equal(element('contact').value, 'bia', 'volta a acompanhar a mesma conversa sem nova confirmação');
   assert.equal(element('confirm-chat').hidden, true);
   assert.equal(element('live-copy').dataset.draft, 'Resposta para bia');
-  const historiesAfterTabSwitch=['eq.bia', 'eq.bia', 'eq.ana', 'eq.bia'];
+  const historiesAfterTabSwitch=['eq.bia', 'eq.bia', 'eq.bia', 'eq.bia', 'eq.ana', 'eq.ana', 'eq.bia', 'eq.bia'];
   assert.deepEqual(histories, historiesAfterTabSwitch);
   console.log('PASS voltar do CRM mantém a confirmação no mesmo WhatsApp e respeita a carteira de cada aba');
 
@@ -215,9 +238,14 @@ async function run() {
   await flush();
   gestures.get('pointerdown')({target:{closest:()=>row}});
   await follow();
+  assert.equal(element('contact').value, 'bia');
+  assert.equal(element('live-copy').dataset.draft, 'Resposta para bia');
+  const otherRow={contains:()=>false};
+  gestures.get('pointerdown')({target:{closest:()=>otherRow}});
+  await follow();
   assert.equal(element('contact').value, '');
   assert.equal(element('live-copy').dataset.draft, '');
-  console.log('PASS troca de contexto e interação na lista limpam a confirmação mesmo com nome igual');
+  console.log('PASS conserva a confirmação na mesma conversa e limpa ao interagir com outra linha');
 
   name='Nome igual';
   messages=opaqueMessages('opaque-homonyms-');

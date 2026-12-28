@@ -35,14 +35,18 @@
     <button id="copy-chat-diagnostic" type="button">Copiar diagnóstico da conversa</button>
     <p id="chat-diagnostic-status" class="note" role="status"></p>
     <button id="unlink-chat" type="button" hidden>Remover vínculo desta conversa</button>
-    <button id="link-chat" type="button">Vincular conversa aberta ao contato selecionado</button>
+    <!-- Recurso secundário/de suporte (0.3.76): o acompanhamento automático
+         é o fluxo principal; o vínculo manual só aparece se for reexibido
+         por suporte. O handler continua ativo para esse uso. -->
+    <button id="link-chat" type="button" hidden>Vincular conversa aberta ao contato selecionado</button>
     <button id="refresh-contacts" type="button">Atualizar contatos</button>
     <label for="contact">Contato no CRM</label>
     <input id="search" type="search" aria-label="Buscar contato pelo nome" placeholder="Buscar pelo nome">
     <select id="contact"><option value="">Selecione um contato</option></select>
+    <p id="whatsapp-contact-name" class="note" role="status" hidden></p>
     <section aria-labelledby="live-heading">
       <h2 id="live-heading">Sugestões ao vivo</h2>
-      <label><input id="live-enabled" type="checkbox" checked> Acompanhar contato selecionado</label>
+      <label><input id="live-enabled" type="checkbox" checked> Orientação automática ao abrir a conversa</label>
       <p id="live-status" class="note" role="status">Selecione um contato do CRM.</p>
       <p id="live-advice" hidden></p>
       <button id="live-copy" type="button" hidden>Copiar resposta sugerida</button>
@@ -59,7 +63,7 @@
     <label for="question">Pergunta para o Copiloto (opcional)</label>
     <textarea id="question" maxlength="500" rows="3" placeholder="Ex.: Como tratar esta objeção?"></textarea>
     <button id="generate" class="primary" type="button" disabled>Gerar orientação</button>
-    <p class="note">Confirme se este é o contato aberto no WhatsApp. A orientação usa as mensagens sincronizadas no CRM.</p>
+    <p class="note">Confirme se este é o contato aberto no WhatsApp. A orientação usa as mensagens sincronizadas no CRM ou, enquanto não há sincronização, as mensagens visíveis na conversa aberta.</p>
 
     <section id="result" hidden>
       <h2>Rascunho para revisar</h2>

@@ -1,25 +1,223 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.24 oficial (produção) no Chrome
+Versão 0.3.80 para homologação no Chrome
+
+Novidades da 0.3.80 (orientação automática ao abrir a conversa):
+- Ao abrir uma conversa no WhatsApp Web, o Copiloto agora lê sozinho as
+  mensagens visíveis, identifica o contato e já mostra a orientação na
+  seção "Orientação automática ao abrir a conversa", sem selecionar nome
+  e sem apertar botão. O campo de pergunta e o botão Gerar orientação
+  continuam disponíveis como espaço secundário.
+- Conversa com identidade verificada (telefone que casa um único contato
+  da carteira, conversa @lid já vinculada ou contato confirmado pelo
+  nome): a orientação é completa, vinculada e pode ser copiada.
+- Conversa sem telefone verificável (ex.: o WhatsApp mostra só o nome):
+  a orientação aparece como PROVISÓRIA, gerada só das mensagens visíveis
+  da conversa aberta, sem vincular contato nenhum e sem botão de copiar.
+  Conferindo o nome e clicando em "Confirmar contato e acompanhar", a
+  orientação é gerada de novo, já vinculada.
+- Conversa de grupo/canal, telefone com mais de um cadastro ou conversa
+  que ainda está carregando: nada é gerado automaticamente.
+- A trava da conversa consigo mesmo ("(Eu)") vale também no automático:
+  conversa só com mensagens suas não gera orientação.
+- Se chegar mensagem nova, a orientação é atualizada sozinha; trocar de
+  conversa no meio de uma geração descarta o resultado atrasado.
+
+Novidades da 0.3.79 (correção da direção após o reteste da 0.3.78):
+- No reteste ao vivo de 28/12/2026 a 0.3.78 reconheceu as 43 mensagens
+  visíveis e a conversa certa, mas leu ZERO: nesta variante do
+  WhatsApp Web a marcação antiga de direção (message-in/message-out)
+  simplesmente não existe mais na tela. A 0.3.79 passa a reconhecer a
+  direção por uma cadeia de sinais que o WhatsApp ainda mostra: a
+  cauda da bolha (a pontinha da primeira mensagem de um grupo de
+  mensagens seguidas), o ícone de status das mensagens enviadas
+  (vistos/relógio) e a posição da bolha na conversa (recebida encosta
+  na esquerda; enviada encosta na direita). A marcação antiga continua
+  valendo onde ela existir. Os sinais precisam CONCORDAR: se dois
+  sinais disserem coisas opostas, a mensagem NÃO é lida — a trava de
+  segurança é a mesma de sempre, nunca se chuta quem disse o quê.
+- Mensagem recebida sem sinal nenhum continua podendo ser reconhecida
+  pela ausência de sinal de enviada, mas agora a âncora é qualquer
+  sinal presente na conversa (não só a marcação antiga), e a posição
+  da bolha é tentada antes dessa inferência.
+- O diagnóstico da conversa ("Copiar diagnóstico") ganhou o campo
+  directionCensus: contagens — só números, nunca conteúdo, número ou
+  código de mensagem — de quais sinais de direção existem nas
+  mensagens visíveis e de como cada mensagem foi decidida. Se a
+  leitura voltar a falhar, esse campo diz exatamente quais sinais a
+  tela mostrou, em vez de outro zero sem explicação.
+- Nada muda na identidade, na trava de conversa de grupo/canal, na
+  troca de conversa nem no painel: só a etapa de direção e o
+  diagnóstico foram tocados.
+
+Novidades da 0.3.78 (correção da leitura após o reteste da 0.3.77):
+- No reteste ao vivo de 27/12/2026 a 0.3.77 leu 0 de 43 mensagens
+  visíveis: na variante atual do WhatsApp Web o identificador de cada
+  mensagem é só o código da mensagem (sem o número da conversa e sem
+  prefixo). A 0.3.78 passa a ler também essa forma, atrás de uma trava
+  de identidade reforçada: a leitura por esse caminho só acontece com
+  a conversa aberta identificada na tela, a linha selecionada
+  conferindo com o cabeçalho e a mesma conversa estável entre duas
+  leituras seguidas — durante uma troca de conversa, nada é lido.
+  Conversas de grupo, listas de transmissão e canais continuam fora
+  desse caminho.
+- A direção (quem disse o quê) agora é procurada na linha inteira da
+  mensagem, incluindo a marcação que fica ao lado do identificador, e
+  uma citação embutida não interfere mais na direção da mensagem que a
+  contém. Agrupadores que juntam várias mensagens não descartam mais
+  as mensagens de dentro. Na variante em que a mensagem recebida não
+  traz marcação própria, ela é reconhecida pela ausência da marcação
+  de enviada — somente quando a própria conversa demonstra o sistema
+  de marcações em outras mensagens.
+- Conversas que aparecem ao mesmo tempo pelo número e pelo
+  identificador privado (@lid) são lidas quando a própria lista de
+  conversas confirma que os dois são a mesma conversa; sem essa
+  confirmação, continua travado, como antes.
+- O diagnóstico da conversa ("Copiar diagnóstico") ganhou dois campos
+  novos, só com formas e contagens — nunca conteúdo, número ou código
+  de mensagem: idShapes (a forma anonimizada dos identificadores
+  visíveis) e plainStages (quantas mensagens passaram ou pararam em
+  cada etapa da leitura). Se a leitura voltar a falhar, o diagnóstico
+  agora diz em qual etapa ela parou.
+- A trava de segurança continua: quando a autoria de uma mensagem não
+  pode ser determinada com certeza, aquela mensagem NÃO é lida. Se
+  nada puder ser lido com segurança, a geração continua recusando,
+  como antes. A confirmação de contato por nome continua manual.
+
+Novidades da 0.3.77 (leitura das mensagens visíveis sem envelope):
+- O WhatsApp Web atual nem sempre expõe as mensagens da conversa com o
+  prefixo true_/false_ no identificador: na sessão ao vivo de
+  24/12/2026 o diagnóstico mostrou 10 identificadores de mensagem e
+  NENHUM envelope, e por isso o Copiloto não lia as mensagens visíveis
+  e recusava a geração. Agora ele também lê as mensagens cujo
+  identificador traz só o número da conversa, derivando quem disse o
+  quê da marcação de entrada/saída (message-in/message-out) que o
+  próprio WhatsApp põe em cada bolha.
+- A trava de segurança continua: quando a autoria de uma mensagem não
+  pode ser determinada com certeza (marcação ausente ou conflitante),
+  aquela mensagem NÃO é lida — nunca se chuta quem disse o quê. Em
+  conversas de grupo, listas de transmissão e canais, a leitura por
+  esse caminho não acontece: a direção sozinha não identifica o autor.
+  Se nada puder ser lido com segurança, a geração continua recusando,
+  como antes.
+- O diagnóstico da conversa ("Copiar diagnóstico") ganhou o campo
+  plainReadable: quantas mensagens visíveis foram lidas com segurança
+  por esse novo caminho (só a contagem, nunca o conteúdo).
+
+Novidades da 0.3.76 (correção do cenário 9B — identidade com emoji):
+- Conversas cujo nome tem emoji voltam a ser identificadas: o nome do
+  cabeçalho, o título da linha selecionada e o nome da ficha de detalhes
+  agora são derivados e comparados da mesma forma (o WhatsApp mostra o
+  emoji como imagem, e a comparação antiga, de igualdade exata de texto,
+  quebrava e o painel ficava em "changing" para sempre). A trava de
+  segurança continua: conversa trocada ou homônimo segue aguardando —
+  nunca gera sugestão pela conversa errada.
+- O telefone visível na ficha "Dados do contato" é aproveitado quando a
+  ficha é da conversa aberta; a ficha de outro contato (homônimo) nunca
+  é adotada.
+- Seguir a conversa aberta é o comportamento padrão: ao abrir uma
+  conversa, o Copiloto troca e acompanha sozinho o contato verificado,
+  sem precisar marcar opção nem clicar em vincular. Conversa @lid com o
+  telefone confirmado pela ficha é vinculada automaticamente para as
+  próximas vezes. O botão "Vincular conversa aberta" virou recurso
+  secundário de suporte e não aparece mais no fluxo principal.
+- A confirmação por nome (botão "Confirmar contato e acompanhar")
+  continua manual, como decisão consciente da consultora.
+
+Ao rolar o histórico, uma mensagem anterior já reconhecida pelo
+Copiloto não é confundida com uma nova chegada.
+
+O painel detecta uma nova resposta quando o WhatsApp reduz o histórico
+visível e ainda mostra a entrada anterior antes da nova.
+
+Se uma mensagem nova descartar a sugestão ao vivo durante seu registro
+no CRM, o painel continua indicando a espera pela sincronização.
+
+Quando uma mensagem nova invalida uma orientação manual criada a partir
+do histórico do CRM, o painel aguarda a atualização da última entrada
+antes de gerar outra orientação para esse contato.
+
+Quando mensagens têm o mesmo horário no WhatsApp, o Copiloto usa a hora
+em que cada uma foi registrada no CRM para ordenar o histórico.
+
+Depois de descartar uma sugestão ao vivo por chegar uma mensagem nova, o
+painel aguarda a atualização das mensagens do cliente no CRM. A espera
+continua ao trocar de conversa e voltar ao mesmo contato na mesma sessão.
+
+A primeira resposta do cliente invalida o rascunho gerado com a conversa
+aberta e ainda vazia, mesmo antes de sincronizar o histórico do CRM.
+
+Na 0.3.69, a proteção da sugestão ao vivo também vale para a conversa
+vinculada manualmente. Se chegar uma nova mensagem, o painel descarta
+a sugestão anterior ou impede sua cópia enquanto o CRM sincroniza.
+
+Na 0.3.68, se chegar uma mensagem no WhatsApp Web enquanto o Copiloto
+prepara uma sugestão ao vivo, o painel descarta a sugestão e aguarda
+o histórico do CRM mudar antes de preparar outra.
+
+Novidades da 0.3.67 (reconciliação de 23/12/2026 — o coração da 0.3.64
+portado por cima das correções da 0.3.65/0.3.66):
+- A leitura das mensagens visíveis reconhece a estrutura real do
+  WhatsApp Web, em que cada mensagem fica dentro de elementos que
+  também têm data-id. Antes, o filtro de mensagens descartava todas
+  elas na página real (só passava na estrutura simplificada dos
+  testes): o painel não via mensagem nenhuma nem a atividade da
+  conversa, e as proteções de rascunho ficavam sem base.
+- Sem contexto de nenhuma fonte (sem histórico sincronizado no CRM e
+  sem mensagens visíveis lidas), o painel NÃO gera orientação genérica:
+  avisa na tela e registra a tentativa como bloqueada, com a fonte
+  "indisponivel" — nunca mais como histórico do CRM.
+- O vínculo manual (Vincular conversa aberta) fica guardado na sessão
+  do navegador e sobrevive a recarregar o painel ou instalar a versão
+  nova, continuando válido só para o contato e o telefone vinculados.
+- Rascunho gerado das mensagens visíveis só é copiado se a conversa
+  relida for idêntica à da geração; se a conversa não puder ser relida,
+  a cópia é bloqueada e o painel pede uma nova orientação.
+- Permanecem as proteções da 0.3.65/0.3.66: cabeçalho conferido na
+  troca entre homônimos, orientação descartada quando chega mensagem
+  durante a geração e a conversa aberta e vazia como referência para
+  invalidar o rascunho na primeira resposta do cliente.
+
+Novidades da 0.3.66 (correções da homologação de 21/12/2026):
+- Conversa vinculada manualmente (botão Vincular conversa aberta) agora
+  alimenta a geração com as mensagens visíveis da conversa, mesmo quando
+  o telefone da conversa é diferente do telefone cadastrado no contato.
+  Antes, esse caminho caía em silêncio no roteiro de abertura genérico.
+- Toda orientação gerada (manual ou ao vivo) é registrada no CRM, com o
+  texto da sugestão, a fonte do contexto (histórico do CRM ou mensagens
+  visíveis da conversa) e a conversa de origem. Se o registro falhar, o
+  painel avisa na tela.
+- Se a conversa aberta não tiver nenhuma mensagem do cliente (ex.: a
+  conversa com você mesmo), o painel avisa "Conversa sem mensagem de
+  cliente" e não gera uma sugestão como se houvesse um cliente falando.
 
 1. Extraia o ZIP em uma pasta separada. Abra chrome://extensions no perfil
    que já usa o WhatsApp Web. Desative a versão anterior pelo interruptor.
 2. Ative o Modo do programador. Em Carregar sem compactação, selecione a
-   pasta copiloto-whatsapp que contém manifest.json.
+   pasta copiloto-whatsapp-homologacao que contém manifest.json.
 3. Recarregue o WhatsApp Web e abra o Copiloto pelo ícone C. Se o painel pedir,
    use a conta do consultor com o contato atribuído no CRM.
-4. Deixe marcadas as opções de seguir a conversa aberta e de sugestões ao vivo.
+4. A opção de seguir a conversa aberta já vem ligada e é o comportamento
+   padrão. Para testar só a seleção, deixe as sugestões ao vivo desmarcadas.
    Se o WhatsApp exibir só o nome e houver um único contato correspondente,
    confira o nome e clique em Confirmar contato e acompanhar.
-5. Se o nome estiver diferente, selecione manualmente o contato correto e use
-   Vincular conversa aberta ao contato selecionado para confirmar o atendimento.
+5. Se o nome estiver diferente, selecione manualmente o contato correto;
+   o vínculo manual (Vincular conversa aberta) é recurso de suporte e não
+   faz mais parte do fluxo principal.
 6. Abra outra conversa. O Copiloto deve retirar a sugestão anterior e, conforme
    a identificação disponível, selecionar o novo contato ou pedir confirmação.
+7. Recarregue ou feche a aba acompanhada. O painel deve limpar a conversa
+   e o rascunho. Após a recarga, deve identificar a conversa novamente.
 
 Para contatos salvos pelo nome, o Copiloto usa o botão de informações do
 WhatsApp para consultar o telefone e acompanha o cadastro enquanto a mesma
-conversa está selecionada. Se você abrir a ficha, pode fechá-la e continuar
+conversa está selecionada. Se o nome exibido no WhatsApp diferir do cadastro,
+o painel mostra os dois nomes. Se você abrir a ficha, pode fechá-la e continuar
 o atendimento. Em caso de divergência entre carteiras, confira a conta exibida
 no painel e a conta conectada na Universidade.
+
+Os cards da Muse podem ser testados no CRM Piloto durante a liberação
+temporária. Para verificar a troca de conversas na extensão, use dois
+contatos de teste da carteira com histórico já disponível no CRM.
 
 Um telefone verificável seleciona um único contato da carteira, incluindo
 celulares brasileiros cadastrados com ou sem o nono dígito. Se dois cadastros
@@ -27,10 +225,60 @@ coincidirem, selecione manualmente o contato correto.
 
 A confirmação feita pelo nome vale enquanto o painel reconhece a mesma
 conversa aberta, inclusive ao consultar o CRM e retornar à aba do WhatsApp.
+Clicar de novo na conversa já selecionada preserva a confirmação e o rascunho.
+Ao sair da área da conversa no CRM ou voltar à lista de contatos no celular,
+o painel retira a sugestão anterior. Abra o atendimento para voltar a acompanhá-lo.
 O Copiloto consulta o histórico já sincronizado no CRM,
 verifica atualizações periódicas e disponibiliza o rascunho para revisão e cópia.
+O contexto inclui as legendas já sincronizadas de imagens, vídeos e documentos.
+A chegada de uma legenda pode atualizar a sugestão da mesma conversa.
+Ao seguir a conversa aberta, o painel confere novamente o contato antes de
+gerar, mostrar ou copiar uma orientação.
+Durante a troca de conversa, o painel aguarda o histórico da conversa selecionada.
+Isso também vale quando duas pessoas aparecem com o mesmo nome no WhatsApp.
+Se a linha selecionada e o cabeçalho ainda mostram contatos diferentes, o painel
+aguarda a atualização mesmo quando nenhuma mensagem está visível.
+Ao trocar de conversa, o painel cancela a consulta ao histórico ou à sugestão
+ao vivo da conversa anterior e inicia a consulta da nova conversa.
+A leitura da nova seleção começa mesmo se a aba ainda estiver respondendo
+à leitura anterior. O painel descarta respostas atrasadas dessa leitura.
+Se uma orientação manual estiver em andamento, o botão Gerar orientação fica
+disponível para o novo contato assim que o painel identificar a conversa.
+Antes de exibir a sugestão ao vivo, o Copiloto confere o histórico novamente.
+Se chegar uma mensagem durante a geração, a resposta anterior fica oculta.
+A próxima atualização usa o histórico atual.
+Na orientação manual, se o histórico mudar durante a geração, o painel
+pede que você clique em Gerar orientação novamente.
+Ao atualizar a carteira, uma mudança de etapa ou retorno invalida a sugestão
+do atendimento selecionado e usa os dados novos na próxima orientação.
+Antes de copiar a sugestão ao vivo, o Copiloto confere se o histórico
+sincronizado ainda corresponde à resposta exibida.
+Na orientação manual, o Copiloto confere o histórico ao copiar a sugestão
+original. Se houver uma mensagem nova, gere a orientação novamente. Você
+pode revisar e editar o rascunho antes de copiar.
+A conversa aberta no WhatsApp também é observada: se chegar uma mensagem
+nova do cliente na mesma conversa depois que a orientação foi gerada, o
+rascunho é descartado na hora e a cópia fica bloqueada até gerar uma nova
+orientação, mesmo que a mensagem ainda não tenha sincronizado no CRM.
+Vale para a orientação manual e para a sugestão ao vivo.
+Enquanto o contato ainda não tem histórico sincronizado no CRM, a
+orientação usa as mensagens visíveis na conversa aberta. Se o cliente já
+escreveu um pedido completo, a sugestão responde ao pedido em vez de
+recomeçar com a apresentação genérica, e nunca exibe marcadores como
+[nome] ou [seu nome]: usa os nomes cadastrados ou omite o nome.
+As reações do WhatsApp e os eventos de controle da Zappy ficam fora do
+contexto da IA. A sugestão ao vivo é preservada quando só chega uma reação.
+O Copiloto confere se o contato continua na carteira antes de copiar um rascunho.
+Se a conversa vier sem histórico, a consulta também distingue um atendimento
+novo de um contato que saiu da carteira.
+
+As qualificações da Muse ficam disponíveis no CRM. O painel do WhatsApp
+aguarda a integração do histórico desse canal para oferecer sugestões.
 
 Se o resultado divergir, use Copiar diagnóstico da conversa e anote o aviso
 exibido no painel. Oculte dados pessoais em capturas.
 
-Para voltar, desative a 0.3.24, ative a versão anterior e recarregue a aba.
+Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
+a opção de seguir a conversa aberta.
+
+Para voltar, desative a 0.3.80, reative a 0.3.79 e recarregue a aba.
