@@ -305,6 +305,77 @@ function resetNameConfirmation(event){
   }
 }
 
+// Horário via data-pre-plain-text (0.3.83, F7): parser fail-closed sobre a
+// forma fechada [HH:MM, DD/MM/AAAA]. Qualquer desvio => null, sem estimativa.
+function parsePrePlainTime(value){
+  if(typeof value!=='string')return null;
+  const match=value.match(/^\[(\d{2}):(\d{2}), (\d{2})\/(\d{2})\/(\d{4})\] /);
+  if(!match)return null;
+  const [,hh,mm,dd,mo,yyyy]=match;
+  const hour=Number(hh),minute=Number(mm),day=Number(dd),month=Number(mo),year=Number(yyyy);
+  if(hour>23||minute>59||month<1||month>12||day<1||day>31)return null;
+  const probe=new Date(Date.UTC(year,month-1,day));
+  if(probe.getUTCFullYear()!==year||probe.getUTCMonth()!==month-1||probe.getUTCDate()!==day)return null;
+  return {time:hh+':'+mm,date:yyyy+'-'+mo+'-'+dd};
+}
+function prePlainShapeOf(value){
+  if(typeof value!=='string'||!value)return 'noBracket';
+  if(/^\[\d{2}:\d{2}, \d{2}\/\d{2}\/\d{4}\]/.test(value))return parsePrePlainTime(value)?'bracketTimeDate':'unparseable';
+  if(/^\[\d{2}:\d{2}[,\]]/.test(value))return 'bracketTimeOnly';
+  if(value.startsWith('['))return 'otherBracket';
+  return 'noBracket';
+}
+function copyableOf(node){
+  try{return node?.querySelector?.('.copyable-text')||null;}catch{return null;}
+}
+function prePlainOf(node){
+  const copyable=copyableOf(node);
+  if(!copyable)return {copyable:false,value:null};
+  let value=null;
+  try{value=copyable.getAttribute?.('data-pre-plain-text')||null;}catch{}
+  return {copyable:true,value};
+}
+function messageKindOf(node){
+  if(node.querySelector?.('video'))return 'video';
+  if(node.querySelector?.('audio, [data-testid="audio-play"]'))return 'audio';
+  if(node.querySelector?.('img'))return 'image';
+  if(node.querySelector?.('[data-testid="document-thumb"], [data-testid="doc-thumb"]'))return 'document';
+  return 'text';
+}
+// Censo de horário (0.3.83): só inteiros e formas fechadas — nunca a string
+// do atributo, nunca nome de remetente (só a classe same/different/empty).
+function computeTimeCensus(main,entries,chatLabel){
+  const census={units:entries.length,unitsWithCopyable:0,unitsWithPrePlain:0,
+    shapes:{bracketTimeDate:0,bracketTimeOnly:0,otherBracket:0,noBracket:0,unparseable:0},
+    timeParseOk:0,senderNameClasses:{same:0,different:0,empty:0},
+    monotonicWindows:0,monotonicOk:0,lastIncomingHasTime:0,
+    kindsWithPrePlain:{text:0,video:0,audio:0,image:0,document:0,other:0}};
+  const stamps=[];
+  let lastIncomingTime=false;
+  for(const entry of entries){
+    const {copyable,value}=prePlainOf(entry.node);
+    if(copyable)census.unitsWithCopyable++;
+    if(value){
+      census.unitsWithPrePlain++;
+      const shape=prePlainShapeOf(value);
+      census.shapes[shape]++;
+      const kind=messageKindOf(entry.node);
+      census.kindsWithPrePlain[['text','video','audio','image','document'].includes(kind)?kind:'other']++;
+      const senderMatch=value.match(/^\[[^\]]*\] ([\s\S]*?):\s*$/);
+      const sender=senderMatch?senderMatch[1].trim():'';
+      if(!sender)census.senderNameClasses.empty++;
+      else if(chatLabel&&sender===chatLabel)census.senderNameClasses.same++;
+      else census.senderNameClasses.different++;
+    }
+    const parsed=parsePrePlainTime(value);
+    if(parsed){census.timeParseOk++;stamps.push(parsed.date+'T'+parsed.time);}
+    if(entry.direction==='entrada')lastIncomingTime=Boolean(parsed);
+  }
+  census.lastIncomingHasTime=lastIncomingTime?1:0;
+  if(stamps.length){census.monotonicWindows=1;census.monotonicOk=stamps.every((s,i)=>i===0||s>=stamps[i-1])?1:0;}
+  return census;
+}
+
 function readChatDiagnostic(){
   const main=document.querySelector('#main');
   const header=main?.querySelector('header');
@@ -336,6 +407,7 @@ function readChatDiagnostic(){
     // of each direction signal per unit, plus whole-#main counts — a
     // failed retest now says which signals exist in the real tree.
     directionCensus:lastDirectionCensus||emptyDirectionCensus(),
+    ...(entries.length?{timeCensus:computeTimeCensus(main,entries,readActiveChat().label||null)}:{}),
     probeStatus,
     selectedRows:signals(document,'#pane-side [aria-selected="true"]'),
   };
@@ -993,6 +1065,7 @@ function readConversationActivity(){
 function readConversationMessages(limit=20){
   const messages=[];
   for(const {node,id,direction} of messageEntries()){
+    const time=parsePrePlainTime(prePlainOf(node).value);
     const parts=[...(node.querySelectorAll?.('span.selectable-text')||[])].map(part=>part.textContent||'');
     let body=parts.join('').trim();
     if(!body)body=(node.querySelector?.('[data-testid="msg-text"]')?.textContent||'').trim();
@@ -1002,7 +1075,7 @@ function readConversationMessages(limit=20){
     else if(node.querySelector?.('img'))kind='image';
     else if(node.querySelector?.('[data-testid="document-thumb"], [data-testid="doc-thumb"]'))kind='document';
     if(!body&&kind==='text')continue;
-    messages.push({id,direction,kind,body:body.slice(0,1000)});
+    messages.push({id,direction,kind,body:body.slice(0,1000),...(time?{time}:{})});
   }
   return messages.slice(-limit);
 }
