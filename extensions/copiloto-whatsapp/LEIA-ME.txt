@@ -1,5 +1,168 @@
 COPILOTO CRM | CASA BONITA
-Versão 0.3.80 para homologação no Chrome
+Versão 0.3.84 para homologação no Chrome
+
+Novidades da 0.3.84 (nome garantido na mensagem pronta, passo
+pós-descoberta, item novo no roteiro e frase da Troca no CRM web):
+- Nome de quem está logado GARANTIDO na mensagem pronta: se você ainda
+  não se apresentou na conversa e a mensagem gerada sair sem o seu
+  nome, o painel corrige a abertura antes de exibir, copiar ou gravar:
+  ela passa a abrir com "Olá! Sou <seu primeiro nome>, da Casa Bonita."
+  (forma neutra, sem artigo — é a forma que o painel impõe quando o
+  texto gerado não traz o nome; quando o texto já abre com o seu nome,
+  ele fica exatamente como veio). A linha da conta no topo do painel
+  agora mostra e-mail E nome completo: confira quem está logado. Se a
+  conta não tiver nome em nenhuma fonte, o painel avisa na mesma linha
+  ("Nome não informado na conta — a apresentação sairá sem nome"), a
+  mensagem sai sem nome pessoal (nenhum nome é inventado) e a geração
+  fica marcada no registro do CRM.
+- Passo pós-descoberta: depois que o cliente responde à descoberta, a
+  orientação passa a conduzir ao pedido do material conforme o caso —
+  o projeto, se for imóvel novo; uma foto do ambiente, se for troca de
+  produto — uma única pergunta por mensagem, sem pedir de novo o que
+  já foi pedido ou já chegou.
+- Roteiro do atendimento ganhou o item "Pedir projeto ou foto do
+  ambiente", por último, sempre presente: marca ✓ quando você pede o
+  projeto ou a foto — ou quando o cliente já enviou o material.
+- No CRM web, o banco de frases do composer ganhou o botão "Inserir
+  frase: troca de mostruário", com o texto aprovado da troca de
+  mostruário de janeiro. Como o do tour, o clique só coloca a frase no
+  campo de resposta para revisão — nada é enviado sozinho. (Esta parte
+  sobe junto do CRM web na publicação, não vai neste pacote.)
+
+Novidades da 0.3.83 (apresentação primeiro, copiar em todos os andares,
+roteiro vivo, combinados, retorno sobre a orientação e selo de espera):
+- Apresentação primeiro: se você ainda não se apresentou na conversa
+  escrita, a orientação cobra a apresentação como próximo passo nº 1 e a
+  mensagem pronta abre com "Olá! Sou o/a <seu nome>, da Casa Bonita.",
+  seguida da pergunta ou da resposta ao que o cliente pediu.
+- O botão "Copiar mensagem pronta" agora aparece junto de toda
+  orientação ao vivo — também nas conversas ainda não vinculadas ao CRM
+  (a cópia confere, na hora, se a conversa aberta continua a mesma).
+  Ao copiar, o painel confirma: "Copiado. Cole no WhatsApp e confira
+  antes de enviar."
+- Roteiro do atendimento: logo abaixo da orientação, um checklist marca
+  com ✓ o que já foi cumprido na conversa — Apresentação, Falar da loja
+  (12 anos e o showroom de 2.000 m²), Descoberta (projeto completo ou
+  peça específica) e, de 04 a 31/01/2027, a Troca de Mostruário. O que
+  falta entra como cobrança no próximo passo da orientação seguinte.
+- Bloco "O que já foi combinado": quando a conversa registra um retorno
+  combinado (pedido pelo cliente ou proposto por você), proposta já
+  enviada, cliente que vai consultar o cônjuge ou sinal de fechamento, o
+  bloco mostra o combinado com o trecho da conversa como prova.
+- Retorno sobre a orientação: abaixo da orientação, os botões "Segui" e
+  "Não se aplica" registram no CRM se a orientação serviu. Dá para
+  trocar de ideia — vale o último clique. Se o registro falhar, o painel
+  avisa na hora (nada some em silêncio).
+- Selo de espera: quando o WhatsApp expõe os horários das mensagens de
+  forma confiável, a barra de status mostra "esperando há Xh" (âmbar de
+  1h a 4h, vermelho a partir de 4h) enquanto o cliente aguarda resposta.
+- No CRM web (Piloto e Master), um passe de cor deixou uma cor de ação
+  só por tela: o verde da marca. Vermelho e âmbar ficam só como selo de
+  estado (atraso, alerta). O botão do Copiloto no topo do Piloto, que
+  era vermelho, agora é verde; no Master, o dourado decorativo saiu.
+
+Limites declarados desta versão (leia com atenção):
+- O roteiro e o bloco de combinados valem para a conversa ESCRITA
+  visível. O que foi falado só em áudio não entra nesta conferência:
+  uma apresentação feita só em áudio pode ser cobrada de novo, e um
+  combinado dito só em áudio não aparece no bloco.
+- O selo de espera só aparece quando o WhatsApp expõe os horários de
+  forma confiável naquela conversa. Se ele não aparecer, é o desenho
+  funcionando (sem horário confiável, nenhum número é inventado) — não
+  é defeito.
+- O retorno "Segui / Não se aplica" fica registrado no CRM, na mesma
+  linha da geração da orientação.
+- Diagnóstico da conversa: o botão "Copiar diagnóstico da conversa" do
+  rodapé agora inclui também o censo de horários (contagens anônimas,
+  sem texto nem nomes). No teste desta versão, copie o diagnóstico numa
+  conversa com espera longa e numa conversa recente e envie à equipe —
+  é essa medição que confirma o selo de espera nas conversas reais.
+
+Novidades da 0.3.82 (nome junto da orientação, contatos identificáveis,
+carteira que se atualiza, selo de fonte, atalhos no CRM):
+- O nome da cliente agora aparece junto da orientação, no cabeçalho do
+  cartão: é o nome do contato do CRM quando a conversa está vinculada e
+  o nome que o WhatsApp mostra quando ainda não há vínculo. Ao trocar
+  de conversa, o nome some na hora — nunca fica o nome da cliente
+  anterior ao lado da orientação nova.
+- Sob a orientação, um selo discreto diz a fonte dela: "Fonte da
+  orientação: histórico do CRM" ou "Fonte da orientação: conversa
+  aberta". É a mesma fonte que fica registrada no CRM para aquela
+  orientação. O selo não promete horário nenhum — ele some junto
+  quando a orientação é descartada.
+- A busca de contatos do painel agora aceita também os dígitos do
+  telefone (a partir de 3 dígitos), do jeito que o número aparece no
+  WhatsApp ou no cadastro. Na lista, cada contato mostra, além do
+  nome, a etapa no CRM e os 4 dígitos finais do telefone — duas
+  clientes com o mesmo nome deixam de ser indistinguíveis. Com um
+  contato selecionado, uma linha discreta mostra a etapa e o próximo
+  retorno combinado (ou "sem retorno combinado").
+- A carteira do painel se atualiza sozinha: ao reabrir/reexibir o
+  painel e quando a conversa aberta não tem contato correspondente,
+  o painel busca a carteira de novo (no máximo uma vez por minuto).
+  A atualização é silenciosa e protegida: se você estiver com uma
+  orientação na tela, ela nunca apaga a orientação, nunca troca o
+  contato selecionado e nunca mexe na sua busca — se a carteira nova
+  tirasse o contato selecionado da lista, ela simplesmente não é
+  aplicada. O botão "Atualizar contatos" continua como estava.
+- No rodapé do painel, o link "Abrir este contato no CRM" abre o CRM
+  já na conversa do contato selecionado ou vinculado (quando não há
+  contato nenhum, o link não aparece — fica só o "Abrir CRM").
+- No CRM web, o editor "Próximo passo" ganhou chips: Hoje, Amanhã,
+  +2 dias e Próxima semana preenchem a data, e Ligar para o cliente,
+  Retomar pelo WhatsApp, Enviar o orçamento e Enviar a proposta
+  preenchem o próximo passo. Os chips só preenchem os campos — nada
+  é gravado sem o seu clique em Salvar retorno, como antes.
+- No CRM web, acima do campo de resposta há "Frases prontas" com um
+  botão: "Inserir frase: tour virtual", com o texto exato que a loja
+  já usa para oferecer o tour. O clique só coloca a frase no campo
+  (acrescenta ao fim se você já tiver escrito algo) para você revisar
+  antes de enviar pelo botão Enviar de sempre — nada é enviado
+  sozinho.
+
+Novidades da 0.3.81 (painel reorganizado, temas e login que fica salvo):
+- A orientação agora é o primeiro conteúdo do painel: aparece no topo,
+  sem precisar rolar. A barra de status ficou fina e reúne a conta, o
+  selo de vínculo e a alternância de tema; busca de contato, diagnóstico
+  e atualizar contatos saíram da frente — a manutenção ficou no rodapé.
+- A orientação virou um cartão com seções — Situação, Próximo passo,
+  Mensagem pronta e Cuidado — separadas na exibição a partir dos
+  marcadores que o texto gerado já trazia. O conteúdo e as regras de
+  geração não mudaram: mudou só como a orientação é mostrada.
+- Selo de vínculo na barra de status: verde "Vinculada" quando a
+  conversa está vinculada a um contato; âmbar "Provisória" quando a
+  orientação é só das mensagens visíveis. Sem um estado confiável,
+  nenhum selo aparece — nunca se exibe um vínculo que não foi provado.
+- A faixa de vínculo ficou recolhível: recolhida, mostra um resumo
+  compacto com o nome do contato; abre sozinha quando aparece um
+  contato para confirmar. A pergunta manual também começa recolhida,
+  abaixo da orientação.
+- Temas claro e escuro: o claro é o padrão e a alternância fica na
+  barra de status. A escolha fica salva — há uma preferência geral e
+  uma por usuária, e a da usuária logada é a que vale ao abrir. Os
+  dois temas foram desenhados com tokens próprios e contraste
+  conferido nos dois fundos; não é inversão de cor por cima do claro.
+- O lugar do selo de espera ("esperando há Xh") já está reservado na
+  barra de status, mas nesta versão ele NÃO aparece em conversa
+  nenhuma: o selo chega na 0.3.82, quando o Copiloto passar a ler o
+  horário das mensagens. A ausência do selo é o comportamento correto
+  da 0.3.81.
+- Login do painel que fica salvo: o "Manter conectado" não se perde
+  mais por uma falha passageira. Antes, um erro 401 ou uma falha de
+  rede ao restaurar a sessão apagava o login lembrado — era por isso
+  que nem o e-mail voltava. Agora o lembrado só é removido ao clicar
+  em Sair, num login novo com a caixa desmarcada ou numa revogação de
+  verdade da sessão; erro de rede e erro de servidor nunca apagam. O
+  e-mail fica pré-preenchido mesmo sem o lembrado, e só os tokens da
+  sessão são guardados — a senha nunca é gravada.
+- Login da plataforma web (Universidade Casa Bonita): a sessão não
+  cai mais por uma cópia velha guardada no navegador, o token é
+  renovado sozinho e, depois de entrar, a plataforma navega de
+  verdade para a página do seu papel. É essa navegação que faz o
+  Chrome oferecer salvar a senha e, na próxima visita, preencher
+  e-mail e senha para a pessoa só clicar em Entrar. A caixa "Manter
+  conectado" continua decidindo onde o token fica guardado; ela nunca
+  gravou senha.
 
 Novidades da 0.3.80 (orientação automática ao abrir a conversa):
 - Ao abrir uma conversa no WhatsApp Web, o Copiloto agora lê sozinho as
@@ -281,4 +444,4 @@ exibido no painel. Oculte dados pessoais em capturas.
 Ao validar apenas a troca de conversa, pause as sugestões ao vivo e mantenha
 a opção de seguir a conversa aberta.
 
-Para voltar, desative a 0.3.80, reative a 0.3.79 e recarregue a aba.
+Para voltar, desative a 0.3.84, reative a 0.3.83 e recarregue a aba.

@@ -389,6 +389,8 @@
     }
     .return-editor{flex:1 0 100%;min-width:0}
     .return-editor input{width:100%;min-width:0}
+    .return-chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
+    .composer-phrases{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
     #return-task-controls{flex:1 0 100%}
 
 .messages{background:#F7F5EF;border-radius:12px}
@@ -495,9 +497,10 @@
     .today-queue-panel>h2{font-size:1.37rem;letter-spacing:-.02em}
     .crm-overview>section{margin-bottom:16px}
     .kpi-card{border-radius:16px;padding:16px;box-shadow:var(--cb-shadow)}
-    /* Botão do Copiloto no topo: a pílula vermelha do desenho aprovado */
-    #copilot-top{background:var(--cb-red);border-color:var(--cb-red);color:#FFFFFF;border-radius:999px;padding:9px 17px;font-weight:700}
-    #copilot-top:hover,#copilot-top:focus-visible{background:#8F1A21;border-color:#8F1A21;color:#FFFFFF}
+    /* Botão do Copiloto no topo: verde da marca — passe de cor da 0.3.83
+       (uma cor de ação só por tela; vermelho fica só como selo de estado) */
+    #copilot-top{background:var(--brand);border-color:var(--brand);color:#FFFFFF;border-radius:999px;padding:9px 17px;font-weight:700}
+    #copilot-top:hover,#copilot-top:focus-visible{background:var(--brand);border-color:var(--brand);color:#FFFFFF;text-decoration:underline}
     /* Seu dia: saudação maior, progresso e faixa da regra */
     #day-start .day-start-head h2{font-size:1.8rem;font-weight:750;letter-spacing:-.025em}
     #day-progress-label{font-size:1.07rem;color:#273328;font-weight:700}
@@ -541,8 +544,8 @@
     .day-badge{background:#F2F2F4;color:#273328;border:1px solid #E1E1E6}
     .day-badge.is-soft{background:var(--cb-green-bg);color:var(--cb-green);border-color:#CDE8D6}
     /* Frase/dica do dia: junto da saudação, dentro do bloco do topo */
-    #daily-phrase{background:linear-gradient(125deg,#FFFFFF 0%,#FBF6E9 100%);border:1px solid #E7DCC0;border-left:6px solid var(--cb-red);border-radius:12px;padding:14px 18px;margin:14px 0 2px;box-shadow:0 8px 20px rgba(176,32,40,.06)}
-    #daily-phrase h2{font-size:.88rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--cb-red);margin:0}
+    #daily-phrase{background:linear-gradient(125deg,#FFFFFF 0%,#F7F5EF 100%);border:1px solid #D8E0D2;border-left:6px solid var(--brand);border-radius:12px;padding:14px 18px;margin:14px 0 2px;box-shadow:0 8px 20px rgba(32,42,34,.06)}
+    #daily-phrase h2{font-size:.88rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--brand);margin:0}
     #daily-phrase h2::before{content:"\201C";font-size:1.69rem;line-height:0;vertical-align:-6px;margin-right:7px;letter-spacing:0}
     .daily-phrase-text{font-size:1.37rem;line-height:1.45;font-weight:650;color:var(--cb-ink);letter-spacing:-.01em;margin:7px 0 0}
     /* Metas da consultora: cada meta vira uma linha suave */
@@ -567,7 +570,7 @@
     /* Agenda: hoje em vermelho suave, células com mais respiro */
     .calendar-grid{gap:6px}
     .calendar-grid button{border-radius:11px;min-height:56px;padding:6px 4px}
-    .calendar-grid button[aria-current="date"]{background:var(--cb-red-bg);border-color:var(--cb-red);color:var(--cb-red)}
+    .calendar-grid button[aria-current="date"]{background:#E6EEDC;border-color:var(--brand);color:var(--brand)}
     /* Lista de conversas: etapa como selo */
     .layout .lead-stage{display:inline-flex;flex-wrap:wrap;align-items:center;gap:1px 6px;max-width:100%;background:#EDF1EA;color:#486247;border-radius:99px;padding:1px 8px;font-weight:650}
     .layout .lead-stage .crm-muse-test{white-space:nowrap}
@@ -803,8 +806,20 @@
           <div id="return-editor" class="field return-editor" hidden>
             <label for="next-contact-on">Data do próximo retorno</label>
             <input id="next-contact-on" type="date">
+            <div id="return-date-chips" class="return-chips" role="group" aria-label="Datas rápidas de retorno">
+              <button id="return-chip-today" type="button" class="workspace-button">Hoje</button>
+              <button id="return-chip-tomorrow" type="button" class="workspace-button">Amanhã</button>
+              <button id="return-chip-plus2" type="button" class="workspace-button">+2 dias</button>
+              <button id="return-chip-week" type="button" class="workspace-button">Próxima semana</button>
+            </div>
             <label for="next-contact-action">Próximo passo combinado</label>
             <input id="next-contact-action" type="text" maxlength="300" placeholder="Ex.: Revisar a proposta por telefone">
+            <div id="return-action-chips" class="return-chips" role="group" aria-label="Ações rápidas de retorno">
+              <button id="return-action-ligar" type="button" class="workspace-button">Ligar para o cliente</button>
+              <button id="return-action-whatsapp" type="button" class="workspace-button">Retomar pelo WhatsApp</button>
+              <button id="return-action-orcamento" type="button" class="workspace-button">Enviar o orçamento</button>
+              <button id="return-action-proposta" type="button" class="workspace-button">Enviar a proposta</button>
+            </div>
             <button id="save-next-contact" type="button" class="panel-button">Salvar retorno</button>
             <small>Para remover o compromisso, limpe os dois campos e salve.</small>
             <button id="cancel-return-editor" type="button" class="workspace-button">Cancelar</button>
@@ -813,6 +828,11 @@
           <div id="return-task-controls" hidden><div id="return-task-buttons"></div><p id="return-task-status" role="status"></p></div>
         </section>
         <section id="send-panel" class="composer" hidden aria-label="Enviar resposta pelo CRM">
+          <div id="composer-phrases" class="composer-phrases">
+            <span class="small-note">Frases prontas</span>
+            <button id="phrase-tour" type="button" class="workspace-button">Inserir frase: tour virtual</button>
+            <button id="phrase-troca" type="button" class="workspace-button">Inserir frase: troca de mostruário</button>
+          </div>
           <label for="send-content" class="small-note" style="display:block;margin-bottom:6px">Responder ao contato selecionado</label>
           <textarea id="send-content" maxlength="4000" placeholder="Digite a resposta ao cliente..."></textarea>
           <button type="button" id="send-button">Enviar</button>
@@ -1251,11 +1271,11 @@
   <script src="/assets/crm-mobile.js?v=1"></script>
 <script>
 const SBURL='https://mjtphztvjnfjlhtxtwjz.supabase.co', KEY='sb_publishable_tu2xBCVGLQyPyddMT-poMQ_BFRx2nmx';
-const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).setItem(k,v)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
+const storage={getItem(k){try{return(localStorage.getItem('cb_keep_login_v1')==='false'?sessionStorage:localStorage).getItem(k)}catch{return null}},setItem(k,v){try{const keep=localStorage.getItem('cb_keep_login_v1')!=='false';(keep?localStorage:sessionStorage).setItem(k,v);(keep?sessionStorage:localStorage).removeItem(k)}catch{}},removeItem(k){localStorage.removeItem(k);sessionStorage.removeItem(k)}};
 const supervisionId=/[?&]supervisao=([^&]*)/.exec(window.location?.search||'')?.[1]??null;
 const demoMode=/[?&]visao=demonstracao(?:&|$)/.test(window.location?.search||'');
 const isSupervision=supervisionId!==null||demoMode;
-const sb=supabase.createClient(SBURL,KEY,{auth:{persistSession:true,storage}});
+const sb=supabase.createClient(SBURL,KEY,{auth:{persistSession:true,autoRefreshToken:true,storage}});
 const REFRESH_MS=15000;
 const STAGE_LABELS={
   novo:'Novo lead',
@@ -3428,6 +3448,10 @@ function prepareComposer(lead){
   }
   el('send-panel').hidden=!sendingEnabled||lead.source==='muse';
 }
+const COMPOSER_PHRASES={
+  tour:'Enquanto isso, você pode fazer um tour ao vivo pelo nosso showroom 🏠: https://lojacasabonitamoveis.com.br/tour-loja\nNo primeiro acesso ele pede um código e eu te encaminho aqui — expira em 24h ⏳',
+  troca:'No mês de janeiro acontece nossa troca de mostruário: produtos com até 50% de desconto a pronta entrega. São peças limitadas do nosso estoque, do showroom e do depósito, não sendo válidas para pedidos.',
+};
 const RETURN_TEMPLATE_ACTIONS={
   ligar:'te ligar',
   whatsapp:'te chamar no WhatsApp',
@@ -3452,6 +3476,22 @@ el('use-return-template').addEventListener('click',()=>{
   draft.value='Posso '+action+' dia '+date.split('-').reverse().join('/')+'?';
   draft.focus();
   status.textContent='Proposta no campo de resposta. Revise antes de enviar.';
+});
+el('phrase-tour').addEventListener('click',()=>{
+  if(!selected||composerLeadId!==selected||!sendingEnabled||isMuseSelection())return;
+  if(el('send-panel').hidden)return;
+  const draft=el('send-content');
+  draft.value=draft.value?draft.value+'\n'+COMPOSER_PHRASES.tour:COMPOSER_PHRASES.tour;
+  draft.focus();
+  el('send-status').textContent='Frase inserida no campo de resposta. Revise antes de enviar.';
+});
+el('phrase-troca').addEventListener('click',()=>{
+  if(!selected||composerLeadId!==selected||!sendingEnabled||isMuseSelection())return;
+  if(el('send-panel').hidden)return;
+  const draft=el('send-content');
+  draft.value=draft.value?draft.value+'\n'+COMPOSER_PHRASES.troca:COMPOSER_PHRASES.troca;
+  draft.focus();
+  el('send-status').textContent='Frase inserida no campo de resposta. Revise antes de enviar.';
 });
 async function sendMessage(){
   if(isSupervision)return;
@@ -4874,6 +4914,20 @@ el('save-attack-position').addEventListener('click',()=>{
   }
   return updateLeadFields({attack_position:position});
 });
+function returnDatePlus(days){
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const base=new Date(today+'T00:00:00Z');
+  base.setUTCDate(base.getUTCDate()+days);
+  return base.toISOString().slice(0,10);
+}
+el('return-chip-today').addEventListener('click',()=>{el('next-contact-on').value=returnDatePlus(0);});
+el('return-chip-tomorrow').addEventListener('click',()=>{el('next-contact-on').value=returnDatePlus(1);});
+el('return-chip-plus2').addEventListener('click',()=>{el('next-contact-on').value=returnDatePlus(2);});
+el('return-chip-week').addEventListener('click',()=>{el('next-contact-on').value=returnDatePlus(7);});
+el('return-action-ligar').addEventListener('click',()=>{el('next-contact-action').value='Ligar para o cliente';});
+el('return-action-whatsapp').addEventListener('click',()=>{el('next-contact-action').value='Retomar pelo WhatsApp';});
+el('return-action-orcamento').addEventListener('click',()=>{el('next-contact-action').value='Enviar o orçamento';});
+el('return-action-proposta').addEventListener('click',()=>{el('next-contact-action').value='Enviar a proposta';});
 el('save-next-contact').addEventListener('click',()=>{
   const date=el('next-contact-on').value;
   const action=el('next-contact-action').value.trim();

@@ -25,12 +25,15 @@ let session=null, contacts=[], generation=0, manualRequest=null, manualSuggestio
 let draftActivity=null, liveActivity=null, attendantName='';
 const sessionKey='okadaCopilotSession';
 const rememberedSessionKey='okadaCopilotRememberedSession';
+const lastEmailKey='okadaCopilotLastEmail';
+const themeKey='okadaCopilotTheme';
+const themeUserKey=userId=>themeKey+':'+userId;
 const commercialHistoryFilter='not.in.(protocol,reaction,unknown)';
 const manualHistoryLimit=10;
 // A Muse ainda não sincroniza o histórico do canal com o Copiloto do WhatsApp.
 const copilotSourceFilter='neq.muse';
 
-async function request(path,{body,accessToken,signal,headers:extraHeaders}={}){
+async function request(path,{body,accessToken,signal,headers:extraHeaders,method}={}){
   const active=session;
   if(accessToken&&active?.accessToken===accessToken&&active.expiresAt&&active.expiresAt<=Date.now()+30000){
     const renewed=await getStoredSession(active.userId);
@@ -43,7 +46,7 @@ async function request(path,{body,accessToken,signal,headers:extraHeaders}={}){
   if(accessToken)headers.Authorization='Bearer '+accessToken;
   if(body!==undefined)headers['Content-Type']='application/json';
   const response=await fetch(supabaseUrl+path,{
-    method:body===undefined?'GET':'POST',
+    method:method||(body===undefined?'GET':'POST'),
     headers,
     body:body===undefined?undefined:JSON.stringify(body),
     cache:'no-store',
@@ -68,7 +71,11 @@ function clearResult(){
   $('generate').disabled=!session||!$('contact').value;
 }
 
-function endSession(){
+// Encerrar a sessão NÃO apaga o registro lembrado: ele só some no logout
+// explícito (forget:true), num login novo com a caixa desmarcada ou numa
+// revogação inequívoca do refresh token. Uma falha transitória — rede,
+// 5xx, 401 de consulta comum — nunca pode destruir o "manter conectado".
+function endSession({forget=false}={}){
   session=null;contacts=[];
   historyAwaitingSync.clear();
   manualChatLink=null;
@@ -76,13 +83,17 @@ function endSession(){
   followRequest++;
   $('panel-account').textContent='';
   $('panel-account').hidden=true;
-  void navigator.locks.request(rememberedSessionKey,()=>Promise.all([
-    chrome.storage.session.remove(sessionKey),chrome.storage.local.remove(rememberedSessionKey)
-  ])).catch(()=>{});
+  void navigator.locks.request(rememberedSessionKey,async()=>{
+    await chrome.storage.session.remove(sessionKey).catch(()=>{});
+    if(forget)await chrome.storage.local.remove(rememberedSessionKey).catch(()=>{});
+  }).catch(()=>{});
   $('login').hidden=false;
   $('workspace').hidden=true;
   $('contact').replaceChildren(new Option('Selecione um contato',''));
   $('search').value='';$('question').value='';
+  adviceClientName='';
+  renderAdviceClientName();
+  renderContactContext();
   clearNameConfirmation();
   clearResult();
   resetLive();
@@ -98,13 +109,43 @@ function showWhatsAppName(chat,contact){
   note.hidden=!text;
 }
 
+const stageLabels={novo:'Novo lead',em_atendimento:'Em atendimento',levantamento:'Levantamento de necessidades',orcamento_a_elaborar:'Orçamento a elaborar',proposta:'Orçamento enviado',followup:'Follow-up',negociacao:'Em negociação',ganho:'Venda concluída',perdido:'Venda perdida'};
+const stageLabelOf=stage=>stageLabels[stage]||'Novo contato';
+function contactSearchKey(value){
+  return String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+}
+function contactMatchesSearch(contact, term, digits){
+  if(contactSearchKey(contact.display_name||'Cliente').includes(term)) return true;
+  if(digits.length>=3){
+    const raw=String(contact.phone||'').replace(/\D/g,'');
+    return raw.includes(digits)||contactPhoneKey(contact.phone).includes(digits);
+  }
+  return false;
+}
+function contactOptionLabel(contact){
+  const name=contact.display_name||'Cliente';
+  const tail=String(contact.phone||'').replace(/\D/g,'').slice(-4);
+  return name+' · '+stageLabelOf(contact.stage)+(tail?' · final '+tail:'');
+}
+function renderContactContext(){
+  const contact=contacts.find(entry=>entry.id===$('contact').value);
+  const note=$('contact-context');
+  if(!contact){note.textContent='';note.hidden=true;return;}
+  const parts=[stageLabelOf(contact.stage)];
+  if(contact.next_contact_on){
+    const date=String(contact.next_contact_on).split('-').reverse().join('/');
+    parts.push('retorno '+date+(contact.next_contact_action?' — '+String(contact.next_contact_action).slice(0,120):''));
+  } else parts.push('sem retorno combinado');
+  note.textContent=parts.join(' · ');
+  note.hidden=false;
+}
 function filterContacts(){
   const selected=$('contact').value;
-  const key=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
-  const term=key($('search').value);
-  const matches=contacts.filter(contact=>key(contact.display_name||'Cliente').includes(term));
+  const term=contactSearchKey($('search').value);
+  const digits=$('search').value.replace(/\D/g,'');
+  const matches=contacts.filter(contact=>contactMatchesSearch(contact,term,digits));
   $('contact').replaceChildren(new Option('Selecione um contato',''),
-    ...matches.map(contact=>new Option(contact.display_name||'Cliente',contact.id)));
+    ...matches.map(contact=>new Option(contactOptionLabel(contact),contact.id)));
   $('contact').value=matches.some(contact=>contact.id===selected)?selected:'';
   if($('contact').value!==selected){
     showWhatsAppName();
@@ -112,6 +153,7 @@ function filterContacts(){
     clearResult();
     resetLive();
   }
+  renderContactContext();
 }
 
 function redact(value){
@@ -163,6 +205,35 @@ function sanitizePlaceholders(text,{contactName='',attendantName=''}={}){
     .trim();
 }
 
+function ensureAttendantPresentation(advice,{messages,attendantName}={}){
+  if(typeof advice!=='string'||!advice)return {advice:advice||'',nameMissing:false};
+  const devida=!consultantPresented(messages)&&contextHasIncoming(messages);
+  if(!devida)return {advice,nameMissing:false};
+  const first=firstNameOf(attendantName);
+  if(!first)return {advice,nameMissing:true};
+  const match=advice.match(/Mensagem para WhatsApp:\s*([\s\S]*?)(?=\n\s*Cuidado:|$)/i);
+  if(!match)return {advice,nameMissing:false};
+  const draft=match[1].trim();
+  if(!draft)return {advice,nameMissing:false};
+  const openingSource=draft.replace(/^\s*(?:olá|ola|oi|bom dia|boa tarde|boa noite)\s*[!,.]?\s*/i,'');
+  const openingMatch=openingSource.match(/^[^.!?]+[.!?]?/);
+  const opening=openingMatch?openingMatch[0]:openingSource.slice(0,120);
+  const normOpening=copilotNormalize(opening);
+  const firstNorm=copilotNormalize(first);
+  const nameRe=new RegExp('\\b'+firstNorm.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b');
+  if(nameRe.test(normOpening)&&(presentationPattern.test(normOpening)||/\b(?:sou|aqui e|meu nome e|fala)\b/.test(normOpening)))
+    return {advice,nameMissing:false};
+  let rest=draft.replace(/^\s*(?:olá|ola|oi|bom dia|boa tarde|boa noite)\s*[!,.]?\s*/i,'');
+  rest=rest.replace(/^(?:sou|aqui é|aqui e|meu nome é|meu nome e|fala)\s+(?:(?:o|a)\s+)?(?:consultor(?:a)?\s+)?(?:da\s+)?casa bonita(?:\s+móveis)?\b\s*/i,'');
+  while(/^[,.;:]\s*/.test(rest))rest=rest.replace(/^[,.;:]\s*/,'');
+  rest=rest.trim();
+  if(rest)rest=rest.replace(/\p{L}/u,ch=>ch.toUpperCase());
+  const novo='Olá! Sou '+first+', da Casa Bonita.'+(rest?' '+rest:'');
+  const start=match.index+match[0].length-match[1].length;
+  const novoAdvice=advice.slice(0,start)+novo+advice.slice(start+match[1].length);
+  return {advice:novoAdvice,nameMissing:false};
+}
+
 const noClientMessageWarning='Conversa sem mensagem de cliente: todas as mensagens desta conversa são suas (ex.: a conversa com você mesmo). Abra a conversa que chegou do cliente para gerar a orientação.';
 
 function contextHasIncoming(messages){
@@ -183,10 +254,193 @@ function assessGenerationContext(messages){
   return {blocked:false,reason:null};
 }
 
+// Normalização portada de crmCopilotNormalize (assets/crm-checklist.js:20-22):
+// NFD, sem marcas, minúsculas. Uma só função para F1/F3/F6 (0.3.83).
+function copilotNormalize(value){
+  return String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+}
+function copilotTodaySP(){
+  return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());
+}
+// Apresentação já feita? Porto do item `apresentacao` de
+// assets/crm-checklist.js:9, ampliado para a forma da regra do Bruno
+// ("Sou o Thiago, da Casa Bonita"). Só falas de SAÍDA em texto contam.
+const presentationPattern=/\b(?:meu nome e|eu sou|sou (?:o|a) [\p{L}][\p{L}'-]*|aqui e (?:o|a) [\p{L}][\p{L}'-]*|aqui e (?:o|a)\b|fala (?:o|a) [\p{L}][\p{L}'-]* da casa bonita|sou (?:o|a) [\p{L}][\p{L}'-]* da casa bonita)\b/u;
+function consultantPresented(messages){
+  return (messages||[]).some(message=>message?.direction==='saida'&&message?.kind==='text'
+    &&presentationPattern.test(copilotNormalize(message.body)));
+}
+// Roteiro obrigatório (0.3.83): patterns portados de assets/crm-checklist.js
+// e do seed de crm_copilot_arguments (migration 20261216090000). A extensão
+// é autocontida e não lê assets/ nem as tabelas — cópia consciente.
+const trocaStartsOn='2027-01-04';
+const trocaEndsOn='2027-01-31';
+function outgoingTexts(messages){
+  return (messages||[]).filter(message=>message?.direction==='saida'&&message?.kind==='text')
+    .map(message=>copilotNormalize(message.body));
+}
+const discoveryPatterns=[
+  /\bprojeto completo\b/,/\bprojeto inteiro\b/,/\bambiente completo\b/,
+  /\bpeca (?:especifica|unica)\b/,/\bitem (?:especifico|unico)\b/,
+  /\bprojeto ou (?:uma )?peca\b/,/\bprojeto ou item\b/,
+  /\bmobilar (?:a casa|o ambiente) (?:toda|todo)\b/,
+];
+// Porto ampliado do tópico projeto_ou_foto de assets/crm-checklist.js:10.
+const materialRequestPattern=/\b(?:enviar|envie|envia|mandar|manda|mande|compartilhar|compartilhe)\s+(?:(?:uma|a|o|as|os|seu)\s+)?(?:fotos?|projeto|planta)\b/;
+const materialReceivedPatterns=[
+  /\bja (?:te )?(?:enviei|mandei|passei|encaminhei)\b[^.]{0,40}\b(?:foto|projeto|planta)\b/,
+  /\bsegue (?:a |o )?(?:foto|projeto|planta)\b/,
+];
+function materialReceived(messages){
+  return (messages||[]).some(message=>message?.direction==='entrada'&&(
+    message?.kind==='image'||
+    (message?.kind==='text'&&materialReceivedPatterns.some(pattern=>pattern.test(copilotNormalize(message.body))))));
+}
+function discoveryExchange(messages){
+  const list=Array.isArray(messages)?messages:[];
+  let questionIndex=-1;
+  list.forEach((message,index)=>{
+    if(questionIndex<0&&message?.direction==='saida'&&message?.kind==='text'
+      &&discoveryPatterns.some(pattern=>pattern.test(copilotNormalize(message.body))))questionIndex=index;
+  });
+  // messages vem em ordem cronológica reversa (mais recente primeiro):
+  // respondida se a entrada de texto mais recente precede a pergunta no array.
+  if(questionIndex<0)return {asked:false,responded:false};
+  const latestIncomingIndex=list.findIndex(message=>message?.direction==='entrada'&&message?.kind==='text');
+  return {asked:true,responded:latestIncomingIndex>=0&&latestIncomingIndex<questionIndex};
+}
+function discoveryCase(messages){
+  const texts=(messages||[]).filter(message=>message?.direction==='entrada'&&message?.kind==='text')
+    .map(message=>copilotNormalize(message.body));
+  const anyText=pattern=>texts.some(text=>pattern.test(text));
+  if(anyText(/\b(?:imovel novo|casa nova|apartamento novo|obra|construindo|construcao|projeto completo|projeto inteiro|projeto novo|ambiente completo|mobilar (?:a casa|o apartamento|o imovel)|casa toda|apartamento todo|do zero)\b/))return 'imovel';
+  if(anyText(/\b(?:troca|trocar|substituir|renovar|peca (?:especifica|unica)|item (?:especifico|unico)|so (?:um|uma|o|a) (?:sofa|mesa|poltrona|cadeira|estofado|aparador|rack|buffet))\b/)
+    ||anyText(/\b(?:sofa|mesa|poltrona|cadeira|estofado|aparador)\b/))return 'troca';
+  return null;
+}
+function evaluateRoteiro(messages){
+  const texts=outgoingTexts(messages);
+  const any=pattern=>texts.some(text=>pattern.test(text));
+  const items=[
+    {key:'apresentacao',label:'Apresentação',done:consultantPresented(messages)},
+    {key:'loja',label:'Falar da loja',done:any(/\b12 anos\b/)&&any(/\bshowroom\b/)&&any(/\b(?:2\.000|2000) m\b/)},
+  ];
+  const today=copilotTodaySP();
+  if(today>=trocaStartsOn&&today<=trocaEndsOn)
+    items.push({key:'troca',label:'Troca de Mostruário',done:any(/\btroca de mostruario\b/)||any(/\bmostruario\b/)});
+  items.push({key:'descoberta',label:'Descoberta',done:discoveryPatterns.some(pattern=>any(pattern))});
+  items.push({key:'projeto_ou_foto',label:'Pedir projeto ou foto do ambiente',done:any(materialRequestPattern)||materialReceived(messages)});
+  return items;
+}
+function roteiroBriefingLine(messages){
+  const items=evaluateRoteiro(messages);
+  if(items.every(item=>item.done))
+    return 'Roteiro obrigatório até aqui: todos os itens cumpridos. Avance para o fechamento do próximo passo combinado.';
+  const parts=items.map(item=>item.label+(item.done?' ✓':' — falta')).join(' · ');
+  return 'Roteiro obrigatório até aqui: '+parts+'. O próximo passo cobra o primeiro item que falta, sem repetir o que já foi cumprido.';
+}
+// Sinais de combinados (0.3.83): porta de crmCopilotDetectSignals
+// (assets/crm-checklist.js:122-157), sem alteração de patterns.
+function detectCombinedSignals(messages){
+  const rows=(messages||[])
+    .filter(message=>message&&(message.kind==='text'||!message.kind)
+      &&typeof (message.body||message.content)==='string'&&(message.body||message.content).trim())
+    .map(message=>({
+      id:message.id||null,direction:message.direction,
+      text:String(message.body||message.content),
+      norm:copilotNormalize(message.body||message.content),
+    }));
+  const signals=[];
+  const datePattern=/\b(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])(?:[/.-]\d{2,4})?\b|\b(?:amanha|segunda-feira|terca-feira|quarta-feira|quinta-feira|sexta-feira|sabado|domingo)\b/;
+  const weekdayPattern=/\b(?:segunda|terca|quarta|quinta|sexta)\b(?=\s*(?:[.!?,;](?:\s|$)|$)|\s+(?:a tarde|a noite|de manha|as \d))/;
+  const hasReturnDate=body=>datePattern.test(body)||weekdayPattern.test(body);
+  const actionPattern=/\b(?:retorno|retornar|volto a falar|te ligo|ligar|te envio|envio a proposta|enviar o orcamento|agendar|revisar a proposta)\b/;
+  const reversed=rows.slice().reverse();
+  const requested=reversed.find(row=>row.direction==='entrada'&&hasReturnDate(row.norm)
+    &&/\b(?:pode me ligar|pode me retornar|pode me chamar|pode me mandar (?:o orcamento|a proposta)|pode me enviar (?:o orcamento|a proposta))\b/.test(row.norm));
+  const proposed=reversed.find(row=>row.direction==='saida'&&hasReturnDate(row.norm)&&actionPattern.test(row.norm));
+  if(requested)signals.push({kind:'retorno',source:'cliente',messageId:requested.id,excerpt:requested.text.trim().slice(0,280)});
+  else if(proposed)signals.push({kind:'retorno',source:'consultor',messageId:proposed.id,excerpt:proposed.text.trim().slice(0,280)});
+  const stagePatterns=[
+    ['proposta_enviada',/\b(?:segue (?:a|o) (?:proposta|orcamento)|enviei (?:a|o) (?:proposta|orcamento)|proposta (?:anexa|enviada)|orcamento (?:anexo|enviado))\b/,'saida'],
+    ['aguardando_conjuge',/\b(?:falar com (?:meu|minha) (?:marido|esposa|mulher|esposo)|(?:marido|esposa) (?:precisa|quer|vai) (?:ver|olhar|aprovar))\b/,'entrada'],
+    ['fechamento',/\b(?:vamos fechar|pode fechar|quero fechar|pode reservar)\b/,'entrada'],
+  ];
+  for(const [signal,pattern,direction] of stagePatterns){
+    const hit=reversed.find(row=>row.direction===direction&&pattern.test(row.norm));
+    if(hit)signals.push({kind:'etapa',signal,messageId:hit.id,excerpt:hit.text.trim().slice(0,280)});
+  }
+  return signals;
+}
+const combinedSignalLabels={
+  'retorno:cliente':'Retorno pedido pelo cliente',
+  'retorno:consultor':'Retorno combinado',
+  'etapa:proposta_enviada':'Proposta/orçamento já enviado',
+  'etapa:aguardando_conjuge':'Cliente vai consultar o cônjuge',
+  'etapa:fechamento':'Cliente sinalizou fechamento',
+};
+let lastLiveMessages=null;
+function renderLiveExtras(){
+  const messages=lastLiveMessages;
+  const roteiroSection=$('roteiro-checklist');
+  const combinadosSection=$('combinados');
+  if(!Array.isArray(messages)){
+    roteiroSection.hidden=true;combinadosSection.hidden=true;return;
+  }
+  for(const item of evaluateRoteiro(messages)){
+    const row=$('roteiro-item-'+item.key);
+    row.hidden=false;
+    row.dataset.state=item.done?'done':'pending';
+    row.dataset.key=item.key;
+    $('roteiro-mark-'+item.key).textContent=item.done?'✓':'○';
+  }
+  for(const key of ['apresentacao','loja','troca','descoberta','projeto_ou_foto']){
+    if(!evaluateRoteiro(messages).some(item=>item.key===key))$('roteiro-item-'+key).hidden=true;
+  }
+  roteiroSection.hidden=false;
+  const signals=detectCombinedSignals(messages);
+  signals.slice(0,4).forEach((signal,index)=>{
+    const label=combinedSignalLabels[signal.kind+':'+(signal.source||signal.signal)]||'Combinado';
+    $('combinados-label-'+index).textContent=label;
+    $('combinados-excerpt-'+index).textContent=String(signal.excerpt||'').slice(0,120);
+    $('combinados-item-'+index).hidden=false;
+  });
+  for(let index=signals.length;index<4;index++)$('combinados-item-'+index).hidden=true;
+  combinadosSection.hidden=signals.length===0;
+}
+// Selo de espera (F7, Trilha A): só com horários parseáveis das visíveis,
+// presença ≥95%, forma única, monotonicidade e última fala do cliente.
+function hideWaitSeal(){
+  const slot=$('wait-slot');
+  slot.hidden=true;slot.textContent='';slot.setAttribute?.('aria-hidden','true');
+  delete slot.dataset.kind;
+}
+function updateWaitSeal(messages,source){
+  if(source!=='mensagens_visiveis'||!Array.isArray(messages)||!messages.length){hideWaitSeal();return;}
+  const chronological=messages.slice().reverse();
+  const timed=chronological.filter(message=>message?.time&&message.time.time&&message.time.date);
+  if(timed.length/chronological.length<0.95){hideWaitSeal();return;}
+  const stamps=timed.map(message=>message.time.date+'T'+message.time.time);
+  for(let i=1;i<stamps.length;i++)if(stamps[i]<stamps[i-1]){hideWaitSeal();return;}
+  const last=chronological[chronological.length-1];
+  if(last?.direction!=='entrada'||!last?.time){hideWaitSeal();return;}
+  const toUtc=(date,time)=>{const [y,m,d]=date.split('-').map(Number);const [h,mi]=time.split(':').map(Number);return Date.UTC(y,m-1,d,h,mi);};
+  const nowParts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date());
+  const part=type=>nowParts.find(p=>p.type===type)?.value;
+  const nowUtc=Date.UTC(Number(part('year')),Number(part('month'))-1,Number(part('day')),Number(part('hour'))%24,Number(part('minute')));
+  const hours=Math.floor((nowUtc-toUtc(last.time.date,last.time.time))/3600000);
+  if(!(hours>=1)){hideWaitSeal();return;}
+  const slot=$('wait-slot');
+  slot.textContent='esperando há '+hours+'h';
+  slot.dataset.kind=hours>=4?'wait-long':'wait';
+  slot.hidden=false;
+  slot.setAttribute?.('aria-hidden','false');
+}
+
 // Linha de auditoria de uma geração em crm_copilot_generations. O texto da
 // sugestão e a fonte do contexto vão no action_payload (a tabela já tinha as
 // colunas; a extensão simplesmente nunca gravava a geração do painel).
-function buildGenerationRecord({consultantId,contact,purpose,kind,suggestion,contextSource,conversationKey,outcome}={}){
+function buildGenerationRecord({consultantId,contact,purpose,kind,suggestion,contextSource,conversationKey,outcome,nameMissing}={}){
   return {
     consultant_id:consultantId,
     lead_id:contact?.id||null,
@@ -200,6 +454,7 @@ function buildGenerationRecord({consultantId,contact,purpose,kind,suggestion,con
         :contextSource==='indisponivel'?'indisponivel':'historico_crm',
       conversation_key:conversationKey?String(conversationKey).slice(0,200):null,
       contact_phone:contact?.phone?String(contact.phone).slice(0,32):null,
+      ...(nameMissing?{attendant_name_missing:true}:{}),
     },
   };
 }
@@ -223,14 +478,37 @@ function decideGenerationContext(historyMessages,visibleMessages){
 
 function buildBriefing(contact,messages,{purpose='resposta',question='',attendantName=''}={}){
   const lastCustomerText=messages.find(message=>message.direction==='entrada'&&message.kind==='text');
+  const hasIncoming=(messages||[]).some(message=>message?.direction==='entrada');
+  const presented=consultantPresented(messages);
+  const firstAttendant=firstNameOf(attendantName);
+  const presentationLine=!presented&&hasIncoming
+    ?[firstAttendant
+      ?'O consultor AINDA NÃO se apresentou nesta conversa. Próximo passo nº 1: apresentação. A Mensagem para WhatsApp abre exatamente com "Olá! Sou o/a '+firstAttendant+', da Casa Bonita." e, na mesma mensagem, segue com a pergunta de descoberta ou a resposta ao que o cliente pediu (uma única pergunta, como sempre).'
+      :'O consultor AINDA NÃO se apresentou nesta conversa. Próximo passo nº 1: apresentação curta do consultor como sendo da Casa Bonita (sem nome pessoal — o nome não está informado; nunca invente um nome), seguida, na mesma mensagem, da pergunta de descoberta ou da resposta ao que o cliente pediu.']
+    :[];
+  const roteiroLine=hasIncoming?[roteiroBriefingLine(messages)]:[];
+  const postDiscoveryLine=(()=>{
+    if(!hasIncoming||!presented)return [];
+    const exchange=discoveryExchange(messages);
+    if(!exchange.responded)return [];
+    if(outgoingTexts(messages).some(text=>materialRequestPattern.test(text)))return [];
+    if(materialReceived(messages))return [];
+    const caso=discoveryCase(messages);
+    if(caso==='imovel')return ['Passo pós-descoberta: o cliente respondeu à descoberta e o caso é imóvel novo. Objetivo comercial desta geração: pedir o projeto. A Mensagem para WhatsApp pede SOMENTE o projeto (uma única pergunta, uma única informação), sem pedir foto nem outra informação nesta mensagem. Este passo tem precedência sobre o pedido genérico de material do roteiro de atendimento nesta geração.'];
+    if(caso==='troca')return ['Passo pós-descoberta: o cliente respondeu à descoberta e o caso é troca de produto. Objetivo comercial desta geração: pedir uma foto do ambiente. A Mensagem para WhatsApp pede SOMENTE a foto do ambiente onde a peça vai ficar (uma única pergunta, uma única informação), sem pedir projeto nem outra informação nesta mensagem. Este passo tem precedência sobre o pedido genérico de material do roteiro de atendimento nesta geração.'];
+    return ['Passo pós-descoberta: o cliente respondeu à descoberta e ainda não foi pedido o material. Objetivo comercial desta geração: pedir o material conforme o caso — o projeto, se for imóvel novo; uma foto do ambiente, se for troca de produto — conforme o que o cliente respondeu. A Mensagem para WhatsApp pede SOMENTE esse material (uma única pergunta, uma única informação) nesta mensagem.'];
+  })();
   const hasCustomerImage=messages.some(message=>message.direction==='entrada'&&message.kind==='image');
   const context=[
     'Objetivo: '+(instruction[purpose]||instruction.resposta),
     'Em português, proponha um próximo passo e uma única mensagem curta para revisão. Identifique o rascunho com Mensagem para WhatsApp: e separe a orientação com Cuidado:.',
     'Cliente: '+redact(contact?.display_name||'Cliente').slice(0,100),
     ...(attendantName?['Consultor que está atendendo: '+redact(attendantName).slice(0,100)]:[]),
+    ...presentationLine,
+    ...roteiroLine,
+    ...postDiscoveryLine,
     'Nunca escreva marcadores entre colchetes como [nome] ou [seu nome]. Use os nomes informados acima; se o nome do consultor não estiver informado, não invente um nome para ele e escreva a apresentação sem nome pessoal.',
-    ...(lastCustomerText?['O cliente já escreveu nesta conversa: responda primeiro ao que ele pediu e avance a partir do que ele já informou. Não recomece com uma apresentação genérica nem pergunte de novo o que ele já respondeu.']:[]),
+    ...(lastCustomerText?['O cliente já escreveu nesta conversa: responda primeiro ao que ele pediu e avance a partir do que ele já informou. Não pergunte de novo o que ele já respondeu.']:[]),
     'Etapa no CRM: '+redact(contact?.stage).slice(0,80),
     contact?.next_contact_on&&contact.next_contact_action
       ? 'Retorno registrado: '+contact.next_contact_on+' · '+redact(contact.next_contact_action).slice(0,300)+'. Confira se a conversa alterou o combinado.'
@@ -305,9 +583,23 @@ async function verifyAssignedContact(active,contactId,isCurrent,signal){
 }
 
 let liveRun=0, lastHistory='', liveRead=null;
+let liveVisibleKey='', liveVisibleActivity=null;
+let adviceClientName='';
+function renderAdviceClientName(){
+  $('advice-client-name').textContent=adviceClientName;
+  $('advice-client-name').hidden=!adviceClientName;
+}
 let autoRun=0, lastAutoKey='', autoCandidate=null, autoStableCycles=0, autoInFlight=false;
 const autoNoContextWarning='Ainda não há mensagens legíveis nesta conversa para orientar. A orientação aparece sozinha assim que houver mensagens do cliente.';
 const autoProvisionalStatus='Orientação provisória: conversa ainda não vinculada a um contato do CRM. Confira o nome acima e confirme o contato para vincular.';
+let lastAdviceSource=null;
+function renderAdviceSource(){
+  const note=$('advice-source');
+  const text=lastAdviceSource==='mensagens_visiveis'?'Fonte da orientação: conversa aberta'
+    :lastAdviceSource==='historico_crm'?'Fonte da orientação: histórico do CRM':'';
+  note.textContent=text;
+  note.hidden=!text;
+}
 const historyAwaitingSync=new Map();
 const liveSyncMessage='Sugestão descartada: chegou uma mensagem nova. Aguarde a sincronização do CRM.';
 const manualSyncMessage='Aguarde a sincronização da última mensagem no CRM para gerar uma orientação.';
@@ -345,13 +637,116 @@ function visibleDraftStale(contact,storedHistory,messages){
   return commercialHistoryKey(contact,messages)!==storedHistory;
 }
 
+// Derivação SÓ de exibição do texto já gerado (0.3.81): nenhuma string de
+// seção é criada, resumida ou reordenada — cada uma é substring literal do
+// advice, a menos de trim() nas bordas e da remoção dos dois rótulos que
+// viram títulos de seção. Mensagem pronta usa o mesmo regex de
+// extractDraft; Situação/Próximo passo se dividem só em fronteira de
+// parágrafo. Seção vazia não renderiza.
+function parseAdviceSections(text){
+  const raw=typeof text==='string'?text:'';
+  const draftMatch=raw.match(/Mensagem para WhatsApp:\s*([\s\S]*?)(?=\n\s*Cuidado:|$)/i);
+  const draft=draftMatch?draftMatch[1].trim():'';
+  let rest=raw;
+  if(draftMatch)rest=raw.slice(0,draftMatch.index)+raw.slice(draftMatch.index+draftMatch[0].length);
+  let care='';
+  const careMatch=rest.match(/(?:^|\n)\s*Cuidado:\s*([\s\S]*)$/i);
+  if(careMatch){
+    care=careMatch[1].trim();
+    rest=rest.slice(0,careMatch.index);
+  }
+  const head=rest.trim();
+  const paragraphs=head.split(/\n\s*\n/).map(part=>part.trim()).filter(Boolean);
+  const situation=paragraphs.length?paragraphs[0]:'';
+  const next=paragraphs.length>1?paragraphs.slice(1).join('\n\n'):'';
+  return {situation,next,draft,care};
+}
+
+// Exibe a orientação: o #live-advice continua recebendo o texto integral
+// (quem lê o elemento vê o bruto, como sempre); a visão seccionada é uma
+// camada ao lado, ligada só quando o texto tem estrutura aproveitável.
+function showAdvice(advice){
+  $('live-advice').textContent=advice;
+  $('live-advice').hidden=false;
+  const sections=parseAdviceSections(advice);
+  const fill=(sectionId,textId,value)=>{
+    $(textId).textContent=value;
+    $(sectionId).hidden=value==='';
+  };
+  fill('advice-situation','advice-situation-text',sections.situation);
+  fill('advice-next','advice-next-text',sections.next);
+  fill('advice-draft','advice-draft-text',sections.draft);
+  fill('advice-care','advice-care-text',sections.care);
+  const sectioned=sections.draft!==''||sections.care!==''||sections.next!=='';
+  $('advice-sections').hidden=!sectioned;
+  if(sectioned)$('live-advice').dataset.view='sections';
+  else delete $('live-advice').dataset.view;
+  renderAdviceSource();
+  renderLiveExtras();
+}
+
+let lastGenerationId=null;
+let feedbackGenerationId=null;
+function syncAdviceFeedback(){
+  const block=$('advice-feedback');
+  const visible=$('live-advice').hidden===false&&Boolean(lastGenerationId);
+  if(feedbackGenerationId!==lastGenerationId){
+    feedbackGenerationId=lastGenerationId;
+    delete block.dataset.outcome;
+    for(const id of ['feedback-followed','feedback-not-applicable']){
+      $(id).setAttribute?.('aria-pressed','false');
+      $(id).disabled=false;
+    }
+  }
+  block.hidden=!visible;
+}
+async function recordOutcome(outcome){
+  const active=session;
+  const id=lastGenerationId;
+  if(!active||!id)return false;
+  const followed=$('feedback-followed'),notApplicable=$('feedback-not-applicable');
+  followed.disabled=true;notApplicable.disabled=true;
+  try{
+    const headers={apikey:publicKey,Authorization:'Bearer '+active.accessToken,'Content-Type':'application/json',Prefer:'return=minimal'};
+    const response=await fetch(supabaseUrl+'/rest/v1/crm_copilot_generations?id=eq.'+encodeURIComponent(id),{
+      method:'PATCH',headers,body:JSON.stringify({outcome}),cache:'no-store',signal:AbortSignal.timeout(30000),
+    });
+    if(!response.ok)throw Object.assign(new Error('Falha ao registrar o retorno.'),{status:response.status});
+    const block=$('advice-feedback');
+    block.dataset.outcome=outcome;
+    followed.setAttribute?.('aria-pressed',String(outcome==='usada'));
+    notApplicable.setAttribute?.('aria-pressed',String(outcome==='descartada'));
+    return true;
+  }catch{
+    $('live-status').textContent='Não consegui registrar seu retorno. A orientação continua valendo.';
+    return false;
+  }finally{
+    followed.disabled=false;notApplicable.disabled=false;
+  }
+}
 function clearLiveAdvice(){
   lastHistory='';
   liveActivity=null;
+  lastAdviceSource=null;
+  lastLiveMessages=null;
+  lastGenerationId=null;
+  hideWaitSeal();
+  renderAdviceSource();
+  syncAdviceFeedback();
+  $('roteiro-checklist').hidden=true;
+  $('combinados').hidden=true;
+  for(const key of ['apresentacao','loja','troca','descoberta','projeto_ou_foto'])$('roteiro-item-'+key).hidden=true;
+  for(let index=0;index<4;index++)$('combinados-item-'+index).hidden=true;
   $('live-advice').textContent='';
   $('live-advice').hidden=true;
   $('live-copy').hidden=true;
   $('live-copy').dataset.draft='';
+  $('live-copy').dataset.floor='';
+  liveVisibleKey='';
+  liveVisibleActivity=null;
+  for(const id of ['advice-situation-text','advice-next-text','advice-draft-text','advice-care-text'])$(id).textContent='';
+  for(const id of ['advice-situation','advice-next','advice-draft','advice-care','advice-sections'])$(id).hidden=true;
+  delete $('live-advice').dataset.view;
 }
 
 function waitForLiveHistory(contactId,latestIncoming){
@@ -366,7 +761,83 @@ function resetLive(){
   liveRead?.abort();
   clearLiveAdvice();
   $('live-status').textContent=$('live-enabled').checked?'Selecione um contato do CRM.':'Acompanhamento pausado.';
+  renderConversationChrome();
   void runAutoAdvice();
+}
+
+// ---- Camada de exibição 0.3.81: selo da conversa, faixas recolhíveis e tema.
+// Nada aqui decide estado: tudo deriva do que o fluxo já decidiu e só pinta.
+
+function hideLinkBadge(){
+  const badge=$('link-badge');
+  badge.hidden=true;
+  badge.textContent='';
+  delete badge.dataset.kind;
+}
+
+// Selo de identificação da conversa + resumo compacto da faixa de vínculo.
+// Regra determinística sobre o estado observável no momento da chamada:
+// contato casado/selecionado, vínculo persistido ou confirmação ativa =>
+// Vinculada; orientação visível sem contato, ou candidato por nome =>
+// Provisória; sem estado confiável => sem selo.
+function renderOpenContactCrmLink(linkedId){
+  const id=$('contact').value||linkedId||(activeConfirmation?.id)||'';
+  const link=$('open-contact-crm');
+  link.hidden=!id;
+  if(id)link.href='https://universidade-grupo-okada.vercel.app/crm-piloto.html?lead='+encodeURIComponent(id);
+}
+function renderConversationChrome(linkedId){
+  const badge=$('link-badge');
+  const contactValue=$('contact').value;
+  const adviceText=$('live-advice').textContent;
+  const adviceVisible=$('live-advice').hidden===false&&typeof adviceText==='string'&&adviceText!=='';
+  let kind=null;
+  if(contactValue||linkedId||activeConfirmation)kind='linked';
+  else if(adviceVisible||nameCandidate)kind='provisional';
+  if(kind){
+    badge.hidden=false;
+    badge.dataset.kind=kind;
+    badge.textContent=kind==='linked'?'Vinculada':'Provisória';
+  }else hideLinkBadge();
+  renderOpenContactCrmLink(linkedId);
+  const contact=contacts.find(entry=>entry.id===contactValue);
+  $('link-summary').textContent=contact?(contact.display_name||'Cliente')
+    :nameCandidate?('Confirmar: '+(nameCandidate.contact.display_name||'Cliente'))
+    :linkedId?'Conversa vinculada'
+    :adviceVisible?'Sem vínculo':'Sem conversa';
+}
+
+// O recolhimento mora SÓ no contêiner: os hidden dos filhos continuam
+// soberanos, governados pelo fluxo como sempre foram.
+function setLinkStripExpanded(open){
+  $('link-body').hidden=!open;
+  $('link-toggle').setAttribute?.('aria-expanded',String(open));
+}
+function setManualExpanded(open){
+  $('manual-body').hidden=!open;
+  $('manual-toggle').setAttribute?.('aria-expanded',String(open));
+}
+
+let currentTheme='light';
+function applyTheme(theme,{persist=false}={}){
+  if(theme!=='dark'&&theme!=='light')return;
+  currentTheme=theme;
+  const root=document.documentElement;
+  if(root?.dataset)root.dataset.theme=theme;
+  const button=$('theme');
+  button.textContent=theme==='dark'?'Fundo branco':'Fundo preto';
+  button.setAttribute?.('aria-pressed',String(theme==='dark'));
+  if(persist){
+    const values={[themeKey]:theme};
+    if(session)values[themeUserKey(session.userId)]=theme;
+    void chrome.storage.local.set(values).catch(()=>{});
+  }
+}
+async function restoreTheme(){
+  try{
+    const stored=(await chrome.storage.local.get(themeKey))?.[themeKey];
+    if(stored==='dark'||stored==='light')applyTheme(stored);
+  }catch{}
 }
 
 function conversationKeyOf(chat){
@@ -421,6 +892,7 @@ async function runAutoUnlinked(candidate){
       return;
     }
     const messages=decision.messages;
+    lastGenerationId=null;
     const ephemeral={id:null,display_name:chat.label||'Cliente',phone:null,stage:'',next_contact_on:null,next_contact_action:null};
     const historyKey=commercialHistoryKey(ephemeral,messages);
     const autoKey=JSON.stringify([candidate.chave,'B','',historyKey]);
@@ -446,26 +918,38 @@ async function runAutoUnlinked(candidate){
     }
     const rawAdvice=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!rawAdvice)throw Error('Sugestão indisponível.');
-    const advice=sanitizePlaceholders(rawAdvice,{contactName:ephemeral.display_name,attendantName});
+    let advice=sanitizePlaceholders(rawAdvice,{contactName:ephemeral.display_name,attendantName});
+    const ensuredB=ensureAttendantPresentation(advice,{messages,attendantName});
+    advice=ensuredB.advice;
+    lastAdviceSource=decision.source;
     lastAutoKey=autoKey;
     liveActivity=null;
-    $('live-copy').dataset.draft='';
-    $('live-copy').hidden=true;
-    $('live-advice').textContent=advice;
-    $('live-advice').hidden=false;
+    lastLiveMessages=messages;
+    const draft=extractDraft(advice);
+    $('live-copy').dataset.draft=draft;
+    $('live-copy').dataset.floor='B';
+    $('live-copy').hidden=!draft;
+    liveVisibleKey=historyKey;
+    liveVisibleActivity=previousActivity;
+    showAdvice(advice);
+    updateWaitSeal(messages,decision.source);
+    adviceClientName=ephemeral.display_name;
+    renderAdviceClientName();
+    renderConversationChrome();
     const recorded=await recordGeneration(active,buildGenerationRecord({
       consultantId:active.userId,contact:ephemeral,kind:'orientacao_automatica',suggestion:advice,
-      contextSource:decision.source,conversationKey:candidate.chave,
+      contextSource:decision.source,conversationKey:candidate.chave,nameMissing:ensuredB.nameMissing,
     }));
     if(!isCurrent()||lastAutoKey!==autoKey)return;
+    syncAdviceFeedback();
     $('live-status').textContent=recorded
       ?autoProvisionalStatus
       :autoProvisionalStatus+' Atenção: a orientação foi exibida, mas o registro no CRM falhou. Avise a equipe do CRM.';
   }catch(error){
     if(run!==autoRun)return;
     if(error.status===401){
-      endSession();
-      $('status').textContent='A sessão expirou. Entre de novo.';
+      if(await trySilentRenewal(active))$('live-status').textContent='A sessão foi renovada. O painel tentará novamente.';
+      else{endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
     }else $('live-status').textContent='Não foi possível atualizar a orientação. O painel tentará novamente.';
   }finally{
     autoInFlight=false;
@@ -527,6 +1011,7 @@ async function runAutoAdvice(candidate=null){
       return;
     }
     clearLiveAdvice();
+    lastGenerationId=null;
     $('live-status').textContent='Preparando orientação para esta conversa…';
     if(!await verifyFollowedContact(isCurrent)||!isCurrent())return;
     const previousActivity=await readSelectedActivity(contactId);
@@ -555,22 +1040,29 @@ async function runAutoAdvice(candidate=null){
     }
     const rawAdvice=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!rawAdvice)throw Error('Sugestão indisponível.');
-    const advice=sanitizePlaceholders(rawAdvice,{contactName:contact?.display_name,attendantName});
+    let advice=sanitizePlaceholders(rawAdvice,{contactName:contact?.display_name,attendantName});
+    const ensuredA=ensureAttendantPresentation(advice,{messages,attendantName});
+    advice=ensuredA.advice;
     lastHistory=history;
     lastAutoKey=JSON.stringify([null,'A',contactId,history]);
     liveActivity=activity?{contactId,activity,latestIncoming}:null;
     const draft=extractDraft(advice);
     $('live-copy').dataset.draft=draft;
+    $('live-copy').dataset.floor='A';
     $('live-copy').hidden=!draft;
-    $('live-advice').textContent=advice;
-    $('live-advice').hidden=false;
+    lastAdviceSource=source;
+    lastLiveMessages=messages;
+    showAdvice(advice);
+    updateWaitSeal(messages,source);
+    renderConversationChrome();
     const conversationKey=await readFollowedConversationKey(contactId);
     if(!isCurrent())return;
     const recorded=await recordGeneration(active,buildGenerationRecord({
       consultantId:active.userId,contact,kind:'orientacao_automatica',suggestion:advice,
-      contextSource:source,conversationKey,
+      contextSource:source,conversationKey,nameMissing:ensuredA.nameMissing,
     }));
     if(!isCurrent()||lastHistory!==history)return;
+    syncAdviceFeedback();
     $('live-status').textContent=recorded
       ?(source==='mensagens_visiveis'
         ?'Orientação atualizada com as mensagens visíveis desta conversa.'
@@ -579,8 +1071,8 @@ async function runAutoAdvice(candidate=null){
   }catch(error){
     if(run!==liveRun)return;
     if(error.status===401){
-      endSession();
-      $('status').textContent='A sessão expirou. Entre de novo.';
+      if(await trySilentRenewal(active))$('live-status').textContent='A sessão foi renovada. O painel tentará novamente.';
+      else{endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
     }else $('live-status').textContent='Não foi possível atualizar a sugestão. O painel tentará novamente.';
   }finally{
     liveRead=null;
@@ -603,6 +1095,8 @@ function hidePreviousConversation(){
   activeConfirmation=null;
   $('confirm-chat').hidden=true;
   $('unlink-chat').hidden=true;
+  adviceClientName='';
+  renderAdviceClientName();
   showWhatsAppName();
   $('contact').value='';
   $('question').value='';
@@ -658,6 +1152,7 @@ function clearNameConfirmation(){
   confirmedConversation=null;
   activeConfirmation=null;
   $('confirm-chat').hidden=true;
+  hideLinkBadge();
   showWhatsAppName();
 }
 function connectionScript(tabUrl){
@@ -798,6 +1293,7 @@ function shapeVisibleMessages(result){
   const messages=Array.isArray(result?.messages)?result.messages:[];
   return messages.slice().reverse().map(message=>({
     id:String(message.id||''),direction:message.direction,kind:message.kind,body:message.body||'',
+    ...(message.time?{time:message.time}:{}),
   })).filter(message=>message.id);
 }
 
@@ -877,8 +1373,10 @@ async function recordGeneration(active,row){
     const saved=await request('/rest/v1/crm_copilot_generations',{
       accessToken:active.accessToken,body:[row],headers:{Prefer:'return=representation'},
     });
+    lastGenerationId=(Array.isArray(saved)&&saved.length===1&&typeof saved[0]?.id==='string')?saved[0].id:null;
     return Array.isArray(saved)&&saved.length===1;
   }catch{
+    lastGenerationId=null;
     return false;
   }
 }
@@ -948,6 +1446,12 @@ async function followWhatsApp(){
       resetLive();
     }
     showWhatsAppName(chat,contact);
+    adviceClientName = contact ? (contact.display_name||'Cliente') : (typeof chat?.label==='string' ? chat.label.trim().replace(/\s+/g,' ').slice(0,100) : '');
+    renderAdviceClientName();
+    renderContactContext();
+    renderConversationChrome(linkedId);
+    if(chat&&(chat.phone||chat.contextKey||chat.privateId)&&!contact&&!nameCandidate&&!activeConfirmation)void maybeReloadContacts();
+    if(!$('confirm-chat').hidden)setLinkStripExpanded(true);
     void invalidateStaleDrafts();
     if(session===active&&$('follow-whatsapp').checked&&$('live-enabled').checked){
       const chave=conversationKeyOf(chat);
@@ -1082,11 +1586,11 @@ $('follow-whatsapp').addEventListener('change',()=>{
 });
 setInterval(followWhatsApp,900);
 
+$('link-toggle').addEventListener('click',()=>setLinkStripExpanded($('link-body').hidden));
+$('manual-toggle').addEventListener('click',()=>setManualExpanded($('manual-body').hidden));
 $('theme').addEventListener('click',()=>{
-  const dark=document.documentElement.dataset.theme!=='dark';
-  document.documentElement.dataset.theme=dark?'dark':'light';
-  $('theme').textContent=dark?'Fundo branco':'Fundo preto';
-  $('theme').setAttribute('aria-pressed',String(dark));
+  const dark=(document.documentElement?.dataset?.theme||currentTheme)!=='dark';
+  applyTheme(dark?'dark':'light',{persist:true});
 });
 async function openSession(credentials){
   contacts=await loadContacts(credentials);
@@ -1097,13 +1601,33 @@ async function openSession(credentials){
   }
   historyAwaitingSync.clear();
   session=credentials;
+  await restoreTheme();
+  try{
+    const userTheme=(await chrome.storage.local.get(themeUserKey(credentials.userId)))?.[themeUserKey(credentials.userId)];
+    if(userTheme==='dark'||userTheme==='light')applyTheme(userTheme);
+  }catch{}
   await restoreManualChatLink(credentials);
   // The attendant's name comes from the sign-in response metadata only:
   // no extra profile query is made for it. Without it, suggestions simply
   // omit the personal name instead of showing a placeholder.
   attendantName=typeof credentials.displayName==='string'?credentials.displayName.trim().slice(0,100):'';
-  $('panel-account').textContent=credentials.email?'Conta do Copiloto · '+credentials.email:'';
-  $('panel-account').hidden=!credentials.email;
+  if(!firstNameOf(attendantName)){
+    try{
+      const nameQuery=new URLSearchParams({select:'full_name',id:'eq.'+credentials.userId,limit:'1'});
+      const nameRows=await request('/rest/v1/profiles?'+nameQuery,{accessToken:credentials.accessToken});
+      const profileName=nameRows?.[0]?.full_name;
+      if(typeof profileName==='string'&&firstNameOf(profileName)){
+        attendantName=profileName.trim().slice(0,100);
+        credentials.displayName=attendantName;
+      }
+    }catch{}
+  }
+  $('panel-account').textContent=credentials.email&&attendantName
+    ?'Conta do Copiloto · '+credentials.email+' · '+attendantName
+    :credentials.email
+      ?'Conta do Copiloto · '+credentials.email+' · Nome não informado na conta — a apresentação sairá sem nome'
+      :attendantName?'Conta do Copiloto · '+attendantName:'';
+  $('panel-account').hidden=!(credentials.email||attendantName);
   $('login').hidden=true;
   $('workspace').hidden=false;
   $('contact').disabled=false;
@@ -1113,20 +1637,58 @@ async function openSession(credentials){
   void showPortfolioStatus(session,'Selecione o contato aberto no WhatsApp.');
 }
 
-async function getStoredSession(expectedUserId){
+async function forgetRememberedSession(){
+  try{await chrome.storage.local.remove(rememberedSessionKey);}catch{}
+}
+
+// Troca o refresh token guardado por credenciais novas. Revogação só é
+// declarada quando o Supabase diz, sem ambiguidade, que o refresh token é
+// inválido, inexistente ou revogado (invalid_grant ou error_code de
+// refresh token) — e só aí o registro lembrado é removido. Rede fora, 5xx
+// e 400 genérico são transitórios: na dúvida, NÃO apaga.
+async function refreshRememberedSession(remembered){
+  let response;
+  try{
+    response=await fetch(supabaseUrl+'/auth/v1/token?grant_type=refresh_token',{
+      method:'POST',
+      headers:{apikey:publicKey,'Content-Type':'application/json'},
+      body:JSON.stringify({refresh_token:remembered.refreshToken}),
+      cache:'no-store',
+      signal:AbortSignal.timeout(30000),
+    });
+  }catch(error){
+    throw Object.assign(new Error('Não foi possível renovar a sessão.'),{cause:error});
+  }
+  const data=await response.json().catch(()=>null);
+  if(!response.ok){
+    const detail=String(data?.error_description||data?.msg||data?.message||'');
+    const revoked=[400,401].includes(response.status)&&(
+      data?.error==='invalid_grant'||
+      (typeof data?.error_code==='string'&&data.error_code.includes('refresh_token'))||
+      (/refresh token/i.test(detail)&&/(invalid|not found|revoked|already used)/i.test(detail))
+    );
+    if(revoked)await forgetRememberedSession();
+    throw Object.assign(new Error('A renovação da sessão foi recusada.'),{status:response.status,revoked});
+  }
+  if(!data?.access_token||!data?.refresh_token||!Number.isFinite(data.expires_in)||data.expires_in<=0||data.user?.id!==remembered.userId){
+    throw Object.assign(new Error('Sessão inválida.'),{status:401});
+  }
+  return data;
+}
+
+async function getStoredSession(expectedUserId,{forceRefresh=false}={}){
   return navigator.locks.request(rememberedSessionKey,async()=>{
-    const temporary=(await chrome.storage.session.get(sessionKey))[sessionKey];
-    if(temporary?.expiresAt>Date.now()+30000&&(!expectedUserId||temporary.userId===expectedUserId))return temporary;
+    if(!forceRefresh){
+      const temporary=(await chrome.storage.session.get(sessionKey))[sessionKey];
+      if(temporary?.expiresAt>Date.now()+30000&&(!expectedUserId||temporary.userId===expectedUserId))return temporary;
+    }
     const remembered=(await chrome.storage.local.get(rememberedSessionKey))[rememberedSessionKey];
     if(!remembered||(expectedUserId&&remembered.userId!==expectedUserId))return null;
     if(!expectedUserId){
       $('email').value=remembered.email;
       $('keep-session').checked=true;
     }
-    const data=await request('/auth/v1/token?grant_type=refresh_token',{body:{refresh_token:remembered.refreshToken}});
-    if(!data.access_token||!data.refresh_token||!Number.isFinite(data.expires_in)||data.expires_in<=0||data.user?.id!==remembered.userId){
-      throw Object.assign(new Error('Sessão inválida.'),{status:401});
-    }
+    const data=await refreshRememberedSession(remembered);
     const credentials={accessToken:data.access_token,userId:data.user.id,email:data.user.email||remembered.email,displayName:data.user?.user_metadata?.full_name||data.user?.user_metadata?.name||remembered.displayName||'',expiresAt:Date.now()+data.expires_in*1000};
     await chrome.storage.local.set({[rememberedSessionKey]:{...remembered,refreshToken:data.refresh_token}});
     await chrome.storage.session.set({[sessionKey]:credentials});
@@ -1134,15 +1696,52 @@ async function getStoredSession(expectedUserId){
   });
 }
 
+// Renovação silenciosa diante de um 401 do uso comum: só tenta se houver
+// registro lembrado deste usuário, e devolve true quando a sessão viva
+// foi renovada. Falha transitória não apaga nada; a revogação, se houver,
+// já foi tratada dentro da própria renovação.
+async function trySilentRenewal(active){
+  if(!active?.userId)return false;
+  try{
+    const remembered=(await chrome.storage.local.get(rememberedSessionKey))?.[rememberedSessionKey];
+    if(!remembered||remembered.userId!==active.userId)return false;
+    const renewed=await getStoredSession(active.userId,{forceRefresh:true});
+    if(renewed&&session===active){
+      Object.assign(active,renewed);
+      return true;
+    }
+  }catch{}
+  return false;
+}
+
 async function restoreSession(){
   const button=$('login').querySelector('button[type="submit"]');
   button.disabled=true;
   try{
-    const saved=await getStoredSession();
-    if(saved)await openSession(saved);
-  }catch(error){
-    if([400,401,403].includes(error.status))endSession();
-    $('status').textContent='Não foi possível restaurar a sessão. Entre para tentar novamente.';
+    try{
+      const savedEmail=(await chrome.storage.local.get(lastEmailKey))?.[lastEmailKey];
+      if(savedEmail&&!$('email').value)$('email').value=savedEmail;
+    }catch{}
+    let saved=null;
+    try{
+      saved=await getStoredSession();
+    }catch(error){
+      // Falha transitória mantém o registro lembrado para a próxima
+      // abertura; revogação inequívoca já o removeu na renovação.
+      $('status').textContent=error?.revoked
+        ?'A sessão salva não é mais válida. Entre novamente com seu e-mail e senha.'
+        :'Não foi possível restaurar a sessão. Entre para tentar novamente.';
+      return;
+    }
+    if(saved){
+      try{
+        await openSession(saved);
+      }catch{
+        // Refresh bom + falha ao abrir (ex.: carteira indisponível): o
+        // registro lembrado não é tocado; a próxima abertura tenta de novo.
+        $('status').textContent='Não foi possível restaurar a sessão. Entre para tentar novamente.';
+      }
+    }
   }finally{
     button.disabled=false;
   }
@@ -1160,6 +1759,7 @@ $('login').addEventListener('submit',async event=>{
     const data=await request('/auth/v1/token?grant_type=password',{body:{email,password}});
     if(!data.access_token||!data.user?.id)throw Error('Sessão indisponível.');
     const credentials={accessToken:data.access_token,userId:data.user.id,email:data.user.email||email,displayName:data.user?.user_metadata?.full_name||data.user?.user_metadata?.name||'',expiresAt:Date.now()+data.expires_in*1000};
+    try{await chrome.storage.local.set({[lastEmailKey]:credentials.email});}catch{}
     await navigator.locks.request(rememberedSessionKey,async()=>{
       if(Number.isFinite(credentials.expiresAt))await chrome.storage.session.set({[sessionKey]:credentials});
       if($('keep-session').checked&&data.refresh_token){
@@ -1176,7 +1776,7 @@ $('login').addEventListener('submit',async event=>{
   }
 });
 $('sign-out').addEventListener('click',()=>{
-  endSession();
+  endSession({forget:true});
   $('status').textContent='Sessão encerrada no painel.';
 });
 $('refresh-contacts').addEventListener('click',async()=>{
@@ -1195,12 +1795,13 @@ $('refresh-contacts').addEventListener('click',async()=>{
     clearResult();
     const current=contacts.find(contact=>contact.id===$('contact').value);
     if(current&&current.id===selected&&commercialHistoryKey(previous,[])!==commercialHistoryKey(current,[]))resetLive();
+    renderContactContext();
     void showPortfolioStatus(active,'Carteira atualizada.');
   }catch(error){
     if(session!==active)return;
     if(error.status===401){
-      endSession();
-      $('status').textContent='A sessão expirou. Entre de novo.';
+      if(await trySilentRenewal(active))$('status').textContent='A sessão foi renovada. Tente atualizar novamente.';
+      else{endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
     }else $('status').textContent='Não foi possível atualizar a carteira. Tente novamente.';
   }finally{
     button.disabled=false;
@@ -1208,6 +1809,7 @@ $('refresh-contacts').addEventListener('click',async()=>{
 });
 $('search').addEventListener('input',filterContacts);
 $('contact').addEventListener('change',()=>{
+  renderContactContext();
   manualChatLink=null;
   if($('follow-whatsapp').checked&&!$('contact').disabled){
     // Keep explicit manual mode until following is re-enabled.
@@ -1301,7 +1903,9 @@ $('generate').addEventListener('click',async()=>{
     }
     const rawAnalysis=typeof result.analysis==='string'?result.analysis.trim():'';
     if(!rawAnalysis)throw Error('Sugestão indisponível.');
-    const analysis=sanitizePlaceholders(rawAnalysis,{contactName:contact.display_name,attendantName});
+    let analysis=sanitizePlaceholders(rawAnalysis,{contactName:contact.display_name,attendantName});
+    const ensuredM=ensureAttendantPresentation(analysis,{messages,attendantName});
+    analysis=ensuredM.advice;
     const draft=extractDraft(analysis);
     manualSuggestion={draft,history,fromWhatsApp:messagesFromWhatsApp};
     draftActivity=activity?{contactId:contact.id,activity,latestIncoming:messagesFromWhatsApp?undefined:latestIncoming}:null;
@@ -1313,7 +1917,7 @@ $('generate').addEventListener('click',async()=>{
     if(!isCurrent())return;
     const recorded=await recordGeneration(active,buildGenerationRecord({
       consultantId:active.userId,contact,purpose,kind:'orientacao_manual',suggestion:analysis,
-      contextSource:messagesFromWhatsApp?'mensagens_visiveis':'historico_crm',conversationKey,
+      contextSource:messagesFromWhatsApp?'mensagens_visiveis':'historico_crm',conversationKey,nameMissing:ensuredM.nameMissing,
     }));
     if(!isCurrent())return;
     $('status').textContent=recorded
@@ -1321,7 +1925,12 @@ $('generate').addEventListener('click',async()=>{
       :'Atenção: a orientação foi gerada, mas o registro no CRM falhou. Avise a equipe do CRM.';
   }catch(error){
     if(!isCurrent())return;
-    if(error.status===401){endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+    if(error.status===401){
+      const renewed=await trySilentRenewal(active);
+      if(!isCurrent())return;
+      if(renewed)$('status').textContent='A sessão foi renovada. Gere a orientação novamente.';
+      else{endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+    }
     else $('status').textContent='Não foi possível gerar a orientação. Tente novamente.';
   }finally{
     if(manualRequest===controller){
@@ -1338,7 +1947,12 @@ async function verifyCopyAccess(isCurrent){
     return await verifyAssignedContact(active,contactId,isCurrent);
   }catch(error){
     if(session!==active||!isCurrent())return false;
-    if(error.status===401){endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+    if(error.status===401){
+      const renewed=await trySilentRenewal(active);
+      if(session!==active||!isCurrent())return false;
+      if(renewed)$('status').textContent='A sessão foi renovada. Tente copiar novamente.';
+      else{endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+    }
     else $('status').textContent='Não foi possível confirmar o acesso ao contato. Tente novamente.';
     return false;
   }
@@ -1388,7 +2002,12 @@ $('copy').addEventListener('click',async()=>{
       }
     }catch(error){
       if(!isCurrent())return;
-      if(error.status===401){endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+      if(error.status===401){
+        const renewed=await trySilentRenewal(active);
+        if(!isCurrent())return;
+        if(renewed)$('status').textContent='A sessão foi renovada. Tente copiar novamente.';
+        else{endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+      }
       else $('status').textContent='Não foi possível conferir o histórico atual. Tente copiar novamente.';
       return;
     }
@@ -1413,7 +2032,28 @@ $('live-copy').addEventListener('click',async()=>{
   const draft=button.dataset.draft,run=liveRun,history=lastHistory;
   const active=session,contactId=$('contact').value;
   const isCurrent=()=>session===active&&$('contact').value===contactId&&run===liveRun&&button.dataset.draft===draft&&lastHistory===history;
-  if(!active||!draft||!await verifyCopyAccess(isCurrent))return;
+  if(!active||!draft)return;
+  if(button.dataset.floor==='B'){
+    const isCurrentB=()=>session===active&&run===liveRun&&button.dataset.draft===draft&&button.dataset.floor==='B';
+    const currentVisible=await readOpenConversationMessages();
+    const currentChat=await readWhatsApp('okada-verify-chat');
+    if(!isCurrentB())return;
+    const ephemeralKey={id:null,display_name:'Cliente',phone:null,stage:'',next_contact_on:null,next_contact_action:null};
+    if(!Array.isArray(currentVisible)||commercialHistoryKey(ephemeralKey,currentVisible)!==liveVisibleKey
+      ||activityHasNewIncoming(liveVisibleActivity,currentChat?.activity)){
+      clearLiveAdvice();
+      $('live-status').textContent='A conversa mudou. Aguarde a sugestão atualizada.';
+      return;
+    }
+    try{
+      await navigator.clipboard.writeText(draft);
+      if(isCurrentB())$('live-status').textContent='Copiado. Cole no WhatsApp e confira antes de enviar.';
+    }catch{
+      if(isCurrentB())$('live-status').textContent='Selecione e copie a resposta exibida.';
+    }
+    return;
+  }
+  if(!await verifyCopyAccess(isCurrent))return;
   if(liveActivity?.contactId===contactId){
     const currentActivity=await readSelectedActivity(contactId);
     if(!isCurrent())return;
@@ -1433,17 +2073,60 @@ $('live-copy').addEventListener('click',async()=>{
     }
   }catch(error){
     if(!isCurrent())return;
-    if(error.status===401){endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+    if(error.status===401){
+      const renewed=await trySilentRenewal(active);
+      if(!isCurrent())return;
+      if(renewed)$('live-status').textContent='A sessão foi renovada. Tente copiar novamente.';
+      else{endSession();$('status').textContent='A sessão expirou. Entre de novo.';}
+    }
     else $('live-status').textContent='Não foi possível conferir o histórico atual. Tente copiar novamente.';
     return;
   }
   if(!await verifyFollowedContact(isCurrent,'Confirme a conversa atual para copiar uma resposta.')||!isCurrent())return;
   try{
     await navigator.clipboard.writeText(draft);
-    if(isCurrent())$('live-status').textContent='Resposta copiada. Revise antes de enviar.';
+    if(isCurrent())$('live-status').textContent='Copiado. Cole no WhatsApp e confira antes de enviar.';
   }catch{
     if(isCurrent())$('live-status').textContent='Selecione e copie a resposta exibida.';
   }
 });
 
+const contactsReloadMinMs=60000;
+let lastContactsReloadAt=0;
+let contactsReloadInFlight=false;
+async function maybeReloadContacts(){
+  if(!session||contactsReloadInFlight)return;
+  if(Date.now()-lastContactsReloadAt<contactsReloadMinMs)return;
+  if(liveRead||autoInFlight||manualRequest)return;
+  const active=session;
+  contactsReloadInFlight=true;
+  lastContactsReloadAt=Date.now();
+  try{
+    const updated=await loadContacts(active);
+    if(session!==active)return;
+    const selectedId=$('contact').value;
+    if(selectedId&&!updated.some(c=>c.id===selectedId))return;
+    if(selectedId){
+      const term=contactSearchKey($('search').value);
+      const digits=$('search').value.replace(/\D/g,'');
+      const updatedSelected=updated.find(c=>c.id===selectedId);
+      if(!contactMatchesSearch(updatedSelected,term,digits))return;
+    }
+    contacts=updated;
+    filterContacts();
+    renderContactContext();
+    renderConversationChrome();
+  }catch{
+    // Recarga automática silenciosa: mantém a carteira atual sem mensagem.
+  }finally{
+    contactsReloadInFlight=false;
+  }
+}
+document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)void maybeReloadContacts();});
+if(typeof window!=='undefined')window.addEventListener?.('focus',()=>void maybeReloadContacts());
+
+void restoreTheme();
 void restoreSession();
+
+$('feedback-followed').addEventListener('click',()=>{void recordOutcome('usada');});
+$('feedback-not-applicable').addEventListener('click',()=>{void recordOutcome('descartada');});

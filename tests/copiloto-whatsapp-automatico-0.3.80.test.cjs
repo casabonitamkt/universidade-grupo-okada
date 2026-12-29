@@ -134,7 +134,7 @@ test('A1: telefone único gera sozinho a partir das visíveis, com copiar e regi
   assert.equal(panel.element('live-advice').hidden, false);
   assert.match(panel.element('live-advice').textContent, /Passo a passo/);
   assert.equal(panel.element('live-copy').hidden, false);
-  assert.equal(panel.element('live-copy').dataset.draft, 'Rascunho fictício.');
+  assert.equal(panel.element('live-copy').dataset.draft, 'Olá! Sou Consultora, da Casa Bonita. Rascunho fictício.');
   assert.equal(panel.records.length, 1);
   assert.equal(panel.records[0].action_type, 'orientacao_automatica');
   assert.equal(panel.records[0].lead_id, 'ana');
@@ -174,7 +174,7 @@ test('A3: sem visíveis, o histórico do CRM é o fallback da orientação autom
   assert.equal(panel.records[0].lead_id, 'ana');
 });
 
-test('B1: no-phone sem confirmação gera orientação provisória sem vínculo e sem copiar', async () => {
+test('B1: no-phone sem confirmação gera orientação provisória sem vínculo e com copiar (F2)', async () => {
   const fixture = { contacts: [fernandaContact], chat: fernandaChat(), visible: fernandaVisible(), crm: [] };
   const panel = createPanel(fixture);
   await flush();
@@ -187,7 +187,7 @@ test('B1: no-phone sem confirmação gera orientação provisória sem vínculo 
   assert.equal(panel.records.length, 1);
   assert.equal(panel.records[0].lead_id, null);
   assert.equal(panel.records[0].action_type, 'orientacao_automatica');
-  assert.equal(panel.element('live-copy').hidden, true);
+  assert.equal(panel.element('live-copy').hidden, false, 'F2: o botão Copiar aparece também no andar B');
   assert.equal(panel.element('live-status').textContent, PROVISIONAL);
   assert.equal(panel.element('confirm-chat').hidden, false);
 });

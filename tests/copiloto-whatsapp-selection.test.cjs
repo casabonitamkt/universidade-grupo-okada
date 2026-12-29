@@ -291,7 +291,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   vm.runInNewContext(source, context);
   const flush = () => new Promise(setImmediate);
   await flush();
-  assert.equal(roleReads,0,'Carteira disponível não precisa de consulta adicional ao perfil.');
+  assert.equal(roleReads,1,'Sem nome na sessão, o fallback de nome do Item 1 (0.3.84) faz exatamente uma consulta ao perfil (select=full_name); a carteira disponível não pede nenhuma outra.');
   assert.equal(element('contact').value, '');
   assert.match(element('follow-status').textContent,/Possível contato pelo nome: Bruno/);
   activeChat = { privateId: '999@lid', label: 'Fora da carteira', reason: 'private-id' };
@@ -978,7 +978,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   assert.equal(element('generate').disabled,true);
   assert.equal(whatsappReads,readsBeforeEmptyPortfolio);
   assert.equal(briefingCalls,priorBriefings);
-  assert.equal(roleReads,2);
+  assert.equal(roleReads,3);
 
   pilotTestUntil=new Date(Date.now()+3600000).toISOString();
   await element('refresh-contacts').events.click();
@@ -997,7 +997,7 @@ test('remembers an explicitly linked chat and keeps live advice when switching',
   await element('refresh-contacts').events.click();
   await flush();
   assert.match(element('status').textContent,/Sua conta não tem contatos disponíveis/);
-  assert.equal(roleReads,5);
+  assert.equal(roleReads,6);
 });
 
 test('reads the selected CRM conversation after a change', () => {

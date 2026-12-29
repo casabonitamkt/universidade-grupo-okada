@@ -9,8 +9,7 @@
 </head>
 <body>
 <header>
-  <div><span class="brand">CASA BONITA</span><h1>Copiloto</h1></div>
-  <button id="theme" type="button" aria-pressed="false">Fundo preto</button>
+  <div><img class="brand-logo brand-logo-light" src="logo-casa-bonita-transparente.png" alt="Casa Bonita"><img class="brand-logo brand-logo-dark" src="logo-casa-bonita-fundo-escuro.png" alt="Casa Bonita"><h1>Copiloto</h1></div>
 </header>
 <main>
   <form id="login">
@@ -24,46 +23,94 @@
   </form>
 
   <section id="workspace" hidden>
-    <p id="panel-account" class="note" hidden></p>
-    <div class="row">
-      <a href="https://universidade-grupo-okada.vercel.app/crm-piloto.html" target="_blank" rel="noopener noreferrer">Abrir CRM</a>
-      <button id="sign-out" type="button">Sair</button>
+    <div class="status-bar">
+      <p id="panel-account" class="note" hidden></p>
+      <span id="link-badge" class="badge" hidden></span>
+      <span id="wait-slot" class="wait-slot" hidden aria-hidden="true"></span>
+      <button id="theme" type="button" aria-pressed="false">Fundo preto</button>
     </div>
-    <label><input id="follow-whatsapp" type="checkbox" checked> Seguir conversa aberta no CRM ou WhatsApp Web</label>
-    <p id="follow-status" class="note" role="status"></p>
-    <button id="confirm-chat" type="button" hidden>Confirmar contato e acompanhar</button>
-    <button id="copy-chat-diagnostic" type="button">Copiar diagnóstico da conversa</button>
-    <p id="chat-diagnostic-status" class="note" role="status"></p>
-    <button id="unlink-chat" type="button" hidden>Remover vínculo desta conversa</button>
-    <!-- Recurso secundário/de suporte (0.3.76): o acompanhamento automático
-         é o fluxo principal; o vínculo manual só aparece se for reexibido
-         por suporte. O handler continua ativo para esse uso. -->
-    <button id="link-chat" type="button" hidden>Vincular conversa aberta ao contato selecionado</button>
-    <button id="refresh-contacts" type="button">Atualizar contatos</button>
-    <label for="contact">Contato no CRM</label>
-    <input id="search" type="search" aria-label="Buscar contato pelo nome" placeholder="Buscar pelo nome">
-    <select id="contact"><option value="">Selecione um contato</option></select>
-    <p id="whatsapp-contact-name" class="note" role="status" hidden></p>
-    <section aria-labelledby="live-heading">
-      <h2 id="live-heading">Sugestões ao vivo</h2>
-      <label><input id="live-enabled" type="checkbox" checked> Orientação automática ao abrir a conversa</label>
+
+    <section class="advice-card" aria-labelledby="live-heading">
+      <div class="advice-card-head">
+        <h2 id="live-heading">Sugestões ao vivo</h2>
+        <span id="advice-client-name" class="advice-client-name" hidden></span>
+        <label class="live-toggle" title="Orientação automática ao abrir a conversa"><input id="live-enabled" type="checkbox" checked aria-label="Orientação automática ao abrir a conversa"> Automática</label>
+      </div>
       <p id="live-status" class="note" role="status">Selecione um contato do CRM.</p>
+      <p id="advice-source" class="note" hidden></p>
       <p id="live-advice" hidden></p>
-      <button id="live-copy" type="button" hidden>Copiar resposta sugerida</button>
+      <div id="advice-sections" hidden>
+        <section id="advice-situation" hidden><h3>Situação</h3><p id="advice-situation-text"></p></section>
+        <section id="advice-next" hidden><h3>Próximo passo</h3><p id="advice-next-text"></p></section>
+        <section id="advice-draft" hidden><h3>Mensagem pronta</h3><p id="advice-draft-text"></p></section>
+        <section id="advice-care" hidden><h3>Cuidado</h3><p id="advice-care-text"></p></section>
+      </div>
+      <section id="roteiro-checklist" hidden>
+        <h3>Roteiro do atendimento</h3>
+        <ul id="roteiro-list">
+          <li id="roteiro-item-apresentacao" data-key="apresentacao" data-state="pending" hidden><span id="roteiro-mark-apresentacao" class="roteiro-mark">○</span> Apresentação</li>
+          <li id="roteiro-item-loja" data-key="loja" data-state="pending" hidden><span id="roteiro-mark-loja" class="roteiro-mark">○</span> Falar da loja</li>
+          <li id="roteiro-item-troca" data-key="troca" data-state="pending" hidden><span id="roteiro-mark-troca" class="roteiro-mark">○</span> Troca de Mostruário</li>
+          <li id="roteiro-item-descoberta" data-key="descoberta" data-state="pending" hidden><span id="roteiro-mark-descoberta" class="roteiro-mark">○</span> Descoberta</li>
+          <li id="roteiro-item-projeto_ou_foto" data-key="projeto_ou_foto" data-state="pending" hidden><span id="roteiro-mark-projeto_ou_foto" class="roteiro-mark">○</span> Pedir projeto ou foto do ambiente</li>
+        </ul>
+        <p class="note">Vale para a conversa escrita visível. O que foi falado só em áudio não entra nesta conferência.</p>
+      </section>
+      <section id="combinados" hidden>
+        <h3>O que já foi combinado</h3>
+        <ul id="combinados-list">
+          <li id="combinados-item-0" hidden><strong id="combinados-label-0"></strong> — <span id="combinados-excerpt-0"></span></li>
+          <li id="combinados-item-1" hidden><strong id="combinados-label-1"></strong> — <span id="combinados-excerpt-1"></span></li>
+          <li id="combinados-item-2" hidden><strong id="combinados-label-2"></strong> — <span id="combinados-excerpt-2"></span></li>
+          <li id="combinados-item-3" hidden><strong id="combinados-label-3"></strong> — <span id="combinados-excerpt-3"></span></li>
+        </ul>
+      </section>
+      <button id="live-copy" type="button" hidden>Copiar mensagem pronta</button>
+      <div id="advice-feedback" class="advice-feedback" hidden>
+        <span class="note">Esta orientação serviu?</span>
+        <button id="feedback-followed" type="button">Segui</button>
+        <button id="feedback-not-applicable" type="button">Não se aplica</button>
+      </div>
     </section>
-    <label for="purpose">Objetivo da pergunta</label>
-    <select id="purpose">
-      <option value="resposta">Responder à conversa</option>
-      <option value="objecao">Trabalhar uma objeção</option>
-      <option value="followup">Follow-up de proposta</option>
-      <option value="retomada">Retomar cliente sem resposta</option>
-      <option value="prospeccao">Prospectar cliente</option>
-      <option value="arquiteto">Falar com arquiteto</option>
-    </select>
-    <label for="question">Pergunta para o Copiloto (opcional)</label>
-    <textarea id="question" maxlength="500" rows="3" placeholder="Ex.: Como tratar esta objeção?"></textarea>
-    <button id="generate" class="primary" type="button" disabled>Gerar orientação</button>
-    <p class="note">Confirme se este é o contato aberto no WhatsApp. A orientação usa as mensagens sincronizadas no CRM ou, enquanto não há sincronização, as mensagens visíveis na conversa aberta.</p>
+
+    <section class="link-strip">
+      <button id="link-toggle" type="button" aria-expanded="false" aria-controls="link-body"><span class="link-toggle-label">Conversa e vínculo</span> <span id="link-summary"></span></button>
+      <div id="link-body" hidden>
+        <label><input id="follow-whatsapp" type="checkbox" checked> Seguir conversa aberta no CRM ou WhatsApp Web</label>
+        <p id="follow-status" class="note" role="status"></p>
+        <p id="whatsapp-contact-name" class="note" role="status" hidden></p>
+        <button id="confirm-chat" type="button" hidden>Confirmar contato e acompanhar</button>
+        <label for="contact">Contato no CRM</label>
+        <input id="search" type="search" aria-label="Buscar contato pelo nome ou telefone" placeholder="Buscar pelo nome ou telefone">
+        <select id="contact"><option value="">Selecione um contato</option></select>
+        <p id="contact-context" class="note" role="status" hidden></p>
+        <button id="refresh-contacts" type="button">Atualizar contatos</button>
+        <!-- Recurso secundário/de suporte (0.3.76): o acompanhamento automático
+             é o fluxo principal; o vínculo manual só aparece se for reexibido
+             por suporte. O handler continua ativo para esse uso. -->
+        <button id="link-chat" type="button" hidden>Vincular conversa aberta ao contato selecionado</button>
+        <button id="unlink-chat" type="button" hidden>Remover vínculo desta conversa</button>
+      </div>
+    </section>
+
+    <section class="manual-box">
+      <button id="manual-toggle" type="button" aria-expanded="false" aria-controls="manual-body"><span class="manual-toggle-label">Pergunta manual</span></button>
+      <div id="manual-body" hidden>
+        <label for="purpose">Objetivo da pergunta</label>
+        <select id="purpose">
+          <option value="resposta">Responder à conversa</option>
+          <option value="objecao">Trabalhar uma objeção</option>
+          <option value="followup">Follow-up de proposta</option>
+          <option value="retomada">Retomar cliente sem resposta</option>
+          <option value="prospeccao">Prospectar cliente</option>
+          <option value="arquiteto">Falar com arquiteto</option>
+        </select>
+        <label for="question">Pergunta para o Copiloto (opcional)</label>
+        <textarea id="question" maxlength="500" rows="3" placeholder="Ex.: Como tratar esta objeção?"></textarea>
+        <button id="generate" class="primary" type="button" disabled>Gerar orientação</button>
+        <p class="note">Confirme se este é o contato aberto no WhatsApp. A orientação usa as mensagens sincronizadas no CRM ou, enquanto não há sincronização, as mensagens visíveis na conversa aberta.</p>
+      </div>
+    </section>
 
     <section id="result" hidden>
       <h2>Rascunho para revisar</h2>
@@ -71,6 +118,16 @@
       <button id="copy" type="button">Copiar resposta</button>
       <details><summary>Ver análise</summary><p id="analysis"></p></details>
     </section>
+
+    <footer class="panel-footer">
+      <div class="row">
+        <a href="https://universidade-grupo-okada.vercel.app/crm-piloto.html" target="_blank" rel="noopener noreferrer">Abrir CRM</a>
+        <a id="open-contact-crm" href="https://universidade-grupo-okada.vercel.app/crm-piloto.html" target="_blank" rel="noopener noreferrer" hidden>Abrir este contato no CRM</a>
+        <button id="sign-out" type="button">Sair</button>
+      </div>
+      <button id="copy-chat-diagnostic" class="ghost" type="button">Copiar diagnóstico da conversa</button>
+      <p id="chat-diagnostic-status" class="note" role="status"></p>
+    </footer>
   </section>
   <p id="status" role="status"></p>
 </main>
