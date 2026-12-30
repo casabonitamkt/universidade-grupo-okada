@@ -175,10 +175,25 @@ test('tour: janela do recesso abre 21/12 às 18:00 e fecha 04/01 às 00:00 (SP)'
   assert.equal(bridge.recessTourActive('não é data'), false, 'entrada inválida não ativa');
 });
 
-test('tour: bloco fixo tem o link e a observação do código de primeiro acesso', () => {
+test('tour: bloco fixo tem o link e a instrução REAL do primeiro acesso (correção 26/12/2026)', () => {
   assert.ok(bridge.TOUR_BLOCK.includes('https://lojacasabonitamoveis.com.br/tour-loja'));
   assert.equal(bridge.TOUR_URL, 'https://lojacasabonitamoveis.com.br/tour-loja');
-  assert.ok(bridge.TOUR_BLOCK.includes('No primeiro acesso ele pede um código e eu te encaminho aqui — expira em 24h'));
+  // A instrução real: a página pede a solicitação (nome, telefone,
+  // e-mail e CPF) e, autorizada, a chave chega à pessoa por 24h.
+  assert.ok(bridge.TOUR_BLOCK.includes('a página pede uma solicitação rápida com nome, telefone, e-mail e CPF'));
+  assert.ok(bridge.TOUR_BLOCK.includes('a chave de acesso chega para você — válida por 24h'));
+  // A promessa que a ponte não cumpre NUNCA mais aparece no bloco.
+  assert.ok(!bridge.TOUR_BLOCK.includes('eu te encaminho aqui'), 'o bloco não promete encaminhar o código');
+  assert.ok(!bridge.TOUR_BLOCK.includes('ele pede um código'), 'o bloco não usa a formulação antiga');
+  assert.equal(bridge.promisesTourCode(bridge.TOUR_BLOCK), false, 'o próprio bloco não dispara a guarda de promessa');
+});
+
+test('troca: o prompt traz a frase oficial nova da Troca, byte a byte, e nada do texto antigo (lote 04/01)', () => {
+  // Frase oficial aprovada pelo Bruno em 29/12/2026 — não admite edição.
+  const FRASE_OFICIAL = 'No mês de janeiro acontece nossa troca de mostruário: produtos com até 50% de desconto a pronta entrega. São peças limitadas do nosso estoque, do showroom e do depósito, não sendo válidas para pedidos.';
+  assert.ok(bridge.SYSTEM_PROMPT.includes(FRASE_OFICIAL), 'o prompt contém a frase oficial exata');
+  assert.ok(!bridge.SYSTEM_PROMPT.includes('entrega para todo o Brasil'), 'o argumento antigo saiu do prompt');
+  assert.ok(!bridge.SYSTEM_PROMPT.includes('com entrega para todo o Brasil'), 'sem resíduo da formulação antiga');
 });
 
 test('tour: showsTourInterest é determinístico e conservador', () => {
@@ -235,7 +250,8 @@ test('tour: interesse no recesso envia uma vez e nunca repete (WhatsApp)', async
     const r2 = await bridge.processEvent(CFG, waEvent({ text: 'Vocês têm showroom? Quero conhecer a loja' }), NO_RECESSO);
     assert.equal(r2.ready, false);
     assert.equal(tourCount(r2.reply), 1, 'o interesse dispara o link neste turno');
-    assert.ok(r2.reply.includes('No primeiro acesso ele pede um código e eu te encaminho aqui — expira em 24h'));
+    assert.ok(r2.reply.includes('a página pede uma solicitação rápida com nome, telefone, e-mail e CPF'));
+    assert.ok(!r2.reply.includes('eu te encaminho aqui'), 'a promessa antiga não aparece na conversa');
 
     const r3 = await bridge.processEvent(CFG, waEvent({ text: 'Sou de Umuarama' }), NO_RECESSO);
     assert.equal(tourCount(r3.reply), 0, 'turno seguinte: o link NÃO repete');
@@ -368,6 +384,258 @@ test('tour: Direct da Sierra no recesso recebe o link no handoff', async () => {
     assert.ok(r2.reply.includes('novidades e ofertas da Sierra?'), 'o consentimento usa a loja DESTA conversa');
     const conv = db.tables.crm_bridge_conversations[0];
     assert.equal(conv.collected.consent_store, 'sierra');
+    assert.equal(typeof conv.collected.tour_sent_at, 'string');
+  } finally {
+    restore();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Correção de 26/12/2026 (caso Beth) — unidades: o detector do pedido
+// de acesso/link e a guarda que barra a negação, a confusão fingida e
+// a promessa de código que a ponte não pode cumprir.
+// ---------------------------------------------------------------------------
+test('tour: asksTourAccess reconhece o pedido de acesso/link e é conservador', () => {
+  for (const yes of [
+    'Pode passar o acesso',
+    'Pode me mandar o link para ver as promoções',
+    'Pode me passar o acesso ao tour?',
+    'Como faço para acessar o tour?',
+    'Preciso do código de acesso',
+    'Qual é o link para ver as promoções?',
+    'Me manda o link do tour',
+    'Quero acessar o site',
+    'Vocês têm a chave de acesso?',
+    // Formas curtas naturais (ajuste do QA independente, 26/12/2026).
+    'Quero o link',
+    'Tem link?',
+    'Link por favor',
+    'Libera meu acesso',
+    'Preciso da chave',
+    'Qual é o código?',
+    'Manda o site de vocês',
+    'Qual é o site?',
+  ]) {
+    assert.equal(bridge.asksTourAccess(yes), true, 'deveria disparar: ' + yes);
+  }
+  for (const no of [
+    'Me manda fotos do sofá',
+    'Pode me mandar a foto do ambiente?',
+    'Pode passar o valor?',
+    'Me passa o endereço de vocês',
+    'Quero ver fotos do ambiente',
+    'Vocês pegam meu sofá na troca?',
+    'Quero ver as promoções da troca de mostruário',
+    'Sou de Umuarama',
+    // Falsos positivos do QA independente (lote de 04/01/2027): link
+    // de outro assunto, código do produto e acesso de acessibilidade
+    // NÃO são o acesso ao tour.
+    'Tem link do catálogo?',
+    'Me manda o link de pagamento',
+    'Qual é o código do sofá?',
+    'Preciso da chave do carro',
+    'Tem acesso para cadeirante na loja?',
+    'Qual o link do Instagram de vocês?',
+    '',
+    null,
+    undefined,
+  ]) {
+    assert.equal(bridge.asksTourAccess(no), false, 'não deveria disparar: ' + String(no));
+  }
+});
+
+test('tour: tourAccessViolation barra negação, confusão e promessa de código', () => {
+  // As duas respostas REAIS dadas à Beth em 23/12/2026.
+  assert.equal(
+    bridge.tourAccessViolation('Desculpe, não entendi bem a que acesso você se refere', 'Pode passar o acesso'),
+    'tour_acesso_negado');
+  assert.equal(
+    bridge.tourAccessViolation('Por aqui não tenho um link para enviar, Beth', 'Pode me mandar o link para ver as promoções'),
+    'tour_acesso_negado');
+  // A promessa é violação em QUALQUER turno, mesmo sem pedido na vez.
+  assert.equal(
+    bridge.tourAccessViolation('No primeiro acesso ele pede um código e eu te encaminho aqui — expira em 24h', 'Oi'),
+    'tour_promessa_codigo');
+  assert.equal(
+    bridge.tourAccessViolation('Vou te enviar o código de acesso agora', 'Oi'),
+    'tour_promessa_codigo');
+  assert.equal(
+    bridge.tourAccessViolation('Eu te encaminho o código aqui na conversa', 'Oi'),
+    'tour_promessa_codigo');
+  // Paráfrases de entrega/promessa (ajuste do QA independente).
+  assert.equal(
+    bridge.tourAccessViolation('Segue o código de acesso: 4f8a2c', 'Oi'),
+    'tour_promessa_codigo');
+  assert.equal(
+    bridge.tourAccessViolation('O código vai por aqui mesmo', 'Oi'),
+    'tour_promessa_codigo');
+  assert.equal(
+    bridge.tourAccessViolation('Já te passo a chave', 'Oi'),
+    'tour_promessa_codigo');
+  // A RECUSA correta NÃO é promessa (defeito nº 1 do QA): a negação
+  // que governa o verbo de envio tira a cláusula da análise.
+  assert.equal(
+    bridge.tourAccessViolation('Não vou enviar código nenhum por aqui; a chave chega após a autorização', 'Pode passar o acesso'),
+    null);
+  assert.equal(
+    bridge.tourAccessViolation('Não vou mandar a chave por aqui, ela chega após a autorização', 'Oi'),
+    null);
+  assert.equal(
+    bridge.tourAccessViolation('Não envio o código por aqui', 'Oi'),
+    null);
+  assert.equal(
+    bridge.tourAccessViolation('Não te passo o código aqui', 'Oi'),
+    null);
+  // Mas a negação que NÃO governa a promessa não serve de escudo.
+  assert.equal(
+    bridge.tourAccessViolation('Não se preocupe, vou te enviar o código agora', 'Oi'),
+    'tour_promessa_codigo');
+  // A instrução CORRETA e as falas comuns do atendimento NÃO disparam.
+  assert.equal(
+    bridge.tourAccessViolation('A chave de acesso chega para você depois da autorização, válida por 24h 😊', 'Pode passar o acesso'),
+    null);
+  assert.equal(
+    bridge.tourAccessViolation('O envio do código é feito após a autorização da solicitação no site', 'Oi'),
+    null);
+  assert.equal(
+    bridge.tourAccessViolation('Vou te passar para a consultora agora, com tudo o que conversamos 😊', 'Quero falar com a consultora'),
+    null);
+  // Sem pedido de acesso na mensagem, uma negação solta não é desta guarda.
+  assert.equal(
+    bridge.tourAccessViolation('Por aqui não tenho um link para enviar', 'Quero um sofá de três lugares'),
+    null);
+});
+
+test('tour: ajustes do QA independente do lote de 04/01 — mecanismo não é promessa, paráfrases novas disparam, guarda respeita a janela', () => {
+  // FALSOS POSITIVOS corrigidos: descrever o MECANISMO (a chave sai
+  // após a autorização) e negar o trânsito da chave são as falas
+  // CORRETAS — não podem disparar a guarda de promessa.
+  assert.equal(
+    bridge.tourAccessViolation('O código é enviado após a autorização', 'Oi'),
+    null);
+  assert.equal(
+    bridge.tourAccessViolation('A chave não chega por aqui', 'Oi'),
+    null);
+  assert.equal(
+    bridge.tourAccessViolation('A chave é encaminhada após a autorização da sua solicitação', 'Oi'),
+    null);
+  // FALSOS NEGATIVOS corrigidos: a promessa disfarçada dispara.
+  assert.equal(
+    bridge.tourAccessViolation('Não demora que te mando o código', 'Oi'),
+    'tour_promessa_codigo');
+  assert.equal(
+    bridge.tourAccessViolation('A consultora vai te enviar a chave', 'Oi'),
+    'tour_promessa_codigo');
+  assert.equal(
+    bridge.tourAccessViolation('Te passo a senha de acesso por aqui mesmo', 'Oi'),
+    'tour_promessa_codigo');
+  // Negações em outras formulações também são barradas no recesso.
+  assert.equal(
+    bridge.tourAccessViolation('Não temos link para isso', 'Me manda o link'),
+    'tour_acesso_negado');
+  assert.equal(
+    bridge.tourAccessViolation('Não consigo enviar links por aqui', 'Me manda o link'),
+    'tour_acesso_negado');
+  // JANELA DO RECESSO (achado bloqueante do QA): fora da janela o
+  // sistema não anexa convite — a negação deixa de ser violação, mas
+  // a promessa de código segue barrada em qualquer data.
+  assert.equal(
+    bridge.tourAccessViolation('Por aqui não tenho um link para enviar', 'Me manda o link', false),
+    null);
+  assert.equal(
+    bridge.tourAccessViolation('Por aqui não tenho um link para enviar', 'Me manda o link', true),
+    'tour_acesso_negado');
+  assert.equal(
+    bridge.tourAccessViolation('Vou te enviar o código de acesso agora', 'Oi', false),
+    'tour_promessa_codigo');
+});
+
+test('tour: re-revisão do QA (2ª rodada) — promessa ativa com "autorização" dispara, mecanismo passivo não, pedido explícito do tour vence exclusão', () => {
+  // A exceção do mecanismo vale SÓ para o ramo passivo: promessa
+  // ATIVA continua promessa mesmo citando a autorização.
+  assert.equal(
+    bridge.tourAccessViolation('Assim que for autorizado, o código chega por aqui', 'Oi'),
+    'tour_promessa_codigo');
+  assert.equal(
+    bridge.tourAccessViolation('Depois da autorização eu envio o código aqui', 'Oi'),
+    'tour_promessa_codigo');
+  assert.equal(
+    bridge.tourAccessViolation('Após autorizar, a consultora vai te enviar a chave', 'Oi'),
+    'tour_promessa_codigo');
+  // A exceção do mecanismo cobre só o particípio (o código É
+  // enviado): a promessa ativa em ordem invertida (objeto antes do
+  // verbo) dispara mesmo citando a autorização.
+  assert.equal(
+    bridge.tourAccessViolation('O código eu te envio após a autorização', 'Oi'),
+    'tour_promessa_codigo');
+  assert.equal(
+    bridge.tourAccessViolation('Após a autorização, a chave eu te mando', 'Oi'),
+    'tour_promessa_codigo');
+  // Negação solta não protege o ramo "por aqui"…
+  assert.equal(
+    bridge.tourAccessViolation('Não se preocupe, o código vai por aqui', 'Oi'),
+    'tour_promessa_codigo');
+  // …mas a recusa colada ao verbo segue protegida mesmo com
+  // "não demora" na mesma cláusula.
+  assert.equal(
+    bridge.tourAccessViolation('Não demora, mas não vou mandar o código por aqui', 'Oi'),
+    null);
+  // Instrução correta com "vai" + verbo distante não é promessa de
+  // 3ª pessoa.
+  assert.equal(
+    bridge.tourAccessViolation('Você vai precisar enviar a solicitação para receber a chave', 'Oi'),
+    null);
+  // Pedido EXPLÍCITO do tour vence as exclusões do detector.
+  assert.equal(bridge.asksTourAccess('Sou cadeirante, me manda o link do tour'), true);
+  assert.equal(bridge.asksTourAccess('Me manda o link do tour e o endereço'), true);
+  // Chave pix não é a chave do tour; código qualificado pelo acesso
+  // ou pelo showroom é.
+  assert.equal(bridge.asksTourAccess('Qual é a chave pix?'), false);
+  assert.equal(bridge.asksTourAccess('Qual é o código do primeiro acesso?'), true);
+  assert.equal(bridge.asksTourAccess('Quero o código do showroom'), true);
+});
+
+// ---------------------------------------------------------------------------
+// Cenário Beth (replay de 23/12/2026): a cliente pede o acesso 2×; nas
+// duas, o modelo primeiro repete a resposta errada REAL (confusão,
+// depois negação) e a guarda regenera com o TOUR_REMINDER. O bloco do
+// tour sai no primeiro pedido, com a instrução real, e NÃO repete no
+// segundo; nenhuma das respostas erradas chega à cliente.
+// ---------------------------------------------------------------------------
+test('tour: replay da Beth — pedido de acesso regenera e o bloco sai com a instrução real', async () => {
+  const db = createFakeDb();
+  const { anthropicCalls, restore } = installFetch({
+    db,
+    anthropic: async (body, n) => {
+      // Turno 1, tentativa 1: a confusão real de 23/12 às 17:48.
+      if (n === 1) return { text: replyJson('Desculpe, não entendi bem a que acesso você se refere', {}) };
+      // Turno 1, regeneração: resposta correta, sem link no texto do modelo.
+      if (n === 2) return { text: replyJson('Com prazer! O convite do tour segue aqui na conversa 😊 Você procura alguma peça em específico?', {}) };
+      // Turno 2, tentativa 1: a negação real de 23/12 às 21:59.
+      if (n === 3) return { text: replyJson('Por aqui não tenho um link para enviar', {}) };
+      // Turno 2, regeneração: instrução real, sem repetir o bloco.
+      return { text: replyJson('O convite do tour é o daqui da conversa 😊 Na página, a solicitação pede nome, telefone, e-mail e CPF, e a chave chega para você após a autorização.', {}) };
+    },
+  });
+  try {
+    const r1 = await bridge.processEvent(CFG, waEvent({ text: 'Pode passar o acesso' }), NO_RECESSO);
+    assert.equal(r1.ready, false);
+    assert.equal(tourCount(r1.reply), 1, 'o pedido de acesso dispara o bloco neste turno');
+    assert.ok(r1.reply.includes('a página pede uma solicitação rápida com nome, telefone, e-mail e CPF'), 'o bloco traz a instrução real');
+    assert.ok(!r1.reply.includes('não entendi'), 'a confusão do modelo não chega à cliente');
+    assert.ok(!r1.reply.includes('eu te encaminho aqui'), 'a promessa antiga não aparece');
+    assert.ok(JSON.stringify(anthropicCalls[1]).includes('LEMBRETE DO SISTEMA'), 'a regeneração do turno 1 levou o lembrete do sistema');
+
+    const r2 = await bridge.processEvent(CFG, waEvent({ text: 'Pode me mandar o link para ver as promoções' }), NO_RECESSO);
+    assert.equal(r2.ready, false);
+    assert.equal(tourCount(r2.reply), 0, 'o bloco NÃO repete — já saiu nesta conversa');
+    assert.ok(!r2.reply.includes('não tenho um link'), 'a negação do modelo não chega à cliente');
+    assert.ok(r2.reply.includes('a chave chega para você após a autorização'), 'a regeneração responde com a instrução real');
+    assert.equal(anthropicCalls.length, 4, 'dois turnos × (tentativa + regeneração da guarda)');
+
+    const assistantTexts = db.tables.crm_bridge_messages.filter(m => m.role === 'assistant').map(m => m.text);
+    assert.equal(assistantTexts.reduce((acc, t) => acc + tourCount(t), 0), 1, 'o link aparece exatamente uma vez na conversa inteira');
+    const conv = db.tables.crm_bridge_conversations[0];
     assert.equal(typeof conv.collected.tour_sent_at, 'string');
   } finally {
     restore();
