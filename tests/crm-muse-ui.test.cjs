@@ -113,9 +113,9 @@ test('resposta com outro lead ou foto de tipo inválido não é apresentada',asy
   assert.equal(invalid.created.length,0);
   assert.match(invalid.container.textContent,/Não foi possível abrir a foto/);
 });
-test('Master exclui somente testes Muse dos indicadores e mantém seu timestamp de entrada',()=>{
+test('Master mantém o timestamp de entrada de leads da Muse e reconhece testes legados',()=>{
   const html=fs.readFileSync(path.join(__dirname,'../crm-master.html'),'utf8');
-  const helpers=html.slice(html.indexOf('const isMuseTest='),html.indexOf('const node='));
+  const helpers=html.slice(html.indexOf('const isTestLead='),html.indexOf('const node='));
   const contacts=[
     {...lead(A),created_at:'2026-12-12T10:00:00Z'},
     {id:B,source:'muse',display_name:'Exemplo fictício de lead normal',created_at:'2026-12-12T09:00:00Z'},
