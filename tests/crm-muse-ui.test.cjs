@@ -113,13 +113,14 @@ test('resposta com outro lead ou foto de tipo inválido não é apresentada',asy
   assert.equal(invalid.created.length,0);
   assert.match(invalid.container.textContent,/Não foi possível abrir a foto/);
 });
-test('Master exclui somente testes Muse dos indicadores e mantém seu timestamp de entrada',()=>{
+test('Master exclui registros marcados para teste e mantém a data de entrada da Muse',()=>{
   const html=fs.readFileSync(path.join(__dirname,'../crm-master.html'),'utf8');
-  const helpers=html.slice(html.indexOf('const isMuseTest='),html.indexOf('const node='));
+  const helpers=html.slice(html.indexOf('const isTestLead='),html.indexOf('const node='));
   const contacts=[
     {...lead(A),created_at:'2026-12-12T10:00:00Z'},
     {id:B,source:'muse',display_name:'Exemplo fictício de lead normal',created_at:'2026-12-12T09:00:00Z'},
-    {id:'legacy',source:'zapi',display_name:'[TESTE MUSE] Texto legado',last_message_at:'2026-12-11T09:00:00Z'}
+    {id:'legacy',source:'zapi',display_name:'[TESTE MUSE] Texto legado',last_message_at:'2026-12-11T09:00:00Z'},
+    {id:'simulator',source:'simulador',is_test:true,display_name:'Cadastro marcado para teste'}
   ];
   const helpersResult=new Function('leads',helpers+';return {businessLeads,leadActivity};')(contacts);
   assert.deepEqual(helpersResult.businessLeads().map(item=>item.id),[B,'legacy']);
