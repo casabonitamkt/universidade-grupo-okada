@@ -123,18 +123,30 @@ Deno.serve(async (req)=>{
       const score = Math.round((obtainedPoints / applicablePoints) * 10000) / 100;
       // ------------------------- motor: validar e executar ações
       const actionsApplied = [];
+      let preservedChanges = false;
+      const patchLead = async (values, filters = {}) => {
+        // Compare os campos na própria gravação: a consultora pode editar enquanto a IA responde.
+        const query = new URLSearchParams({
+          id: `eq.${leadId}`, owner_consultant_id: `eq.${user.id}`, stage: `eq.${lead.stage}`, ...filters,
+        });
+        const patch = await rest(`crm_pilot_leads?${query}`, {
+          method: "PATCH", headers: { ...restHeaders, Prefer: "return=representation" }, body: JSON.stringify(values),
+        });
+        if (!patch.ok || !Array.isArray(patch.data)) return false;
+        if (patch.data.length) return true;
+        preservedChanges = true;
+        return false;
+      };
       const closed = ["ganho", "perdido"].includes(lead.stage);
       if (!closed && parsed.stage_change && typeof parsed.stage_change === "object") {
         const toStage = String(parsed.stage_change.to_stage || "");
         const reason = String(parsed.stage_change.reason || "").trim().slice(0, 300);
         const allowed = ["novo", "em_atendimento", "levantamento", "orcamento_a_elaborar", "proposta", "followup", "negociacao"];
-        if (allowed.includes(toStage) && toStage !== lead.stage && reason) {
-          const patch = await rest(`crm_pilot_leads?id=eq.${leadId}`, { method: "PATCH", headers: { ...restHeaders, Prefer: "return=representation" }, body: JSON.stringify({ stage: toStage }) });
-          if (patch.ok && Array.isArray(patch.data) && patch.data.length) {
-            const payload = { from_stage: lead.stage, to_stage: toStage, reason };
-            const log = await rest("crm_copilot_generations", { method: "POST", headers: { ...restHeaders, Prefer: "return=representation" }, body: JSON.stringify({ consultant_id: user.id, lead_id: leadId, event_type: "acao_automatica", action_type: "stage_change", action_payload: payload }) });
-            if (log.ok) { actionsApplied.push({ action_type: "stage_change", action_payload: payload }); lead.stage = toStage; }
-          }
+        if (allowed.includes(toStage) && toStage !== lead.stage && reason && await patchLead({ stage: toStage })) {
+          const payload = { from_stage: lead.stage, to_stage: toStage, reason };
+          lead.stage = toStage;
+          const log = await rest("crm_copilot_generations", { method: "POST", headers: { ...restHeaders, Prefer: "return=representation" }, body: JSON.stringify({ consultant_id: user.id, lead_id: leadId, event_type: "acao_automatica", action_type: "stage_change", action_payload: payload }) });
+          if (log.ok) actionsApplied.push({ action_type: "stage_change", action_payload: payload });
         }
       }
       if (!closed && !lead.next_contact_on && parsed.return_created && typeof parsed.return_created === "object") {
@@ -143,8 +155,11 @@ Deno.serve(async (req)=>{
         const reason = String(parsed.return_created.reason || "").trim().slice(0, 300);
         const validDate = /^\d{4}-\d{2}-\d{2}$/.test(on) && on >= today && on <= "2027-12-31" && !Number.isNaN(Date.parse(on + "T12:00:00Z"));
         if (validDate && actionText && reason) {
-          const patch = await rest(`crm_pilot_leads?id=eq.${leadId}`, { method: "PATCH", headers: { ...restHeaders, Prefer: "return=representation" }, body: JSON.stringify({ next_contact_on: on, next_contact_action: actionText }) });
-          if (patch.ok && Array.isArray(patch.data) && patch.data.length) {
+          const applied = await patchLead({ next_contact_on: on, next_contact_action: actionText }, {
+            next_contact_on: "is.null",
+            next_contact_action: lead.next_contact_action == null ? "is.null" : `eq.${lead.next_contact_action}`,
+          });
+          if (applied) {
             // O trigger crm_record_return_task cria a linha em crm_return_tasks
             // a partir de next_contact_on/next_contact_action do lead.
             const payload = { next_contact_on: on, next_contact_action: actionText, reason };
@@ -157,7 +172,7 @@ Deno.serve(async (req)=>{
       let saved = false;
       const ins = await rest("crm_copilot_analyses", { method: "POST", headers: { ...restHeaders, Prefer: "return=minimal" }, body: JSON.stringify({ lead_id: leadId, consultant_id: user.id, score, applicable_points: applicablePoints, obtained_points: obtainedPoints, criteria, summary }) });
       saved = ins.ok;
-      return send({ mode: "fechamento", score, applicable_points: applicablePoints, obtained_points: obtainedPoints, criteria, summary, actions_applied: actionsApplied, saved, sent: false });
+      return send({ mode: "fechamento", score, applicable_points: applicablePoints, obtained_points: obtainedPoints, criteria, summary, actions_applied: actionsApplied, preserved_changes: preservedChanges, saved, sent: false });
     }
     // Fase 1: base configurável do Copiloto (objeções e argumentos vigentes),
     // lida com o JWT da consultora (RLS libera leitura para autenticados).
