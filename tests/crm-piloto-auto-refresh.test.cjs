@@ -9,10 +9,11 @@ const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/
 const js=inlineScripts.at(-1)?.[1];
 assert.ok(js && js.includes('REFRESH_MS=15000'),'CRM deve conter script de atualização automática');
 
-function harness({send,generate,clipboard,userId='thiago-test',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog}={}){
+function harness({send,generate,clipboard,userId='consultora-fixture',userRole='consultant',builders=[],beforeMessageRead,muse,supervision,architects={},beforeArchitectRead,beforeCopilotLog}={}){
   const leads=[{id:'lead-1',display_name:'Cliente Um',phone:'5544999991111',stage:'novo'}];
   const messages={'lead-1':[{id:'msg-1',direction:'entrada',kind:'text',body:'Mensagem original',event_at:'2026-10-30T12:00:00Z'}]};
   const requests=[];
+  const redirects=[];
   const mediaCalls=[];
   const aiCalls=[];
   const copilotOutcomes=[];
@@ -51,7 +52,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     createElement:tag=>new Element(tag),
     addEventListener:(type,handler)=>{documentListeners[type]=handler}
   };
-  const window={location:{search:supervision?'?supervisao='+supervision.id:''},
+  const window={location:{search:supervision?'?supervisao='+supervision.id:'',replace:target=>redirects.push(target)},
     addEventListener:(type,handler)=>{windowListeners[type]=handler}};
   const navigator={onLine:true,clipboard};
   const localStorage={getItem:()=>null,removeItem:()=>{}};
@@ -68,18 +69,33 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
     }},
     rpc:async name=>{
       assert.equal(name,'crm_thiago_builder_prospecting');
+      requests.push({rpc:name});
       return {data:builders,error:null};
     },
     from:table=>{
+      if(table==='profiles')return {
+        select(fields){assert.equal(fields,'role,pilot_test_until');return this;},
+        eq(column,id){assert.equal(column,'id');assert.equal(id,userId);return this;},
+        async single(){return {data:{role:userRole,pilot_test_until:null},error:null};},
+      };
       if(table==='architect_portfolio')return {
-        select(fields){assert.equal(fields,'id,architect_name,last_contact_at');return this;},
+        select(fields){this.fields=fields.split(',');return this;},
         eq(column,owner){assert.equal(column,'consultant_id');this.owner=owner;return this;},
-        async order(column){
+        order(column){
           assert.equal(column,'architect_name');
-          const owner=this.owner;
-          requests.push({table,owner});
-          await beforeArchitectRead?.();
-          return {data:architects[owner]||[],error:null};
+          const {owner,fields}=this;
+          let maximum=Infinity;
+          async function read(){
+            requests.push({table,owner});
+            await beforeArchitectRead?.();
+            const data=(architects[owner]||[]).slice(0,maximum).map(row=>
+              Object.fromEntries(fields.map(field=>[field,row[field]])));
+            return {data,error:null};
+          }
+          return {
+            limit(value){maximum=value;return this;},
+            then(resolve,reject){return read().then(resolve,reject);},
+          };
         },
         update(){assert.fail('A supervisão só pode consultar arquitetos');},
       };
@@ -101,14 +117,22 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           }};
         }
       };
-      const q={filter:null,
+      const q={filter:null,commercialFilters:[],commercialOrders:[],commercialLimit:null,
         updated:null,
-        select(){return this},
+        select(columns){this.columns=columns;return this},
         in(column,values){this.productLeadIds=values;return this},
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
         lt(column,value){this.toDate=value;return this},
-        eq(column,value){this.filter={column,value};return this},
+        eq(column,value){
+          if(column.startsWith('commercial_message.'))this.commercialFilters.push([column,'eq',value]);
+          else this.filter={column,value};
+          return this;
+        },
+        not(column,operator,value){
+          this.commercialFilters.push([column,'not.'+operator,value]);
+          return this;
+        },
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
         async single(){
@@ -118,9 +142,20 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           Object.assign(lead,this.updated);
           return {data:{...lead},error:null};
         },
-        order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
-        limit(max){requests.push({table,filter:this.filter});
-          if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+        order(column,options){
+          if(options?.referencedTable==='commercial_message')this.commercialOrders.push([column,options.ascending]);
+          else{this.orderColumn=column;this.ascending=options?.ascending!==false;}
+          return this;
+        },
+        limit(max,options){
+          if(options?.referencedTable==='commercial_message'){this.commercialLimit=max;return this;}
+          requests.push({table,filter:this.filter});
+          if(table==='crm_pilot_leads'){
+            if(!this.columns?.includes('commercial_message:'))return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+            requests.push({portfolio:{columns:this.columns,filters:this.commercialFilters,order:this.commercialOrders,limit:this.commercialLimit}});
+            return Promise.resolve({data:leads.map(l=>({...l,commercial_message:l.commercial_message??
+              (l.crm_last_message_direction?[{direction:l.crm_last_message_direction,event_at:l.last_message_at}]:[])})),error:null});
+          }
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
               const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
@@ -163,7 +198,7 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
   const checklist=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-checklist.js'),'utf8');
   const museScript=fs.readFileSync(require('node:path').join(__dirname,'../assets/crm-muse.js'),'utf8');
   vm.runInNewContext(checklist+'\n'+museScript+'\n'+js,context,{filename:'crm-piloto.html'});
-  return {elements,leads,messages,requests,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,museCalls,navigator,copilotOutcomes,
+  return {elements,leads,messages,requests,redirects,intervals,document,documentListeners,windowListeners,mediaCalls,aiCalls,museCalls,navigator,copilotOutcomes,
     authChange:(event,session)=>{navigator.signedOut=!session;onAuthChange?.(event,session);}};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -282,29 +317,38 @@ test('Master consulta todos os arquitetos da carteira supervisionada sem oferece
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
   const supervision={id:'carteira-a'};
   const h=harness({supervision,architects:{
-    'carteira-a':[{id:'a',architect_name:'Arquiteta pendente'},{id:'b',architect_name:'Arquiteta contatada',last_contact_at:today}],
-    'carteira-b':[{id:'c',architect_name:'Arquiteta da outra carteira'}],
+    'carteira-a':[
+      {id:'a',architect_name:'Arquiteta pendente',city:'Cidade da carteira A',phone:'00000000000',is_prospect:true},
+      {id:'b',architect_name:'Arquiteta contatada',last_contact_at:today},
+    ],
+    'carteira-b':[
+      {id:'c',architect_name:'Arquiteta da outra carteira',city:'Cidade da carteira B',phone:'11111111111'},
+    ],
   }});
   await settle();
   const nav=h.elements.get('prospecting-nav');
+  const portfolioReads=()=>h.requests.filter(request=>request.table==='architect_portfolio');
   assert.equal(nav.hidden,false);
-  assert.equal(nav.textContent,'Arquitetos');
-  assert.equal(h.requests.some(request=>request.table==='architect_portfolio'),false);
+  assert.match(nav.innerHTML,/Meus arquitetos/);
+  assert.ok(portfolioReads().length);
   nav.listeners.click();
   await settle();
   const list=h.elements.get('architect-list');
   assert.equal(list.children.length,2);
   assert.match(list.textContent,/Arquiteta pendente/);
   assert.match(list.textContent,/Arquiteta contatada/);
-  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Registrar contato/);
-  assert.deepEqual(h.requests.filter(request=>request.table==='architect_portfolio'),[{table:'architect_portfolio',owner:'carteira-a'}]);
+  assert.match(list.textContent,/Cidade da carteira A.*00000000000/);
+  assert.match(list.textContent,/NOVO · PROSPECTAR/);
+  assert.doesNotMatch(list.textContent,/Arquiteta da outra carteira|Cidade da carteira B|11111111111|Registrar contato/);
+  const readsBeforeDenial=portfolioReads().length;
+  assert.ok(portfolioReads().every(request=>request.owner==='carteira-a'));
 
   supervision.denied=true;
   await h.intervals[0].cb();
   await settle();
   assert.equal(nav.hidden,true);
   assert.equal(list.textContent,'');
-  assert.equal(h.requests.filter(request=>request.table==='architect_portfolio').length,1);
+  assert.equal(portfolioReads().length,readsBeforeDenial);
 });
 
 test('consulta de arquitetos em andamento é descartada ao encerrar a sessão Master',async()=>{
@@ -552,7 +596,7 @@ test('CRM premium oferece menu, visão geral, follow-up e resultados sem dados f
   assert.match(html,/CRM de Vendas/);
   assert.match(html,/CASA BONITA \| SIERRA/);
   assert.match(html,/Conversão por valor/);
-  assert.match(html,/Aguardando integração de propostas e vendas/);
+  assert.match(html,/id="result-value-conversion-note">Sem valores registrados ainda/);
   assert.match(html,/\.crm-sidebar\{position:fixed/);
 });
 test('indicadores premium derivam de contatos reais, não números de exemplo',async()=>{
@@ -882,19 +926,12 @@ test('conversa informa o retorno atrasado, de hoje e fechado',async()=>{
   assert.equal(status.hidden,true);
 });
 
-test('Thiago abre Construtoras no menu e vê a meta de cinco',async()=>{
-  const h=harness({userId:'c6e732c0-30d8-4d70-85b1-573a853f71e8',builders:[{lead_id:'lead-1',display_name:'Construtora exemplo'}]});
+test('perfil arquiteto abre Minhas frentes sem consultar a carteira comercial',async()=>{
+  const h=harness({userRole:'arquiteto'});
   await settle();
-  assert.equal(h.elements.get('prospecting-nav').textContent,'Construtoras');
-  h.elements.get('prospecting-nav').listeners.click();
-  await settle();
-  assert.equal(h.elements.get('prospecting-panel').hidden,false);
-  assert.equal(h.elements.get('builder-prospecting').hidden,false);
-  assert.match(h.elements.get('builder-progress').textContent,/1 de 5 construtoras distintas/);
-  await h.elements.get('leads').children[0].onclick();
-  await h.elements.get('toggle-builder').listeners.click();
-  assert.equal(h.leads[0].is_builder,true);
-  assert.equal(h.elements.get('toggle-builder').attrs['aria-pressed'],'true');
+  assert.deepEqual(h.redirects,['/arquiteto-tarefas.html']);
+  assert.ok(!h.requests.some(request=>request.table?.startsWith('crm_pilot_')||request.table==='architect_portfolio'||request.rpc));
+  assert.equal(h.elements.get('leads').children.length,0);
 });
 
 test('fila de hoje combina motivos sem repetir contatos ou incluir vendas encerradas',async()=>{
@@ -1110,6 +1147,83 @@ test('alerta prioriza a última mensagem do cliente após 15 minutos e sai após
   h.intervals[0].cb();
   await settle();
   assert.match(queue.textContent,/Nenhuma pendência neste filtro/);
+});
+
+test('fila da consultora mede a espera pela mensagem comercial e ignora o eco técnico posterior',async()=>{
+  const h=harness();
+  const before=minutes=>new Date(Date.now()-minutes*60000).toISOString();
+  const lead=(id,name,minutes)=>({id,display_name:name,stage:'em_atendimento',last_message_at:before(2),
+    crm_last_message_direction:'entrada',commercial_message:[{direction:'entrada',event_at:before(minutes)}]});
+  h.leads.push(lead('second','Segundo contato',22),lead('first','Primeiro contato',28),lead('recent','Contato recente',5),
+    {...lead('technical','Somente evento técnico',40),commercial_message:[]},
+    {...lead('quote','Proposta sem resposta',49*60),stage:'proposta',crm_last_message_direction:'saida',
+      commercial_message:[{direction:'saida',event_at:before(49*60)}]});
+  await settle();
+
+  const filter=h.elements.get('today-queue-filter');
+  filter.value='prioridade-resposta';
+  filter.listeners.change();
+  const queue=h.elements.get('today-queue');
+  assert.equal(queue.children.length,2);
+  assert.match(queue.children[0].textContent,/Primeiro contato.*28 min/);
+  assert.match(queue.children[1].textContent,/Segundo contato.*22 min/);
+  assert.doesNotMatch(queue.textContent,/Contato recente|Somente evento técnico/);
+  filter.value='resposta';
+  filter.listeners.change();
+  assert.match(queue.textContent,/Contato recente.*5 min/);
+  assert.doesNotMatch(queue.textContent,/Somente evento técnico/);
+  filter.value='proposta-sem-resposta';
+  filter.listeners.change();
+  assert.match(queue.textContent,/Proposta sem resposta.*48 horas/);
+
+  const query=h.requests.find(request=>request.portfolio)?.portfolio;
+  assert.match(query?.columns||'',/commercial_message:crm_pilot_messages\(direction,event_at\)/);
+  assert.deepEqual(query.filters,[['commercial_message.source','eq','zapi'],
+    ['commercial_message.kind','not.in','(protocol,reaction,unknown)']]);
+  assert.deepEqual(query.order,[['event_at',false],['created_at',false],['id',false]]);
+  assert.equal(query.limit,1);
+});
+
+test('Meu Dia exibe e ordena a espera pela entrada comercial mesmo após um evento técnico',async()=>{
+  const h=harness();
+  const now=Date.now();
+  const before=minutes=>new Date(now-minutes*60000).toISOString();
+  const incoming=(id,display_name,activityMinutes,commercialMinutes)=>({
+    id,display_name,stage:'em_atendimento',source:'zapi',
+    last_message_at:before(activityMinutes),
+    commercial_message:[{direction:'entrada',event_at:before(commercialMinutes)}],
+  });
+  h.leads.push(incoming('second','Espera de 22 minutos',3,22),incoming('first','Espera de 28 minutos',1,28));
+  await settle();
+
+  const cards=h.elements.get('day-col-today').children
+    .filter(card=>card.textContent.includes('Cliente respondeu'));
+  assert.equal(cards.length,2);
+  assert.match(cards[0].textContent,/Espera de 28 minutos.*esperando há 28 min/);
+  assert.match(cards[1].textContent,/Espera de 22 minutos.*esperando há 22 min/);
+});
+
+test('Meu Dia reordena após uma mensagem sincronizada mesmo com a mesma espera arredondada',async()=>{
+  const h=harness();
+  const now=Date.now();
+  const before=minutes=>new Date(now-minutes*60000).toISOString();
+  const incoming=(id,display_name,minutes)=>({
+    id,display_name,stage:'em_atendimento',source:'zapi',last_message_at:before(2),
+    commercial_message:[{direction:'entrada',event_at:before(minutes)}],
+  });
+  const first=incoming('first','Primeira espera',88);
+  const second=incoming('second','Segunda espera',82);
+  h.leads.push(first,second);
+  await settle();
+  const column=h.elements.get('day-col-today');
+  const waiting=()=>column.children.filter(card=>card.textContent.includes('Cliente respondeu'));
+  assert.match(waiting()[0].textContent,/Primeira espera.*esperando há 1 h/);
+
+  first.commercial_message=[{direction:'entrada',event_at:before(75)}];
+  await h.intervals[0].cb();
+  await settle();
+  assert.match(waiting()[0].textContent,/Segunda espera.*esperando há 1 h/);
+  assert.match(waiting()[1].textContent,/Primeira espera.*esperando há 1 h/);
 });
 
 test('busca digitada por produto respeita período e exclui venda concluída',async()=>{
