@@ -92,12 +92,13 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
       };
       const q={filter:null,
         updated:null,
-        select(){return this},
+        select(columns){this.hasCommercialMessage=columns?.includes('commercial_message:');return this},
         in(column,values){this.productLeadIds=values;return this},
         ilike(){return this},
         gte(column,value){this.fromDate=value;return this},
         lt(column,value){this.toDate=value;return this},
         eq(column,value){this.filter={column,value};return this},
+        not(){return this},
         async insert(data){requests.push({table,data});return {error:null}},
         update(data){this.updated=data;return this},
         async single(){
@@ -108,8 +109,11 @@ function harness({send,generate,clipboard,userId='thiago-test',builders=[],befor
           return {data:{...lead},error:null};
         },
         order(column,options){this.orderColumn=column;this.ascending=options?.ascending!==false;return this},
-        limit(max){requests.push({table,filter:this.filter});
-          if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l})),error:null});
+        limit(max,options){
+          if(options?.referencedTable)return this;
+          requests.push({table,filter:this.filter});
+          if(table==='crm_pilot_leads')return Promise.resolve({data:leads.map(l=>({...l,
+            ...(this.hasCommercialMessage?{commercial_message:(messages[l.id]||[]).slice(-1)}:{})})),error:null});
           if(table==='crm_pilot_messages'){
             if(this.productLeadIds){
               const items=this.productLeadIds.flatMap(lead_id=>(messages[lead_id]||[])
