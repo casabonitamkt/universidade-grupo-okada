@@ -12,6 +12,9 @@
 // oferece edição de comentários — o ciclo completo suportado é responder,
 // ocultar e excluir.
 //
+// ATIVACAO: env BRIDGE_COMMENTS_MODERATION_TEST=true criada em 01/01/2027
+// (este commit existe para o redeploy de producao enxergar a env nova).
+//
 // TRAVAS (todas obrigatórias):
 // - Só POST, com o MESMO segredo do despachante (header
 //   x-bridge-dispatch-secret = BRIDGE_DISPATCH_SECRET, ou Authorization:
